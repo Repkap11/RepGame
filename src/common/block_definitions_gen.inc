@@ -8928,6 +8928,7 @@ block_definitions[ 573 ].mineable = MINEABLE_SHOVEL;
 block_definitions[ 573 ].needs_place_on_any_solid[ FACE_TOP ] = true;
 block_definitions[ 573 ].no_light = 0;
 block_definitions[ 573 ].renderOrder = RenderOrder_Flowers;
+block_definitions[ 573 ].scale = { 16, 12, 16 };
 block_definitions[ 573 ].waterloggable = true;
 
 // UNDERWATER_TUFT_TALL (574)

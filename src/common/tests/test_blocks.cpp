@@ -3027,6 +3027,11 @@ int test_coral( ) {
     check_bool( "coral def: standing corals need a solid floor", all_floor );
     check_bool( "coral def: standing corals waterloggable", all_waterlog );
 
+    const Block *seagrass = block_definition_get_definition( SEAGRASS );
+    check_bool( "seagrass def: pick box is sprite-height",
+                seagrass->renderOrder == RenderOrder_Flowers && seagrass->scale.x == 16 && seagrass->scale.y == 12 && seagrass->scale.z == 16 &&
+                    seagrass->offset.x == 0 && seagrass->offset.y == 0 && seagrass->offset.z == 0 && seagrass->tex_offset.y == 0 );
+
     // Live sprite families: plants wear coral_plant_*, fans wear coral_fan_* —
     // the two were swapped in the original definitions.
     const BlockID plant_ids[] = { TUBE_CORAL, BRAIN_CORAL, BUBBLE_CORAL, FIRE_CORAL, HORN_CORAL, PURPLE_CORAL2, CORAL };
