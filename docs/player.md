@@ -115,7 +115,9 @@ Tick-rate physics at `UPS_RATE` (144 Hz). The player is an AABB
   cell wades rather than swims (`WATER_HEIGHT` when the body cell
   isn't liquid) — a crouched dip doesn't
   flip into swim and oscillate. Feet-in-liquid but body above the
-  surface is wading (slower walk, normal physics).
+  surface is wading (slower walk, normal physics). Liquid occupancy is
+  `fluid_in_cell`, so a waterlogged cell (seagrass, a sign under water,
+  ...) counts as source water for movement exactly like a WATER cell.
 - **Climbing.** While the body AABB overlaps a cell holding a block
   flagged `"climbable"` (`Collision::on_climbable` — ladders, scaffolding;
   the whole cell counts even though the slab geometry is thin), holding
@@ -162,7 +164,9 @@ Tick-rate physics at `UPS_RATE` (144 Hz). The player is an AABB
   its gain by entry speed (walking in is a lap, a real fall is the heavy
   splash) and only fires after ~0.5 s out of liquid, so fluid rewrites
   reshaping the cell underfoot don't re-splash; submerged strokes run
-  per distance swum (all in player.cpp).
+  per distance swum (all in player.cpp). Splash and stroke contact use
+  `fluid_in_cell` too, so entering or moving through a waterlogged cell
+  sounds like water.
 
 ## Look & selection
 

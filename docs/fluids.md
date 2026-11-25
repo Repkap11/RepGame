@@ -151,7 +151,10 @@ texture on top. The same helpers also emit the water shell instance
 for a waterlogged cell at the top of a water column.
 `fluid_surface_height(world, pos)` is the gameplay-side twin (swim
 check, underwater-render check) — 1.0 under a fluid column, else the
-level height.
+level height. Player movement classifies swim/wade contact through
+`fluid_in_cell` (`repgame_player_liquid_contact`), and splash/swim
+sounds do the same, so waterlogged cells behave as source water for
+movement physics and water audio.
 
 Boats float on water (`docs/entities.md` Boats): the water-physics sim
 in `src/common/vehicle_boat.cpp` samples `fluid_in_cell` +

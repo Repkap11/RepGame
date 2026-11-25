@@ -23,6 +23,7 @@ int test_torch_pick( );
 int test_ray_face_neighbor( );
 int test_player_placement_valid( );
 int test_sneak( );
+int test_waterlogged_movement( );
 int test_climb( );
 int test_scaffolding( );
 int test_end_portal_frame( );

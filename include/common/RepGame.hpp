@@ -179,6 +179,21 @@ class RepGame {
     int rep_tests_start( );
 };
 
+// The player's contact with liquid for movement: whether the standing-body
+// center and feet cells hold fluid (`fluid_in_cell`, so waterlogged cells
+// count as source water), the surface height in the body cell, and the
+// resulting swim/wade classification. Computed pose-independently from the
+// standing body center so a sneak transition can't oscillate the medium.
+struct PlayerLiquidContact {
+    bool body_in_liquid;
+    bool liquid_above;
+    bool feet_in_liquid;
+    double surface_height;
+    bool swimming;
+    bool wading;
+};
+PlayerLiquidContact repgame_player_liquid_contact( RepGameState &state );
+
 // Moves every non-empty slot of a container into the player's inventories
 // (survival first, hotbar for the overflow). Used for container-break
 // looting; the multiplayer CONTAINER_CONTENTS loot path calls this with

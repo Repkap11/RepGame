@@ -66,6 +66,38 @@ void RepGame::process_camera_angle( ) {
     globalGameState.camera.movement.z = -cosf( ( globalGameState.camera.angle_H + globalGameState.input.movement.angleH ) * static_cast<float>( ( M_PI / 180 ) ) );
 }
 
+PlayerLiquidContact repgame_player_liquid_contact( RepGameState &state ) {
+    // Swimming engages only when the body center is *below the surface plane*
+    // of a liquid cell — water tops out at WATER_HEIGHT within its cell, so
+    // in 1-deep water the center sits above the surface and the player wades
+    // (slowed walk, normal jump) instead of swimming. camera.pos is the eye;
+    // feet are eye_height below it. The swim check uses the STANDING body
+    // center (feet + PLAYER_HEIGHT/2) so it is pose-independent — a crouched
+    // player dipping their actual center below the surface must not flip into
+    // swimming, which would cancel the sneak and oscillate every tick.
+    const double body_center_y = state.camera.pos.y - state.camera.eye_height + PLAYER_HEIGHT / 2.0;
+    const glm::dvec3 body_center( state.camera.pos.x, body_center_y, state.camera.pos.z );
+    const glm::ivec3 body_block_pos = glm::ivec3( glm::round( body_center - glm::dvec3( 0.5 ) ) );
+    const BlockState body_block = state.world.get_loaded_block( body_block_pos );
+    const bool body_in_liquid = fluid_in_cell( body_block ) != LAST_BLOCK_ID;
+    // A water cell is only partially full when it's the surface: if the cell
+    // above is also liquid, the column fills it completely. Waterlogged cells
+    // count through fluid_in_cell, as source water.
+    const BlockState above_block = state.world.get_loaded_block( body_block_pos + glm::ivec3( 0, 1, 0 ) );
+    const bool liquid_above = fluid_in_cell( above_block ) != LAST_BLOCK_ID;
+    // Sloped fluids sit lower than the source height — the surface lookup
+    // handles level heights and full columns, falling back to WATER_HEIGHT
+    // for non-fluid cells.
+    const double surface_height = static_cast<double>( body_block_pos.y ) + ( body_in_liquid ? fluid_surface_height( state.world, body_block_pos ) : WATER_HEIGHT );
+    const bool swimming = !state.input.player_flying && body_in_liquid && ( liquid_above || body_center.y < surface_height );
+    // Wading: feet in a liquid but body above the surface (e.g. 1-deep water).
+    const glm::ivec3 feet_block_pos = glm::ivec3( glm::round( state.camera.pos - glm::dvec3( 0.0, state.camera.eye_height - 0.05, 0.0 ) - glm::dvec3( 0.5 ) ) );
+    const BlockState feet_block = state.world.get_loaded_block( feet_block_pos );
+    const bool feet_in_liquid = fluid_in_cell( feet_block ) != LAST_BLOCK_ID;
+    const bool wading = !state.input.player_flying && !swimming && feet_in_liquid;
+    return { body_in_liquid, liquid_above, feet_in_liquid, surface_height, swimming, wading };
+}
+
 void RepGame::process_movement( ) {
     PROFILE_SCOPE( "player_movement" );
 
@@ -109,32 +141,9 @@ void RepGame::process_movement( ) {
     bool player_flying = globalGameState.input.player_flying;
     bool player_sprinting = globalGameState.input.player_sprinting;
 
-    // Swimming engages only when the body center is *below the surface plane*
-    // of a liquid block — water tops out at WATER_HEIGHT within its block, so
-    // in 1-deep water the center sits above the surface and the player wades
-    // (slowed walk, normal jump) instead of swimming. camera.pos is the eye;
-    // feet are eye_height below it. The swim check uses the STANDING body
-    // center (feet + PLAYER_HEIGHT/2) so it is pose-independent — a crouched
-    // player dipping their actual center below the surface must not flip into
-    // swimming, which would cancel the sneak and oscillate every tick.
-    const double body_center_y = globalGameState.camera.pos.y - globalGameState.camera.eye_height + PLAYER_HEIGHT / 2.0;
-    const glm::dvec3 body_center( globalGameState.camera.pos.x, body_center_y, globalGameState.camera.pos.z );
-    const glm::ivec3 body_block_pos = glm::ivec3( glm::round( body_center - glm::dvec3( 0.5 ) ) );
-    const BlockState body_block = globalGameState.world.get_loaded_block( body_block_pos );
-    const bool body_in_liquid = body_block.id < LAST_BLOCK_ID && block_definition_get_definition( body_block.id )->flows != 0;
-    // A water block is only partially full when it's the surface: if the block
-    // above is also liquid, the column fills it completely.
-    const BlockState above_block = globalGameState.world.get_loaded_block( body_block_pos + glm::ivec3( 0, 1, 0 ) );
-    const bool liquid_above = above_block.id < LAST_BLOCK_ID && block_definition_get_definition( above_block.id )->flows != 0;
-    // Sloped fluids sit lower than the source height — the surface lookup
-    // handles level heights and full columns, falling back to WATER_HEIGHT
-    // for non-fluid cells.
-    const double surface_height = static_cast<double>( body_block_pos.y ) + ( body_in_liquid ? fluid_surface_height( globalGameState.world, body_block_pos ) : WATER_HEIGHT );
-    const bool player_swimming = !player_flying && body_in_liquid && ( liquid_above || body_center.y < surface_height );
-    // Wading: feet in a liquid but body above the surface (e.g. 1-deep water).
-    const glm::ivec3 feet_block_pos = glm::ivec3( glm::round( globalGameState.camera.pos - glm::dvec3( 0.0, globalGameState.camera.eye_height - 0.05, 0.0 ) - glm::dvec3( 0.5 ) ) );
-    const BlockState feet_block = globalGameState.world.get_loaded_block( feet_block_pos );
-    const bool player_wading = !player_flying && !player_swimming && feet_block.id < LAST_BLOCK_ID && block_definition_get_definition( feet_block.id )->flows != 0;
+    const PlayerLiquidContact liquid_contact = repgame_player_liquid_contact( globalGameState );
+    const bool player_swimming = liquid_contact.swimming;
+    const bool player_wading = liquid_contact.wading;
 
     // Climbing (ladders): the player is "on a ladder" while the body AABB
     // overlaps a cell holding a climbable block. The check uses the standing
@@ -445,10 +454,12 @@ void RepGame::process_movement( ) {
         static long last_swim_tick = -1000;
         static long last_liquid_tick = -1000;
         const double feet_y = globalGameState.camera.pos.y - globalGameState.camera.eye_height;
+        const double body_center_y_now = feet_y + PLAYER_HEIGHT / 2.0;
+        const glm::dvec3 body_center_now( globalGameState.camera.pos.x, body_center_y_now, globalGameState.camera.pos.z );
         const BlockState feet_block_now = globalGameState.world.get_loaded_block( glm::ivec3( glm::round( glm::dvec3( globalGameState.camera.pos.x, feet_y + 0.05, globalGameState.camera.pos.z ) - 0.5 ) ) );
-        const BlockState body_block_now = globalGameState.world.get_loaded_block( glm::ivec3( glm::round( body_center - 0.5 ) ) );
-        const bool feet_in_liquid = feet_block_now.id < LAST_BLOCK_ID && block_definition_get_definition( feet_block_now.id )->flows != 0;
-        const bool body_in_liquid_now = body_block_now.id < LAST_BLOCK_ID && block_definition_get_definition( body_block_now.id )->flows != 0;
+        const BlockState body_block_now = globalGameState.world.get_loaded_block( glm::ivec3( glm::round( body_center_now - 0.5 ) ) );
+        const bool feet_in_liquid = fluid_in_cell( feet_block_now ) != LAST_BLOCK_ID;
+        const bool body_in_liquid_now = fluid_in_cell( body_block_now ) != LAST_BLOCK_ID;
         const bool in_liquid = ( feet_in_liquid || body_in_liquid_now ) && !player_flying && !globalGameState.input.no_clip;
         // Unloaded chunks read as LAST_BLOCK_ID: skip until they load, and take
         // the first loaded sample silently so spawning underwater doesn't splash.

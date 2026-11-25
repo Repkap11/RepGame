@@ -95,6 +95,64 @@ int test_sneak( ) {
     return failures;
 }
 
+// Waterlogged cells are liquid for player movement: a one-cell-deep
+// waterlogged seagrass cell wades exactly like one-cell-deep water, and a
+// liquid cell above it engages swimming. `repgame_player_liquid_contact` is
+// the classifier process_movement consumes for the speed/gravity branches.
+int test_waterlogged_movement( ) {
+    if ( block_definitions == nullptr ) {
+        block_definitions_initilize_definitions( nullptr );
+    }
+    RepGameState &gs = *new RepGameState( );
+    gs.tick_number = 0;
+    gs.camera.pos = glm::dvec3( 0, 0, 0 );
+    gs.input.player_flying = 0;
+    test_setup_world( gs.world );
+    World &world = gs.world;
+
+    const BlockState stone = { STONE, 0, 0, STONE, 0 };
+    for ( int x = 10; x <= 12; x++ ) {
+        for ( int z = 10; z <= 12; z++ ) {
+            world.set_loaded_block( glm::ivec3( x, 10, z ), stone );
+        }
+    }
+    const glm::ivec3 cell( 11, 11, 11 );
+    // Feet rest on the y=10 floor's top plane (y=11), so both the feet and
+    // standing-body-center samples land in the waterlogged cell at y=11.
+    gs.camera.pos = glm::dvec3( 11.5, 11.0 + PLAYER_EYE_HEIGHT, 11.5 );
+
+    int failures = 0;
+    auto check_bool = [ & ]( const char *name, bool cond ) {
+        pr_test( "  %-55s %s", name, cond ? "PASS" : "FAIL" );
+        if ( !cond ) {
+            failures++;
+        }
+    };
+
+    world.set_loaded_block( cell, { SEAGRASS, 0, 0, SEAGRASS, 0 } );
+    const PlayerLiquidContact dry = repgame_player_liquid_contact( gs );
+    check_bool( "waterlogged movement: dry seagrass is not liquid", !dry.body_in_liquid && !dry.feet_in_liquid && !dry.wading && !dry.swimming );
+
+    world.set_loaded_block( cell, { WATER, 0, 0, WATER, 0 } ); // waterlogs the seagrass
+    const PlayerLiquidContact wet = repgame_player_liquid_contact( gs );
+    world.set_loaded_block( cell + glm::ivec3( 1, 0, 0 ), { WATER, 0, 0, WATER, 0 } );
+    gs.camera.pos.x = 12.5;
+    const PlayerLiquidContact plain_water = repgame_player_liquid_contact( gs );
+    gs.camera.pos.x = 11.5;
+    check_bool( "waterlogged movement: wet seagrass is body liquid", wet.body_in_liquid );
+    check_bool( "waterlogged movement: wet seagrass is feet liquid", wet.feet_in_liquid );
+    check_bool( "waterlogged movement: one deep cell wades", wet.wading && !wet.swimming );
+    check_bool( "waterlogged movement: matches plain water wading",
+                wet.body_in_liquid == plain_water.body_in_liquid && wet.feet_in_liquid == plain_water.feet_in_liquid &&
+                    wet.wading == plain_water.wading && wet.swimming == plain_water.swimming &&
+                    fabs( wet.surface_height - plain_water.surface_height ) < 1e-6 );
+
+    world.set_loaded_block( cell + glm::ivec3( 0, 1, 0 ), { WATER, 0, 0, WATER, 0 } );
+    const PlayerLiquidContact submerged = repgame_player_liquid_contact( gs );
+    check_bool( "waterlogged movement: liquid above engages swimming", submerged.liquid_above && submerged.swimming && !submerged.wading );
+    return failures;
+}
+
 // Torch pick box (torch_pick_shape): 4px wide on x/z so torches are easier to
 // target than the 2px drawn stick; wall mounts (rotation 4-7) hug their wall.
 // Rays are cast horizontally at the stick's mid-height.

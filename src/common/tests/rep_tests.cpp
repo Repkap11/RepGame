@@ -35,6 +35,7 @@ constexpr Test all_tests[] = {  //
     MK_TEST( ray_face_neighbor ), //
     MK_TEST( player_placement_valid ), //
     MK_TEST( sneak ),           //
+    MK_TEST( waterlogged_movement ), //
     MK_TEST( climb ),           //
     MK_TEST( scaffolding ),     //
     MK_TEST( end_portal_frame ), //
