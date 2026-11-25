@@ -228,9 +228,10 @@ bool repgame_fire_arrow( RepGameState &state );
 bool repgame_throw_ender_pearl( RepGameState &state );
 
 // Teleport the local player so their feet land at `feet_target` after a
-// thrown ender pearl impacts. `hit_normal` (when nonzero) is the impacted
-// block face normal and guides depenetration; the jump snaps the render
-// interpolation origin and zeroes carried motion.
+// thrown ender pearl impacts, dismounting any ridden vehicle first.
+// `hit_normal` (when nonzero) is the impacted block face normal and guides
+// depenetration; the jump snaps the render interpolation origin and zeroes
+// carried motion.
 void repgame_ender_pearl_teleport( RepGameState &state, const glm::dvec3 &feet_target, const glm::dvec3 &hit_normal );
 
 // Right-click with a food item held (item_food_heal > 0) and health below

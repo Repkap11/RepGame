@@ -180,9 +180,10 @@ Thrown ender pearls (`NET_ARROW_FLAG_ENDER_PEARL`, spawned by
 never stick, damage, or become pickupable: the first block or mob impact
 removes the pearl and emits an `ArrowTickOutput::pearl_lands` contact
 point plus hit-face normal. The throwing client turns that into a feet
-placement (`repgame_ender_pearl_teleport`), depenetrating along the
-contact normal on wall hits and zeroing fall/horizontal motion. A pearl
-renders as a camera-facing `ENDER_PEARL` billboard ~0.45 blocks wide.
+placement (`repgame_ender_pearl_teleport`), first dismounting any ridden
+vehicle, depenetrating along the contact normal on wall hits and zeroing
+fall/horizontal motion. A pearl renders as a camera-facing `ENDER_PEARL`
+billboard ~0.45 blocks wide.
 Only the original throwing client's locally spawned pearl can teleport
 its player — mirrors never simulate, and an adopted pearl whose thrower
 disconnected carries no teleport right.

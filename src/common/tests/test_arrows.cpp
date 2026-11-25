@@ -445,6 +445,36 @@ int test_arrows( ) {
         gs.game_mode = GameMode_Survival;
     }
 
+    // --- ender pearl teleport dismounts a ridden vehicle -------------------------
+    {
+        const struct {
+            VehicleType type;
+            const char *name;
+        } cases[] = {
+            { VEHICLE_MINECART, "minecart" },
+            { VEHICLE_OAK_BOAT, "boat" },
+        };
+        for ( size_t i = 0; i < sizeof( cases ) / sizeof( cases[ 0 ] ); i++ ) {
+            world.vehicles.cleanup( );
+            const uint32_t vehicle_id = world.vehicles.spawn( cases[ i ].type, glm::dvec3( 4.5, 20.0, 4.5 ), 0.0f );
+            char name[ 96 ];
+            snprintf( name, sizeof( name ), "pearl vehicle: %s mount", cases[ i ].name );
+            check_bool( name, repgame_vehicle_mount( gs, vehicle_id ) && gs.camera.riding_vehicle == vehicle_id );
+
+            const glm::dvec3 feet_target( 20.5, 21.0, 20.5 );
+            repgame_ender_pearl_teleport( gs, feet_target, glm::dvec3( 0.0 ) );
+            snprintf( name, sizeof( name ), "pearl vehicle: %s teleport dismounts", cases[ i ].name );
+            check_bool( name, gs.camera.riding_vehicle == 0 );
+            const glm::dvec3 teleported = gs.camera.pos;
+            repgame_vehicle_ride_follow( gs );
+            snprintf( name, sizeof( name ), "pearl vehicle: %s follow does not snap back", cases[ i ].name );
+            check_bool( name, gs.camera.pos == teleported );
+            gs.camera.riding_vehicle = 0; // keep the next case independent when a regression fails
+        }
+        world.vehicles.cleanup( );
+        gs.camera.riding_vehicle = 0;
+    }
+
     // --- multiplayer: mirror spawn/state/remove, transfer, disconnect -------------
     {
         Multiplayer mp;

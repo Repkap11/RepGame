@@ -76,6 +76,11 @@ bool repgame_throw_ender_pearl( RepGameState &state ) {
 // the body when the pearl ended flush against a wall/ceiling. Motion state
 // is zeroed like other teleports so the jump doesn't carry velocity across.
 void repgame_ender_pearl_teleport( RepGameState &state, const glm::dvec3 &feet_target, const glm::dvec3 &hit_normal ) {
+    if ( state.camera.riding_vehicle != 0 ) {
+        // A pearl yanks the player out of the seat. Otherwise the next
+        // vehicle follow would snap the camera back to the boat/cart.
+        repgame_vehicle_dismount( state );
+    }
     glm::dvec3 eye( feet_target.x, feet_target.y + state.camera.eye_height, feet_target.z );
     if ( Collision::collides_at( state.world, eye, state.camera.player_height, state.camera.eye_height ) ) {
         bool resolved = false;
