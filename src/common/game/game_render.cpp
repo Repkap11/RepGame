@@ -114,7 +114,6 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
         0, 0, 0, 1                            //
     );
 
-    globalGameState.multiplayer.process_events( globalGameState );
     // In capture mode the pinned view owns render_pos; send the unsneaked
     // eye height consistently with the rest of the packet.
     const float send_eye_height = run_policy().capture.enabled ? static_cast<float>( globalGameState.camera.eye_height )

@@ -51,6 +51,8 @@ void RepGame::tick( ) {
     // Snapshot the camera transform as it was at the end of the previous tick, so the
     // render loop can interpolate between this and the freshly-computed transform below.
     globalGameState.camera.snapshot_prev( );
+    // Inbound network state is simulation input: pump it only at tick
+    // ownership boundaries, before block updates and selection raycasts.
     globalGameState.multiplayer.process_events( globalGameState );
     process_hotbar_scroll( );
     // Apply pending block updates before recomputing the selection so the
