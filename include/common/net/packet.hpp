@@ -54,7 +54,10 @@ static constexpr uint32_t NET_MAGIC = 0x52475054u; // 'R','G','P','T' little-end
 // reworked-generator overworld terrain instead of empty filler, and both
 // generators are always compiled — the 0x80 generator-selection bit is
 // retired (v23's 0x80/23 and 23 peers both produce a different base).
-static constexpr uint8_t NET_PROTOCOL_VERSION = 24;
+// v25 = BlockState wire serialization gains a piston_extended byte
+// (PacketWriter::write_block_state): a v24 peer would desync every
+// subsequent field in a multi-state packet.
+static constexpr uint8_t NET_PROTOCOL_VERSION = 25;
 // Largest payload we will accept. Chunk diffs dominate; a chunk can have at
 // most CHUNK_BLOCK_SIZE (~35k) diffs, each ~12 bytes -> ~420KB. Round up.
 static constexpr uint32_t NET_MAX_PAYLOAD_LEN = 1u << 20; // 1 MiB
@@ -483,7 +486,7 @@ struct NetEntityRecord {
     int32_t age_ticks = 0;
     int32_t pickup_delay = 0;
     uint32_t flags = 0;
-    BlockState block_state = { AIR, 0, 0, AIR, 0 };
+    BlockState block_state = { AIR, 0, 0, AIR, 0, 0 };
     int32_t fuse_ticks = 0;
 };
 void net_write_entity_record( PacketWriter &w, const NetEntityRecord &rec );

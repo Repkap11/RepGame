@@ -178,7 +178,7 @@ static int collision_boxes_for_state_impl( World *world, const glm::dvec3 &origi
         }
         return num_boxes;
     }
-    const bool piston_extended = block->is_piston && blockState.current_redstone_power > 0;
+    const bool piston_extended = block->is_piston && blockState.piston_extended != 0;
     if ( block->is_piston_head || piston_extended ) {
         // Plate + arm shaft (head cell) or recessed body + throat stub
         // (extended base) — the same boxes the mesher emits, so the gap

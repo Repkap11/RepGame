@@ -368,9 +368,11 @@ typedef struct {
     // mechanism re-emitting power of its own, so their stored level is capped
     // at 1 in BlockNextToChangeEvent.
     bool is_redstone_mechanism;
-    // Piston base: current_redstone_power > 0 means extended. rotation encodes
-    // the head direction: 0=+z(front) 1=-x(left) 2=-z(back) 3=+x(right)
-    // 4=+y(up) 5=-y(down).
+    // Piston base: current_redstone_power is the activation input; physical
+    // extension is the separate BlockState::piston_extended flag (a powered
+    // piston whose push is refused never extends). rotation encodes the head
+    // direction: 0=+z(front) 1=-x(left) 2=-z(back) 3=+x(right) 4=+y(up)
+    // 5=-y(down).
     bool is_piston;
     bool is_sticky_piston;
     // Internal cell block placed in front of an extended piston. Raycast-
@@ -412,10 +414,40 @@ struct __attribute__( ( packed ) ) BlockState {
     // This cell also contains water: the block was placed/generated into a
     // water cell and the block type is waterloggable. Set by Chunk::set_block.
     unsigned char waterlogged;
+    // Piston bases only: the arm/head is physically out. This is MC's
+    // `extended` blockstate — independent of current_redstone_power (the
+    // activation input): a powered piston whose push is refused (push
+    // limit, immovable block, unloaded cell) stays piston_extended=0 and
+    // keeps the retracted body model/collision. PistonEvent sets it when an
+    // extension actually starts and clears it on retraction. It round-trips
+    // through the hot cell's BLOCK_CELL_POWERED bit (repurposed for piston
+    // ids — meshing only ever wanted extension there, and pistons emit no
+    // light), so it needs no extras entry and no extra storage.
+    // In-class zero default so the many 5-field aggregate initializers stay
+    // valid without tripping -Wmissing-field-initializers; memset/memcpy
+    // load paths overwrite it regardless.
+    unsigned char piston_extended = 0;
 };
 
-static BlockState BLOCK_STATE_AIR = { AIR, BLOCK_ROTATE_0, 0, AIR, 0 };
-static BlockState BLOCK_STATE_LAST_BLOCK_ID = { LAST_BLOCK_ID, BLOCK_ROTATE_0, 0, LAST_BLOCK_ID, 0 };
+// True for the two piston base ids — the only blocks whose hot-cell powered
+// bit carries physical extension instead of activation. Hardcoded on the
+// stable ids (block ids never renumber) because this leaf header can't
+// consult the definition table.
+static inline bool block_id_is_piston_base( const BlockID id ) {
+    return id == PISTON || id == STICKY_PISTON;
+}
+
+// The "powered" input mesh coverage tests (mesh_face_seethrough) expect for
+// a cell in the hot array: activation power for everything except piston
+// bases, where it is physical extension. CPU-side consumers holding a full
+// BlockState must use this rather than current_redstone_power != 0 so they
+// agree with the GPU/HIP/WGSL passes that only see the hot bit.
+static inline int block_state_mesh_powered( const BlockState &s ) {
+    return block_id_is_piston_base( s.id ) ? s.piston_extended != 0 : s.current_redstone_power != 0;
+}
+
+static BlockState BLOCK_STATE_AIR = { AIR, BLOCK_ROTATE_0, 0, AIR, 0, 0 };
+static BlockState BLOCK_STATE_LAST_BLOCK_ID = { LAST_BLOCK_ID, BLOCK_ROTATE_0, 0, LAST_BLOCK_ID, 0, 0 };
 
 // One inventory stack. Used by the hotbar, survival/creative inventories,
 // chest contents, player.dat, and the chest wire protocol — lives here so
@@ -430,7 +462,7 @@ typedef struct __attribute__( ( packed ) ) {
 static inline bool BlockStates_equal( const BlockState &a, const BlockState &b ) {
     // Memcmp DOESN'T work, since there can be space inbetween the two structs!
     // return !memcmp( &a, &b, sizeof( BlockState ) );
-    return a.id == b.id && a.display_id == b.display_id && a.rotation == b.rotation && a.current_redstone_power == b.current_redstone_power && a.waterlogged == b.waterlogged;
+    return a.id == b.id && a.display_id == b.display_id && a.rotation == b.rotation && a.current_redstone_power == b.current_redstone_power && a.waterlogged == b.waterlogged && a.piston_extended == b.piston_extended;
 }
 
 // ---- Split per-cell chunk storage -----------------------------------------
@@ -440,7 +472,9 @@ static inline bool BlockStates_equal( const BlockState &a, const BlockState &b )
 //   cells[i]  (BlockCell, u16): bits [0:10] = BlockID, bits [11:13] =
 //             rotation (0-7, covering BLOCK_ROTATE_* and attachment
 //             rotations), bit 14 = powered (power > 0 — the mesh visibility
-//             pass only needs power as a boolean), bit 15 = waterlogged.
+//             pass only needs power as a boolean; for piston bases it
+//             carries piston_extended instead, which is all meshing ever
+//             wanted there — pistons emit no light), bit 15 = waterlogged.
 //             This is the hot array — terrain gen, lighting opacity scans,
 //             and the mesh visibility pass stream only this word per cell;
 //             the GPU mesh kernel consumes cells alone and extras are never
@@ -510,10 +544,15 @@ static inline BlockExtra block_state_pack_extra( const BlockState &s ) {
 // chunk has no extras array (all-canonical) or the cell is canonical.
 static inline BlockState block_state_unpack( const BlockCell cell, const BlockExtra *extra ) {
     const BlockID id = block_cell_id( cell );
-    BlockState s = { id, block_cell_rotation( cell ), 0, id, block_cell_waterlogged( cell ) };
+    BlockState s = { id, block_cell_rotation( cell ), 0, id, block_cell_waterlogged( cell ), 0 };
     if ( extra ) {
         s.current_redstone_power = extra->redstone_power;
         s.display_id = static_cast<BlockID>( extra->display_id );
+    }
+    // Piston bases: the hot bit is the physical extension flag, not power —
+    // activation power still comes from extras like everything else.
+    if ( block_id_is_piston_base( id ) ) {
+        s.piston_extended = block_cell_powered( cell ) != 0;
     }
     return s;
 }

@@ -228,7 +228,7 @@ void FluidUpdateEvent::performAction( RepGameState &repGameState ) {
     bool can_down = fluid_fallable( fluid, below );
     // A lava cell over water turns the water to stone instead of spilling.
     if ( fluid == LAVA && fluid_in_cell( below ) == WATER ) {
-        queue_write( below_pos, { STONE, BLOCK_ROTATE_0, 0, STONE, 0 } );
+        queue_write( below_pos, { STONE, BLOCK_ROTATE_0, 0, STONE, 0, 0 } );
         can_down = false;
     }
     if ( can_down ) {

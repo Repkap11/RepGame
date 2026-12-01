@@ -1295,7 +1295,7 @@ int test_chest_pair( ) {
     auto place = [ & ]( const glm::ivec3 &pos, const BlockState &block_state ) {
         gs.blockUpdateQueue.addBlockUpdate<PlayerBlockPlacedEvent>( gs.tick_number, pos, block_state, false );
     };
-    const BlockState chest0 = { CHEST, BLOCK_ROTATE_0, 0, CHEST, 0 };
+    const BlockState chest0 = { CHEST, BLOCK_ROTATE_0, 0, CHEST, 0, 0 };
     const BlockState chest1 = { CHEST, BLOCK_ROTATE_90, 0, CHEST, 0 };
 
     // --- Merge, both directions of the lateral axis (yaw 0: left is -x) ---

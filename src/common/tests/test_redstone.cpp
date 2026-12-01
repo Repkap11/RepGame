@@ -1047,6 +1047,13 @@ int test_piston( ) {
     test_run_redstone_ticks( gs, 3 );
     failures += check_id( world, "piston: head landed", glm::ivec3( 5, 11, 6 ), PISTON_ARM_COLLISION );
     failures += check_id( world, "piston: pushed stone landed", glm::ivec3( 5, 11, 7 ), STONE );
+    // Physical extension is tracked separately from activation power: the
+    // landed base carries piston_extended=1 (round-tripped through the hot
+    // cell bit), which is what rendering/collision key on.
+    {
+        const BlockState ext_base = world.get_loaded_block( glm::ivec3( 5, 11, 5 ) );
+        check_bool( "piston: extended base carries piston_extended", ext_base.id == PISTON && ext_base.piston_extended != 0 && ext_base.current_redstone_power > 0 );
+    }
     check_bool( "piston: no movers after landing", piston_body_count( ) == 0 );
     check_bool( "piston: side table drained", gs.piston_moves.empty( ) );
     check_bool( "piston: no orphan MOVING_PISTON cells", moving_count( ) == 0 );
@@ -1073,6 +1080,7 @@ int test_piston( ) {
     test_run_redstone_ticks( gs, 3 );
     const BlockState landed_base = world.get_loaded_block( glm::ivec3( 5, 11, 5 ) );
     check_bool( "piston: base landed as unpowered piston", landed_base.id == PISTON && landed_base.current_redstone_power == 0 );
+    check_bool( "piston: retracted base cleared piston_extended", landed_base.piston_extended == 0 );
     failures += check_id( world, "piston: retracted head cell is AIR", glm::ivec3( 5, 11, 6 ), AIR );
     check_bool( "piston: plain retract left no orphans", moving_count( ) == 0 && gs.piston_moves.empty( ) );
     // Head-slide movers have no table entry and only expire in bodies.tick —
@@ -1169,6 +1177,55 @@ int test_piston( ) {
     world.set_loaded_block( glm::ivec3( 17, 11, 5 ), { MOVING_PISTON, 0, 0, GOLD_BLOCK, 0 } );
     piston_land_cell( gs, glm::ivec3( 17, 11, 5 ) );
     failures += check_id( world, "piston: orphan MOVING_PISTON landed via fallback", glm::ivec3( 17, 11, 5 ), GOLD_BLOCK );
+
+    // --- push limit: a refused push never flips the base into the extended ----
+    // model. Piston at (28,11,5) faces +z with 13 movable stones ahead — one
+    // more than PISTON_PUSH_LIMIT. Powering it stores activation power=1 but
+    // must neither create a head nor set piston_extended, and the base must
+    // keep the retracted body model/collision (the reported bug: the body
+    // used to convert to the extended head texture on power alone).
+    // Retract-head movers from the scenarios above only expire in bodies.tick
+    // — drain them so the refused-push body count starts clean.
+    world.bodies.tick( gs );
+    place( glm::ivec3( 28, 11, 5 ), { PISTON, 0, 0, PISTON, 0 } );
+    for ( int i = 1; i <= 13; i++ ) {
+        world.set_loaded_block( glm::ivec3( 28, 11, 5 + i ), stone );
+    }
+    test_run_redstone_ticks( gs, 2 );
+    place( glm::ivec3( 28, 11, 4 ), { REDSTONE_BLOCK, 0, 0, REDSTONE_BLOCK, 0 } );
+    test_run_redstone_ticks( gs, 4 );
+    const BlockState blocked_base = world.get_loaded_block( glm::ivec3( 28, 11, 5 ) );
+    check_bool( "piston: push-limited base still stores activation power", blocked_base.id == PISTON && blocked_base.current_redstone_power > 0 );
+    check_bool( "piston: push-limited base never extended", blocked_base.piston_extended == 0 );
+    failures += check_id( world, "piston: push-limited front cell untouched", glm::ivec3( 28, 11, 6 ), STONE );
+    check_bool( "piston: push limit spawned no mover bodies", piston_body_count( ) == 0 );
+    check_bool( "piston: push limit left no side-table entries", gs.piston_moves.empty( ) );
+
+    // The mesh-powered bit is extension for pistons, not activation: this is
+    // what every meshing backend sees in the hot cell.
+    BlockState ext_copy = blocked_base;
+    ext_copy.piston_extended = 1;
+    check_bool( "piston: mesh bit is extension not activation", block_state_mesh_powered( blocked_base ) == 0 && block_state_mesh_powered( ext_copy ) == 1 );
+    // The same powered-but-unextended state keeps the retracted full-size
+    // body texture; the extended variant only appears once the flag is set.
+    {
+        const Block *piston_def = block_definition_get_definition( PISTON );
+        auto adjusted = [ & ]( const BlockState &s ) {
+            BlockCoords coords = {};
+            coords.scale_x = piston_def->scale.x;
+            coords.scale_y = piston_def->scale.y;
+            coords.scale_z = piston_def->scale.z;
+            for ( int f = 0; f < NUM_FACES_IN_CUBE; f++ ) {
+                coords.face[ f ] = piston_def->textures[ f ];
+            }
+            block_adjust_coord_based_on_state( piston_def, &s, &coords );
+            return coords;
+        };
+        const BlockCoords retracted = adjusted( blocked_base );
+        check_bool( "piston: powered+blocked keeps retracted front texture", retracted.face[ FACE_FRONT ] == TEX_PISTON_TOP_NORMAL && retracted.scale_z == 16 );
+        const BlockCoords extended = adjusted( ext_copy );
+        check_bool( "piston: extended flag swaps to recessed model", extended.face[ FACE_FRONT ] == TEX_PISTON_FRONT_EXTENDED && extended.scale_z == 12 );
+    }
     return failures;
 }
 

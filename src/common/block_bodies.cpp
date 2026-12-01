@@ -264,7 +264,7 @@ uint32_t BlockBodies::spawn_primed_tnt( RepGameState &state, const glm::dvec3 &c
         this->next_id = 1;
     }
     b.kind = BODY_PRIMED_TNT;
-    b.state = { id, 0, 0, id, 0 };
+    b.state = { id, 0, 0, id, 0, 0 };
     b.mass = 1.0f;
     b.min = center - glm::dvec3( BODY_SIZE * 0.5 );
     b.prev_min = b.min;

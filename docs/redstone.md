@@ -228,6 +228,24 @@ movable cells until a free cell (air or `can_be_placed_in`) or a destroyable
 non-solid (broken into debris); unloaded cells and `piston_immovable`/
 powered-piston/head/`MOVING_PISTON` cells block the push.
 
+Physical extension is tracked separately from activation power in
+`BlockState::piston_extended` (MC's `extended` blockstate): the flag is set
+only when the push scan succeeds and the slide actually starts, and cleared
+on retraction. A powered piston whose push is refused — push limit,
+immovable block, unloaded cell — keeps `current_redstone_power` 1 but
+`piston_extended` 0, so it renders and collides as the retracted body with
+no head (before this split the extended look keyed off power alone, so a
+blocked piston still drew the recessed body and arm stub). Rendering,
+collision, raycast and selection all read `piston_extended` — CPU-side via
+`block_state_mesh_powered`, which returns extension for piston bases and
+activation power for everything else, matching the hot cell's
+`BLOCK_CELL_POWERED` bit the GPU mesh passes see (for piston ids the bit
+carries extension; pistons emit no light and their exact power is only ever
+the 0/1 activation in extras). Power-only writes
+(`PlayerBlockPlacedEvent`'s `state_update` path) carry a state snapshot
+from schedule time, so they merge the live cell's `piston_extended` rather
+than clobbering an extension that started after the write was queued.
+
 Each destination cell gets a `MOVING_PISTON` (id 243) placeholder — an
 invisible, `piston_immovable` block whose `display_id`/`rotation` encode the
 carried block as a fallback — while the full carried `BlockState` (so a

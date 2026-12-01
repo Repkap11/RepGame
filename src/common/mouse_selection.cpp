@@ -144,7 +144,7 @@ void MouseSelection::set_block( const World &world, const glm::ivec3 &pos, const
             return world.get_loaded_block( pos + glm::ivec3( dx, dy, dz ) );
         } );
         num_boxes = bars_boxes( mask, boxes );
-    } else if ( block->is_piston_head || ( block->is_piston && blockState.current_redstone_power > 0 ) ) {
+    } else if ( block->is_piston_head || ( block->is_piston && blockState.piston_extended != 0 ) ) {
         // The same two boxes the raycast hits and collision blocks with: a
         // head's plate + arm shaft, or an extended base's recessed body +
         // throat stub — world-space, so face_shift stays 0 below.

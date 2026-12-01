@@ -106,7 +106,7 @@ if ( visible != 0 ) {
         } else {
             face_vis = mesh_face_seethrough( block_next_to, next_to_power, next_to_rotation, opposing_face );
         }
-        // A powered piston base recesses its head-end face 4px inside the
+        // An extended piston base recesses its head-end face 4px inside the
         // cell — the throat the arm slides through. Boundary coverage by
         // the head-direction neighbor can't hide that interior face (the
         // throat stays open wherever a side neighbor doesn't cover), so it

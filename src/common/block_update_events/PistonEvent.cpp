@@ -191,6 +191,14 @@ void piston_update( RepGameState &repGameState, const glm::ivec3 &block_pos ) {
         }
 
         const BlockID head_id = base->is_sticky_piston ? STICKY_PISTON_ARM_COLLISION : PISTON_ARM_COLLISION;
+        // The push is physically happening: mark the base extended. This is
+        // the only place the flag is set — a powered piston whose scan
+        // returned above (push limit, immovable block, unloaded cell) keeps
+        // piston_extended=0 and therefore the retracted body model/collision
+        // even though current_redstone_power stays 1.
+        BlockState base_extended = base_state;
+        base_extended.piston_extended = 1;
+        piston_set_block( repGameState, block_pos, base_extended );
         // Shape snapshots before any writes — a destination MOVING_PISTON
         // would otherwise clobber a neighbour read for the next mover's
         // source cell.
@@ -236,12 +244,15 @@ void piston_update( RepGameState &repGameState, const glm::ivec3 &block_pos ) {
         }
         audio_play_sfx_gain( "piston_in", audio_distance_gain( glm::distance( repGameState.camera.pos, glm::dvec3( block_pos ) + 0.5 ) ) );
         // The base keeps drawing its extended model for the slide: the cell
-        // becomes MOVING_PISTON carrying the real (power-0) base state, and a
-        // stationary mover renders the powered (recessed) base until landing.
+        // becomes MOVING_PISTON carrying the retracted (power-0, extension-0)
+        // base state, and a stationary mover renders the extended (recessed)
+        // base until landing.
         BlockState extended = base_state;
-        extended.current_redstone_power = 1;
+        extended.piston_extended = 1;
         RepGameState::PistonMove base_move;
-        base_move.carried = base_state;
+        BlockState settled_base = base_state;
+        settled_base.piston_extended = 0;
+        base_move.carried = settled_base;
         base_move.base = block_pos;
         base_move.body_id = world.bodies.spawn_piston_mover( extended, block_pos, block_pos, start_gt, PISTON_MOVE_GT, piston_nb_air( extended ) );
         repGameState.piston_moves[ block_pos ] = base_move;

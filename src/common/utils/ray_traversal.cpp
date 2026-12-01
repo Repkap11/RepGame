@@ -245,7 +245,7 @@ static int contains_block( World &world, const glm::dvec3 &dir, const glm::dvec3
                           : pick_mode == 3   ? block_is_fluid( block ) && fluid_level( blockState ) == 0
                                              : false;
     const bool result = block->is_pickable || block->is_door || block_is_tall_plant( block ) || block->is_piston_head || block->is_bed || fluid_pick;
-    const bool piston_extended = block->is_piston && blockState.current_redstone_power > 0;
+    const bool piston_extended = block->is_piston && blockState.piston_extended != 0;
     if ( result && ( block->is_stairs || block->is_fence || block->is_wall || block->is_bars || block->is_piston_head || piston_extended || block->is_standing_sign || block->is_hanging_sign || block->is_lantern || block->is_lightning_rod || block->is_end_rod || block->is_end_portal_frame || block->is_lever || block->is_scaffolding || block_is_fire( blockID ) ) ) {
         // Pick against the block's real boxes — stairs use their collision
         // boxes (slab + step, with the neighbor-derived corner shape),
@@ -296,7 +296,7 @@ static int contains_block( World &world, const glm::dvec3 &dir, const glm::dvec3
             unsigned nmask = 0;
             if ( below.id != LAST_BLOCK_ID &&
                  ( block_definition_get_definition( below.id )->is_scaffolding ||
-                   !mesh_face_seethrough( mesh_def_table( )[ below.id ], below.current_redstone_power != 0, below.rotation,
+                   !mesh_face_seethrough( mesh_def_table( )[ below.id ], block_state_mesh_powered( below ), below.rotation,
                                           mesh_rotated_face( FACE_TOP, below.rotation ) ) ) ) {
                 nmask = 1u << FACE_BOTTOM;
             }

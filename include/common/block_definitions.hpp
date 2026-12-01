@@ -56,7 +56,7 @@ static inline BlockState block_state_normalize( const BlockState &cur, BlockStat
     } else {
         if ( state.id == AIR && cur.waterlogged ) {
             // Breaking a waterlogged block leaves the water behind.
-            state = { WATER, BLOCK_ROTATE_0, 0, WATER, 0 };
+            state = { WATER, BLOCK_ROTATE_0, 0, WATER, 0, 0 };
         }
         state.waterlogged = 0;
     }

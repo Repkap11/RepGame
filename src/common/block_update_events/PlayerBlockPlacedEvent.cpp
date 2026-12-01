@@ -365,8 +365,17 @@ void PlayerBlockPlacedEvent::performAction( RepGameState &repGameState ) {
     // verdict for removals that aren't breaks (eating the last slice). The
     // flag carries it to remote clients; debris_spawn gates the local burst.
     const bool debris_spawn = this->debris == BreakDebris::Spawn && !( this->blockState.id == WATER && current_block->waterloggable );
-    repGameState.world.set_loaded_block( this->block_pos, this->blockState );
-    repGameState.multiplayer.set_block( this->block_pos, this->blockState, debris_spawn ? 0 : NET_BU_FLAG_NO_DEBRIS );
+    BlockState write_state = this->blockState;
+    // A power-only update carries a state snapshot taken when the write was
+    // scheduled. Redstone power and physical piston extension are orthogonal,
+    // and duplicate power writes are common in a propagation wave — one
+    // queued before a piston extended but applying after must not reset the
+    // arm. Carry the live cell's extension flag for same-id power writes.
+    if ( this->state_update && write_state.id == current_block_state.id ) {
+        write_state.piston_extended = current_block_state.piston_extended;
+    }
+    repGameState.world.set_loaded_block( this->block_pos, write_state );
+    repGameState.multiplayer.set_block( this->block_pos, write_state, debris_spawn ? 0 : NET_BU_FLAG_NO_DEBRIS );
     // Removal writes requested drops (support loss in survival, natural leaf
     // decay in either mode, water popping a break-in-liquid block): the cell
     // held something real the write destroyed. Reading the partner cell live

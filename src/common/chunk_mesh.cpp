@@ -565,7 +565,7 @@ void Chunk::build_mesh( const BlockCell *cells, const BlockExtra *extras, const 
                         int block_can_mesh_y;
                         int block_can_mesh_z;
 
-                        if ( block->is_piston_head || ( block->is_piston && blockState.current_redstone_power > 0 ) ) {
+                        if ( block->is_piston_head || ( block->is_piston && blockState.piston_extended != 0 ) ) {
                             // Piston boxes depend on state, not just the def:
                             // a head plate is thin on its facing axis (the def
                             // is only the canonical front-facing plate — for

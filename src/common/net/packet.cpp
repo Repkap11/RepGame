@@ -81,13 +81,14 @@ void PacketWriter::write_bytes( const void *data, size_t len ) {
 void PacketWriter::write_block_state( const BlockState &bs ) {
     // Field-by-field; BlockState is { BlockID id; unsigned char rotation;
     // int current_redstone_power; BlockID display_id; unsigned char
-    // waterlogged; }. We serialize the logical fields, not the raw struct, so
-    // padding/endianness can't drift.
+    // waterlogged; unsigned char piston_extended; }. We serialize the logical
+    // fields, not the raw struct, so padding/endianness can't drift.
     write_u32( static_cast<uint32_t>( bs.id ) );
     write_u8( bs.rotation );
     write_i32( bs.current_redstone_power );
     write_u32( static_cast<uint32_t>( bs.display_id ) );
     write_u8( bs.waterlogged );
+    write_u8( bs.piston_extended );
 }
 
 // ---------------------------------------------------------------------------
@@ -178,6 +179,9 @@ bool PacketReader::read_block_state( BlockState &out ) {
     uint8_t waterlogged = 0;
     read_u8( waterlogged ); // older peers don't send it — absence means dry
     out.waterlogged = waterlogged;
+    uint8_t piston_extended = 0;
+    read_u8( piston_extended ); // older peers don't send it — absence means retracted
+    out.piston_extended = piston_extended;
     return true;
 }
 

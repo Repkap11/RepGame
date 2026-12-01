@@ -2,6 +2,8 @@
 
 #include <glm/glm.hpp>
 
+#include "common/block_types.hpp" // FACE_* cube-topology tags
+
 // Bedrock box-uv unwrap for a mob cube. Given the cube's (u, v) skin-pixel
 // corner and its (w, h, d) un-inflated size, returns the skin-pixel rect
 // (x, y, w, h) for the rendered cube face `face` (a FACE_* tag from

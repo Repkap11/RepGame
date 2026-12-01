@@ -1148,7 +1148,7 @@ void block_adjust_coord_based_on_state( const Block *block, const BlockState *bl
     }
 
     if ( block->is_piston ) {
-        const bool extended = blockState->current_redstone_power > 0;
+        const bool extended = blockState->piston_extended != 0;
         const unsigned char rot = blockState->rotation;
         if ( extended ) {
             // Extended: the body pulls back 4px from the head end so the throat

@@ -576,7 +576,9 @@ class Chunk {
     // map_storage.o (linked into the server without chunk.o) can use it.
     inline void store_state( const int index, const BlockState &s ) const {
         this->cell_version.fetch_add( 1u, std::memory_order_relaxed );
-        this->cells[ index ] = block_cell_pack( s.id, s.waterlogged, s.rotation, s.current_redstone_power != 0 );
+        // Piston bases pack physical extension into the hot powered bit
+        // (block_state_mesh_powered): activation power stays in extras.
+        this->cells[ index ] = block_cell_pack( s.id, s.waterlogged, s.rotation, block_state_mesh_powered( s ) );
         if ( this->extras == nullptr && !block_state_is_canonical( s ) ) {
             this->materialize_extras( );
         }

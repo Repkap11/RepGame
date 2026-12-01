@@ -45,7 +45,7 @@ static inline int fluid_level( const BlockState &s ) {
 
 // The canonical BlockState of a fluid cell: { fluid, level, 0, fluid, 0 }.
 static inline BlockState fluid_state( BlockID fluid, int level ) {
-    return { fluid, static_cast<unsigned char>( level ), 0, fluid, 0 };
+    return { fluid, static_cast<unsigned char>( level ), 0, fluid, 0, 0 };
 }
 
 // Render/sim height of a level cell in 1/64 units:

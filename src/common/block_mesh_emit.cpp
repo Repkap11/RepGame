@@ -111,7 +111,7 @@ static int emit_shape_boxes( const BlockEmitParams &p, BlockBox boxes[ FENCE_GAT
             if ( block_definition_get_definition( ncell.id )->is_scaffolding ) {
                 nmask |= 1u << side_dir[ d ][ 2 ];
             } else if ( p.cull_against_neighbors &&
-                        !mesh_face_seethrough( mesh_defs[ ncell.id ], ncell.current_redstone_power != 0, ncell.rotation,
+                        !mesh_face_seethrough( mesh_defs[ ncell.id ], block_state_mesh_powered( ncell ), ncell.rotation,
                                                mesh_rotated_face( OPPOSITE_FACE[ side_dir[ d ][ 2 ] ], ncell.rotation ) ) ) {
                 nmask |= 1u << side_dir[ d ][ 2 ];
             }
@@ -119,7 +119,7 @@ static int emit_shape_boxes( const BlockEmitParams &p, BlockBox boxes[ FENCE_GAT
         const BlockState &below_cell = p.nb.at( 0, -1, 0 );
         if ( block_definition_get_definition( below_cell.id )->is_scaffolding ||
              ( p.cull_against_neighbors &&
-               !mesh_face_seethrough( mesh_defs[ below_cell.id ], below_cell.current_redstone_power != 0, below_cell.rotation,
+               !mesh_face_seethrough( mesh_defs[ below_cell.id ], block_state_mesh_powered( below_cell ), below_cell.rotation,
                                       mesh_rotated_face( FACE_TOP, below_cell.rotation ) ) ) ) {
             nmask |= 1u << FACE_BOTTOM;
         }
@@ -138,7 +138,7 @@ static bool emit_redstone_orb( const BlockEmitParams &p ) {
     return p.state->display_id == REDSTONE_TORCH && p.state->current_redstone_power > 0;
 }
 static bool emit_piston_arm( const BlockEmitParams &p ) {
-    return p.block->is_piston_head || ( p.block->is_piston && p.state->current_redstone_power > 0 );
+    return p.block->is_piston_head || ( p.block->is_piston && p.state->piston_extended != 0 );
 }
 
 int block_emit_count( const BlockEmitParams &p, int *extra ) {
@@ -243,7 +243,7 @@ int block_emit_cell( const BlockEmitParams &p, const BlockEmitSink &sink ) {
             const BlockState &below_cell = p.nb.at( 0, -1, 0 );
             const int below_rot = below_cell.rotation;
             const int below_face = OPPOSITE_FACE[ mesh_rotated_face( FACE_BOTTOM, below_rot ) ];
-            if ( !mesh_face_seethrough( mesh_defs[ below_cell.id ], below_cell.current_redstone_power != 0,
+            if ( !mesh_face_seethrough( mesh_defs[ below_cell.id ], block_state_mesh_powered( below_cell ),
                                         below_rot, below_face ) ) {
                 blockCoord->packed_lighting[ FACE_BOTTOM ] = NO_LIGHT_NO_DRAW;
             }
@@ -512,7 +512,7 @@ int block_emit_cell( const BlockEmitParams &p, const BlockEmitSink &sink ) {
     // wooden shaft. Both caps are skipped: the head end
     // meets the head arm's skipped cap at the boundary,
     // the body end is coplanar with the recessed face.
-    if ( block->is_piston && blockState.current_redstone_power > 0 ) {
+    if ( block->is_piston && blockState.piston_extended != 0 ) {
         const int head_face = piston_head_face( blockState.rotation );
         const unsigned char yaw = blockState.rotation & 3;
         for ( int ax = 0; ax < size_x; ax++ ) {
@@ -633,7 +633,7 @@ int block_emit_cell( const BlockEmitParams &p, const BlockEmitSink &sink ) {
                 const BlockState &ncell = p.nb.at( 0, FACE_DIR_Y_OFFSETS[ f ], 0 );
                 const int nrot = ncell.rotation;
                 const int opposing_face = OPPOSITE_FACE[ mesh_rotated_face( f, nrot ) ];
-                if ( !mesh_face_seethrough( mesh_defs[ ncell.id ], ncell.current_redstone_power != 0, nrot, opposing_face ) ) {
+                if ( !mesh_face_seethrough( mesh_defs[ ncell.id ], block_state_mesh_powered( ncell ), nrot, opposing_face ) ) {
                     blockCoord->packed_lighting[ f ] = NO_LIGHT_NO_DRAW;
                 }
             }
@@ -794,7 +794,7 @@ int block_emit_cell( const BlockEmitParams &p, const BlockEmitSink &sink ) {
                 const BlockState &below_cell = p.nb.at( 0, -1, 0 );
                 const int below_rot = below_cell.rotation;
                 const int below_face = OPPOSITE_FACE[ mesh_rotated_face( FACE_BOTTOM, below_rot ) ];
-                if ( !mesh_face_seethrough( mesh_def_table( )[ below_cell.id ], below_cell.current_redstone_power != 0, below_rot, below_face ) ) {
+                if ( !mesh_face_seethrough( mesh_def_table( )[ below_cell.id ], block_state_mesh_powered( below_cell ), below_rot, below_face ) ) {
                     boxCoord->packed_lighting[ FACE_BOTTOM ] = NO_LIGHT_NO_DRAW;
                 }
             }
@@ -823,7 +823,7 @@ int block_emit_cell( const BlockEmitParams &p, const BlockEmitSink &sink ) {
                 const BlockState &mount_cell = p.nb.at( dir_x, dir_y, dir_z );
                 const int mount_rot = mount_cell.rotation;
                 const int mount_side = mesh_rotated_face( facing_face, mount_rot );
-                if ( !mesh_face_seethrough( mesh_def_table( )[ mount_cell.id ], mount_cell.current_redstone_power != 0, mount_rot, mount_side ) ) {
+                if ( !mesh_face_seethrough( mesh_def_table( )[ mount_cell.id ], block_state_mesh_powered( mount_cell ), mount_rot, mount_side ) ) {
                     boxCoord->packed_lighting[ buried_face ] = NO_LIGHT_NO_DRAW;
                 }
             }
@@ -838,7 +838,7 @@ int block_emit_cell( const BlockEmitParams &p, const BlockEmitSink &sink ) {
                     const BlockState &above_cell = p.nb.at( 0, 1, 0 );
                     const int above_rot = above_cell.rotation;
                     const int above_face = mesh_rotated_face( FACE_BOTTOM, above_rot );
-                    if ( !mesh_face_seethrough( mesh_def_table( )[ above_cell.id ], above_cell.current_redstone_power != 0, above_rot, above_face ) ) {
+                    if ( !mesh_face_seethrough( mesh_def_table( )[ above_cell.id ], block_state_mesh_powered( above_cell ), above_rot, above_face ) ) {
                         boxCoord->packed_lighting[ FACE_TOP ] = NO_LIGHT_NO_DRAW;
                     }
                 }

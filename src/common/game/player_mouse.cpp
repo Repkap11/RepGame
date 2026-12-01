@@ -520,7 +520,7 @@ void RepGame::process_mouse_events( ) {
                 const BlockState below = globalGameState.world.get_loaded_block( pos + glm::ivec3( 0, -1, 0 ) );
                 if ( cell.id != LAST_BLOCK_ID && block_definition_get_definition( cell.id )->can_be_placed_in && below.id != LAST_BLOCK_ID &&
                      block_definition_get_definition( below.id )->collides_with_player ) {
-                    change_block( 1, { FIRE, BLOCK_ROTATE_0, 0, FIRE, 0 } );
+                    change_block( 1, { FIRE, BLOCK_ROTATE_0, 0, FIRE, 0, 0 } );
                     audio_play_sfx( "fire_ignite" );
                     globalGameState.input.click_delay_right = 30;
                 }
