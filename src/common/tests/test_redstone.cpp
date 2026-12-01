@@ -773,22 +773,26 @@ int test_redstone_clock( ) {
     }
     check_bool( "clock: delay-3 write applied at the boundary", world.get_loaded_block( p3 ).id == STONE );
 
-    // --- dust stays fast ------------------------------------------------------
-    // A 10-dust line from a redstone block: ~1 hop per drain, so the far end
-    // is powered well inside 4 redstone ticks. The source goes down last so
-    // its neighbor wake recomputes the already-placed wire; the line avoids
-    // x=0, a chunk border where test-world writes are dropped.
+    // --- dust is instant ------------------------------------------------------
+    // A 10-dust line from a redstone block: the settle converges the wire in
+    // the source write's own drain, so the far end is lit before a single
+    // redstone tick elapses — and at exactly source-9 power, proving the
+    // per-hop decay is unchanged. The source goes down last so its settle
+    // recomputes the already-placed wire; the line avoids x=0, a chunk
+    // border where test-world writes are dropped.
     for ( int x = 11; x <= 19; x++ ) {
         place( glm::ivec3( x, 11, 20 ), { REDSTONE_WIRE_CROSS, 0, 0, REDSTONE_WIRE_CROSS, 0 } );
     }
+    test_run_game_ticks( gs, 10 );
     place( glm::ivec3( 10, 11, 20 ), { REDSTONE_BLOCK, 0, 0, REDSTONE_BLOCK, 0 } );
-    test_run_redstone_ticks( gs, 4 );
-    check_bool( "clock: 10-dust line lit within 4 gt", world.get_loaded_block( glm::ivec3( 19, 11, 20 ) ).current_redstone_power > 0 );
+    test_run_game_ticks( gs, 1 );
+    failures += check_power( world, "clock: 10-dust far end lit in its write's drain", glm::ivec3( 19, 11, 20 ), 6 );
 
     // --- torch: 2 gt ----------------------------------------------------------
     // Powering the stone under a torch turns it off 2 gt later. The rig sits
     // on the y=11 layer so the power source lands on an empty cell.
     place( glm::ivec3( 14, 11, 8 ), stone );
+    test_run_game_ticks( gs, 1 ); // the torch validates against a landed attachment — same-batch pop order is heap order
     place( glm::ivec3( 14, 12, 8 ), { REDSTONE_TORCH, 0, 0, REDSTONE_TORCH, 0 } );
     test_run_redstone_ticks( gs, 3 );
     failures += check_power( world, "clock: torch on before the edge", glm::ivec3( 14, 12, 8 ), 15 );
@@ -833,6 +837,7 @@ int test_redstone_clock( ) {
     // rot-0 buttons mount on the -z side, so each gets a stone behind it.
     auto button_release_gt = [ & ]( const glm::ivec3 &pos, const BlockState &button ) {
         place( pos + glm::ivec3( 0, 0, -1 ), stone );
+        test_run_game_ticks( gs, 1 ); // the button validates against a landed mount — same-batch pop order is heap order
         place( pos, button );
         test_run_redstone_ticks( gs, 2 );
         repgame_press_button( gs, pos );
@@ -1458,6 +1463,202 @@ int test_piston_entities( ) {
         check_bool( "piston push: falling block body is pushed", found_start && found_end && end_z - start_z > 0.2 );
         world.bodies.cleanup( );
     }
+
+    return failures;
+}
+
+// Dust propagation speed: characterization invariants that must hold under
+// BOTH the ripple and the instant engine (linear decay, the 15-hop range
+// limit, dark-after-source-removal, ring stability), followed by the
+// instant-propagation semantics themselves — wire power, weak power, shape
+// and piston extension all settle in the SAME drain as the write, while
+// torches keep their 2 gt gate delay.
+int test_dust_instant( ) {
+    if ( block_definitions == nullptr ) {
+        block_definitions_initilize_definitions( nullptr );
+    }
+    int failures = 0;
+    auto check_bool = [ & ]( const char *name, bool cond ) {
+        pr_test( "  %-55s %s", name, cond ? "PASS" : "FAIL" );
+        if ( !cond ) {
+            failures++;
+        }
+    };
+    RepGameState &gs = *new RepGameState( ); // leaked on purpose — see test_redstone
+    gs.tick_number = 0;
+    gs.camera.pos = glm::dvec3( 0, 0, 0 );
+    test_setup_world( gs.world );
+    World &world = gs.world;
+    const BlockState stone = { STONE, 0, 0, STONE, 0 };
+    const BlockState dust = { REDSTONE_WIRE_CROSS, 0, 0, REDSTONE_WIRE_CROSS, 0 };
+    const BlockState source = { REDSTONE_BLOCK, 0, 0, REDSTONE_BLOCK, 0 };
+    // Stone floor across the whole test area (y=10); rigs sit on y=11+.
+    for ( int x = 0; x < 32; x++ ) {
+        for ( int z = 0; z < 32; z++ ) {
+            world.set_loaded_block( glm::ivec3( x, 10, z ), stone );
+        }
+    }
+    auto place = [ & ]( const glm::ivec3 &pos, const BlockState &block_state ) {
+        gs.blockUpdateQueue.addBlockUpdate<PlayerBlockPlacedEvent>( gs.tick_number, pos, block_state, false );
+    };
+    auto power_at = [ & ]( const glm::ivec3 &pos ) {
+        return world.get_loaded_block( pos ).current_redstone_power;
+    };
+
+    // === Characterization: pass under ripple AND instant =====================
+    // A 15-cell wire at z=28, source at its x=5 end. After a generous settle
+    // the power decays linearly hop by hop and dies at range.
+    for ( int x = 6; x <= 20; x++ ) {
+        place( glm::ivec3( x, 11, 28 ), dust );
+    }
+    place( glm::ivec3( 5, 11, 28 ), source );
+    test_run_game_ticks( gs, 300 );
+    bool decay_ok = true;
+    for ( int x = 6; x <= 19; x++ ) {
+        decay_ok &= power_at( glm::ivec3( x, 11, 28 ) ) == 14 - ( x - 6 );
+    }
+    check_bool( "char: wire decays linearly 14..1 hop by hop", decay_ok );
+    check_bool( "char: power dead at hop 15", power_at( glm::ivec3( 20, 11, 28 ) ) == 0 );
+
+    // Source removal: the whole line settles dark — nothing latches.
+    place( glm::ivec3( 5, 11, 28 ), BLOCK_STATE_AIR );
+    test_run_game_ticks( gs, 300 );
+    bool dark_ok = true;
+    for ( int x = 6; x <= 20; x++ ) {
+        dark_ok &= power_at( glm::ivec3( x, 11, 28 ) ) == 0;
+    }
+    check_bool( "char: source removal settles the whole line dark", dark_ok );
+
+    // A closed dust ring with no source never lights; powered then unpowered
+    // it settles dark everywhere (loops can't hold themselves on).
+    const glm::ivec3 ring_cells[ 8 ] = {
+        glm::ivec3( 24, 11, 24 ), glm::ivec3( 25, 11, 24 ), glm::ivec3( 26, 11, 24 ), //
+        glm::ivec3( 24, 11, 25 ), glm::ivec3( 26, 11, 25 ),                           //
+        glm::ivec3( 24, 11, 26 ), glm::ivec3( 25, 11, 26 ), glm::ivec3( 26, 11, 26 ), //
+    };
+    for ( const glm::ivec3 &c : ring_cells ) {
+        place( c, dust );
+    }
+    test_run_game_ticks( gs, 60 );
+    bool ring_dark = true;
+    for ( const glm::ivec3 &c : ring_cells ) {
+        ring_dark &= power_at( c ) == 0;
+    }
+    check_bool( "char: sourceless ring never lights", ring_dark );
+    place( glm::ivec3( 24, 11, 23 ), source );
+    test_run_game_ticks( gs, 300 );
+    check_bool( "char: ring lights from a corner source", power_at( glm::ivec3( 26, 11, 26 ) ) > 0 );
+    place( glm::ivec3( 24, 11, 23 ), BLOCK_STATE_AIR );
+    test_run_game_ticks( gs, 300 );
+    ring_dark = true;
+    for ( const glm::ivec3 &c : ring_cells ) {
+        ring_dark &= power_at( c ) == 0;
+    }
+    check_bool( "char: ring settles dark, no latch", ring_dark );
+
+    // === Instant behavior: fails under the ripple engine =====================
+    // A fresh 15-cell wire at z=20. The wire is fully placed and settled
+    // first; then the source write lands and EVERYTHING must be settled
+    // after exactly one more drain — hop levels included.
+    for ( int x = 6; x <= 20; x++ ) {
+        place( glm::ivec3( x, 11, 20 ), dust );
+    }
+    test_run_game_ticks( gs, 10 );
+    place( glm::ivec3( 5, 11, 20 ), source );
+    test_run_game_ticks( gs, 1 );
+    bool instant_ok = power_at( glm::ivec3( 6, 11, 20 ) ) == 14 && power_at( glm::ivec3( 10, 11, 20 ) ) == 10 && power_at( glm::ivec3( 19, 11, 20 ) ) == 1;
+    check_bool( "instant: wire lit end-to-end after 1 drain", instant_ok );
+    check_bool( "instant: hop 15 dark after 1 drain", power_at( glm::ivec3( 20, 11, 20 ) ) == 0 );
+
+    // Un-powering is instant too: one drain after the AIR write the whole
+    // line is dark.
+    place( glm::ivec3( 5, 11, 20 ), BLOCK_STATE_AIR );
+    test_run_game_ticks( gs, 1 );
+    bool instant_dark = true;
+    for ( int x = 6; x <= 20; x++ ) {
+        instant_dark &= power_at( glm::ivec3( x, 11, 20 ) ) == 0;
+    }
+    check_bool( "instant: source removal darkens in 1 drain", instant_dark );
+
+    // Weak power chain: source -> 3 dust -> stone -> lamp. One drain after
+    // the source write, the stone is weakly powered and the lamp activated.
+    place( glm::ivec3( 6, 11, 8 ), dust );
+    place( glm::ivec3( 7, 11, 8 ), dust );
+    place( glm::ivec3( 8, 11, 8 ), dust );
+    place( glm::ivec3( 9, 11, 8 ), stone );
+    place( glm::ivec3( 9, 12, 8 ), { REDSTONE_LAMP, 0, 0, REDSTONE_LAMP, 0 } );
+    test_run_game_ticks( gs, 10 );
+    place( glm::ivec3( 5, 11, 8 ), source );
+    test_run_game_ticks( gs, 1 );
+    check_bool( "instant: dust chain powered in 1 drain", power_at( glm::ivec3( 8, 11, 8 ) ) == 12 );
+    check_bool( "instant: stone weakly powered in 1 drain", power_at( glm::ivec3( 9, 11, 8 ) ) == 1 );
+    check_bool( "instant: lamp activated in 1 drain", power_at( glm::ivec3( 9, 12, 8 ) ) == 1 );
+
+    // Piston edge: a piston facing +z beside the chain's end starts its move
+    // in the same drain — the destination cell shows MOVING_PISTON at once.
+    place( glm::ivec3( 10, 11, 8 ), { PISTON, 0, 0, PISTON, 0 } ); // faces +z
+    test_run_game_ticks( gs, 4 );
+    place( glm::ivec3( 5, 11, 8 ), BLOCK_STATE_AIR );
+    test_run_game_ticks( gs, 20 ); // retract + settle from the prior rig
+    place( glm::ivec3( 5, 11, 8 ), source );
+    test_run_game_ticks( gs, 1 );
+    check_bool( "instant: piston powered in 1 drain", power_at( glm::ivec3( 10, 11, 8 ) ) == 1 );
+    check_bool( "instant: piston move starts in 1 drain", world.get_loaded_block( glm::ivec3( 10, 11, 9 ) ).id == MOVING_PISTON );
+
+    // Torch gate: even with instant wire, the torch mounted on the weakly
+    // powered stone stays on until its 2 gt delay elapses. The torch is
+    // placed while the stone is dark so its pre-edge state is on.
+    place( glm::ivec3( 5, 11, 8 ), BLOCK_STATE_AIR );
+    test_run_game_ticks( gs, 20 ); // wire dark, piston retracted
+    place( glm::ivec3( 9, 12, 8 ), BLOCK_STATE_AIR ); // drop the lamp for a clean read
+    test_run_game_ticks( gs, 2 );                    // the AIR write lands before the torch placement validates
+    place( glm::ivec3( 9, 12, 8 ), { REDSTONE_TORCH, 0, 0, REDSTONE_TORCH, 0 } );
+    test_run_redstone_ticks( gs, 4 );
+    check_bool( "instant: torch on before the wire edge", power_at( glm::ivec3( 9, 12, 8 ) ) == 15 );
+    place( glm::ivec3( 5, 11, 8 ), source );
+    test_run_game_ticks( gs, 1 );
+    check_bool( "instant: wire powered but torch still on", power_at( glm::ivec3( 9, 11, 8 ) ) == 1 && power_at( glm::ivec3( 9, 12, 8 ) ) == 15 );
+    test_run_redstone_ticks( gs, 3 );
+    check_bool( "instant: torch off after its 2 gt delay", power_at( glm::ivec3( 9, 12, 8 ) ) == 0 );
+
+    // Isolated torch gate: same check but with no piston or other machinery
+    // anywhere near the wire's end — the torch's re-evaluation must be
+    // driven by the cascade write's own wake fanout, or it never turns off.
+    // (A rig with a piston beside it can pass vacuously: the piston's move
+    // writes wake the torch cell through an unrelated path.)
+    place( glm::ivec3( 6, 11, 4 ), dust );
+    place( glm::ivec3( 7, 11, 4 ), dust );
+    place( glm::ivec3( 8, 11, 4 ), dust );
+    place( glm::ivec3( 9, 11, 4 ), dust );
+    place( glm::ivec3( 10, 11, 4 ), dust );
+    place( glm::ivec3( 11, 11, 4 ), stone );
+    place( glm::ivec3( 11, 12, 4 ), { REDSTONE_TORCH, 0, 0, REDSTONE_TORCH, 0 } );
+    test_run_redstone_ticks( gs, 4 );
+    check_bool( "instant: isolated torch on before the edge", power_at( glm::ivec3( 11, 12, 4 ) ) == 15 );
+    place( glm::ivec3( 5, 11, 4 ), source );
+    test_run_game_ticks( gs, 1 );
+    check_bool( "instant: isolated stone weakly powered in 1 drain", power_at( glm::ivec3( 11, 11, 4 ) ) == 1 );
+    check_bool( "instant: isolated torch still on in 1 drain", power_at( glm::ivec3( 11, 12, 4 ) ) == 15 );
+    test_run_redstone_ticks( gs, 3 );
+    check_bool( "instant: isolated torch off after its 2 gt delay", power_at( glm::ivec3( 11, 12, 4 ) ) == 0 );
+
+    // A 20x20 dust plane terminates instantly: source at the corner, the
+    // cell 9 manhattan hops in is powered after a single drain.
+    for ( int x = 4; x <= 23; x++ ) {
+        for ( int z = 12; z <= 15; z++ ) {
+            place( glm::ivec3( x, 11, z ), dust );
+        }
+    }
+    for ( int x = 4; x <= 23; x++ ) {
+        for ( int z = 16; z <= 31; z++ ) {
+            place( glm::ivec3( x, 11, z ), dust );
+        }
+    }
+    test_run_game_ticks( gs, 10 );
+    place( glm::ivec3( 4, 11, 11 ), source );
+    test_run_game_ticks( gs, 1 );
+    check_bool( "instant: plane powered 9 hops in after 1 drain", power_at( glm::ivec3( 9, 11, 16 ) ) == 5 );
+    check_bool( "instant: plane corner lit after 1 drain", power_at( glm::ivec3( 4, 11, 12 ) ) == 14 );
 
     return failures;
 }

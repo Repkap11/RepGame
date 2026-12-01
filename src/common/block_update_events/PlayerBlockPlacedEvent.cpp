@@ -8,13 +8,10 @@
 #include "common/block_update_events/PistonEvent.hpp"
 #include "common/block_update_events/DoorEvent.hpp"
 #include "common/block_update_events/TntExplodeEvent.hpp"
+#include "common/block_update_events/redstone_settle.hpp"
 #include "common/break_drops.hpp"
 #include "common/chest.hpp"
 #include "common/constants_redstone.hpp"
-
-static float frand( ) {
-    return static_cast<float>( rand( ) ) / static_cast<float>( RAND_MAX );
-}
 
 PlayerBlockPlacedEvent::PlayerBlockPlacedEvent( long tick_number, const glm::ivec3 &offset, BlockState blockState, bool state_update, BreakDrops drops,
                                                 BreakDebris debris ) //
@@ -23,45 +20,16 @@ PlayerBlockPlacedEvent::PlayerBlockPlacedEvent( long tick_number, const glm::ive
 }
 
 void queue_neighbor_block_updates( RepGameState &state, const glm::ivec3 &pos ) {
-    World &world = state.world;
-    static const glm::ivec3 neighbor_offsets[ 6 ] = {
-        glm::ivec3( 0, 1, 0 ),  //
-        glm::ivec3( 0, -1, 0 ), //
-        glm::ivec3( 1, 0, 0 ),  //
-        glm::ivec3( -1, 0, 0 ), //
-        glm::ivec3( 0, 0, 1 ),  //
-        glm::ivec3( 0, 0, -1 ), //
-    };
-    for ( const glm::ivec3 &offset : neighbor_offsets ) {
-        schedule_block_update<BlockNextToChangeEvent>( state, 0, pos, offset );
-    }
-
-    // Also notify the dust cells diagonally away: dust at pos+horiz+up or
-    // pos+horiz+down may feed on pos or render a connection toward it. Each
-    // diagonal edge is gated by the corner cell between the two dusts — the
-    // cell above pos for the up-and-over edge, the side cell for the
-    // down-and-over edge — so only wake a diagonal dust while its corner is
-    // open. Missing a wake left dust stuck powered or dark beside glass.
-    const BlockState above_state = world.get_loaded_block( pos + glm::ivec3( 0, 1, 0 ) );
-    const bool corner_above_open = above_state.id == LAST_BLOCK_ID || !block_definition_get_definition( above_state.id )->is_solid;
-    const glm::ivec3 horiz_offsets[ 4 ] = {
-        glm::ivec3( 1, 0, 0 ),  //
-        glm::ivec3( -1, 0, 0 ), //
-        glm::ivec3( 0, 0, 1 ),  //
-        glm::ivec3( 0, 0, -1 ), //
-    };
-    for ( const glm::ivec3 &horiz : horiz_offsets ) {
-        const BlockState side_state = world.get_loaded_block( pos + horiz );
-        if ( side_state.id == LAST_BLOCK_ID ) {
-            continue;
-        }
-        const Block *side = block_definition_get_definition( side_state.id );
-        if ( corner_above_open ) {
-            schedule_block_update<BlockNextToChangeEvent>( state, 0, pos, horiz + glm::ivec3( 0, 1, 0 ) );
-        }
-        if ( !side->is_solid ) {
-            schedule_block_update<BlockNextToChangeEvent>( state, 0, pos, horiz + glm::ivec3( 0, -1, 0 ) );
-        }
+    // Every power-affecting write funnels through here, so this is where
+    // the drain-end settle picks up its seeds — redstone_settle converges
+    // the wire layer synchronously (docs/redstone.md) while the queued
+    // wakes below keep driving support/gravity/fluid/repeater checks and
+    // the torch delay path.
+    redstone_note_write( state, pos );
+    glm::ivec3 offsets[ 14 ];
+    const int count = redstone_wake_offsets( state.world, pos, offsets );
+    for ( int i = 0; i < count; i++ ) {
+        schedule_block_update<BlockNextToChangeEvent>( state, 0, pos, offsets[ i ] );
     }
 }
 
@@ -398,36 +366,8 @@ void PlayerBlockPlacedEvent::performAction( RepGameState &repGameState ) {
 
     queue_neighbor_block_updates( repGameState, this->block_pos );
 
-    // A door opens/closes on a change to the combined power of both halves —
-    // MC edge semantics: rising opens, falling closes, and a hand toggle in
-    // between survives until the next edge. Queued 1 game tick out so the
-    // new power state is visible; the event re-reads live state, so stale
-    // triggers are harmless.
-    if ( this->state_update && new_block->is_door && this->blockState.id == current_block_state.id ) {
-        const glm::ivec3 other_pos = this->block_pos + ( new_block->is_door_upper ? glm::ivec3( 0, -1, 0 ) : glm::ivec3( 0, 1, 0 ) );
-        const int other_power = repGameState.world.get_loaded_block( other_pos ).current_redstone_power;
-        const bool powered_before = current_block_state.current_redstone_power > 0 || other_power > 0;
-        const bool powered_after = this->blockState.current_redstone_power > 0 || other_power > 0;
-        if ( powered_before != powered_after ) {
-            const glm::ivec3 lower_pos = new_block->is_door_upper ? other_pos : this->block_pos;
-            schedule_redstone_update<DoorEvent>( repGameState, DOOR_DELAY_GT, lower_pos, DoorEvent::SYNC_POWER );
-        }
-    }
-    // A piston starts its move on the power edge's game tick — the slide
-    // itself takes PISTON_MOVE_GT before the blocks land. Runs inline, right
-    // after the new power state was written above: scheduling a delay-0
-    // event instead would leave the base showing its unpowered model for a
-    // drain on retraction. The event re-reads live state, so stale triggers
-    // are harmless.
-    if ( new_block->is_piston && ( current_block_state.current_redstone_power > 0 ) != ( this->blockState.current_redstone_power > 0 ) ) {
-        piston_update( repGameState, this->block_pos );
-    }
-
-    // TNT ignites on a rising power edge: tnt_ignite removes the block,
-    // spawns the primed (flashing) body with a small hop like MC, and
-    // queues the explosion for when its fuse ends.
-    if ( new_block->is_tnt && current_block_state.current_redstone_power == 0 && this->blockState.current_redstone_power > 0 ) {
-        const glm::vec3 hop( ( frand( ) - 0.5f ) * 0.6f, 1.5f, ( frand( ) - 0.5f ) * 0.6f );
-        tnt_ignite( repGameState, glm::vec3( this->block_pos ) + 0.5f, hop, TNT_FUSE_TICKS, new_block->is_inverse_tnt );
-    }
+    // Mechanism edge triggers (door sync, piston move start, TNT ignition)
+    // run inline after the write — shared with the settle's cascade writes
+    // so both paths trigger mechanisms identically.
+    repgame_redstone_edge_triggers( repGameState, this->block_pos, current_block_state, this->blockState, this->state_update );
 }

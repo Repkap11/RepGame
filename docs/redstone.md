@@ -1,13 +1,17 @@
 # Redstone, mechanisms & block events
 
-All delayed block behaviour — redstone power propagation, water spread,
-support checks, gravity releases, piston/door moves — runs through one
-scheduled-event system. There is no per-cell redstone sim: a block write
-wakes its neighbours, each neighbour recomputes its own state, and any
-change queues another write. Power levels live on the cells
-(`BlockState::current_redstone_power`, held in `Chunk::extras` when
-nonzero), so a chunk reload restores the whole powered network without
-replaying anything.
+Delayed block behaviour runs through two cooperating systems. Genuinely
+timed work — torch inversion, repeater delays, piston/door moves, button
+releases, water spread, support checks, gravity — runs through the
+scheduled-event queues. The wire layer — dust power/shape, weak and hard
+power in solids, mechanism activation — is different: those are pure
+functions of the connection graph plus the hard power sources, so they
+are settled **synchronously to their fixed point at the end of the drain
+the triggering write landed in** (`redstone_settle`, see below). Wire is
+instant, gates keep their delays — MC's computational shape. Power
+levels live on the cells (`BlockState::current_redstone_power`, held in
+`Chunk::extras` when nonzero), so a chunk reload restores the whole
+powered network without replaying anything.
 
 ## The two clocks
 
@@ -34,9 +38,32 @@ semantics:
 
 A delay of 0 therefore means "the next drain" on either clock: physics
 delay 0 fires next physics tick, redstone delay 0 fires on the next
-game-tick drain (which happens every physics tick, so dust stays at
-about two physics ticks per hop). Explicit delays on the redstone queue
-are what wait for game-tick boundaries.
+game-tick drain. Explicit delays on the redstone queue are what wait for
+game-tick boundaries.
+
+After both queue drains, `repgame_drain_block_updates` runs
+`redstone_settle` (`src/common/block_update_events/redstone_settle.cpp`):
+the wire-instant pass. Every power-affecting write funnels through
+`queue_neighbor_block_updates`, which seeds the written cell into
+`RepGameState::redstone_dirty_seeds`. The settle expands the seeds
+across the same wake-neighbour set the queued path uses
+(`redstone_wake_offsets` — 6 face neighbours plus the corner-gated
+diagonal dust cells), recomputes each cell through
+`recompute_cell_redstone_state` — the exact function `perform_checks`
+uses — and applies differing states in place (world write + relay +
+mechanism edge triggers), spreading to the changed cell's wake
+neighbours. Termination is change-driven: a cell only re-spreads when
+its state actually changed, and cells past the power-15 frontier never
+change, so no distance cap is needed (a hard iteration cap logs and
+bails as a pathology backstop). This is sound because the layer is
+acyclic within a drain: hard sources are invariant mid-drain (torches
+and repeaters only change through delayed queued writes), hard power in
+solids derives from sources, dust power derives from the connection
+graph plus hard power (`compute_dust_power` never reads other dust),
+weak power derives from dust, mechanism activation from all of it — so
+each cell has a unique target state and the worklist converges. Torches
+are explicitly skipped: their power stays on the 2 gt queued write,
+since an inverter with no delay would oscillate inside one drain.
 
 ## Scheduling
 
@@ -69,8 +96,8 @@ Which events wait on which clock:
 
 | Site | Clock | Delay |
 |---|---|---|
-| `perform_checks` merged power/display write | redstone | 0 |
-| ...same write when the affecting torch's power changes | redstone | `REDSTONE_TORCH_DELAY_GT` (2) |
+| Wire layer (dust/solid/mechanism power+shape) | settle | same drain |
+| `perform_checks` torch power write | redstone | `REDSTONE_TORCH_DELAY_GT` (2) |
 | `perform_checks` support kill (AIR write) | physics | 0 |
 | `FallingBlockEvent` | physics | 2 |
 | `LeafDecayEvent` | physics | jittered |
@@ -100,9 +127,11 @@ The event types live in `src/common/block_update_events/`:
   (`player_placement_valid`, `block_can_survive_at`), writes via
   `World::set_loaded_block` + `multiplayer.set_block`, then fans out
   `queue_neighbor_block_updates` — the 6 face neighbours plus the
-  diagonal dust cells whose corner gates them (see "Dust"). It also owns
-  the edge triggers: door power sync, piston extend/retract, TNT
-  ignition (see "Mechanisms").
+  diagonal dust cells whose corner gates them (see "Dust"). The edge
+  triggers — door power sync, piston extend/retract, TNT ignition (see
+  "Mechanisms") — run through `repgame_redstone_edge_triggers`, shared
+  with the settle's cascade writes so both paths trigger mechanisms
+  identically.
 - `BlockNextToChangeEvent(tick, pos, offset)` — "something changed at
   `pos`, re-evaluate `pos+offset`". `performAction` runs `perform_checks`
   in *both* directions: the neighbour re-derives its own state, and the
@@ -118,12 +147,14 @@ The event types live in `src/common/block_update_events/`:
 
 ## The power model
 
-`perform_checks` (`BlockNextToChangeEvent.cpp`) recomputes one cell's
-`current_redstone_power` from scratch on every neighbour update, merges
-it with the dust-shape recompute into a single `PlayerBlockPlacedEvent`
-state update, and only queues when the merged state differs — that's
-what terminates propagation (a ring settles when no recompute changes
-anything). MC's two power strengths map onto the stored level:
+`recompute_cell_redstone_state` (`BlockNextToChangeEvent.cpp`) recomputes
+one cell's `current_redstone_power` and wire shape from scratch against
+live neighbours, never reading the cell's own stored power. Two paths
+drive it: the drain-end settle applies it synchronously across the
+cascade (that's what converges propagation — a ring settles when no
+recompute changes anything), and the queued wake path
+(`perform_checks`) uses it for the torch delay write, the sole remaining
+queued power write. MC's two power strengths map onto the stored level:
 
 - **Hard (>1) power** is emitted by sources: `initial_redstone_power`
   blocks (redstone block — always emits at that level), powered redstone
@@ -158,8 +189,8 @@ so they never transmit), `is_torch`, `is_button`, `is_pressure_plate`,
 
 Dust is the only block whose *display* differs from its id:
 `display_id` is one of the `REDSTONE_WIRE_*` shapes (DOT, LINE_1/2,
-L_Q1-4, T_B/R/F/L, CROSS) recomputed in `perform_checks` from
-`connects_to_redstone_dust` neighbours plus the gated diagonals — dust
+L_Q1-4, T_B/R/F/L, CROSS) recomputed in `recompute_cell_redstone_state`
+from `connects_to_redstone_dust` neighbours plus the gated diagonals — dust
 climbs onto a solid side block while the corner cell above it is open,
 and drops through a non-solid side cell. `queue_neighbor_block_updates`
 wakes those same diagonal dust cells (an up-diagonal only while the
@@ -183,10 +214,12 @@ with dust in hand toggles a connected dust between CROSS and DOT
 power the block above, weakly power their other sides, and never power
 their attachment (rotation 0=below, 4..7=attached to a horizontal face).
 Their own power level is `0` when the attachment block is powered at all
-(weak or hard) — that's the inverter. State changes wait
-`REDSTONE_TORCH_DELAY_GT` (2 gt): when a neighbour write lands on a cell
-whose update was triggered by a torch's own power change, `perform_checks`
-queues the merged write at that delay instead of 0.
+(weak or hard) — that's the inverter. Torches are the one wire-layer
+cell the settle never writes: their state change waits
+`REDSTONE_TORCH_DELAY_GT` (2 gt) through `perform_checks`' queued write,
+because an inverter needs a real delay or feedback loops would oscillate
+inside a single drain. The wire leading up to the attachment still
+settles instantly — only the torch's own transition is delayed.
 
 **Buttons** (`is_button`) press on right-click (`repgame_press_button`
 in `player.cpp`): the pressed state update with `REDSTONE_SOURCE_POWER`
@@ -218,8 +251,8 @@ back cell. Mounting: rotations 0-3 are wall yaws riding the same
 the usual neighbor-update kill path.
 
 **Pistons** (`is_piston`/`is_sticky_piston`) move on a power edge:
-`PlayerBlockPlacedEvent` runs `piston_update` inline on the edge's own drain
-when a piston's power crosses 0 either way (a delay-0 schedule would leave
+`repgame_redstone_edge_triggers` runs `piston_update` inline in the same
+drain the power write lands (a delay-0 schedule would leave
 the base showing its unpowered model for a drain before the retraction's
 `MOVING_PISTON` swap). The event first lands every in-flight
 move of that base (`piston_finish_moves` — MC's finish-on-reverse), then

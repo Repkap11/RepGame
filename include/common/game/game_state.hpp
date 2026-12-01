@@ -109,6 +109,13 @@ struct RepGameState {
     // re-arms itself for pulse extension), erased when the event fires.
     // At most one pending tick per repeater.
     std::unordered_set<glm::ivec3> pending_repeater_ticks;
+    // Cells written since the last drain-end redstone settle: added by
+    // queue_neighbor_block_updates (every power-affecting write funnels
+    // through it), consumed by redstone_settle at the end of
+    // repgame_drain_block_updates. The settle recomputes the seeded
+    // neighborhoods synchronously to their power/shape fixed point —
+    // wire is instant, only gates keep queued delays (docs/redstone.md).
+    std::unordered_set<glm::ivec3> redstone_dirty_seeds;
     // Cells mid piston slide, keyed by the MOVING_PISTON cell they hold.
     // The map keeps the carried block's full state (repeater delay, power)
     // that a cell can't encode — the cell itself only stores {display_id,

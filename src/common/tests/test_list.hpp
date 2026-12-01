@@ -13,6 +13,7 @@ int test_teleport_parse( );
 int test_redstone( );
 int test_repeaters( );
 int test_redstone_clock( );
+int test_dust_instant( );
 int test_lever( );
 int test_piston( );
 int test_piston_entities( );

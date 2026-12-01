@@ -620,41 +620,18 @@ static bool dust_connects_side( const Block *neighbor_def, const BlockState &nei
     return true;
 }
 
-void perform_checks( RepGameState &repGameState, //
-                     const glm::ivec3 &block_pos,
-                     const glm::ivec3 &affecting_block_pos ) {
-    World &world = repGameState.world;
-
-    // The updating block  was next to the updating one, and might need to change
-    const BlockState updateing_block_state = world.get_loaded_block( block_pos );
-    const Block *updateing_block = block_definition_get_definition( updateing_block_state.id == LAST_BLOCK_ID ? AIR : updateing_block_state.id );
-
-    // The affecting block is the one that origionally change
-    const BlockState affecting_block_state = world.get_loaded_block( affecting_block_pos );
+// The merged display+power state the cell at `affecting_block_pos` (currently
+// holding `affecting_block_state`) should have, recomputed from scratch
+// against live neighbors — the same logic perform_checks applies to its
+// affecting cell, extracted so the synchronous settle pass
+// (redstone_settle.cpp) recomputes cells through the exact same rules.
+// Covers dust connection shapes, rail shape resolution, and every power rule
+// (dust BFS, torch inversion, owned sources, solids, mechanisms, powered-rail
+// chains); it never reads the cell's own stored power as an input. The id
+// never changes here; rotation only through rail shape resolution —
+// everything else is a display_id/power-only diff.
+BlockState recompute_cell_redstone_state( World &world, const glm::ivec3 &affecting_block_pos, const BlockState &affecting_block_state ) {
     const Block *affecting_block = block_definition_get_definition( affecting_block_state.id == LAST_BLOCK_ID ? AIR : affecting_block_state.id );
-
-    // An orphaned double-chest half reverts to a plain chest. The pair's
-    // cells are face-adjacent, so a partner removal always wakes this check
-    // — mining, explosions and support loss all funnel through it. Written
-    // directly rather than as a state_update: the event queue's placement
-    // guards only allow id-preserving updates on non-placeable cells.
-    if ( block_is_chest_half( affecting_block_state.id ) ) {
-        const glm::ivec3 partner_pos = affecting_block_pos + chest_partner_offset( affecting_block_state.id, affecting_block_state.rotation );
-        const BlockState partner_state = world.get_loaded_block( partner_pos );
-        if ( partner_state.id != chest_partner_id( affecting_block_state.id ) || //
-             partner_state.rotation != affecting_block_state.rotation ) {
-            BlockState reverted = affecting_block_state;
-            reverted.id = CHEST;
-            reverted.display_id = CHEST;
-            world.set_loaded_block( affecting_block_pos, reverted );
-            repGameState.multiplayer.set_block( affecting_block_pos, reverted, NET_BU_FLAG_NO_DEBRIS );
-            queue_neighbor_block_updates( repGameState, affecting_block_pos );
-        }
-    }
-
-    // The state change (if any) to apply to the affecting block. Display and
-    // power updates are merged into one event so a stale payload can't undo
-    // the other change when it applies.
     BlockState new_block_state = affecting_block_state;
     {
         if ( affecting_block->is_redstone_dust ) {
@@ -820,13 +797,52 @@ void perform_checks( RepGameState &repGameState, //
 
         new_block_state.current_redstone_power = new_power;
     }
+    return new_block_state;
+}
 
-    if ( !BlockStates_equal( new_block_state, affecting_block_state ) ) {
-        // pr_debug( "Queueing event1 with old:%d new:%d", affecting_block_state.current_redstone_power, new_block_state.current_redstone_power );
-        // Redstone clock: dust/solids/mechanisms apply on the next game
-        // tick's drain; a torch power change waits MC's 2 gt.
-        const long delay_gt = affecting_block_state.id == REDSTONE_TORCH ? REDSTONE_TORCH_DELAY_GT : 0;
-        schedule_redstone_update<PlayerBlockPlacedEvent>( repGameState, delay_gt, affecting_block_pos, new_block_state, true );
+void perform_checks( RepGameState &repGameState, //
+                     const glm::ivec3 &block_pos,
+                     const glm::ivec3 &affecting_block_pos ) {
+    World &world = repGameState.world;
+
+    // The updating block  was next to the updating one, and might need to change
+    const BlockState updateing_block_state = world.get_loaded_block( block_pos );
+    const Block *updateing_block = block_definition_get_definition( updateing_block_state.id == LAST_BLOCK_ID ? AIR : updateing_block_state.id );
+
+    // The affecting block is the one that origionally change
+    const BlockState affecting_block_state = world.get_loaded_block( affecting_block_pos );
+
+    // An orphaned double-chest half reverts to a plain chest. The pair's
+    // cells are face-adjacent, so a partner removal always wakes this check
+    // — mining, explosions and support loss all funnel through it. Written
+    // directly rather than as a state_update: the event queue's placement
+    // guards only allow id-preserving updates on non-placeable cells.
+    if ( block_is_chest_half( affecting_block_state.id ) ) {
+        const glm::ivec3 partner_pos = affecting_block_pos + chest_partner_offset( affecting_block_state.id, affecting_block_state.rotation );
+        const BlockState partner_state = world.get_loaded_block( partner_pos );
+        if ( partner_state.id != chest_partner_id( affecting_block_state.id ) || //
+             partner_state.rotation != affecting_block_state.rotation ) {
+            BlockState reverted = affecting_block_state;
+            reverted.id = CHEST;
+            reverted.display_id = CHEST;
+            world.set_loaded_block( affecting_block_pos, reverted );
+            repGameState.multiplayer.set_block( affecting_block_pos, reverted, NET_BU_FLAG_NO_DEBRIS );
+            queue_neighbor_block_updates( repGameState, affecting_block_pos );
+        }
+    }
+
+    // Power/display recompute: a torch's power change still waits MC's 2 gt
+    // on the redstone queue — the inverter needs a real delay or feedback
+    // loops would oscillate inside one drain. Every other cell's
+    // display+power state is owned by the synchronous settle
+    // (redstone_settle.cpp), which recomputes through the same
+    // recompute_cell_redstone_state and converges in the drain the write
+    // landed in, so a queued write here would only duplicate it.
+    if ( affecting_block_state.id == REDSTONE_TORCH ) {
+        const BlockState new_block_state = recompute_cell_redstone_state( world, affecting_block_pos, affecting_block_state );
+        if ( !BlockStates_equal( new_block_state, affecting_block_state ) ) {
+            schedule_redstone_update<PlayerBlockPlacedEvent>( repGameState, REDSTONE_TORCH_DELAY_GT, affecting_block_pos, new_block_state, true );
+        }
     }
 
     if ( !block_can_survive_at( world, block_pos, updateing_block_state ) ) {

@@ -29,6 +29,14 @@ int mechanism_direct_power( World &world, const glm::ivec3 &pos );
 // being powered; a dot points nowhere horizontally.
 bool dust_points_toward( BlockID display_id, const glm::ivec3 &dir_from_dust );
 
+// The merged display+power state the cell at `pos` (currently holding
+// `cur`) should have, recomputed from scratch against live neighbors —
+// dust connection shapes, rail shape resolution, and every power rule.
+// Extracted from perform_checks: the queued wake path schedules torch
+// writes from it, and the drain-end settle (redstone_settle.cpp)
+// recomputes cascade cells through the exact same rules.
+BlockState recompute_cell_redstone_state( World &world, const glm::ivec3 &pos, const BlockState &cur );
+
 class BlockNextToChangeEvent : public BlockUpdateEvent {
   public:
     BlockNextToChangeEvent( long tick_number, const glm::ivec3 &pos, const glm::ivec3 &offset );

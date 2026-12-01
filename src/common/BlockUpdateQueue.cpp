@@ -3,6 +3,7 @@
 #include "common/RepGame.hpp"
 #include "common/BlockUpdateQueue.hpp"
 #include "common/block_update_events/schedule.hpp"
+#include "common/block_update_events/redstone_settle.hpp"
 #include "common/utils/seed_fifo.hpp"
 
 BlockUpdateQueue::BlockUpdateQueue( ) : current_tick( 0 ) {
@@ -86,6 +87,10 @@ void BlockUpdateQueue::processUpTo( RepGameState &repGameState, const long now )
 void repgame_drain_block_updates( RepGameState &repGameState ) {
     repGameState.blockUpdateQueue.processAllBlockUpdates( repGameState, repGameState.tick_number );
     repGameState.redstoneQueue.processUpTo( repGameState, redstone_tick_now( repGameState ) );
+    // Wire-instant redstone: after both queue drains, settle dust power/
+    // shape, solid power and mechanism activation to their fixed point —
+    // only gates (torch/repeater/piston/door/button) stay on the queues.
+    redstone_settle( repGameState );
 }
 
 bool BlockUpdateOrderCompare::operator( )( const BlockUpdateEvent *a, const BlockUpdateEvent *b ) const {
