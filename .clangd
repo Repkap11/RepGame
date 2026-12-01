@@ -40,3 +40,13 @@ CompileFlags:
     - "-DMAP_GEN_PERLIN3D(x, y, z, f, d, s)=perlin_noise3d(x, y, z, f, d, s)"
     - "-include"
     - common/perlin_noise.hpp
+---
+# mesh_vis_logic.hpp is not a header in the standalone sense: it is the
+# shared per-cell loop body included after each backend defines its locals
+# and MESH_CELL_AT/MESH_OUT_* macros. There is no meaningful standalone TU
+# for clangd to parse, so suppress the certain false positives here; the
+# CPU/HIP/WGSL builds remain the real diagnostics.
+If:
+  PathMatch: include/common/mesh_vis_logic.hpp
+Diagnostics:
+  Suppress: "*"
