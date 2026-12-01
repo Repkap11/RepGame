@@ -271,7 +271,9 @@ int test_boats( ) {
         world.set_loaded_block( glm::ivec3( 7, 11, 10 ), stone );
         world.set_loaded_block( glm::ivec3( 7, 12, 10 ), stone );
         const uint32_t ride_id = vehicles.spawn( VEHICLE_OAK_BOAT, glm::dvec3( 9.2, float_y, 10.5 ), 180.0f );
+        gs.camera.angle_H = 42.0f;
         check_bool( "boat ride: mount sets riding", repgame_vehicle_mount( gs, ride_id ) && gs.camera.riding_vehicle == ride_id );
+        check_bool( "boat ride: mount faces the hull forward", fabs( gs.camera.angle_H - 180.0f ) < 1e-6 );
         in.rider_vehicle = ride_id;
         tick( 5 );
         repgame_vehicle_ride_follow( gs );

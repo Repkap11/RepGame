@@ -10,6 +10,7 @@
 #include "common/fluid.hpp"
 #include "common/vehicle_physics.hpp" // vehicle_wrap_180, VEHICLE_BOAT_DRAFT
 #include "common/vehicles.hpp"
+#include "common/utils/angles.hpp"
 #include "common/utils/collision.hpp"
 #include "common/world.hpp"
 
@@ -56,7 +57,8 @@ bool repgame_vehicle_place( RepGameState &gs, const VehicleType type ) {
 }
 
 bool repgame_vehicle_mount( RepGameState &gs, uint32_t vehicle_id ) {
-    if ( gs.camera.riding_vehicle != 0 || vehicle_id == 0 || gs.world.vehicles.find( vehicle_id ) == nullptr ) {
+    Vehicles::Vehicle *vehicle = gs.world.vehicles.find( vehicle_id );
+    if ( gs.camera.riding_vehicle != 0 || vehicle_id == 0 || vehicle == nullptr ) {
         return false;
     }
     gs.camera.riding_vehicle = vehicle_id;
@@ -69,6 +71,9 @@ bool repgame_vehicle_mount( RepGameState &gs, uint32_t vehicle_id ) {
     gs.camera.rider_turn = 0.0;
     gs.vitals.fall_dist = 0.0;
     repgame_vehicle_ride_follow( gs );
+    if ( vehicle_type_def( vehicle->type ).physics == VehiclePhysics::WATER ) {
+        gs.camera.angle_H = wrap_degrees_360( vehicle->yaw );
+    }
     return true;
 }
 

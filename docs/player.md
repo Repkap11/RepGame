@@ -108,8 +108,9 @@ Tick-rate physics at `UPS_RATE` (144 Hz). The player is an AABB
   `docs/entities.md` Vehicles for mount/dismount/targeting details.
 - **Riding a boat.** Same mount/dismount, but the controls are
   Minecraft-style: W/S paddle the boat forward/backward along its own
-  hull yaw and A/D steer (≈180°/s) — the camera stays free-look and
-  turns with the hull's yaw. A boat on land barely crawls.
+  hull yaw and A/D steer (≈180°/s) — mounting turns the camera to the
+  hull's forward yaw, after which it stays free-look and turns with the
+  hull's yaw. A boat on land barely crawls.
 - **Swim vs wade.** Swimming requires the *standing* body center below
   the liquid's surface — `fluid_surface_height`, so a shallow flowing
   cell wades rather than swims (`WATER_HEIGHT` when the body cell

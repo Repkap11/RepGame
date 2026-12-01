@@ -477,9 +477,10 @@ A/D to steer — the camera stays free-look): `BOAT_FORWARD_ACCEL`,
 `BOAT_BACK_ACCEL` (⅛), `BOAT_TURN_ACCEL` × `BOAT_TURN_DAMP` (MC's
 ≈180°/s steady rate), friction `BOAT_FRICTION_WATER`/`_AIR` vs the much
 stronger `BOAT_FRICTION_LAND` — all MC 20-TPS values converted to
-`UPS_RATE` like the rail constants. `repgame_vehicle_ride_follow` adds
-the hull's yaw delta to `camera.angle_H` for water vehicles so the view
-turns with the boat. Walls deflect the hull through the
+`UPS_RATE` like the rail constants. Mounting a water vehicle snaps
+`camera.angle_H` to the hull yaw, and `repgame_vehicle_ride_follow` adds
+the hull's yaw delta to `camera.angle_H` so the view turns with the boat
+while otherwise remaining free-look. Walls deflect the hull through the
 move-then-depenetrate solve described above (sliding, no tunnelling,
 stays afloat); empty boats are
 shoved by player overlap
