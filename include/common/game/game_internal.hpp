@@ -12,17 +12,17 @@ struct RepGameState;
 class InventoryRenderer;
 
 // Returns a closed crafting grid's contents to the player (defined in
-// inventory.cpp, also called by the tick's table-distance check and by
-// cleanup() before the player save).
+// inventory_crafting.cpp, also called by the tick's table-distance check
+// and by cleanup() before the player save).
 void repgame_crafting_return_grid( RepGameState &state );
 
 // Crafting-grid layout/geometry shared by the inventory UI, the mouse
-// handler, changeSize(), and the overlay draw (all in inventory.cpp).
+// handler, changeSize(), and the overlay draw.
 int repgame_crafting_dim( const RepGameState &state );
 bool repgame_crafting_grid_visible( const RepGameState &state );
 InventoryRenderer &repgame_crafting_grid( RepGameState &state );
 
-// Container panel geometry (all in inventory.cpp): repgame_layout_containers
+// Container panel geometry (inventory_layout.cpp): repgame_layout_containers
 // sizes the chest/crafting/furnace grids at the survival stride before the
 // layout pass runs; repgame_apply_ui_layout adopts the pass's rects
 // (position + GL rebuild) — called at resize and on container toggles.
