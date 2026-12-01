@@ -233,7 +233,11 @@ every 2 s, while fewer than the dimension's `mob_cap` despawnable
 hostiles live (12 overworld, 24 nether — the nether runs denser), up to 4
 attempts pick a random ring 24–44 blocks out, scan down from
 player_y + 16 to player_y − 63 (the despawn bound — anything deeper would
-be culled next tick) for a colliding top block with 2 standable
+be culled next tick) for a colliding top block — leaves never count as a
+spawn floor (`mob_terrain::spawn_floor_at`), so the scan passes through
+the canopy and mobs materialize on the trunk or ground under trees, never
+on the leaves themselves (they can still *stand* on leaves fine) — with 2
+standable
 (non-colliding, non-liquid) cells above — re-checked to `ceil(hitbox_h)`
 cells for the rolled type so tall mobs don't spawn into ceilings —
 inside a `CHUNK_LIVE` chunk, and
@@ -522,7 +526,9 @@ than restored forever. No writes in capture or fly
 mode — and no local reads/writes at all in multiplayer, where the server
 holds `mobs_`/`items_` sidecars and the same pristine/touched rules (see
 `docs/entities.md` "Multiplayer entity sync"). Natural spawn stands herds on `spawn_on`
-column tops with hitbox headroom inside the chunk; in multiplayer the
+column tops with hitbox headroom inside the chunk — the column scan skips
+leaf blocks, so herds land on the ground under trees rather than the
+canopy; in multiplayer the
 chunk's owning client runs the roll on its CHUNK_ROLE grant and reports
 `CHUNK_POPULATED`.
 

@@ -39,6 +39,15 @@ bool solid_at( World &world, const glm::ivec3 &pos ) {
     return bs.id < LAST_BLOCK_ID && block_definition_get_definition( bs.id )->collides_with_player;
 }
 
+// The natural-spawn floor predicate: colliding, but never a leaf. MC never
+// spawns mobs on leaves, so the spawner's column scan passes through the
+// canopy to the trunk or the ground below — mobs still *stand* on leaves
+// fine, they just can't materialize there.
+bool spawn_floor_at( World &world, const glm::ivec3 &pos ) {
+    const BlockState bs = world.get_loaded_block( pos );
+    return bs.id < LAST_BLOCK_ID && !block_is_leaf( bs.id ) && block_definition_get_definition( bs.id )->collides_with_player;
+}
+
 // True while a mob can stand in the cell: non-colliding and not liquid.
 // Water and lava don't collide, so plain !solid_at lets spawns land
 // submerged — under an ocean or on the nether lava-sea floor.

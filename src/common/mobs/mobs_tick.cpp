@@ -243,7 +243,7 @@ void MobManager::tick_spawner( World &world, const glm::dvec3 &player_feet, cons
         // be culled next tick anyway (>64 blocks). Nether caverns are tall —
         // a hovering player's ring columns often dip well past 24 below.
         for ( int y = player_y + 16; y > player_y - 63; y-- ) {
-            if ( mob_terrain::solid_at( world, glm::ivec3( bx, y, bz ) ) ) {
+            if ( mob_terrain::spawn_floor_at( world, glm::ivec3( bx, y, bz ) ) ) {
                 top = y;
                 top_found = true;
                 break;

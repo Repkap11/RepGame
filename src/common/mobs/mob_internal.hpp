@@ -53,6 +53,7 @@ class World;
 
 namespace mob_terrain {
 bool solid_at( World &world, const glm::ivec3 &pos );
+bool spawn_floor_at( World &world, const glm::ivec3 &pos );
 bool spawnable_air_at( World &world, const glm::ivec3 &pos );
 double ground_top_at( World &world, int bx, int bz, int from_y, int max_drop, bool *found );
 bool hover_solid_at( World &world, int bx, int y, int bz );

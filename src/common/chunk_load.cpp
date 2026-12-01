@@ -124,7 +124,9 @@ bool Chunk::spawn_mobs( const std::set<uint8_t> *skip ) {
         }
         // Interior columns only, and the whole hitbox must fit inside the
         // chunk: the top colliding cell is the floor; the headroom cells
-        // above it must be inside the chunk and non-colliding.
+        // above it must be inside the chunk and non-colliding. Leaves don't
+        // count as a floor — the scan passes through the canopy so herds
+        // land on the ground under trees, never on the leaves themselves.
         const int headroom = static_cast<int>( ceilf( def.hitbox_h ) );
         std::vector<glm::ivec3> spots;
         for ( int x = 0; x < CHUNK_SIZE_X; x++ ) {
@@ -132,7 +134,7 @@ bool Chunk::spawn_mobs( const std::set<uint8_t> *skip ) {
                 int top = -1;
                 for ( int y = CHUNK_SIZE_Y - 1; y >= 0; y-- ) {
                     const BlockID id = this->id_at( Chunk::get_index_from_coords( x, y, z ) );
-                    if ( id != AIR && block_definition_get_definition( id )->collides_with_player ) {
+                    if ( id != AIR && !block_is_leaf( id ) && block_definition_get_definition( id )->collides_with_player ) {
                         top = y;
                         break;
                     }

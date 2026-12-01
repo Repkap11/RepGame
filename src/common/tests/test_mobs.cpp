@@ -2422,6 +2422,112 @@ int test_mobs( ) {
         }
     }
 
+    // --- 32: leaves are never a spawn floor ---------------------------------
+    {
+        // Fresh-chunk roll: find a chunk pos whose plain grass floor emits a
+        // herd, then rebuild it with a leaf canopy over the grass — the scan
+        // passes through the leaves and the herd still lands on the grass.
+        Chunk roll_chunk;
+        glm::ivec3 herd_pos( -1 );
+        const int floor_y = 10;
+        auto fill = []( Chunk &c, const glm::ivec3 &pos, BlockID floor_id, bool canopy ) {
+            c.chunk_pos = pos;
+            c.cells = chunk_alloc_cells( );
+            for ( int cx = 0; cx < CHUNK_SIZE_X; cx++ ) {
+                for ( int cz = 0; cz < CHUNK_SIZE_Z; cz++ ) {
+                    c.cells[ Chunk::get_index_from_coords( glm::ivec3( cx, floor_y, cz ) ) ] = block_cell_pack( floor_id, 0, 0, 0 );
+                    if ( canopy ) {
+                        c.cells[ Chunk::get_index_from_coords( glm::ivec3( cx, floor_y + 4, cz ) ) ] = block_cell_pack( OAK_LEAVES, 0, 0, 0 );
+                        c.cells[ Chunk::get_index_from_coords( glm::ivec3( cx, floor_y + 5, cz ) ) ] = block_cell_pack( OAK_LEAVES, 0, 0, 0 );
+                    }
+                }
+            }
+            c.sidecars.mobs.clear( );
+        };
+        for ( int x = 0; x < 64 && herd_pos.x < 0; x++ ) {
+            fill( roll_chunk, glm::ivec3( x, 0, 0 ), GRASS, false );
+            if ( roll_chunk.spawn_mobs( ) ) {
+                herd_pos = glm::ivec3( x, 0, 0 );
+            } else {
+                chunk_free_cells( roll_chunk.cells );
+                roll_chunk.cells = nullptr;
+            }
+        }
+        check_bool( "leaves: found a herd chunk", herd_pos.x >= 0 );
+        if ( herd_pos.x >= 0 ) {
+            fill( roll_chunk, herd_pos, GRASS, true );
+            check_bool( "leaves: canopy over grass still rolls", roll_chunk.spawn_mobs( ) );
+            bool under_canopy = !roll_chunk.sidecars.mobs.empty( );
+            for ( const MobFileRecord &rec : roll_chunk.sidecars.mobs ) {
+                under_canopy &= fabs( rec.y - ( floor_y + 1.0 ) ) < 0.01;
+            }
+            check_bool( "leaves: herd stands on the grass, not the canopy", under_canopy );
+            chunk_free_cells( roll_chunk.cells );
+            roll_chunk.cells = nullptr;
+            // A pure leaf floor has no spawn floor at all — nothing rolls.
+            fill( roll_chunk, herd_pos, OAK_LEAVES, false );
+            check_bool( "leaves: leaf floor rolls nothing", !roll_chunk.spawn_mobs( ) && roll_chunk.sidecars.mobs.empty( ) );
+            chunk_free_cells( roll_chunk.cells );
+            roll_chunk.cells = nullptr;
+        }
+
+        // Night spawner: an overworld pad far from the other tests' edits.
+        // A leaf slab over air yields no floor anywhere (nothing spawns);
+        // leaves over grass spawn on the grass under the canopy.
+        const int pad_floor_y = 10; // overworld band: chunk y 0 * CHUNK_SIZE_Y + 10
+        auto make_leaf_pad = [&]( BlockID floor_id, bool canopy ) {
+            for ( int cx = 9; cx <= 11; cx++ ) {
+                for ( int cz = 9; cz <= 11; cz++ ) {
+                    const glm::ivec3 cp( cx, 0, cz );
+                    Chunk &c = world.chunkLoader.chunkArray[ chunk_slot_from_pos( cp ) ];
+                    if ( c.cells != nullptr ) {
+                        chunk_free_cells( c.cells );
+                    }
+                    c.cells = chunk_alloc_cells( );
+                    c.chunk_pos = cp;
+                    c.chunk_mod = cp;
+                    c.load_state = CHUNK_LIVE;
+                    for ( int x = 0; x < CHUNK_SIZE_X; x++ ) {
+                        for ( int z = 0; z < CHUNK_SIZE_Z; z++ ) {
+                            c.cells[ Chunk::get_index_from_coords( glm::ivec3( x, 10, z ) ) ] = block_cell_pack( floor_id, 0, 0, 0 );
+                            if ( canopy ) {
+                                c.cells[ Chunk::get_index_from_coords( glm::ivec3( x, 14, z ) ) ] = block_cell_pack( OAK_LEAVES, 0, 0, 0 );
+                            }
+                        }
+                    }
+                }
+            }
+        };
+        const glm::dvec3 leaf_feet( 651.5, pad_floor_y + 1.0, 651.5 );
+        const glm::dvec3 leaf_eye = leaf_feet + glm::dvec3( 0.0, PLAYER_EYE_HEIGHT, 0.0 );
+        const long midnight = DAY_LENGTH_TICKS / 2;
+        auto fire_leaf = [&]( MobManager &mobs ) {
+            mobs.spawn_ticks = 2 * UPS_RATE;
+            MobTickInput in = { true, midnight, PLAYER_EYE_HEIGHT };
+            mobs.tick( world, leaf_eye, &in );
+        };
+        {
+            make_leaf_pad( OAK_LEAVES, false );
+            MobManager mobs;
+            for ( int i = 0; i < 10; i++ ) {
+                fire_leaf( mobs );
+            }
+            check_bool( "leaves: no spawns on a leaf floor", mobs.mobs.empty( ) );
+        }
+        {
+            make_leaf_pad( GRASS, true );
+            MobManager mobs;
+            for ( int i = 0; i < 20 && mobs.mobs.empty( ); i++ ) {
+                fire_leaf( mobs );
+            }
+            bool on_grass = !mobs.mobs.empty( );
+            for ( const MobManager::Mob &m : mobs.mobs ) {
+                on_grass &= fabs( m.pos.y - ( pad_floor_y + 1.0 ) ) < 0.01;
+            }
+            check_bool( "leaves: spawns under the canopy land on grass", on_grass );
+        }
+    }
+
     return failures;
 }
 
