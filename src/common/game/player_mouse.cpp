@@ -30,6 +30,8 @@
 #include "common/repeater.hpp"
 #include "common/tree_grow.hpp"
 #include "common/vehicle_physics.hpp" // VEHICLE_BOAT_DRAFT
+#include "common/constants_sim.hpp"
+#include "common/constants_player.hpp"
 
 
 // Left-click damage to a mob in survival (creative kills in one hit).

@@ -10,7 +10,8 @@
 
 #include "common/RepGame.hpp"
 #include "common/block_definitions.hpp"
-#include "common/constants.hpp"
+#include "common/constants_physics.hpp"
+#include "common/constants_sim.hpp"
 #include "common/rail.hpp"
 #include "common/utils/collision.hpp"
 #include "common/world.hpp"

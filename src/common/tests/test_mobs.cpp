@@ -3,6 +3,10 @@
 
 #include <filesystem>
 #include <string>
+#include "common/constants_sim.hpp"
+#include "common/chunk_dimensions.hpp"
+#include "common/constants_inventory.hpp"
+#include "common/constants_player.hpp"
 // Passive-mob checks on the phase-1 rig plus phase-2 hitting/persistence:
 // physics (drop settle, auto-jump, slab step-up), the mob raycast, damage /
 // knockback / drops, the mobs-file record format, the face-rect unwrap and

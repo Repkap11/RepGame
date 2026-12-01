@@ -3,6 +3,7 @@
 #include "test_util.hpp" // IWYU pragma: keep -- shared test preamble (packet.hpp et al via RepGame.hpp)
 #include "common/furnace.hpp"
 #include "common/smelting.hpp"
+#include "common/constants_world.hpp"
 
 int test_furnace( ) {
     if ( block_definitions == nullptr ) {

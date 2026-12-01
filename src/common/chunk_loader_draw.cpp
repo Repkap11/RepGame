@@ -12,7 +12,8 @@
 #include "common/chunk_loader.hpp"
 #include "common/block_instance_batch.hpp"
 #include "common/utils/env_config.hpp"
-#include "common/constants.hpp"
+#include "common/constants_world.hpp"
+#include "common/constants_render.hpp"
 
 // Hardware occlusion culling via per-chunk AABB queries. On by default on
 // all platforms — the query API is GLES3/WebGL2 core — with

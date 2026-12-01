@@ -1,6 +1,9 @@
 // Player movement/interaction tests — split out of rep_tests.cpp.
 #include "test_util.hpp"
 #include "common/block_update_events/BlockNextToChangeEvent.hpp"
+#include "common/constants_sim.hpp"
+#include "common/constants_physics.hpp"
+#include "common/constants_player.hpp"
 // Sneak edge protection: Collision::check_move with edge_guard must keep a
 // standing player from walking off a drop — the AABB clamps at the edge —
 // while still allowing step-downs within STEP_HEIGHT (slabs/stairs) and

@@ -9,6 +9,7 @@
 
 #include "common/Platforms.hpp" // GL headers + platform macros
 #include "common/chunk.hpp"
+#include "common/constants_world.hpp"
 #include "common/chunk_render.hpp"
 #include "common/light.hpp"
 #include "common/render_order.hpp"

@@ -25,6 +25,9 @@
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
 #include "common/game/game_internal.hpp"
 #include "common/piston_push.hpp"
+#include "common/constants_sim.hpp"
+#include "common/map_gen_consts.hpp"
+#include "common/constants_player.hpp"
 
 void RepGame::tick( ) {
     PROFILE_SCOPE( "tick" );

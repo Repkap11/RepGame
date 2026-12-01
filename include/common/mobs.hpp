@@ -4,6 +4,7 @@
 #include <set>
 #include <vector>
 
+#include "common/constants_player.hpp"
 #include "common/Particle.hpp"
 #include "common/RenderChain.hpp"
 #include "common/mob_types.hpp"

@@ -3,6 +3,7 @@
 // coords, so independently generated neighbors must agree on every shared
 // face exactly like test_structure_border does for trees.
 #include "test_util.hpp"
+#include "common/constants_world.hpp"
 
 // World ids stamped by the fortress passes (SHROOMLIGHT stays out — nether
 // terrain/trees place it too, so it can't mark structure cells).

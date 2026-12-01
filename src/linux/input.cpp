@@ -1,4 +1,5 @@
 #include "common/RepGame.hpp"
+#include "common/constants_render.hpp"
 
 // SDL3 renamed KMOD_CTRL/KMOD_SHIFT to SDL_KMOD_CTRL/SDL_KMOD_SHIFT.
 // WASM still uses SDL2 which only has the old names. Provide compat

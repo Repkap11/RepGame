@@ -1,5 +1,6 @@
 #include "common/world.hpp"
 #include "common/chunk.hpp"
+#include "common/constants_render.hpp"
 #include "common/dimension_profile.hpp"
 #include "common/chunk_loader.hpp"
 #include "common/multiplayer.hpp"
@@ -13,6 +14,7 @@
 #include "common/imgui_overlay.hpp"
 #include "common/block_update_events/FluidUpdateEvent.hpp"
 #include "common/block_update_events/PistonEvent.hpp"
+#include "common/constants_net.hpp"
 
 #include <assert.h>
 #include <stdio.h>

@@ -6,6 +6,7 @@
 #include "common/pause_menu.hpp"
 #include "common/ui_layout.hpp"
 #include "common/ui_overlay_buffers.hpp"
+#include "common/constants_render.hpp"
 
 // Z order within the UI depth pass (larger screen_z wins; draw_ui_pass
 // clears depth before the menu so these only order against each other).

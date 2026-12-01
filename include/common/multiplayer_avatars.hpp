@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-#include "common/constants.hpp"
+#include "common/constants_net.hpp"
 #include "common/dimension.hpp"
 #include "common/mobs.hpp"
 

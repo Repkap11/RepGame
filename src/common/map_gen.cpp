@@ -18,6 +18,7 @@
 #include "common/map_gen_end.hpp"
 #include "common/creative_order_gen.hpp"
 #include "common/texture_ids_gen.hpp"
+#include "common/constants_world.hpp"
 
 static_assert( DIM_BLOCK_SPAN == DIM_CHUNK_SPAN * CHUNK_SIZE_Y, "dimension band height mismatch" );
 

@@ -29,6 +29,7 @@
 
 #include "common/player_data.hpp"
 #include "common/Logging.hpp"
+#include "common/constants_inventory.hpp"
 
 #include <stdio.h>
 #include <stdlib.h>

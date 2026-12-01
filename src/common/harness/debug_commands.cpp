@@ -11,6 +11,7 @@
 #include "common/item.hpp"
 #include "common/multiplayer.hpp"
 #include "common/net_entities.hpp"
+#include "common/constants_inventory.hpp"
 
 // Same name lookup item_entities uses for REPGAME_ITEM_TEST: every defined
 // block name plus the pure item names, case-insensitive.

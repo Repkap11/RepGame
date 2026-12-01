@@ -6,7 +6,7 @@
 
 #include "common/Platforms.hpp"
 #include "common/Logging.hpp"
-#include "common/constants.hpp"
+#include "common/constants_render.hpp"
 #include "common/renderer/texture.hpp"
 #include "common/vendor/stb_image.hpp"
 

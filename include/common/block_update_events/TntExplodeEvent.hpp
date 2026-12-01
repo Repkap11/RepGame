@@ -1,5 +1,6 @@
 #pragma once
 
+#include "common/constants_sim.hpp"
 #include "common/BlockUpdateQueue.hpp"
 
 // Fuse for a redstone-ignited TNT (UPS_RATE ticks/second — MC is 4s at 20tps).

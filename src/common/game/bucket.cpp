@@ -11,6 +11,7 @@
 #include "common/world.hpp"
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
 #include "common/block_update_events/schedule.hpp"
+#include "common/constants_sim.hpp"
 
 // Survival item swap: consume one of the held stack, then put `result` back
 // preferring the selected hotbar slot (the just-emptied slot takes it,

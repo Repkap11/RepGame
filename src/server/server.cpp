@@ -21,6 +21,8 @@
 #include "common/net/mpload_trace.hpp"
 #include "common/net/packet.hpp"
 #include "common/utils/env_config.hpp"
+#include "common/constants_player.hpp"
+#include "common/constants_net.hpp"
 
 #define pr_debug( fmt, ... ) fprintf( stdout, "%s:%d:%s():" fmt "\n", __FILE__, __LINE__, __func__, ##__VA_ARGS__ );
 

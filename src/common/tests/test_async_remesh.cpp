@@ -7,6 +7,7 @@
 
 #include <cstring>
 #include <vector>
+#include "common/chunk_dimensions.hpp"
 
 // A chunk's current published mesh contents (num + bytes per render order).
 struct MeshSnap {

@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "chunk.hpp"
+#include "common/constants_world.hpp"
 
 struct ChunkSortKey {
     // Sort scalar: squared camera distance for the opaque front-to-back

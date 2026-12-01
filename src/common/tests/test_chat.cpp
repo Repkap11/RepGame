@@ -2,6 +2,7 @@
 // chat_format, chat_wrap), the CHAT/PLAYER_NAME codec bound checks, and
 // the player.dat `name` key round trip.
 #include "test_util.hpp"
+#include "common/constants_player.hpp"
 
 int test_chat( ) {
     int failures = 0;

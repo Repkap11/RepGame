@@ -1,6 +1,6 @@
 #include "common/net/packet.hpp"
 
-#include "common/constants.hpp"
+#include "common/chunk_dimensions.hpp"
 #include "common/item.hpp"
 #include "common/utils/env_config.hpp"
 

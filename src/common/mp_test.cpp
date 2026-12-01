@@ -16,6 +16,7 @@
 #include "common/mobs.hpp"
 #include "common/multiplayer.hpp"
 #include "common/net_entities.hpp"
+#include "common/constants_inventory.hpp"
 
 // ---------------------------------------------------------------------------
 // File/env plumbing — all state lives in these globals; nothing runs unless

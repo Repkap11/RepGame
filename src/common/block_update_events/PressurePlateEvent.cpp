@@ -3,6 +3,8 @@
 #include "common/audio.hpp"
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
 #include "common/block_update_events/schedule.hpp"
+#include "common/constants_player.hpp"
+#include "common/constants_redstone.hpp"
 
 PressurePlateEvent::PressurePlateEvent( long tick_number, const glm::ivec3 &pos ) : BlockUpdateEvent( tick_number ), block_pos( pos ) {
     this->name = "PressurePlateEvent";

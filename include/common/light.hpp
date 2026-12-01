@@ -1,7 +1,8 @@
 #pragma once
 
 #include <glm/glm.hpp>
-#include "common/constants.hpp"
+#include "common/chunk_dimensions.hpp"
+#include "common/constants_sim.hpp"
 #include "common/block_ids_gen.hpp" // BlockID for light_air_mask_set
 
 // Flood-fill lighting. Each chunk keeps a light[] volume matching the

@@ -1,7 +1,6 @@
 #pragma once
 
 #include "common/block.hpp"
-#include "common/constants.hpp"
 #include "common/item.hpp"
 #include "common/ui_overlay.hpp"
 

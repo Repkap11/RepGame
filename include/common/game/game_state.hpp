@@ -24,7 +24,6 @@
 #include "common/utils/map_storage.hpp"
 #include "common/chunk_loader.hpp"
 #include "common/world.hpp"
-#include "common/constants.hpp"
 #include "common/multiplayer.hpp"
 #include "common/BlockUpdateQueue.hpp"
 #include "common/crafting.hpp"

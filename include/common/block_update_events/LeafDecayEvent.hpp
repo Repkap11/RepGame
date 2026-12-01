@@ -1,5 +1,6 @@
 #pragma once
 
+#include "common/constants_sim.hpp"
 #include "common/BlockUpdateQueue.hpp"
 
 class World;

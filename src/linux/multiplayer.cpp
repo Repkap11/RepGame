@@ -8,7 +8,7 @@
 #include "common/RepGame.hpp"
 #include "common/block_definitions.hpp"
 #include "common/chunk.hpp"
-#include "common/constants.hpp"
+#include "common/constants_net.hpp"
 #include "common/multiplayer.hpp"
 #include "common/net/mpload_trace.hpp"
 #include "common/net/packet.hpp"

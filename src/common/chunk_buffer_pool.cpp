@@ -5,6 +5,7 @@
 
 #include "common/chunk.hpp"
 #include "common/light.hpp"
+#include "common/chunk_dimensions.hpp"
 
 // Chunk buffers are fixed-size and never resized, so freed buffers go into
 // free lists rather than back to malloc: multi-megabyte allocations bypass

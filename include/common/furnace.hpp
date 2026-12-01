@@ -10,7 +10,7 @@
 #include <map>
 
 #include "common/block_definitions.hpp"
-#include "common/constants.hpp"
+#include "common/constants_sim.hpp"
 #include "common/chest.hpp" // Compare_I_Vec3
 
 #define FURNACE_INVENTORY_SLOTS 3

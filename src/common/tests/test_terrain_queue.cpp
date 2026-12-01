@@ -6,6 +6,7 @@
 #include "test_util.hpp"
 
 #include "common/utils/terrain_loading_thread.hpp"
+#include "common/chunk_dimensions.hpp"
 
 int test_terrain_queue( ) {
     int failures = 0;

@@ -23,6 +23,8 @@
 #include "common/utils/ray_traversal.hpp"
 #include "common/vehicle_physics.hpp" // per-physics dispatch (vehicle_tick_rail, ...)
 #include "common/world.hpp"
+#include "common/constants_sim.hpp"
+#include "common/chunk_dimensions.hpp"
 
 // Survival hits accumulate 1 damage each and decay at this rate per tick —
 // three hits inside ~2 ticks of each other break (decay 1 per ~0.7 s).

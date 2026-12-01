@@ -36,6 +36,7 @@
 #include "common/utils/env_config.hpp"
 #include "common/mesh_gen.hpp"
 #include "common/Logging.hpp"
+#include "common/constants_world.hpp"
 
 #if !defined( REPGAME_WASM )
 #error "webgpu_mapgen.cpp is WASM-only — it is only in src/wasm/ so this can't happen"

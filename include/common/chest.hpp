@@ -9,7 +9,6 @@
 #include <map>
 
 #include "common/block_definitions.hpp"
-#include "common/constants.hpp"
 
 #define CHEST_INVENTORY_WIDTH 9
 #define CHEST_INVENTORY_HEIGHT 3

@@ -4,6 +4,7 @@
 #include "test_util.hpp"
 #include "common/fluid.hpp"
 #include "common/block_update_events/FluidUpdateEvent.hpp"
+#include "common/constants_inventory.hpp"
 
 // Heap, not stack: RepGameState embeds megabytes of light queues — a stack
 // local overflows the default 8MB stack. Leaked on purpose like the other

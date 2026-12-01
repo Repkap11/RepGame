@@ -14,7 +14,7 @@
 
 #include "common/RepGame.hpp"
 #include "common/chat.hpp"
-#include "common/constants.hpp"
+#include "common/constants_world.hpp"
 #include "common/item.hpp"
 #include "common/map_gen.hpp"
 #include "common/harness/debug_commands.hpp"

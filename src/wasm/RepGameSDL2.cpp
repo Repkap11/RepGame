@@ -10,6 +10,8 @@
 #include "common/audio.hpp"
 #include "common/rep_tests.hpp"
 #include "common/map_gen.hpp"
+#include "common/constants_sim.hpp"
+#include "common/constants_render.hpp"
 
 static RepGameState *globalGameState;
 

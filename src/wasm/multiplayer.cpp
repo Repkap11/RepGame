@@ -15,7 +15,7 @@
 #include "common/RepGame.hpp"
 #include "common/block_definitions.hpp"
 #include "common/chunk.hpp"
-#include "common/constants.hpp"
+
 #include "common/multiplayer.hpp"
 #include "common/net/packet.hpp"
 

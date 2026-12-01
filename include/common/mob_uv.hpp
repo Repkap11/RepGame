@@ -1,6 +1,5 @@
 #pragma once
 
-#include "common/constants.hpp"
 #include <glm/glm.hpp>
 
 // Bedrock box-uv unwrap for a mob cube. Given the cube's (u, v) skin-pixel

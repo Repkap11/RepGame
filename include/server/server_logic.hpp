@@ -2,7 +2,7 @@
 
 #include <glm/glm.hpp>
 #include "common/block.hpp"
-#include "common/constants.hpp"
+#include "common/constants_sim.hpp"
 #include "common/net/framed_socket.hpp"
 #include "common/utils/map_storage.hpp"
 #include "server/diff_cache.hpp"

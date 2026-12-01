@@ -30,6 +30,9 @@
 #include "common/repeater.hpp"
 #include "common/tree_grow.hpp"
 #include "common/vehicle_physics.hpp" // VEHICLE_BOAT_DRAFT
+#include "common/constants_sim.hpp"
+#include "common/constants_physics.hpp"
+#include "common/constants_player.hpp"
 
 
 // Hotbar first (stacking onto matching slots), survival inventory for the

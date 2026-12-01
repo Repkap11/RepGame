@@ -25,6 +25,7 @@
 #include "common/block_definitions.hpp"
 #include "common/dimension_profile.hpp"
 #include "common/renderer/texture.hpp"
+#include "common/constants_world.hpp"
 
 // ---------------------------------------------------------------------------
 // GPU upload: dirty-box staging, the smoothed presentation fill, staging

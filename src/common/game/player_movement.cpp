@@ -30,6 +30,9 @@
 #include "common/repeater.hpp"
 #include "common/tree_grow.hpp"
 #include "common/vehicle_physics.hpp" // VEHICLE_BOAT_DRAFT
+#include "common/constants_sim.hpp"
+#include "common/constants_physics.hpp"
+#include "common/constants_player.hpp"
 
 
 void RepGame::build_camera_view( float angle_H, float angle_V, const glm::dvec3 &pos, glm::vec3 &look, glm::mat4 &rotation, glm::mat4 &view_look, glm::mat4 &view_trans ) const {

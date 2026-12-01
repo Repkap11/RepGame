@@ -15,6 +15,7 @@
 #endif
 
 #include "common/mesh_gen_shared.hpp"
+#include "common/chunk_dimensions.hpp"
 
 // Cell words are treated as unsigned/u32 on every backend so the
 // BLOCK_CELL_* masks (u32 literals) work identically in WGSL.

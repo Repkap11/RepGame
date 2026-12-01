@@ -1,4 +1,6 @@
 #include "test_util.hpp"
+#include "common/chunk_dimensions.hpp"
+#include "common/constants_inventory.hpp"
 
 void test_setup_world( World &world ) {
     ChunkLoader &cl = world.chunkLoader;

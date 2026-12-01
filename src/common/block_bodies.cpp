@@ -18,6 +18,10 @@
 #include "common/block_update_events/schedule.hpp"
 #include "common/block_instance_batch.hpp"
 #include "common/fluid.hpp"
+#include "common/constants_sim.hpp"
+#include "common/chunk_dimensions.hpp"
+#include "common/constants_physics.hpp"
+#include "common/constants_redstone.hpp"
 
 // Per-tick constants at UPS_RATE (144). Body gravity matches the old primed
 // TNT's 9.8 blocks/s² — NOT the player's GRAVITY_STRENGTH (0.002/tick² ≈

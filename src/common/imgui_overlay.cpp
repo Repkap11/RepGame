@@ -8,6 +8,7 @@
 #include "common/dimension_profile.hpp"
 #include "common/map_gen.hpp"
 #include "common/utils/frame_stats.hpp"
+#include "common/constants_world.hpp"
 
 ImGuiDebugVars debug_vars;
 

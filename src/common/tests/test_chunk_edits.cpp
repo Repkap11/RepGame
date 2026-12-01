@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <sys/stat.h>
+#include "common/chunk_dimensions.hpp"
 
 int test_chunk_edits( ) {
     if ( block_definitions == nullptr ) {

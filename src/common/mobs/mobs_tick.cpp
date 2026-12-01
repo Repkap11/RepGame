@@ -27,6 +27,9 @@
 #include "common/utils/ray_traversal.hpp"
 #include "common/utils/angles.hpp"
 #include "common/world.hpp"
+#include "common/constants_sim.hpp"
+#include "common/chunk_dimensions.hpp"
+#include "common/constants_player.hpp"
 
 #include "mob_internal.hpp"
 

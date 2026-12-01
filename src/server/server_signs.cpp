@@ -5,7 +5,7 @@
 #include <stdio.h>
 
 #include "common/chunk.hpp"
-#include "common/constants.hpp"
+#include "common/constants_world.hpp"
 #include "common/net/packet.hpp"
 #include "server/server.hpp"
 #include "server/server_logic.hpp"

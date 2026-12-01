@@ -6,6 +6,8 @@
 #include "test_util.hpp"
 
 #include "common/harness/run_policy.hpp"
+#include "common/constants_inventory.hpp"
+#include "common/constants_player.hpp"
 
 int test_arrows( ) {
     if ( block_definitions == nullptr ) {

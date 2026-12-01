@@ -1,5 +1,7 @@
 // World/lighting generation tests — split out of rep_tests.cpp.
 #include "test_util.hpp"
+#include "common/chunk_dimensions.hpp"
+#include "common/map_gen_consts.hpp"
 // Terrain generator invariants, checked through the public single-cell API
 // (MapGen::gen_block_id is the same code the CUDA/HIP kernels share via
 // map_gen_fields.hpp). Seed is fixed so every check is deterministic.

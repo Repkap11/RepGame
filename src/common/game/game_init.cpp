@@ -22,6 +22,10 @@
 #include "common/mob_stress.hpp"
 #include "common/game/game_internal.hpp"
 #include "common/block_update_events/PistonEvent.hpp"
+#include "common/constants_world.hpp"
+#include "common/constants_render.hpp"
+#include "common/constants_inventory.hpp"
+#include "common/constants_player.hpp"
 
 // Whether either cell a standing player would occupy at (x, y, z) is solid
 // terrain — used to keep the spawn point out of overhang stone.

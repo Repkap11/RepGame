@@ -2,7 +2,8 @@
 #include "common/dimension.hpp"
 #include "common/tree_shapes.hpp"
 #include "common/perlin_noise.hpp"
-#include "common/constants.hpp"
+#include "common/chunk_dimensions.hpp"
+#include "common/map_gen_consts.hpp"
 #include "common/block_definitions.hpp"
 #include "common/map_gen.hpp"
 

@@ -13,6 +13,7 @@
 #include "common/imgui_overlay.hpp"
 #include "common/block_update_events/FluidUpdateEvent.hpp"
 #include "common/block_update_events/PistonEvent.hpp"
+#include "common/chunk_dimensions.hpp"
 
 #include <assert.h>
 #include <stdio.h>

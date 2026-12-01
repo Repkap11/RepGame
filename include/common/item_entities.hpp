@@ -4,6 +4,7 @@
 #include <set>
 #include <vector>
 
+#include "common/constants_sim.hpp"
 #include "common/Particle.hpp"
 #include "common/RenderChain.hpp"
 #include "common/block.hpp"

@@ -13,6 +13,7 @@
 #include "common/utils/angles.hpp"
 #include "common/utils/collision.hpp"
 #include "common/world.hpp"
+#include "common/constants_player.hpp"
 
 // Right-click placement of a WATER-physics vehicle (a boat): prefer the
 // water pick cell — spawn centred on it with the bottom at

@@ -5,6 +5,7 @@
 #include "common/sky_box.hpp"
 #include "common/renderer/shader.hpp"
 #include "common/Particle.hpp"
+#include "common/chunk_dimensions.hpp"
 
 // SKY_RADIUS comes from chunk_dimensions.hpp: it scales with the render
 // distance so the sphere's depth write always sits beyond the farthest chunk.

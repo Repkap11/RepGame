@@ -24,7 +24,7 @@
 #include "common/chest.hpp"
 #include "common/dimension.hpp"
 #include "common/perlin_noise.hpp"
-#include "common/constants.hpp"
+#include "common/constants_world.hpp"
 #include "common/block_definitions.hpp"
 #include "common/item_ids_gen.hpp"
 #include "common/map_gen.hpp"

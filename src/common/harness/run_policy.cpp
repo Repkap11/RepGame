@@ -7,6 +7,7 @@
 
 #include "common/utils/env_config.hpp"
 #include "common/Logging.hpp"
+#include "common/constants_sim.hpp"
 
 static void capture_parse( RunPolicy &p ) {
     const char *env = env_get( "REPGAME_CAPTURE" );

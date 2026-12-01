@@ -12,7 +12,7 @@
 
 #include "common/chunk.hpp"
 #include "common/chunk_render.hpp"
-#include "common/constants.hpp"
+#include "common/constants_world.hpp"
 #include "common/dimension_profile.hpp"
 #include "common/light.hpp"
 #include "common/map_gen.hpp"

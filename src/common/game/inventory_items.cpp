@@ -17,6 +17,8 @@
 #include "common/smelting.hpp"
 #include "common/ui_layout.hpp"
 #include "common/game/game_internal.hpp"
+#include "common/constants_sim.hpp"
+#include "common/constants_player.hpp"
 #include "inventory_internal.hpp"
 
 void RepGame::add_to_hotbar( const bool alsoSelect, const ItemID itemId ) {

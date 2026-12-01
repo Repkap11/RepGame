@@ -7,6 +7,8 @@
 #include "common/harness/run_policy.hpp"
 #include "common/rail.hpp"
 #include "common/utils/ray_traversal.hpp"
+#include "common/constants_sim.hpp"
+#include "common/constants_player.hpp"
 
 int test_minecarts( ) {
     if ( block_definitions == nullptr ) {

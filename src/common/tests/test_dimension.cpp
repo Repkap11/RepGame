@@ -10,6 +10,8 @@
 #include "common/map_gen_nether.hpp"
 #include "common/map_gen_end.hpp"
 #include "common/portal.hpp"
+#include "common/constants_world.hpp"
+#include "common/constants_player.hpp"
 
 int test_dimension( ) {
     if ( block_definitions == nullptr ) {

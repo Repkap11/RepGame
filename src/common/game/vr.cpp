@@ -14,6 +14,7 @@
 #include "common/light.hpp"
 #include "common/game/game_internal.hpp"
 #include "common/utils/angles.hpp"
+#include "common/constants_sim.hpp"
 
 // VR UI quad placement tunables: REPGAME_VR_UI_WIDTH (meters wide, default
 // 1.0; height keeps the screen aspect — the layer texture is eye-sized) and

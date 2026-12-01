@@ -5,6 +5,9 @@
 #include "common/block_update_events/PistonEvent.hpp"
 #include "common/piston_push.hpp"
 #include "common/repeater.hpp"
+#include "common/chunk_dimensions.hpp"
+#include "common/constants_player.hpp"
+#include "common/constants_redstone.hpp"
 // Redstone mechanics, focused on the redstone torch:
 //
 //        dust(D2) lamp2  dust(G_d)  y=13

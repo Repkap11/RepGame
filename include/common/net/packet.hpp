@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "common/chat.hpp"
+#include "common/chunk_dimensions.hpp"
 #include "common/container.hpp"
 #include "common/map_gen_consts.hpp"
 #include "common/sign.hpp"

@@ -3,6 +3,7 @@
 #include "test_util.hpp"
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
 #include "common/block_update_events/BlockNextToChangeEvent.hpp"
+#include "common/chunk_dimensions.hpp"
 
 int test_farming( ) {
     if ( block_definitions == nullptr ) {

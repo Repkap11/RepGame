@@ -24,7 +24,7 @@
 // original. Decorations (tufts, flowers, reeds) are unchanged — they still
 // run as a sequential scan over this chunk's interior columns.
 #include "common/structure_gen.hpp"
-#include "common/constants.hpp"
+#include "common/constants_world.hpp"
 
 
 #include "common/perlin_noise.hpp"

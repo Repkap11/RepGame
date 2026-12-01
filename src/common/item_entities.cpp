@@ -19,6 +19,10 @@
 #include "common/net_entities.hpp"
 #include "common/ui_overlay_buffers.hpp"
 #include "common/utils/profile.hpp"
+#include "common/constants_sim.hpp"
+#include "common/chunk_dimensions.hpp"
+#include "common/constants_physics.hpp"
+#include "common/constants_player.hpp"
 
 // Per-tick constants at UPS_RATE (144). Gravity and air drag are MC's item
 // values (0.04/tick², 0.98 at 20 TPS) rescaled to 144 UPS: ~16 blocks/s²

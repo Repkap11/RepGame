@@ -34,6 +34,8 @@
 #include "common/light.hpp"
 #include "common/chunk_loader.hpp"
 #include "common/block_definitions.hpp"
+#include "common/constants_sim.hpp"
+#include "common/constants_world.hpp"
 
 // Defined with the upload-smoothing machinery; used by the dirty-mark walk
 // to skip the smoothing-only neighbour marks when off.

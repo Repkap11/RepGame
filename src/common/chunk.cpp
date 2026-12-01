@@ -8,6 +8,7 @@
 
 #include "common/Platforms.hpp" // glDeleteTextures/glDeleteQueries in release_terrain
 #include "common/chunk.hpp"
+#include "common/constants_world.hpp"
 #include "common/chunk_render.hpp"
 #include "common/light.hpp"
 #include "common/utils/map_storage.hpp"

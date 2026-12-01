@@ -10,6 +10,7 @@
 #include "common/multiplayer.hpp"
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp" // queue_neighbor_block_updates
 #include "common/Logging.hpp"
+#include "common/chunk_dimensions.hpp"
 
 // The portal kinds: obsidian ring + PORTAL interior bridges the overworld
 // and nether; gold-block ring + REPHEIM_PORTAL interior (the repgate —

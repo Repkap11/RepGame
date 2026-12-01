@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "common/chunk_sort.hpp"
+#include "common/constants_world.hpp"
 
 int test_chunk_sort( ) {
     int fails = 0;

@@ -1,6 +1,6 @@
 #include "common/Platforms.hpp"
 #include "common/Logging.hpp"
-#include "common/constants.hpp"
+#include "common/constants_render.hpp"
 #include "common/renderer/full_screen_quad.hpp"
 
 #define FSQ_VERTEX_COUNT 4

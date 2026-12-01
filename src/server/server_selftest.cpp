@@ -34,6 +34,8 @@
 #include "common/chunk.hpp"
 #include "common/utils/file_utils.hpp"
 #include "common/utils/map_storage.hpp"
+#include "common/constants_world.hpp"
+#include "common/constants_net.hpp"
 
 #define st_print( fmt, ... ) fprintf( stdout, "selftest:%d:" fmt "\n", __LINE__, ##__VA_ARGS__ );
 

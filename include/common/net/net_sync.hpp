@@ -12,6 +12,7 @@
 
 #include <glm/glm.hpp>
 
+#include "common/constants_sim.hpp"
 #include "common/net/packet.hpp"
 #include "common/net_entities.hpp"
 

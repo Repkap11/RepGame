@@ -16,6 +16,9 @@
 #include "common/harness/debug_commands.hpp" // dbgcmd::goto_
 #include "common/Logging.hpp"
 #include "common/RepGame.hpp" // repgame_goto_respawn_point
+#include "common/chunk_dimensions.hpp"
+#include "common/map_gen_consts.hpp"
+#include "common/constants_player.hpp"
 
 // Spiral radius for the generated-ground column scan.
 #define PORTAL_SCAN_RADIUS 24

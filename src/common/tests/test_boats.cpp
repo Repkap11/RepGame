@@ -8,6 +8,8 @@
 #include "common/fluid.hpp"
 #include "common/harness/run_policy.hpp"
 #include "common/vehicle_physics.hpp" // VEHICLE_BOAT_DRAFT, vehicle_wrap_180
+#include "common/constants_sim.hpp"
+#include "common/constants_player.hpp"
 
 int test_boats( ) {
     if ( block_definitions == nullptr ) {

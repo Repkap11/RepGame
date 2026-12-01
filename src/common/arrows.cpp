@@ -19,6 +19,7 @@
 #include "common/utils/profile.hpp"
 #include "common/utils/ray_traversal.hpp"
 #include "common/world.hpp"
+#include "common/constants_player.hpp"
 
 // Per-tick constants at UPS_RATE (144). MC's arrow ballistics at 20 TPS
 // (gravity 0.05/tick², drag 0.99, submerged drag 0.6) rescaled to 144:

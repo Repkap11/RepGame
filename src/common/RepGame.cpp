@@ -3,7 +3,7 @@
 
 #include "common/RepGame.hpp"
 #include "common/chest.hpp"
-#include "common/constants.hpp"
+#include "common/constants_render.hpp"
 #include "common/world.hpp"
 #include "common/harness/run_policy.hpp"
 #include "common/game/game_internal.hpp"

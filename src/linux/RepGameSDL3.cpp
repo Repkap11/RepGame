@@ -10,6 +10,8 @@
 #include "common/utils/frame_stats.hpp"
 #include "common/rep_tests.hpp"
 #include "common/vendor/stb_image.hpp"
+#include "common/constants_sim.hpp"
+#include "common/constants_render.hpp"
 #include "binary_blobs.hpp"
 #ifdef REPGAME_LINUX
 #include "linux/wayland_cursor_warp.hpp"

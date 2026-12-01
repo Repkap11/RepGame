@@ -10,6 +10,7 @@
 #include "common/block_update_events/TntExplodeEvent.hpp"
 #include "common/break_drops.hpp"
 #include "common/chest.hpp"
+#include "common/constants_redstone.hpp"
 
 static float frand( ) {
     return static_cast<float>( rand( ) ) / static_cast<float>( RAND_MAX );

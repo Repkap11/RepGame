@@ -24,6 +24,9 @@
 #include "common/light.hpp"
 #include "common/smelting.hpp"
 #include "common/game/game_internal.hpp"
+#include "common/constants_sim.hpp"
+#include "common/constants_world.hpp"
+#include "common/constants_player.hpp"
 
 // "<kind>_<n>" for the first n >= *counter whose display image doesn't exist
 // yet: a new session's F12 shots don't overwrite the previous session's,

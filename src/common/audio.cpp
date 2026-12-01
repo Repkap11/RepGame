@@ -485,7 +485,7 @@ const char *audio_block_step_pool( int block_id ) {
 #include "common/RepGame.hpp" // capture_mode
 #include "common/RepGameSDL2.hpp" // SDL3 headers; SDL2 headers on WASM (its own backend below)
 #include "common/Logging.hpp"
-#include "common/constants.hpp"
+#include "common/constants_sim.hpp"
 // Decls only — the impl lives in vendor/stb_vorbis.cpp. The NO_* defines
 // must match it so declarations and definitions agree.
 #define STB_VORBIS_HEADER_ONLY

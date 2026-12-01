@@ -19,7 +19,8 @@
 #include "common/mob_types.hpp" // MOB_TYPE_COUNT
 #include "common/vehicle_types.hpp" // vehicle_type_valid
 #include "common/player_data.hpp"
-#include "common/constants.hpp"
+#include "common/constants_world.hpp"
+#include "common/constants_inventory.hpp"
 #include "common/utils/file_utils.hpp"
 // WasmFS opens O_RDONLY OPFS files via a Blob and reads it with
 // slice().arrayBuffer(), which in Firefox needs the main thread's event

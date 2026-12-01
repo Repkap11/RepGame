@@ -11,7 +11,8 @@
 
 #include <utility>
 
-#include "common/constants.hpp"
+#include "common/constants_redstone.hpp"
+#include "common/constants_sim.hpp"
 #include "common/game/game_state.hpp"
 
 // The current time on the redstone clock, in MC game ticks. A pure

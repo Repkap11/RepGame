@@ -15,6 +15,7 @@
 #include "common/chest.hpp"
 #include "common/rail.hpp"
 #include "common/repeater.hpp"
+#include "common/constants_redstone.hpp"
 
 BlockNextToChangeEvent::BlockNextToChangeEvent( long tick_number, const glm::ivec3 &pos, const glm::ivec3 &offset ) : BlockUpdateEvent( tick_number ), block_pos( pos + offset ), affecting_block_pos( pos ) {
     this->name = "BlockNextToChangeEvent";

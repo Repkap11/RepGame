@@ -24,6 +24,8 @@
 #include "common/player_data.hpp"
 #include "common/utils/file_utils.hpp"
 #include "common/utils/map_storage.hpp"
+#include "common/chunk_dimensions.hpp"
+#include "common/constants_inventory.hpp"
 
 namespace {
 

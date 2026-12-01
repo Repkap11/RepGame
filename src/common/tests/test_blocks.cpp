@@ -14,6 +14,10 @@
 // as static inline helpers for the slab coverage checks.
 #define MG_QUAL static inline
 #include "common/mesh_gen_fns.hpp"
+#include "common/constants_sim.hpp"
+#include "common/chunk_dimensions.hpp"
+#include "common/constants_physics.hpp"
+#include "common/constants_player.hpp"
 // Fences and fence gates: connection rules, box geometry, the right-click
 // toggle rotation, the generated definitions, creative listing, and the
 // block-world showcase layout.

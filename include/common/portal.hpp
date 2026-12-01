@@ -25,7 +25,7 @@ struct RepGameState;
 class World;
 #include "common/block_types.hpp"
 #include "common/dimension.hpp"
-#include "common/constants.hpp" // UPS_RATE
+#include "common/constants_sim.hpp" // UPS_RATE
 
 // Interior size limits (frame ring is +2 in each axis).
 #define PORTAL_MAX_INTERIOR_W 16

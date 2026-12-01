@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common/mobs.hpp"
+#include "common/constants_sim.hpp"
 
 class World;
 

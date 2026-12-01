@@ -3,7 +3,7 @@
 #include <vector>
 #include <glm/glm.hpp>
 
-#include "common/constants.hpp" // UPS_RATE
+#include "common/constants_sim.hpp" // UPS_RATE
 #include "common/light.hpp"     // DAY_LENGTH_TICKS
 #include "common/world_draw_quality.hpp"
 

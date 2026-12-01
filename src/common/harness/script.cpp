@@ -25,6 +25,7 @@
 #include "common/sign.hpp"
 #include "common/Logging.hpp"
 #include "common/mobs.hpp"
+#include "common/constants_sim.hpp"
 
 // --- Script state -------------------------------------------------------------
 // Lines keep their 1-based source number so asserts/errors cite the file.

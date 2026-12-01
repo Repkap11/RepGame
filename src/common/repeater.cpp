@@ -1,6 +1,6 @@
 #include "common/repeater.hpp"
 #include "common/world.hpp"
-#include "common/constants.hpp"
+#include "common/constants_redstone.hpp"
 #include "common/block_update_events/BlockNextToChangeEvent.hpp"
 
 // The four facings in the shared yaw order — 0=-z, 1=+x, 2=+z, 3=-x.

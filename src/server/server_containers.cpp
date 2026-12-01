@@ -11,7 +11,8 @@
 #include <algorithm>
 
 #include "common/chunk.hpp"
-#include "common/constants.hpp"
+#include "common/constants_world.hpp"
+#include "common/constants_sim.hpp"
 #include "server/server.hpp"
 #include "server/server_logic.hpp"
 

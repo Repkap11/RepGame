@@ -1,5 +1,6 @@
 // Save-format migration tests — split out of rep_tests.cpp.
 #include "test_util.hpp"
+#include "common/constants_inventory.hpp"
 // Pre-2047 save migration: 1249 was the empty-slot marker, and ids that are
 // now undefined or past LAST_BLOCK_ID must load as empty slots / AIR.
 int test_save_migration( ) {

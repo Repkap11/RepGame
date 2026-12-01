@@ -9,7 +9,7 @@
 #include "common/RepGame.hpp"
 #include "common/block_definitions.hpp"
 #include "common/chunk.hpp"
-#include "common/constants.hpp"
+#include "common/constants_world.hpp"
 #include "common/mp_test.hpp"
 #include "common/multiplayer.hpp"
 #include "common/net/mpload_trace.hpp"

@@ -11,7 +11,7 @@
 
 #include "common/chunk.hpp"
 #include "common/chunk_render.hpp"
-#include "common/constants.hpp"
+#include "common/constants_world.hpp"
 #include "common/fluid.hpp"
 #include "common/block.hpp"
 #include "common/map_gen.hpp"

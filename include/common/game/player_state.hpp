@@ -5,7 +5,8 @@
 
 #include <glm/glm.hpp>
 
-#include "common/constants.hpp"          // PLAYER_HEIGHT / PLAYER_EYE_HEIGHT
+#include "common/constants_player.hpp"   // PLAYER_HEIGHT / PLAYER_EYE_HEIGHT
+#include "common/constants_sim.hpp"      // UPS_RATE
 #include "common/block_definitions.hpp" // BlockID
 
 // Camera pose + physics of the local player. World-space position/velocity

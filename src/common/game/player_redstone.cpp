@@ -30,6 +30,9 @@
 #include "common/repeater.hpp"
 #include "common/tree_grow.hpp"
 #include "common/vehicle_physics.hpp" // VEHICLE_BOAT_DRAFT
+#include "common/constants_world.hpp"
+#include "common/constants_player.hpp"
+#include "common/constants_redstone.hpp"
 
 
 // Right-click a button: powered for a timeout, then released. Wood stays

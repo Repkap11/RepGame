@@ -7,7 +7,7 @@
 
 #include <glm/glm.hpp>
 
-#include "common/constants.hpp" // PLAYER_WIDTH / PLAYER_HEIGHT defaults
+#include "common/constants_player.hpp" // PLAYER_WIDTH / PLAYER_HEIGHT defaults
 #include "common/Particle.hpp"
 #include "common/RenderChain.hpp"
 #include "common/net/net_sync.hpp"

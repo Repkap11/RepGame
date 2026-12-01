@@ -5,6 +5,7 @@
 
 #include "common/dimension.hpp"
 #include "common/vehicles.hpp"
+#include "common/constants_net.hpp"
 
 void MultiplayerAvatars::init( MobManager *mob_manager ) {
     this->mobs = mob_manager;

@@ -7,6 +7,7 @@
 #include "common/utils/terrain_loading_thread.hpp"
 #include "common/utils/profile.hpp"
 #include "common/chunk.hpp"
+#include "common/constants_world.hpp"
 
 #if TERRAIN_GEN_PROFILING
 #include <chrono>

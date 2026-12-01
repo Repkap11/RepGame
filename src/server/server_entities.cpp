@@ -3,7 +3,8 @@
 
 #include "server/server_entities.hpp"
 #include "server/server.hpp"
-#include "common/constants.hpp"
+#include "common/constants_net.hpp"
+#include "common/chunk_dimensions.hpp"
 #include "common/item.hpp"
 #include "common/mob_types.hpp"
 

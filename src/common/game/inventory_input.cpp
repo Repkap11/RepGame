@@ -17,6 +17,9 @@
 #include "common/smelting.hpp"
 #include "common/ui_layout.hpp"
 #include "common/game/game_internal.hpp"
+#include "common/constants_sim.hpp"
+#include "common/constants_render.hpp"
+#include "common/constants_inventory.hpp"
 #include "inventory_internal.hpp"
 
 // A click while the inventory is open is "outside the panels" when it lands

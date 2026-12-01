@@ -6,6 +6,9 @@
 #include "common/net/mpload_trace.hpp"
 #include "common/net/packet.hpp"
 #include "common/utils/env_config.hpp"
+#include "common/constants_sim.hpp"
+#include "common/constants_world.hpp"
+#include "common/constants_net.hpp"
 
 #include <algorithm>
 #include <climits>

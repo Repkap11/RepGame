@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "block.hpp"
+#include "common/chunk_dimensions.hpp"
 #include "common/chest.hpp"
 #include "common/furnace.hpp"
 #include "common/sign.hpp"

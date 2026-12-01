@@ -6,7 +6,8 @@
 // which pulls this header back in — a full include here would hide the
 // BlockBodies definition from world.hpp.
 #include <glm/glm.hpp>
-#include "common/constants.hpp"
+#include "common/constants_physics.hpp"
+#include "common/constants_player.hpp"
 #include "common/block_ids_gen.hpp"
 
 class World;

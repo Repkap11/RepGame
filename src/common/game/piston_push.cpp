@@ -3,6 +3,7 @@
 #include "common/RepGame.hpp"
 #include "common/utils/collision.hpp"
 #include "common/world.hpp"
+#include "common/constants_player.hpp"
 
 void repgame_piston_push_entities( RepGameState &state ) {
     World &world = state.world;

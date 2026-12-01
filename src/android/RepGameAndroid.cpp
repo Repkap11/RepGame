@@ -6,6 +6,7 @@
 #include <mutex>
 
 #include "common/RepGame.hpp"
+#include "common/constants_sim.hpp"
 
 static RepGame repgame;
 

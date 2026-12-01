@@ -5,7 +5,7 @@
 // the authoritative copy).
 
 #include "common/RepGame.hpp"
-#include "common/constants.hpp"
+#include "common/constants_player.hpp"
 #include "common/world.hpp"
 
 // Apply one tick of queued text input to the editor. Pure (test-driven):

@@ -14,6 +14,8 @@
 #include "common/chunk.hpp"
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
 #include "common/block_update_events/schedule.hpp"
+#include "common/constants_sim.hpp"
+#include "common/constants_world.hpp"
 
 TntExplodeEvent::TntExplodeEvent( long tick_number, const glm::ivec3 &pos, const uint32_t body_id, const bool inverse ) : BlockUpdateEvent( tick_number ), block_pos( pos ), body_id( body_id ), inverse( inverse ) {
     this->name = inverse ? "TntExplodeEvent(inverse)" : "TntExplodeEvent";

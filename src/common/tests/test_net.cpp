@@ -1,5 +1,6 @@
 // Multiplayer entity-sync tests — split out of rep_tests.cpp.
 #include "test_util.hpp"
+#include "common/constants_player.hpp"
 
 // Codec-registry coverage: every NetMsgType has a table row (contiguous, in
 // wire-id order), every row has a name, and every payload-bearing row

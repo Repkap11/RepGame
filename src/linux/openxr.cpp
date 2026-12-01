@@ -7,6 +7,7 @@
 #include <EGL/egl.h>
 #include "common/RepGame.hpp"
 #include "common/utils/env_config.hpp"
+#include "common/chunk_dimensions.hpp"
 
 // Platform define selection must precede openxr_platform.h.
 #define XR_USE_PLATFORM_EGL

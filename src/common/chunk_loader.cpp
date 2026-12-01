@@ -22,7 +22,8 @@
 #include "common/utils/map_storage.hpp"
 #include "common/utils/terrain_loading_thread.hpp"
 #include "common/renderer/shader.hpp"
-#include "common/constants.hpp"
+#include "common/constants_world.hpp"
+#include "common/constants_render.hpp"
 
 MK_SHADER( chunk_vertex );
 MK_SHADER( chunk_fragment );

@@ -8,7 +8,7 @@
 
 #include "common/RepGame.hpp"
 #include "common/chat.hpp"
-#include "common/constants.hpp"
+#include "common/constants_sim.hpp"
 #include "common/ui_layout.hpp"
 #include "common/font_renderer.hpp"
 

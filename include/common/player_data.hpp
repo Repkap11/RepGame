@@ -11,7 +11,8 @@
 #include <stdint.h>
 #include <string>
 
-#include "common/constants.hpp"
+#include "common/constants_inventory.hpp"
+#include "common/constants_render.hpp"
 #include "common/block_definitions.hpp"
 
 typedef enum {
