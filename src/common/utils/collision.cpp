@@ -769,6 +769,57 @@ bool Collision::unstick_box( World &world, glm::dvec3 &amin, glm::dvec3 &amax ) 
     return !aabb_collides_world( world, amin, amax, amin.y );
 }
 
+double Collision::block_bounciness( World &world, const glm::ivec3 &cell ) {
+    const BlockState state = world.get_loaded_block( cell );
+    if ( state.id == LAST_BLOCK_ID ) {
+        return 0.0;
+    }
+    return block_definition_get_definition( state.id )->bounciness;
+}
+
+// Unloaded cells count as solid (collision treats them as full blocks).
+static bool support_collides( World &world, const glm::ivec3 &cell ) {
+    const BlockState state = world.get_loaded_block( cell );
+    return state.id == LAST_BLOCK_ID || block_definition_get_definition( state.id )->collides_with_player;
+}
+
+// Bounciness of the cell's block when it can actually bear weight; unloaded
+// and non-colliding cells never support a landing.
+static double support_bounciness( World &world, const glm::ivec3 &cell ) {
+    const BlockState state = world.get_loaded_block( cell );
+    if ( state.id == LAST_BLOCK_ID ) {
+        return 0.0;
+    }
+    const Block *block = block_definition_get_definition( state.id );
+    return block->collides_with_player ? block->bounciness : 0.0;
+}
+
+double Collision::landing_bounciness( World &world, const glm::dvec3 &feet_center, double half_width ) {
+    const double probe_y = feet_center.y - 0.05;
+    const glm::ivec3 center_cell( glm::floor( glm::dvec3( feet_center.x, probe_y, feet_center.z ) ) );
+    if ( support_collides( world, center_cell ) ) {
+        return support_bounciness( world, center_cell );
+    }
+    // Center hangs over air: the mover rests on whatever collides at the
+    // footprint corners — take the max so slime under any corner still
+    // bounces (MC reads the supporting block, not the whole footprint).
+    const double hw = half_width - 1e-4;
+    double best = 0.0;
+    for ( int sx = 0; sx < 2; sx++ ) {
+        for ( int sz = 0; sz < 2; sz++ ) {
+            const double x = feet_center.x + ( sx ? hw : -hw );
+            const double z = feet_center.z + ( sz ? hw : -hw );
+            best = std::max( best, support_bounciness( world, glm::ivec3( glm::floor( glm::dvec3( x, probe_y, z ) ) ) ) );
+        }
+    }
+    return best;
+}
+
+double Collision::bounce_speed( double incoming_speed, double bounciness ) {
+    const double speed = std::fabs( incoming_speed ) * bounciness;
+    return speed >= BOUNCE_MIN_SPEED ? speed : 0.0;
+}
+
 void Collision::check_move( World &world, glm::dvec3 &movement_vec, glm::dvec3 &position, int *out_standing,
                             double player_height, double eye_height, bool edge_guard, double half_width,
                             const std::vector<BodyBox> *extra_boxes ) {

@@ -160,6 +160,15 @@ Tick-rate physics at `UPS_RATE` (144 Hz). The player is an AABB
   after player movement. That channel bypasses `horizontal_vel`,
   knockback momentum and fall-distance accounting; no-clipping, riding or
   dead players do not participate (`docs/mobs.md`).
+- **Bouncing (slime).** When a landing rests the player on a block with
+  `bounciness` (`Collision::landing_bounciness` — slime), the pre-collision
+  impact speed (captured before `check_move` rewrites `movement_vector`)
+  reflects back up at `impact * bounciness` instead of zeroing
+  (`Collision::bounce_speed`, gated by `BOUNCE_MIN_SPEED` so the hops die
+  out into a rest). MC rules: slime negates fall damage — `fall_dist`
+  resets each hop, so only the fall since the last apex would count even
+  without the explicit skip — and sneaking suppresses the bounce (and
+  takes normal fall damage). Flying and no-clip never bounce.
 - **Feel.** Footsteps accumulate collision-resolved ground distance and
   play the underfoot block's step sound; the water-entry splash scales
   its gain by entry speed (walking in is a lap, a real fall is the heavy
@@ -298,7 +307,8 @@ only (creative is invulnerable), refused while dead or inside
 ~2 hits/s. Sources: mob melee via `player_hurt` (knockback + hurt sfx,
 then the funnel), fall damage (the movement loop's `fall_dist`:
 `floor(dist) - PLAYER_FALL_SAFE_DISTANCE` half-hearts on landing, same
-accumulator as farmland trampling), lava at the eye/body/feet
+accumulator as farmland trampling — landing on slime never hurts),
+lava at the eye/body/feet
 (`PLAYER_LAVA_DAMAGE`), standing in `FIRE`/`SOUL_FIRE`
 (`PLAYER_FIRE_DAMAGE`), standing on `MAGMA`
 (`PLAYER_MAGMA_DAMAGE` — `standing_on_solid` only, exempt while

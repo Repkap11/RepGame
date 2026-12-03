@@ -58,6 +58,7 @@ constexpr Test all_tests[] = {  //
     MK_TEST( items ),          //
     MK_TEST( furnace ),        //
     MK_TEST( item_entities ),  //
+    MK_TEST( slime ),          //
     MK_TEST( save_migration ),  //
     MK_TEST( player_data ),     //
     MK_TEST( creative ),        //

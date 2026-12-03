@@ -208,6 +208,17 @@ jump ascends, sneak hangs, and descent is capped — see `docs/player.md`
 movement physics and `Collision::on_climbable`. Independent of
 `collides_with_player`: ladders stay non-colliding thin slabs.
 
+`"bounciness"` (slime, 0.8) is the restitution movers get when they land
+on the block: the incoming vertical speed reflects at
+`incoming * bounciness` instead of stopping (`Collision::bounce_speed`,
+gated by `BOUNCE_MIN_SPEED` so hops die out at rest), probed through
+`Collision::landing_bounciness` (supporting cell under the footprint —
+center, falling back to the corners). Players, mobs, dropped items and
+block bodies bounce off slime tops; arrows and ender pearls reflect off
+any slime face and stick/land once slow. MC rules apply to the player:
+no fall damage on slime, and sneaking lands without bouncing
+(docs/player.md). 0 (default) means no bounce.
+
 `"is_scaffolding": true` (scaffolding) bundles the scaffold mechanics.
 Rendering emits the frame model per cell — `scaffolding_boxes`: a 16x2x16
 platform plate at the cell top (its underside samples the woven top tile

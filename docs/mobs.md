@@ -17,7 +17,10 @@ and reflection passes and share the chunk light sampling. The auto-jump
 hops a blocked mob over a wall only when the wall's real collision top
 (`Collision::block_collision_top`) is within a block of its feet —
 fences and closed gates occupy one cell but collide 1.5 high, so a mob
-pressing against one waits instead of hopping forever.
+pressing against one waits instead of hopping forever. Landing on slime
+(`bounciness`, `Collision::landing_bounciness`) reflects the impact speed
+instead of zeroing `vel.y` — mobs bounce in decaying hops like the
+player, with no fall damage to skip (mobs don't take any).
 
 Entity crowding is soft and horizontal-only. After ordinary mob physics,
 `MobManager::tick_crowding` broadphases hitboxes through a unit-cell x/z

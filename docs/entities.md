@@ -91,6 +91,10 @@ after `mobs.tick`): gravity/drag/terminal velocity (`GRAVITY_STRENGTH`,
 0.2, per-cell broadphase body-vs-body collision with inelastic exchange, and
 voxel collision via `Collision::move_box` (same axis resolution/substepping as
 the player path, Y→X→Z, no step-up, no edge guard; unloaded cells are solid).
+A downward hit onto slime (`Collision::landing_bounciness`) reflects the
+impact speed at `impact * bounciness` instead of stopping — falling blocks
+and primed TNT hop until the bounce decays below `BOUNCE_MIN_SPEED`, then
+settle normally.
 Bodies freeze in capture mode and while their containing chunk is not
 `CHUNK_LIVE` — a primed TNT frozen in a parked chunk still explodes at its
 frozen position when the fuse event lands.
@@ -182,6 +186,12 @@ instead. move_box only clamps faces the leading edge crosses, so
 a spawn already inside a solid (a point-blank release into a wall) is
 settled as a block hit where it sits (`Collision::box_collides`) instead
 of tunnelling through. Lava/fire contact destroys the arrow with a `fizz`.
+Arrows and ender pearls bounce off slime: when every face the box hit is
+bouncy and each reflected axis still clears `BOUNCE_MIN_SPEED`, the hit
+axes reflect at `speed * bounciness` and flight continues (tops and walls
+alike — a pearl keeps flying instead of teleporting); once the hops decay
+below the rest speed the normal stick/`pearl_lands` path runs. Fireballs
+never bounce.
 Blaze fireballs (`NET_ARROW_FLAG_FIREBALL`, set by `MOB_AI_HOSTILE_BLAZE`'s
 volley shots) are the same sim with the flag on: flat trajectory (no
 gravity or medium drag, and lava/fire don't destroy them), they burst

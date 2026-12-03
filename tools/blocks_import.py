@@ -91,7 +91,7 @@ BOOL_FIELDS = {
     "hides_self_same_rot",
 }
 INT_FIELDS = {"no_light", "flows", "flow_range", "flow_slope", "initial_redstone_power", "emits_light", "light_absorb", "piston_sticky_group"}
-FLOAT_FIELDS = {"hardness", "fall_mass"}
+FLOAT_FIELDS = {"hardness", "fall_mass", "bounciness"}
 VEC3_SHORT = {"scale", "offset", "tex_offset"}
 VEC3_BOOL = {"hides_self"}
 # Keys holding another block's name, emitted raw as the enum constant.

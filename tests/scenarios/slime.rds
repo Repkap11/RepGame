@@ -1,0 +1,20 @@
+# Slime bounce: a long fall onto slime hurts nothing (MC negates fall damage
+# on slime and the player bounces), while the same fall onto bare sandstone
+# costs floor(distance) - 3 hp. Flat floor is SANDSTONE at y=0; the slime pad
+# sits at y=1 so its top surface is y=2. goto moves the camera (the eye —
+# feet sit PLAYER_EYE_HEIGHT below it) without resetting fall state.
+wait_idle 20 6000
+peaceful on
+mode survival
+fly off
+fill 4 1 4 6 1 6 SLIME
+wait 5
+# ~10 blocks of fall onto the slime pad: would cost 7 hp on stone.
+goto 5.5 14.0 5.5
+wait 300
+assert_health == 20
+# Control: the same fall onto bare sandstone must hurt.
+goto 5.5 14.0 12.5
+wait 300
+assert_health < 20
+echo slime done

@@ -694,6 +694,7 @@ void MobManager::tick_mob( World &world, Mob &mob, const MobTypeDef &def, const 
     glm::dvec3 move = mob.vel + mob.kb;
     mob.kb *= 0.85;
     const glm::dvec3 want_move = mob.vel;
+    const double fall_vy = move.y; // pre-collision impact speed for the slime bounce
     int standing = 0;
     Collision::check_move( world, move, eye, &standing, def.hitbox_h * box_scale, def.hitbox_h * box_scale, false, def.hitbox_w * box_scale / 2.0,
                            &world.bodies.piston_collision_boxes( ) );
@@ -715,7 +716,16 @@ void MobManager::tick_mob( World &world, Mob &mob, const MobTypeDef &def, const 
     }
 
     if ( standing ) {
+        // Bouncy blocks (slime): landing reflects the impact speed instead
+        // of stopping. mob.pos is the feet, which is what
+        // landing_bounciness probes from.
         mob.vel.y = 0.0;
+        if ( fall_vy < 0.0 ) {
+            const double bounce = Collision::bounce_speed( fall_vy, Collision::landing_bounciness( world, mob.pos, def.hitbox_w * box_scale / 2.0 ) );
+            if ( bounce > 0.0 ) {
+                mob.vel.y = bounce;
+            }
+        }
     } else {
         mob.vel.y = move.y;
     }

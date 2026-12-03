@@ -90,6 +90,7 @@ void block_definitions_initilize_definitions( Texture *texture ) {
         block->blocks_light_down = false;
         block->falls_with_gravity = false;
         block->fall_mass = 1.0f;
+        block->bounciness = 0.0f;
     }
 
 #include "block_definitions_gen.inc"

@@ -405,6 +405,11 @@ typedef struct {
     // Mass multiplier for body-vs-body collisions and blast impulse resistance
     // (anvils are heavier than sand). 1.0 for ordinary falling blocks.
     float fall_mass;
+    // Restitution applied to a mover's incoming speed when it lands on (or
+    // an arrow/ender pearl hits) this block: the vertical component of the
+    // velocity reflects at incoming*bounciness instead of stopping (slime).
+    // 0 = no bounce. See Collision::bounce_speed / landing_bounciness.
+    float bounciness;
     TextureID icon_texture;
 
 } Block;

@@ -767,7 +767,16 @@ void BlockBodies::tick( RepGameState &state ) {
                 b.vel[ axis ] = shared;
                 other.vel[ axis ] = shared;
             } else if ( axis == 1 ) {
-                b.vel.y = 0.0;
+                // Bouncy blocks (slime): a downward hit reflects the impact
+                // speed instead of stopping — falling blocks keep hopping
+                // until the hop drops below the rest speed and the settle
+                // check below lands them. A ceiling hit still stops.
+                if ( b.vel.y < 0.0 ) {
+                    const glm::dvec3 bottom_center( b.min.x + BODY_SIZE * 0.5, b.min.y, b.min.z + BODY_SIZE * 0.5 );
+                    b.vel.y = Collision::bounce_speed( b.vel.y, Collision::landing_bounciness( world, bottom_center, BODY_SIZE * 0.5 ) );
+                } else {
+                    b.vel.y = 0.0;
+                }
             } else {
                 b.vel[ axis ] = -b.vel[ axis ] * BODY_WALL_RESTITUTION;
             }

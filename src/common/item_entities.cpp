@@ -613,8 +613,17 @@ void ItemEntities::tick( RepGameState &state ) {
         Collision::unstick_box( world, min, max );
         it.pos = min + glm::dvec3( ITEM_SIZE * 0.5, 0.0, ITEM_SIZE * 0.5 );
         for ( int axis = 0; axis < 3; axis++ ) {
-            if ( hit_axis[ axis ] ) {
-                it.vel[ axis ] = 0.0; // no bounce
+            if ( !hit_axis[ axis ] ) {
+                continue;
+            }
+            if ( axis == 1 && it.vel.y < 0.0 ) {
+                // Bouncy blocks (slime): reflect the impact speed instead of
+                // stopping. it.vel is move_box's const input — still the
+                // pre-collision velocity — and it.pos was just rewritten to
+                // the resolved bottom-center.
+                it.vel.y = Collision::bounce_speed( it.vel.y, Collision::landing_bounciness( world, it.pos, ItemEntities::ITEM_SIZE * 0.5 ) );
+            } else {
+                it.vel[ axis ] = 0.0;
             }
         }
         it.grounded = standing ? 1 : 0;

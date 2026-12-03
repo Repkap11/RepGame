@@ -335,6 +335,11 @@ void RepGame::process_movement( ) {
         }
     }
     movement_vector.z = globalGameState.camera.horizontal_vel.y;
+    // Pre-collision downward speed: check_move overwrites movement_vector
+    // with the clamped displacement, and the writeback below zeroes y_speed
+    // when standing — the slime bounce and fall damage both need the
+    // original impact speed.
+    const double fall_vy = movement_vector.y;
     if ( globalGameState.input.no_clip ) {
         globalGameState.camera.standing_on_solid = 0;
     } else {
@@ -364,6 +369,25 @@ void RepGame::process_movement( ) {
         globalGameState.camera.y_speed = 0.0f;
     } else {
         globalGameState.camera.y_speed = movement_vector.y;
+    }
+
+    // Bouncy blocks (slime): a landing reflects the impact speed instead of
+    // stopping — MC rules, so slime also negates fall damage and sneaking
+    // suppresses the bounce. standing_on_solid stays set, but the next tick
+    // lifts off and only the fall since the apex counts toward damage.
+    bool on_bouncy = false;
+    if ( globalGameState.camera.standing_on_solid && !player_flying && !globalGameState.input.no_clip && !globalGameState.camera.sneaking ) {
+        const double feet_y = globalGameState.camera.pos.y - globalGameState.camera.eye_height;
+        const double bounciness = Collision::landing_bounciness( globalGameState.world,
+                                                                 glm::dvec3( globalGameState.camera.pos.x, feet_y, globalGameState.camera.pos.z ),
+                                                                 PLAYER_WIDTH / 2.0 );
+        on_bouncy = bounciness > 0.0;
+        if ( on_bouncy && fall_vy < 0.0 ) {
+            const double bounce = Collision::bounce_speed( fall_vy, bounciness );
+            if ( bounce > 0.0 ) {
+                globalGameState.camera.y_speed = bounce;
+            }
+        }
     }
     // If a horizontal axis was blocked by collision, zero that component of
     // the persisted velocity so we don't keep pushing into the wall.
@@ -416,7 +440,10 @@ void RepGame::process_movement( ) {
     // after real downward travel (>0.5 — a jump lands ~1.3, a step-up 0)
     // converts a field underfoot back to dirt and, past the safe distance,
     // hurts the player. Flying, no-clip and swimming don't count (same
-    // model as the mob sim) — water entry resets the distance.
+    // model as the mob sim) — water entry resets the distance. Slime negates
+    // fall damage (MC): on_bouncy covers every slime landing, even a hop
+    // too slow to bounce again.
+
     {
         static bool was_grounded_trample = false;
         double &fall_dist = globalGameState.vitals.fall_dist;
@@ -428,9 +455,10 @@ void RepGame::process_movement( ) {
                 if ( globalGameState.world.get_loaded_block( under_pos ).id == FARMLAND ) {
                     repgame_convert_block( globalGameState, under_pos, DIRT );
                 }
-                // MC's rule: floor(distance) - 3 half-hearts.
+                // MC's rule: floor(distance) - 3 half-hearts. No damage on
+                // slime (on_bouncy) — the bounce reset fall_dist each hop.
                 const float fall_damage = static_cast<float>( floor( fall_dist ) ) - static_cast<float>( PLAYER_FALL_SAFE_DISTANCE );
-                if ( RepGame::player_damage( globalGameState, fall_damage ) ) {
+                if ( !on_bouncy && RepGame::player_damage( globalGameState, fall_damage ) ) {
                     audio_play_sfx( fall_damage >= 8.0f ? "fall_big" : "fall_small" );
                 }
             }

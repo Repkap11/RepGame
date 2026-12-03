@@ -42,6 +42,7 @@ int test_held_swing( );
 int test_items( );
 int test_furnace( );
 int test_item_entities( );
+int test_slime( );
 int test_save_migration( );
 int test_player_data( );
 int test_creative( );

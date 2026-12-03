@@ -133,7 +133,10 @@ main and reflection passes). Each entity is a 0.25 cube (box bottom-center
 `pos`, `prev_pos` for interpolation): MC's item gravity/drag rescaled from
 20 TPS to 144 UPS (gravity 0.00077/tick² ≈ 16 blocks/s², air drag 0.9972 —
 gentler than the player's `GRAVITY_STRENGTH`), ground friction 0.6, no
-bounce. A box left embedded in solid terrain (a block placed, pushed or
+bounce — except on slime, where a landing reflects the impact speed at
+`impact * bounciness` (`Collision::landing_bounciness` /
+`bounce_speed`), decaying to a rest once the hops drop below
+`BOUNCE_MIN_SPEED`. A box left embedded in solid terrain (a block placed, pushed or
 fallen into its cell) is depenetrated every tick by
 `Collision::unstick_box` — it slips out the cheapest open side, or floats
 up onto the covering block when walled in (a block per tick under a

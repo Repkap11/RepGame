@@ -124,6 +124,19 @@ class Collision {
     static void move_box( World &world, glm::dvec3 &min, glm::dvec3 &max, const glm::dvec3 &delta,
                           const std::vector<BodyBox> &extra, bool hit_axis[3], int hit_extra_axis[3], bool *standing,
                           int ignore_index = -1 );
+    // Bounce (bouncy blocks — slime, Block::bounciness).
+    // block_bounciness returns the bounciness of the cell's block, or 0 for
+    // air/non-colliding/unloaded cells.
+    static double block_bounciness( World &world, const glm::ivec3 &cell );
+    // Bounciness of the block supporting a box whose bottom is at
+    // `feet_center.y` (probe feet_center.y - 0.05): the cell under the
+    // footprint center when it collides, else the max over the colliding
+    // footprint-corner cells — a mover hanging over an edge still reads the
+    // slime it actually rests on. 0 when nothing bouncy supports it.
+    static double landing_bounciness( World &world, const glm::dvec3 &feet_center, double half_width );
+    // Reflected speed off a surface with the given bounciness: |incoming| *
+    // bounciness, or 0 (rest/stick) when that is below BOUNCE_MIN_SPEED.
+    static double bounce_speed( double incoming_speed, double bounciness );
     // Direct-contact push from one moving shaped box. If the box overlaps
     // [min,max], computes the separation needed along the box's translation
     // axis and resolves it through move_box against terrain plus `dynamic`,

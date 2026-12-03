@@ -20,3 +20,9 @@
 // (0.5) and snow layers; full blocks (1.0) still require a jump. Set slightly
 // above 0.5 so floating-point error doesn't prevent stepping a half slab.
 #define STEP_HEIGHT 0.6f
+
+// Bounce (bouncy blocks — slime): a reflected speed below this rest speed
+// means the mover rests/sticks instead of hopping again. With player gravity
+// (GRAVITY_STRENGTH) this is a final hop of ~0.1 blocks, so slime doesn't
+// jitter at rest.
+#define BOUNCE_MIN_SPEED 0.02f

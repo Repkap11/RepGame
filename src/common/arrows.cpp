@@ -462,6 +462,34 @@ void ArrowEntities::tick( RepGameState &state, ArrowTickOutput *out, const std::
             continue;
         }
         a.pos = landed;
+        if ( box_hit && !a.fireball ) {
+            // Bouncy faces (slime): reflect off slime tops and walls alike,
+            // losing speed per axis. Every hit face must be bouncy — one
+            // stone face in a corner sticks — and every reflected axis must
+            // clear the rest speed, so an arrow skidding across slime sticks
+            // once its hops die out instead of bouncing on horizontal speed.
+            glm::dvec3 bounced = a.vel;
+            bool reflect = true;
+            for ( int axis = 0; axis < 3; axis++ ) {
+                if ( !hit_axis[ axis ] ) {
+                    continue;
+                }
+                glm::dvec3 probe = landed;
+                probe[ axis ] += std::copysign( ARROW_HALF + 1e-3, a.vel[ axis ] );
+                const double bounciness = Collision::block_bounciness( world, glm::ivec3( glm::floor( probe ) ) );
+                const double speed = Collision::bounce_speed( a.vel[ axis ], bounciness );
+                if ( speed > 0.0 ) {
+                    bounced[ axis ] = std::copysign( speed, -a.vel[ axis ] );
+                } else {
+                    reflect = false;
+                }
+            }
+            if ( reflect ) {
+                a.vel = bounced;
+                a.orient = glm::normalize( a.vel );
+                continue;
+            }
+        }
         if ( box_hit && a.ender_pearl ) {
             // A pearl's flight ends at first contact: report the contact
             // point for the thrower's teleport instead of sticking.
