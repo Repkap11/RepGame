@@ -41,9 +41,11 @@ bool repgame_fire_arrow( RepGameState &state ) {
         return false; // Out of arrows.
     }
     // Release from the eye, biased a step along the aim so the flight
-    // segment can't collide with the shooter's own head cell.
+    // segment can't collide with the shooter's own head cell. The shooter's
+    // own velocity carries into the shot (a falling player fires faster down).
     const glm::dvec3 dir = glm::dvec3( state.camera.look );
-    state.world.arrows.spawn( state.camera.pos + dir * 0.4, dir * ArrowEntities::ARROW_SPEED,
+    const glm::dvec3 player_vel( state.camera.horizontal_vel.x, state.camera.y_speed, state.camera.horizontal_vel.y );
+    state.world.arrows.spawn( state.camera.pos + dir * 0.4, dir * ArrowEntities::ARROW_SPEED + player_vel,
                               survival ? ArrowEntities::ARROW_DAMAGE : 1000.0f, survival ? 1 : 0 );
     audio_play_sfx( "bow_shoot" );
     state.vr.haptic_pending = true;
@@ -66,7 +68,8 @@ bool repgame_throw_ender_pearl( RepGameState &state ) {
         state.ui.overlay.set_holding_item( state.hotbar.getSelectedItem( ) );
     }
     const glm::dvec3 dir = glm::dvec3( state.camera.look );
-    state.world.arrows.spawn_ender_pearl( state.camera.pos + dir * 0.4, dir * ArrowEntities::ENDER_PEARL_SPEED, survival ? 1 : 0 );
+    const glm::dvec3 player_vel( state.camera.horizontal_vel.x, state.camera.y_speed, state.camera.horizontal_vel.y );
+    state.world.arrows.spawn_ender_pearl( state.camera.pos + dir * 0.4, dir * ArrowEntities::ENDER_PEARL_SPEED + player_vel, survival ? 1 : 0 );
     audio_play_sfx_gain( "ender_pearl_throw", 0.5f );
     state.vr.haptic_pending = true;
     return true;

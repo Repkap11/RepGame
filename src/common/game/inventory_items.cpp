@@ -39,7 +39,10 @@ void RepGame::add_to_hotbar( const bool alsoSelect, const ItemID itemId ) {
 
 void throw_item( RepGameState &state, const ItemID item, const int count ) {
     const glm::dvec3 look = glm::dvec3( state.camera.look );
-    state.world.items.spawn( item, count, state.camera.pos + look * 0.3, look * 0.045 + glm::dvec3( 0.0, 0.01, 0.0 ), 2 * UPS_RATE );
+    // The player's own velocity carries into the toss (a falling player
+    // throws items down faster).
+    const glm::dvec3 player_vel( state.camera.horizontal_vel.x, state.camera.y_speed, state.camera.horizontal_vel.y );
+    state.world.items.spawn( item, count, state.camera.pos + look * 0.3, look * 0.045 + glm::dvec3( 0.0, 0.01, 0.0 ) + player_vel, 2 * UPS_RATE );
 }
 // Non-mutating twin of give_item_to_player: how many of `item` the hotbar +
 // survival inventory could accept right now. Used as `room` in multiplayer
