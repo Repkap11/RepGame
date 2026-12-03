@@ -47,7 +47,7 @@ void repgame_press_button( RepGameState &state, const glm::ivec3 &pos ) {
     if ( target_state.current_redstone_power == 0 ) {
         BlockState pressed_state = target_state;
         pressed_state.current_redstone_power = REDSTONE_SOURCE_POWER;
-        schedule_block_update<PlayerBlockPlacedEvent>( state, 0, pos, pressed_state, true );
+        schedule_block_update<PlayerBlockPlacedEvent>( state, 0, pos, pressed_state, true, BreakDrops::None, BreakDebris::Spawn, true );
     }
     // Stone buttons click sharp, wooden ones thunk (MC's two click sounds).
     audio_play_sfx( target_state.id == STONE_BUTTON || target_state.id == POLISHED_BLACKSTONE_BUTTON ? "click" : "wood_click" );
@@ -57,7 +57,7 @@ void repgame_press_button( RepGameState &state, const glm::ivec3 &pos ) {
     BlockState released_state = target_state;
     released_state.current_redstone_power = 0;
     const long press_gt = target_state.id == STONE_BUTTON ? STONE_BUTTON_PRESS_GT : WOOD_BUTTON_PRESS_GT;
-    schedule_redstone_update<PlayerBlockPlacedEvent>( state, press_gt, pos, released_state, true );
+    schedule_redstone_update<PlayerBlockPlacedEvent>( state, press_gt, pos, released_state, true, BreakDrops::None, BreakDebris::Spawn, true );
 }
 
 // Right-click a lever: latches between unpowered and full power — unlike a
@@ -71,7 +71,7 @@ void repgame_toggle_lever( RepGameState &state, const glm::ivec3 &pos ) {
     }
     BlockState toggled_state = target_state;
     toggled_state.current_redstone_power = target_state.current_redstone_power > 0 ? 0 : REDSTONE_SOURCE_POWER;
-    schedule_block_update<PlayerBlockPlacedEvent>( state, 0, pos, toggled_state, true );
+    schedule_block_update<PlayerBlockPlacedEvent>( state, 0, pos, toggled_state, true, BreakDrops::None, BreakDebris::Spawn, true );
 }
 
 void RepGame::process_block_updates( ) {

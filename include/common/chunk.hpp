@@ -295,6 +295,13 @@ struct ChunkSidecars {
     // Minecart sidecar, same pattern as items.
     std::vector<VehicleFileRecord> vehicles;
     int vehicles_file_present;
+    // Timer-event sidecar, same pattern: in-flight redstone-clock events
+    // (repeater pulses, button releases, door syncs, plate rechecks,
+    // delayed mechanism writes) captured when their target unloaded.
+    // Restored into the event queue by redstone_revive_chunk after
+    // finalize — see block_update_events/redstone_persist.hpp.
+    std::vector<TimerFileRecord> timers;
+    int timers_file_present;
     // A player edit touched this chunk's blocks: set by saved-edit file
     // hits, ChunkLoader::apply_diff_block and
     // World::set_loaded_block — never by random ticks or structure gen.
@@ -361,6 +368,9 @@ class Chunk {
     friend int test_chunk_sort( );
     friend int test_light_stale( );
     friend int test_grass_persist( );
+    friend int test_redstone_revival( );
+    friend int test_redstone_revival_stable( );
+    friend int test_timer_sidecar( );
     friend int test_chunk_edits( );
     friend int test_async_remesh( );
     friend int test_chunk_diff_gate( );
@@ -552,6 +562,25 @@ class Chunk {
     }
     inline int is_edited( const int index ) const {
         return this->edited != nullptr && ( ( this->edited[ index >> 3 ] >> ( index & 7 ) ) & 1 );
+    }
+    // Raw edit bitset (CHUNK_BLOCK_SIZE/8 bytes when allocated, null
+    // otherwise) — for bulk scans that iterate set bits directly
+    // (redstone_revive_chunk).
+    inline const uint8_t *edited_bits( ) const {
+        return this->edited;
+    }
+    // Timer-event sidecar handoff for redstone_revive_chunk (its only
+    // caller): moves the staged records out and reports whether a timers
+    // file had been present, clearing both — the same adopt/drain shape as
+    // the mob/item/vehicle sidecars.
+    inline std::vector<TimerFileRecord> take_timer_sidecars( int *out_file_present ) {
+        std::vector<TimerFileRecord> out = std::move( this->sidecars.timers );
+        this->sidecars.timers.clear( );
+        if ( out_file_present != nullptr ) {
+            *out_file_present = this->sidecars.timers_file_present;
+        }
+        this->sidecars.timers_file_present = 0;
+        return out;
     }
     inline int has_edits( ) const {
         return this->edited != nullptr;

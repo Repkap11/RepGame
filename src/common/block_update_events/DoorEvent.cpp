@@ -5,9 +5,26 @@
 #include "common/block.hpp"
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
 #include "common/block_update_events/schedule.hpp"
+#include "common/sim_authority.hpp"
+#include "common/utils/map_storage.hpp"
 
 DoorEvent::DoorEvent( long tick_number, const glm::ivec3 &pos, Mode mode ) : BlockUpdateEvent( tick_number ), block_pos( pos ), mode( mode ) {
     this->name = "DoorEvent";
+}
+
+bool DoorEvent::sim_allowed( const RepGameState &state ) const {
+    // A right-click TOGGLE is player intent — it applies locally even on a
+    // foreign cell; SYNC_POWER follows redstone and belongs to the owner.
+    return this->mode == TOGGLE || sim_owns_cell( state, this->block_pos );
+}
+
+bool DoorEvent::capture_timer( TimerFileRecord &record ) const {
+    record.type = TIMER_EVENT_DOOR;
+    record.x = this->block_pos.x;
+    record.y = this->block_pos.y;
+    record.z = this->block_pos.z;
+    record.door_mode = static_cast<uint8_t>( this->mode );
+    return true;
 }
 
 void DoorEvent::performAction( RepGameState &repGameState ) {

@@ -50,9 +50,9 @@ static inline bool world_storage_off( ) {
 // FILE_ROOT_* format and name prefix per MapFileKind (enum order).
 static const char *const KIND_FILE_ROOT[ MAP_FILE_KIND_COUNT ] = {
     FILE_ROOT_CHUNK, FILE_ROOT_MOBS, FILE_ROOT_ITEMS, FILE_ROOT_CARTS,
-    FILE_ROOT_CHEST, FILE_ROOT_FURNACE, FILE_ROOT_SIGN };
+    FILE_ROOT_CHEST, FILE_ROOT_FURNACE, FILE_ROOT_SIGN, FILE_ROOT_TIMERS };
 static const char *const KIND_PREFIX[ MAP_FILE_KIND_COUNT ] = {
-    "chunk_", "mobs_", "items_", "carts_", "chest_", "furnace_", "sign_" };
+    "chunk_", "mobs_", "items_", "carts_", "chest_", "furnace_", "sign_", "timers_" };
 
 namespace {
 // In-memory stream the codecs encode into; store_kind_blob commits it.
@@ -1500,6 +1500,72 @@ int MapStorage::load_mobs( const glm::ivec3 &chunk_offset, std::vector<MobFileRe
 // An empty list removes the file — a missing file and "no items" are
 // equivalent, and unlinking still clears stale records for a chunk whose
 // items were all picked up.
+
+// Timer file layout: u32 record_size, u32 count, `count` TimerFileRecords —
+// the same envelope as the other entity sidecars. An all-empty write deletes
+// the file: restoring a chunk consumes its events, and a departure with no
+// timers in flight must not leave stale ones behind.
+void MapStorage::persist_timers( const glm::ivec3 &chunk_offset, const std::vector<TimerFileRecord> &timers ) {
+    if ( world_storage_off( ) ) {
+        return;
+    }
+    if ( !this->chunk_io_enabled.load( std::memory_order_relaxed ) ) {
+        return;
+    }
+    if ( timers.empty( ) ) {
+        this->remove_kind( MAP_FILE_TIMERS, chunk_offset );
+        return;
+    }
+    BlobWriter w;
+    w.data.reserve( 2 * sizeof( uint32_t ) + timers.size( ) * sizeof( TimerFileRecord ) );
+    const uint32_t record_size = sizeof( TimerFileRecord );
+    const uint32_t num_timers = static_cast<uint32_t>( timers.size( ) );
+    w.put( record_size );
+    w.put( num_timers );
+    for ( const TimerFileRecord &record : timers ) {
+        w.put( record );
+    }
+    this->store_kind_blob( MAP_FILE_TIMERS, chunk_offset, w.data.data( ), w.data.size( ) );
+}
+
+int MapStorage::load_timers( const glm::ivec3 &chunk_offset, std::vector<TimerFileRecord> &out ) {
+    if ( world_storage_off( ) ) {
+        return 0;
+    }
+    if ( !this->chunk_io_enabled.load( std::memory_order_relaxed ) ) {
+        return 0;
+    }
+    if ( this->index_miss( MAP_FILE_TIMERS, chunk_offset ) ) {
+        return 0;
+    }
+    std::vector<unsigned char> blob;
+    if ( !this->read_kind_blob( MAP_FILE_TIMERS, chunk_offset, blob ) ) {
+        return 0;
+    }
+    out.clear( );
+    BlobReader r{ blob.data( ), blob.size( ), 0 };
+    uint32_t record_size = 0;
+    if ( !r.get( record_size ) || record_size == 0 ) {
+        return 1;
+    }
+    uint32_t num_timers = 0;
+    if ( !r.get( num_timers ) || num_timers > 65535 ) {
+        return 1;
+    }
+    const size_t num_read = r.records( record_size ) < num_timers ? r.records( record_size ) : num_timers;
+    for ( size_t i = 0; i < num_read; i++ ) {
+        const char *record = reinterpret_cast<const char *>( r.at( ) ) + i * record_size;
+        TimerFileRecord timer = { };
+        const size_t prefix = sizeof( TimerFileRecord ) <= (size_t)record_size ? sizeof( TimerFileRecord ) : (size_t)record_size;
+        memcpy( &timer, record, prefix );
+        if ( timer.type < TIMER_EVENT_REPEATER || timer.type > TIMER_EVENT_BLOCK_WRITE || timer.remaining_gt < 0 ) {
+            continue;
+        }
+        out.push_back( timer );
+    }
+    return 1;
+}
+
 void MapStorage::persist_items( const glm::ivec3 &chunk_offset, const std::vector<ItemFileRecord> &items ) {
     if ( world_storage_off( ) ) {
         return;
@@ -1638,6 +1704,8 @@ void MapStorage::persist_items( const glm::ivec3 &, const std::vector<ItemFileRe
 int MapStorage::load_items( const glm::ivec3 &, std::vector<ItemFileRecord> & ) { return 0; }
 void MapStorage::persist_vehicles( const glm::ivec3 &, const std::vector<VehicleFileRecord> & ) { }
 int MapStorage::load_vehicles( const glm::ivec3 &, std::vector<VehicleFileRecord> & ) { return 0; }
+void MapStorage::persist_timers( const glm::ivec3 &, const std::vector<TimerFileRecord> & ) { }
+int MapStorage::load_timers( const glm::ivec3 &, std::vector<TimerFileRecord> & ) { return 0; }
 void MapStorage::enable_file_index( ) { }
 int MapStorage::enumerate_kind( int, std::vector<glm::ivec3> & ) { return 0; }
 long MapStorage::stored_size( int, const glm::ivec3 & ) { return -1; }

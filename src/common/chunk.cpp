@@ -153,6 +153,8 @@ void Chunk::release_terrain( ) {
     this->sidecars.items_file_present = 0;
     this->sidecars.vehicles.clear( );
     this->sidecars.vehicles_file_present = 0;
+    this->sidecars.timers.clear( );
+    this->sidecars.timers_file_present = 0;
     // Every owned buffer was dropped — invalidate any async mesh snapshot
     // taken before this release.
     this->cell_version.fetch_add( 1u, std::memory_order_relaxed );

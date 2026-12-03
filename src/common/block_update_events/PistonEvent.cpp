@@ -10,6 +10,7 @@
 #include "common/block_update_events/BlockNextToChangeEvent.hpp"
 #include "common/block_update_events/schedule.hpp"
 #include "common/constants_redstone.hpp"
+#include "common/sim_authority.hpp"
 
 // Max blocks a piston can move in one extension (MC's push limit).
 #define PISTON_PUSH_LIMIT 12
@@ -19,6 +20,13 @@ PistonEvent::PistonEvent( long tick_number, const glm::ivec3 &pos ) : BlockUpdat
 }
 PistonLandEvent::PistonLandEvent( long tick_number, const glm::ivec3 &pos ) : BlockUpdateEvent( tick_number ), block_pos( pos ) {
     this->name = "PistonLandEvent";
+}
+
+bool PistonEvent::sim_allowed( const RepGameState &state ) const {
+    return sim_owns_cell( state, this->block_pos );
+}
+bool PistonLandEvent::sim_allowed( const RepGameState &state ) const {
+    return sim_owns_cell( state, this->block_pos );
 }
 
 // True if a piston can move this block (push it or, for sticky pistons, pull

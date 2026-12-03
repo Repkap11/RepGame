@@ -25,6 +25,7 @@ struct BlockState;
 #define FILE_ROOT_MOBS "%s/mobs_%d_%d_%d"
 #define FILE_ROOT_ITEMS "%s/items_%d_%d_%d"
 #define FILE_ROOT_CARTS "%s/carts_%d_%d_%d"
+#define FILE_ROOT_TIMERS "%s/timers_%d_%d_%d"
 #define FILE_ROOT_PLAYER_DATA "%s/player.dat"
 #define FILE_ROOT_WORLD_DATA "%s/world.dat"
 #include <glm/glm.hpp>
@@ -88,6 +89,35 @@ struct __attribute__( ( packed ) ) VehicleFileRecord {
     uint32_t type; // VehicleType — last field, appended in protocol 17
 };
 
+
+// Timer event type tags for TimerFileRecord.type — append-only.
+#define TIMER_EVENT_REPEATER 1
+#define TIMER_EVENT_DOOR 2
+#define TIMER_EVENT_PRESSURE_PLATE 3
+#define TIMER_EVENT_BLOCK_WRITE 4
+
+// Per-chunk timer-event save record (persist_timers/load_timers): one
+// in-flight redstone-clock event whose timing is not rederivable from cell
+// state — a repeater pulse mid-delay, a button's pending release, a door
+// power sync, a plate recheck chain, or a delayed mechanism write
+// (torch inversion, repeater on/off). Packed on disk with the shared-prefix
+// read convention like the other sidecars. remaining_gt is the redstone
+// game ticks left at capture time; re-scheduling adds it to the load-time
+// clock. The BlockState payload is only meaningful for
+// TIMER_EVENT_BLOCK_WRITE (zero elsewhere); drops/debris/state_update are
+// its PlayerBlockPlacedEvent flags, door_mode the DoorEvent::Mode.
+struct __attribute__( ( packed ) ) TimerFileRecord {
+    int32_t x, y, z;
+    int32_t remaining_gt;
+    uint8_t type;
+    uint8_t door_mode;
+    uint8_t state_update;
+    uint8_t drops;
+    uint8_t debris;
+    uint8_t pad[ 3 ];
+    BlockState state;
+};
+
 struct PlayerData;
 
 // ---- Chunk edit files (format v1) ----------------------------------------
@@ -126,6 +156,7 @@ enum MapFileKind {
     MAP_FILE_CHEST,
     MAP_FILE_FURNACE,
     MAP_FILE_SIGN,
+    MAP_FILE_TIMERS,
     MAP_FILE_KIND_COUNT
 };
 
@@ -298,6 +329,12 @@ class MapStorage {
     void persist_vehicles( const glm::ivec3 &chunk_offset, const std::vector<VehicleFileRecord> &vehicles );
     // Loads minecart records into `out`. Returns 1 when the file existed.
     int load_vehicles( const glm::ivec3 &chunk_offset, std::vector<VehicleFileRecord> &out );
+    // Writes the chunk's timer-event records. An empty list removes the
+    // file, same convention as items — restoring a chunk consumes its
+    // records and clears the file so stale events can't resurrect.
+    void persist_timers( const glm::ivec3 &chunk_offset, const std::vector<TimerFileRecord> &timers );
+    // Loads timer-event records into `out`. Returns 1 when the file existed.
+    int load_timers( const glm::ivec3 &chunk_offset, std::vector<TimerFileRecord> &out );
     int read_player_data( PlayerData &player_data );
     void write_player_data( const PlayerData &player_data );
     // Server-side world clock (world.dat). Returns 1 if the file existed and

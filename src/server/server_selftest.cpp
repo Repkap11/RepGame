@@ -2580,6 +2580,116 @@ int server_selftest( ) {
                cache.byte_budget( ), cache.max_entries( ), server.test_logic( ).dirtyCellsMax( ) );
     }
 
+    // === TIMER_HANDOFF: a handoff for an uncovered chunk is stored and
+    // attached to the next OWNER grant; a handoff while another client
+    // owns forwards to that owner; an unclaimed store persists into the
+    // timers sidecar and reloads (dedupe by x,y,z,type, incoming wins). ===
+    const glm::ivec3 tc( 20, 0, 20 );
+    const glm::ivec3 tc2( 30, 0, 30 );
+    {
+        const auto make_timer = []( int32_t x, int32_t y, int32_t z, uint8_t type, int32_t remaining ) {
+            TimerFileRecord t = { };
+            t.x = x;
+            t.y = y;
+            t.z = z;
+            t.type = type;
+            t.remaining_gt = remaining;
+            return t;
+        };
+        const auto send_handoff = [ & ]( SimClient &c, const glm::ivec3 &chunk, const std::vector<TimerFileRecord> &timers ) {
+            NetTimerHandoffPayload p;
+            p.cx = chunk.x;
+            p.cy = chunk.y;
+            p.cz = chunk.z;
+            p.timers = timers;
+            PacketWriter w;
+            net_serialize_timer_handoff( w, p );
+            server.test_logic( ).on_client_message( server, c.fd, NetMsgType::TIMER_HANDOFF, 0, w.buf( ) );
+        };
+
+        SimClient t1 = connect_client( server );
+        drain_client( server, t1 );
+        // No owner anywhere: the records merge into the chunk's store.
+        send_handoff( t1, tc, { make_timer( 1, 70, 1, TIMER_EVENT_REPEATER, 5 ),
+                                make_timer( 2, 70, 2, TIMER_EVENT_BLOCK_WRITE, 9 ) } );
+
+        // A client covering the chunk is elected OWNER; the stored timers
+        // ride its grant.
+        SimClient t2 = connect_client( server );
+        drain_client( server, t2 );
+        send_view( server, t2, tc, 1, 1 );
+        int grant_role = -1;
+        size_t grant_timers = 0;
+        for ( const ReceivedFrame &f : drain_client( server, t2 ) ) {
+            if ( f.type != NetMsgType::CHUNK_ROLE ) {
+                continue;
+            }
+            PacketReader r( f.payload.data( ), f.payload.size( ) );
+            NetChunkRolePayload p;
+            if ( net_deserialize_chunk_role( r, p ) && glm::ivec3( p.cx, p.cy, p.cz ) == tc && p.role == NET_ROLE_OWNER ) {
+                grant_role = p.role;
+                grant_timers = p.timers.size( );
+            }
+        }
+        check( grant_role == NET_ROLE_OWNER && grant_timers == 2,
+               "timer handoff: stored records attach to OWNER grant (role=%d n=%zu)", grant_role, grant_timers );
+
+        // A non-owner's handoff for the owned chunk forwards to t2.
+        send_handoff( t1, tc, { make_timer( 4, 70, 4, TIMER_EVENT_DOOR, 7 ),
+                                make_timer( 5, 70, 5, TIMER_EVENT_PRESSURE_PLATE, 3 ) } );
+        size_t fwd_n = 0;
+        int fwd_door_remaining = -1;
+        for ( const ReceivedFrame &f : drain_client( server, t2 ) ) {
+            if ( f.type != NetMsgType::TIMER_HANDOFF ) {
+                continue;
+            }
+            PacketReader r( f.payload.data( ), f.payload.size( ) );
+            NetTimerHandoffPayload p;
+            if ( net_deserialize_timer_handoff( r, p ) && glm::ivec3( p.cx, p.cy, p.cz ) == tc ) {
+                fwd_n = p.timers.size( );
+                for ( const TimerFileRecord &rec : p.timers ) {
+                    if ( rec.x == 4 && rec.type == TIMER_EVENT_DOOR ) {
+                        fwd_door_remaining = rec.remaining_gt;
+                    }
+                }
+            }
+        }
+        check( fwd_n == 2 && fwd_door_remaining == 7,
+               "timer handoff: non-owner send forwards to the owner (n=%zu)", fwd_n );
+
+        // Uncovered chunk tc2: two handoffs merge with dedupe — the second
+        // record for (6,70,6,REPEATER) replaces the first (incoming wins).
+        send_handoff( t1, tc2, { make_timer( 6, 70, 6, TIMER_EVENT_REPEATER, 5 ) } );
+        send_handoff( t1, tc2, { make_timer( 6, 70, 6, TIMER_EVENT_REPEATER, 42 ),
+                                make_timer( 7, 70, 7, TIMER_EVENT_BLOCK_WRITE, 11 ) } );
+
+        // Everyone leaves: both chunks uncover and persist their stores.
+        disconnect_client( server, t1 );
+        disconnect_client( server, t2 );
+
+        std::vector<TimerFileRecord> reloaded;
+        server.test_logic( ).test_storage( ).load_timers( tc2, reloaded );
+        int reloaded_remaining = -1;
+        int block_writes = 0;
+        for ( const TimerFileRecord &rec : reloaded ) {
+            if ( rec.x == 6 && rec.type == TIMER_EVENT_REPEATER ) {
+                reloaded_remaining = rec.remaining_gt;
+            }
+            if ( rec.type == TIMER_EVENT_BLOCK_WRITE ) {
+                block_writes++;
+            }
+        }
+        check( reloaded.size( ) == 2 && reloaded_remaining == 42 && block_writes == 1,
+               "timer handoff: uncovered store persisted + reloaded deduped (n=%zu rem=%d)",
+               reloaded.size( ), reloaded_remaining );
+        // tc's store was fully handed off (grant attach + forward), so its
+        // persist deleted the sidecar rather than leaving stale records.
+        reloaded.clear( );
+        const int tc_file = server.test_logic( ).test_storage( ).load_timers( tc, reloaded );
+        check( tc_file == 0 || reloaded.empty( ),
+               "timer handoff: fully-delivered store leaves no stale sidecar" );
+    }
+
     server.cleanup( );
 
     std::filesystem::remove_all( world_dir( ) );

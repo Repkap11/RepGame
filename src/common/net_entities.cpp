@@ -6,6 +6,7 @@
 #include "common/audio.hpp"
 #include "common/block_bodies.hpp"
 #include "common/block_update_events/TntExplodeEvent.hpp"
+#include "common/block_update_events/redstone_persist.hpp"
 #include "common/chunk.hpp"
 #include "common/item_entities.hpp"
 #include "common/vehicles.hpp"
@@ -89,6 +90,7 @@ void NetEntities::reset( ) {
     this->welcomed = false;
     this->roles.clear( );
     this->pending_roles.clear( );
+    this->pending_timers.clear( );
     this->gone_ids.clear( );
     this->stray_spawns.clear( );
     this->view_sent = false;
@@ -203,11 +205,72 @@ void NetEntities::send_player_hit( const int32_t target_player_id, const glm::dv
     this->mp->send( NetMsgType::PLAYER_HIT, p );
 }
 
+void NetEntities::send_timer_handoff( RepGameState &state, const glm::ivec3 &chunk, const std::vector<TimerFileRecord> &timers ) {
+    if ( timers.empty( ) || !this->welcomed ) {
+        return;
+    }
+    NetTimerHandoffPayload p;
+    p.cx = chunk.x;
+    p.cy = chunk.y;
+    p.cz = chunk.z;
+    p.timers = timers;
+    this->mp->send( NetMsgType::TIMER_HANDOFF, p );
+    mp_test::event( &state, "timers_sent", "\"chunk\":[%d,%d,%d],\"n\":%zu", chunk.x, chunk.y, chunk.z, timers.size( ) );
+}
+
+void NetEntities::receive_timers( RepGameState &state, const glm::ivec3 &chunk, std::vector<TimerFileRecord> timers, const char *via ) {
+    if ( timers.empty( ) ) {
+        return;
+    }
+    if ( !this->chunk_live( state, chunk ) ) {
+        // Apply from the per-tick pump once the chunk finalizes.
+        std::vector<TimerFileRecord> &stash = this->pending_timers[ chunk ];
+        stash.insert( stash.end( ), timers.begin( ), timers.end( ) );
+        return;
+    }
+    if ( !this->owns_chunk( chunk ) ) {
+        // Ownership raced away after the server routed these to us — hand
+        // them straight back so the server can re-route to the real owner.
+        this->send_timer_handoff( state, chunk, timers );
+        return;
+    }
+    mp_test::event( &state, "timers_received", "\"chunk\":[%d,%d,%d],\"n\":%zu,\"via\":\"%s\"", chunk.x, chunk.y, chunk.z, timers.size( ), via );
+    for ( const TimerFileRecord &record : timers ) {
+        redstone_restore_timer( state, record );
+        // The restored event now owns this cell's pending transition —
+        // revival must not also fire it.
+        state.redstone_revival_candidates.erase( glm::ivec3( record.x, record.y, record.z ) );
+    }
+}
+
 void NetEntities::apply_chunk_role( RepGameState &state, const PendingRole &grant ) {
+    const int prev_role = this->role_of( grant.chunk );
+    if ( prev_role == NET_ROLE_OWNER && grant.role != NET_ROLE_OWNER ) {
+        // Losing ownership: the drain gate would drop this chunk's queued
+        // events — upload its pending timers to the server instead so the
+        // next owner (or a reload) resumes them. Runs before the role
+        // update while the records are still meaningfully ours.
+        this->send_timer_handoff( state, grant.chunk, redstone_take_chunk_timers( state, grant.chunk ) );
+    }
     if ( grant.role == NET_ROLE_NONE ) {
         this->roles.erase( grant.chunk );
     } else {
         this->roles[ grant.chunk ] = grant.role;
+    }
+    // Owner grant: this client now simulates the chunk's redstone, so
+    // scan its gates for revival candidates — covers the causer-
+    // disconnect freeze where the previous owner's in-flight events
+    // died with its session and nobody re-evaluates the circuit.
+    if ( grant.role == NET_ROLE_OWNER ) {
+        // Restore the grant's pending timers FIRST — even on a re-grant to
+        // an existing owner, since the server cleared its store when it
+        // attached them: a restored event is the exact owed timing the
+        // gate scan's confirm-window evaluation would otherwise re-derive.
+        this->receive_timers( state, grant.chunk, grant.timers, "grant" );
+        Chunk *chunk = state.world.get_loaded_chunk( grant.chunk * CHUNK_SIZE_I + CHUNK_SIZE_I / 2 );
+        if ( prev_role != NET_ROLE_OWNER && chunk != nullptr && chunk->get_chunk_pos( ) == grant.chunk ) {
+            redstone_revive_gates( state, *chunk );
+        }
     }
     // The record snapshot predates apply time for pending grants: drop ids
     // removed since the grant arrived (dead entities must not resurrect),
@@ -258,6 +321,7 @@ bool NetEntities::handle( RepGameState &state, NetMsgType type, int32_t player_i
             grant.populated = p.populated;
             grant.records = std::move( p.records );
             grant.removed_natural = std::move( p.removed_natural );
+            grant.timers = std::move( p.timers );
             // The latest grant supersedes anything still queued for this
             // chunk — but its record snapshot still predates the spawns and
             // transfers the queued one accumulated: carry late_ids over so
@@ -275,6 +339,15 @@ bool NetEntities::handle( RepGameState &state, NetMsgType type, int32_t player_i
                 return true;
             }
             this->apply_chunk_role( state, grant );
+            return true;
+        }
+        case NetMsgType::TIMER_HANDOFF: {
+            NetTimerHandoffPayload p;
+            if ( !net_deserialize_timer_handoff( r, p ) ) {
+                pr_debug( "Malformed TIMER_HANDOFF" );
+                return true;
+            }
+            this->receive_timers( state, glm::ivec3( p.cx, p.cy, p.cz ), std::move( p.timers ), "handoff" );
             return true;
         }
         case NetMsgType::ENTITY_SPAWN: {
@@ -525,6 +598,18 @@ void NetEntities::tick( RepGameState &state ) {
             this->apply_chunk_role( state, grant );
         } else {
             i++;
+        }
+    }
+    // Stashed timer handoffs whose chunks finalized: owned -> restore,
+    // not owned -> the bounce sends them back through the server.
+    for ( auto it = this->pending_timers.begin( ); it != this->pending_timers.end( ); ) {
+        if ( this->chunk_live( state, it->first ) ) {
+            std::vector<TimerFileRecord> timers = std::move( it->second );
+            const glm::ivec3 chunk = it->first;
+            it = this->pending_timers.erase( it );
+            this->receive_timers( state, chunk, std::move( timers ), "handoff" );
+        } else {
+            ++it;
         }
     }
     // Hold VIEW until the player's real position is known: advertising the

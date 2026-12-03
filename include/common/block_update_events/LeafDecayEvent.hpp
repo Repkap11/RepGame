@@ -31,6 +31,8 @@ class LeafDecayEvent : public BlockUpdateEvent {
   public:
     LeafDecayEvent( long tick_number, const glm::ivec3 &pos );
     void performAction( RepGameState &repGameState ) override;
+    bool sim_allowed( const RepGameState &state ) const override;
+    void on_sim_dropped( RepGameState &state ) override;
 
   private:
     glm::ivec3 block_pos;

@@ -41,9 +41,33 @@ enum class BreakDebris : uint8_t { Spawn, None };
 
 class PlayerBlockPlacedEvent : public BlockUpdateEvent {
   public:
+    // `intent`: the write is the player's own action (or a fixed follow-up
+    // of one — a button's release, a scripted setblock) — it applies
+    // locally regardless of chunk ownership (docs/multiplayer.md
+    // "Simulation authority"). Side effects still gate on ownership.
     PlayerBlockPlacedEvent( long tick_number, const glm::ivec3 &block, BlockState blockState, bool state_update, BreakDrops drops = BreakDrops::None,
-                            BreakDebris debris = BreakDebris::Spawn );
+                            BreakDebris debris = BreakDebris::Spawn, bool intent = false );
     void performAction( RepGameState &repGameState ) override;
+    bool sim_allowed( const RepGameState &state ) const override;
+    bool capture_timer( TimerFileRecord &record ) const override;
+
+    // Persistence-scan accessors (redstone_persist copies in-flight events
+    // into chunk timer records).
+    const glm::ivec3 &pos( ) const {
+        return this->block_pos;
+    }
+    const BlockState &state( ) const {
+        return this->blockState;
+    }
+    bool is_state_update( ) const {
+        return this->state_update;
+    }
+    BreakDrops drop_mode( ) const {
+        return this->drops;
+    }
+    BreakDebris debris_mode( ) const {
+        return this->debris;
+    }
 
   private:
     glm::ivec3 block_pos;
@@ -51,4 +75,5 @@ class PlayerBlockPlacedEvent : public BlockUpdateEvent {
     bool state_update;
     BreakDrops drops;
     BreakDebris debris;
+    bool intent;
 };

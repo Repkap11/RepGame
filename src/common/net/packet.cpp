@@ -524,6 +524,57 @@ bool net_deserialize_view( PacketReader &r, NetViewPayload &p ) {
     return true;
 }
 
+// TimerFileRecord on the wire: every field except the disk-layout pad.
+// remaining_gt is a frozen duration (see the TIMER_HANDOFF enum comment).
+static void net_write_timer_record( PacketWriter &w, const TimerFileRecord &rec ) {
+    w.write_i32( rec.x );
+    w.write_i32( rec.y );
+    w.write_i32( rec.z );
+    w.write_i32( rec.remaining_gt );
+    w.write_u8( rec.type );
+    w.write_u8( rec.door_mode );
+    w.write_u8( rec.state_update );
+    w.write_u8( rec.drops );
+    w.write_u8( rec.debris );
+    w.write_block_state( rec.state );
+}
+
+static bool net_read_timer_record( PacketReader &r, TimerFileRecord &rec ) {
+    if ( !r.read_i32( rec.x ) ) return false;
+    if ( !r.read_i32( rec.y ) ) return false;
+    if ( !r.read_i32( rec.z ) ) return false;
+    if ( !r.read_i32( rec.remaining_gt ) ) return false;
+    if ( !r.read_u8( rec.type ) ) return false;
+    if ( !r.read_u8( rec.door_mode ) ) return false;
+    if ( !r.read_u8( rec.state_update ) ) return false;
+    if ( !r.read_u8( rec.drops ) ) return false;
+    if ( !r.read_u8( rec.debris ) ) return false;
+    if ( !r.read_block_state( rec.state ) ) return false;
+    return true;
+}
+
+static void write_timer_list( PacketWriter &w, const std::vector<TimerFileRecord> &timers ) {
+    w.write_u32( static_cast<uint32_t>( timers.size( ) ) );
+    for ( const TimerFileRecord &rec : timers ) {
+        net_write_timer_record( w, rec );
+    }
+}
+
+static bool read_timer_list( PacketReader &r, std::vector<TimerFileRecord> &timers ) {
+    uint32_t n;
+    if ( !r.read_u32( n ) ) return false;
+    if ( n > NET_ENTITY_MAX_LIST ) {
+        net_pr_debug( "timer list n:%u > max:%u", n, NET_ENTITY_MAX_LIST );
+        return false;
+    }
+    timers.clear( );
+    timers.resize( n );
+    for ( uint32_t i = 0; i < n; i++ ) {
+        if ( !net_read_timer_record( r, timers[ i ] ) ) return false;
+    }
+    return true;
+}
+
 void net_serialize_chunk_role( PacketWriter &w, const NetChunkRolePayload &p ) {
     w.write_i32( p.cx );
     w.write_i32( p.cy );
@@ -538,6 +589,7 @@ void net_serialize_chunk_role( PacketWriter &w, const NetChunkRolePayload &p ) {
     for ( const uint8_t index : p.removed_natural ) {
         w.write_u8( index );
     }
+    write_timer_list( w, p.timers );
 }
 
 bool net_deserialize_chunk_role( PacketReader &r, NetChunkRolePayload &p ) {
@@ -565,6 +617,22 @@ bool net_deserialize_chunk_role( PacketReader &r, NetChunkRolePayload &p ) {
         if ( !r.read_u8( index ) ) return false;
         p.removed_natural.push_back( index );
     }
+    if ( !read_timer_list( r, p.timers ) ) return false;
+    return true;
+}
+
+void net_serialize_timer_handoff( PacketWriter &w, const NetTimerHandoffPayload &p ) {
+    w.write_i32( p.cx );
+    w.write_i32( p.cy );
+    w.write_i32( p.cz );
+    write_timer_list( w, p.timers );
+}
+
+bool net_deserialize_timer_handoff( PacketReader &r, NetTimerHandoffPayload &p ) {
+    if ( !r.read_i32( p.cx ) ) return false;
+    if ( !r.read_i32( p.cy ) ) return false;
+    if ( !r.read_i32( p.cz ) ) return false;
+    if ( !read_timer_list( r, p.timers ) ) return false;
     return true;
 }
 
@@ -1013,6 +1081,34 @@ void NetCodec<NetChunkRolePayload>::fill( NetChunkRolePayload &p ) {
     p.removed_natural.push_back( 0 );
     p.removed_natural.push_back( 3 );
     p.removed_natural.push_back( 7 );
+    TimerFileRecord t = { };
+    t.x = 5;
+    t.y = 70;
+    t.z = -9;
+    t.remaining_gt = 14;
+    t.type = TIMER_EVENT_BLOCK_WRITE;
+    t.state_update = 1;
+    t.drops = 2;
+    t.debris = 1;
+    t.state = BlockState{ REDSTONE_TORCH, 1, 15, REDSTONE_TORCH, 0 };
+    p.timers.push_back( t );
+    t.type = TIMER_EVENT_REPEATER;
+    t.remaining_gt = 6;
+    t.state = BlockState{ };
+    p.timers.push_back( t );
+}
+void NetCodec<NetTimerHandoffPayload>::fill( NetTimerHandoffPayload &p ) {
+    p.cx = 3;
+    p.cy = -1;
+    p.cz = 8;
+    TimerFileRecord t = { };
+    t.x = 190;
+    t.y = 64;
+    t.z = 500;
+    t.remaining_gt = 9;
+    t.type = TIMER_EVENT_DOOR;
+    t.door_mode = 2;
+    p.timers.push_back( t );
 }
 void NetCodec<NetEntityRecord>::fill( NetEntityRecord &p ) {
     net_fill_record( p );
@@ -1179,6 +1275,7 @@ const NetCodecEntry kCodecTable[] = {
     NET_ROW( NetMsgType::CHAT, NetChatPayload ),
     NET_ROW( NetMsgType::PLAYER_NAME, NetPlayerNamePayload ),
     NET_EMPTY_ROW( NetMsgType::CHUNK_DIFF_DONE ),
+    NET_ROW( NetMsgType::TIMER_HANDOFF, NetTimerHandoffPayload ),
 };
 } // namespace
 

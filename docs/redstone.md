@@ -87,10 +87,11 @@ block write fans out — always schedules on the physics clock with delay
 
 Events are pooled — `addBlockUpdate<E>(args...)` placement-news them
 into fixed slots carved from seed_fifo's shared 4KB block pool, so a
-fluid drain or TNT chain costs no heap traffic. Events are never
-persisted: a queued fuse or pending release is lost on save (a button
-saved while pressed is revived by the re-queued release in
-`player.cpp` — see "Buttons" below).
+fluid drain or TNT chain costs no heap traffic. Redstone-clock timer
+events persist across chunk unload and save/exit — see "Unload/load
+persistence" below. Physics-queue events (TNT fuses, falling blocks,
+fluid updates) still die with their chunk: fluids re-derive from cell
+state on reload, bodies are the unpersisted remainder.
 
 Which events wait on which clock:
 
@@ -392,6 +393,92 @@ output block hard-powers it at 15, while blocks beside or behind it see
 nothing. Dust connects visually to a repeater only along its axis (in
 front or behind), so side dust stays a cross and gets no power.
 
+## Unload/load persistence
+
+Power levels live on the cells, so a reloaded chunk restores the wire
+layer exactly — but an active circuit is more than its cells: the
+oscillation of a torch/repeater clock is carried by the *event queue*,
+and a frozen circuit never changes, so nothing ever re-computes it.
+Two mechanisms in `src/common/block_update_events/redstone_persist.cpp`
+cover this:
+
+**Load-time gate revival** (`redstone_revive_chunk` /
+`redstone_revive_gates`). When a chunk finalizes, the render pass
+pushes its position onto `World::redstone_revival_pending` and the next
+drain scans its edited cells (iterating the edit bitset, not the cell
+space) for gates only — torches and repeaters, the cells whose
+transitions live on the event queue. The wire layer is *not* reseeded:
+it is a fixed point by construction — the settle converges it in the
+drain the write lands and power levels persist on the cells — so
+replaying it would only churn.
+
+The scan does not evaluate inline: each gate becomes a candidate in
+`RepGameState::redstone_revival_candidates` carrying the cell state it
+was first seen with, and `redstone_revival_tick` (inside
+`redstone_persist_tick`, once per drain) decides per candidate:
+
+- Cell gone, no longer a gate, or changed since `seen` → dropped (a
+  changed cell means someone is actively simulating it).
+- A face neighbour still unloaded → kept, never evaluated (recomputing
+  at the load frontier would read an unloaded neighbour as no power
+  and schedule a spurious transition); the confirmation window
+  restarts once inputs exist, and the candidate is dropped after 60 s
+  of redstone ticks waiting on the frontier.
+- Multiplayer: only the chunk's OWNER may evaluate (the
+  owner-simulates model — two clients re-starting one clock would
+  double its events), and only after the candidate survives
+  `REDSTONE_REVIVAL_CONFIRM_GT` (20 gt — longer than every gate delay)
+  unchanged: a clock another client is actively simulating changes
+  state within the window via relayed BLOCK_UPDATEs, so only a truly
+  frozen gate reaches evaluation. The OWNER grant itself rescans the
+  chunk's gates (`NetEntities::apply_chunk_role`), which is what
+  restarts a circuit whose previous owner disconnected mid-oscillation
+  — the first grant on chunk finalize already covered the rejoin case.
+- Singleplayer evaluates immediately (window 0, ownership always).
+
+Evaluation mirrors `perform_checks`: a torch whose stored power
+differs from `recompute_cell_redstone_state` gets the usual
+`REDSTONE_TORCH_DELAY_GT` write; a repeater goes through
+`repeater_schedule_update` (deduped, no-ops when consistent). Either
+way the candidate is consumed. A converged world therefore schedules
+zero events on load; a frozen oscillator schedules exactly one event
+per inconsistent gate and resumes on its own.
+
+**The timer sidecar** (`timers_<x>_<y>_<z>`, `TimerFileRecord`). What
+revival cannot reconstruct is genuine *timing*: a repeater pulse
+caught mid-delay lives only in the event, not the cells. A scan at the
+top of every drain copies persistable redstone-queue events whose
+target chunk has left (the target reads `LAST_BLOCK_ID`) into per-chunk
+records — `(pos, type, remaining_gt)` plus the write payload for
+delayed block writes — and removes them from the queue (exact
+transfer: the record owns the event's future). Persisted types:
+`RepeaterEvent`, `DoorEvent`, `PressurePlateEvent` and redstone-clock
+`PlayerBlockPlacedEvent` writes (torch inversion, repeater on/off,
+button releases). Not persisted: neighbour wakes and dust propagation
+(pure reactive noise — the wire layer is already converged on the
+cells), fluid/leaf-decay
+(re-derived or random-tick rescued), TNT fuses/falling blocks (need
+body persistence — future work). At shutdown the same scan captures
+everything still in flight (`redstone_persist_all` in the cleanup
+path, before the loader teardown). On load, `load_terrain` reads the
+file into the chunk's staging and the revival pass re-schedules each
+record at `now + remaining_gt`, re-arming the dedupe sets
+(`pending_repeater_ticks`, `watched_pressure_plates`) exactly as the
+original scheduling paths do. The file lifecycle is
+write-on-capture/delete-on-restore, so it exists only while its events
+are genuinely owed. In multiplayer the same capture
+(`redstone_take_chunk_timers`) ships the records to the server as
+`TIMER_HANDOFF` instead of the local sidecar — the server holds them
+per chunk (memory + its own `timers_*` sidecar) and hands them to the
+next owner via a forwarded handoff or the OWNER grant, so pending
+timing survives ownership flips, the last logout and server restarts
+(see docs/multiplayer.md "Pending-timer handoff"; `remaining_gt` stays
+frozen in transit/storage). Known edge: a chunk
+that re-enters the torus while its departure persist is still in
+flight keeps its memory intact, so no reload happens and the file is
+never read — its captured events fire one load late. Rare and
+self-healing.
+
 ## Other event behaviours
 
 `perform_checks` also drives non-redstone reactions: **leaf decay**
@@ -420,11 +507,26 @@ instead.
 
 ## Multiplayer note
 
-Events only run on the client that caused them. Remote `BLOCK_UPDATE`s
-write cells directly (`handle_frame`) without queueing neighbour events,
-so each peer's redstone is advanced by whichever client owns the action
-that changed it — matching the "causer simulates" rule for bodies
-(`docs/entities.md`).
+Multiplayer redstone follows the chunk-OWNER-simulates rule
+(`docs/multiplayer.md` "Simulation authority"): every queued gate
+transition — torches, repeaters, pistons, doors, TNT ignition — runs
+only on the client holding NET_ROLE_OWNER for the target cell's chunk,
+gated at drain time by `sim_owns_cell` (include/common/sim_authority.hpp),
+and the settle never writes a foreign cell (it still reads them as
+inputs). A non-owner's edit still applies locally and relays; the
+owner's received-write wake (`queue_neighbor_block_updates` on the
+incoming `BLOCK_UPDATE`) seeds its settle, so a wire crossing a chunk
+boundary propagates through the owner relay chain with no explicit
+forwarding. Revival candidates honour the same split: only the chunk
+OWNER may evaluate one, and only after the
+`REDSTONE_REVIVAL_CONFIRM_GT` window proves no other client is still
+advancing that gate — so a clock frozen by its causer's disconnect
+restarts on the newly elected owner instead of restarting on every
+viewer at once. Pending in-flight timing moves with the role instead:
+on ownership loss, unload or clean quit the chunk's persistable events
+are captured into `TIMER_HANDOFF` records that the server re-routes or
+persists (docs/multiplayer.md) — the confirm-window revival is the
+crash fallback for owners lost without a handoff.
 
 ## Tests
 
@@ -439,5 +541,11 @@ dust speed, and the torch/piston/button/plate game-tick delays.
 `test_doors` (same file), `test_lever` (same file, `TESTS=lever` —
 mount power, latch, repeater input, support-loss pop) and
 `test_falling_blocks`/`test_tnt` (`test_blocks.cpp`) exercise the same
-queues. Tests drive the clocks with `test_run_game_ticks` /
+queues. `test_redstone_persist.cpp` covers unload/load persistence:
+`redstone_revival` (torch clock resumes after a simulated freeze +
+revival), `redstone_revival_stable` (a converged circuit is undisturbed
+and revival schedules nothing), `redstone_revival_frontier` (gates with
+an unloaded face neighbour are never re-evaluated — zero events, zero
+cell changes) and `timer_sidecar` (a repeater pulse round-trips capture → record →
+restore through a real `MapStorage`). Tests drive the clocks with `test_run_game_ticks` /
 `test_run_redstone_ticks` (`src/common/tests/test_util.hpp`).

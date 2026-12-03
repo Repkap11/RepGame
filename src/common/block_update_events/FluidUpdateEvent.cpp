@@ -6,6 +6,7 @@
 #include "common/fluid.hpp"
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
 #include "common/block_update_events/schedule.hpp"
+#include "common/sim_authority.hpp"
 
 static const glm::ivec3 fluid_horiz_dirs[ 4 ] = {
     glm::ivec3( 1, 0, 0 ),  //
@@ -92,6 +93,11 @@ static bool lava_touching_water( World &world, const glm::ivec3 &pos ) {
 }
 
 void fluid_schedule_update( RepGameState &state, const glm::ivec3 &pos ) {
+    // Only the cell's owner simulates its fluid — foreign cells' wakes
+    // reach the owner through the relayed write.
+    if ( !sim_owns_cell( state, pos ) ) {
+        return;
+    }
     const BlockState cell = state.world.get_loaded_block( pos );
     const BlockID fluid = cell.id == LAST_BLOCK_ID ? LAST_BLOCK_ID : fluid_in_cell( cell );
     if ( fluid == LAST_BLOCK_ID || !state.pending_fluid_updates.insert( pos ).second ) {
@@ -139,6 +145,16 @@ int fluid_slope_distance( World &world, const glm::ivec3 &pos, const glm::ivec3 
 FluidUpdateEvent::FluidUpdateEvent( long tick_number, const glm::ivec3 &pos ) //
     : BlockUpdateEvent( tick_number ), block_pos( pos ) {
     this->name = "FluidUpdateEvent";
+}
+
+bool FluidUpdateEvent::sim_allowed( const RepGameState &state ) const {
+    return sim_owns_cell( state, this->block_pos );
+}
+
+void FluidUpdateEvent::on_sim_dropped( RepGameState &state ) {
+    // Free the dedupe slot performAction would have released, so a later
+    // ownership grant isn't blocked by a stale pending entry.
+    state.pending_fluid_updates.erase( this->block_pos );
 }
 
 void FluidUpdateEvent::performAction( RepGameState &repGameState ) {

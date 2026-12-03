@@ -241,6 +241,30 @@ int test_net_entities( ) {
         rec2.kind = NetEntityKind::ITEM;
         out.records.push_back( rec2 );
         out.removed_natural = { 0, 5, 63 };
+        TimerFileRecord t = { };
+        t.x = 9;
+        t.y = 64;
+        t.z = -40;
+        t.remaining_gt = 17;
+        t.type = TIMER_EVENT_BLOCK_WRITE;
+        t.state_update = 1;
+        t.drops = 1;
+        t.debris = 2;
+        t.state = { REDSTONE_TORCH, 4, 15, REDSTONE_TORCH, 0 };
+        out.timers.push_back( t );
+        t.type = TIMER_EVENT_REPEATER;
+        t.door_mode = 0;
+        t.state_update = 0;
+        t.drops = 0;
+        t.debris = 0;
+        t.state = { };
+        t.remaining_gt = 3;
+        out.timers.push_back( t );
+        const auto timer_eq = []( const TimerFileRecord &a, const TimerFileRecord &b ) {
+            return a.x == b.x && a.y == b.y && a.z == b.z && a.remaining_gt == b.remaining_gt && a.type == b.type && //
+                   a.door_mode == b.door_mode && a.state_update == b.state_update && a.drops == b.drops && a.debris == b.debris &&
+                   BlockStates_equal( a.state, b.state );
+        };
         PacketWriter w;
         net_serialize_chunk_role( w, out );
         PacketReader r( w.buf( ).data( ), w.buf( ).size( ) );
@@ -248,8 +272,11 @@ int test_net_entities( ) {
         report( "net entities: CHUNK_ROLE round trip",
                 net_deserialize_chunk_role( r, in ) && in.cx == 1 && in.cy == -2 && in.cz == 3 && in.role == NET_ROLE_OWNER && in.populated == 1 &&
                     in.records.size( ) == 2 && record_eq( in.records[ 0 ], rec ) && record_eq( in.records[ 1 ], rec2 ) &&
-                    in.removed_natural == out.removed_natural );
-        PacketReader rt( w.buf( ).data( ), w.buf( ).size( ) - 1 );
+                    in.removed_natural == out.removed_natural &&
+                    in.timers.size( ) == 2 && timer_eq( in.timers[ 0 ], out.timers[ 0 ] ) && timer_eq( in.timers[ 1 ], out.timers[ 1 ] ) );
+        // -3 cuts into display_id (read_block_state forgives only the two
+        // trailing compat bytes).
+        PacketReader rt( w.buf( ).data( ), w.buf( ).size( ) - 3 );
         NetChunkRolePayload junk;
         report( "net entities: CHUNK_ROLE truncated fails", !net_deserialize_chunk_role( rt, junk ) );
         // Over-cap list is rejected.
@@ -263,6 +290,40 @@ int test_net_entities( ) {
         PacketReader r2( w2.buf( ).data( ), w2.buf( ).size( ) );
         NetChunkRolePayload junk2;
         report( "net entities: CHUNK_ROLE over-cap fails", !net_deserialize_chunk_role( r2, junk2 ) );
+    }
+    { // TIMER_HANDOFF: chunk + two timer records.
+        NetTimerHandoffPayload out;
+        out.cx = -7;
+        out.cy = 1;
+        out.cz = 12;
+        TimerFileRecord t = { };
+        t.x = -400;
+        t.y = 66;
+        t.z = 780;
+        t.remaining_gt = 11;
+        t.type = TIMER_EVENT_PRESSURE_PLATE;
+        out.timers.push_back( t );
+        TimerFileRecord t2 = { };
+        t2.x = 5;
+        t2.y = 70;
+        t2.z = 5;
+        t2.remaining_gt = 20;
+        t2.type = TIMER_EVENT_DOOR;
+        t2.door_mode = 1;
+        out.timers.push_back( t2 );
+        PacketWriter w;
+        net_serialize_timer_handoff( w, out );
+        PacketReader r( w.buf( ).data( ), w.buf( ).size( ) );
+        NetTimerHandoffPayload in;
+        report( "net entities: TIMER_HANDOFF round trip",
+                net_deserialize_timer_handoff( r, in ) && in.cx == -7 && in.cy == 1 && in.cz == 12 && in.timers.size( ) == 2 &&
+                    in.timers[ 0 ].x == -400 && in.timers[ 0 ].remaining_gt == 11 && in.timers[ 0 ].type == TIMER_EVENT_PRESSURE_PLATE &&
+                    in.timers[ 1 ].type == TIMER_EVENT_DOOR && in.timers[ 1 ].door_mode == 1 );
+        // The payload ends in a BlockState, whose two trailing bytes are
+        // optional on read — cut 3 to reach a required field.
+        PacketReader rt( w.buf( ).data( ), w.buf( ).size( ) - 3 );
+        NetTimerHandoffPayload junk;
+        report( "net entities: TIMER_HANDOFF truncated fails", !net_deserialize_timer_handoff( rt, junk ) );
     }
     { // ENTITY_STATE batch
         NetEntityStatePayload out;

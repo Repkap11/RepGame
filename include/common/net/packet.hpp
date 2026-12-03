@@ -21,6 +21,7 @@
 #include "common/container.hpp"
 #include "common/map_gen_consts.hpp"
 #include "common/sign.hpp"
+#include "common/utils/map_storage.hpp" // TimerFileRecord
 
 // CHUNK_BLOCK_SIZE is defined in chunk.hpp as (CHUNK_SIZE_INTERNAL_X *
 // CHUNK_SIZE_INTERNAL_Y * CHUNK_SIZE_INTERNAL_Z) = 34*34*34 = 39304. We avoid
@@ -57,7 +58,15 @@ static constexpr uint32_t NET_MAGIC = 0x52475054u; // 'R','G','P','T' little-end
 // v25 = BlockState wire serialization gains a piston_extended byte
 // (PacketWriter::write_block_state): a v24 peer would desync every
 // subsequent field in a multi-state packet.
-static constexpr uint8_t NET_PROTOCOL_VERSION = 25;
+// v26 = chunk-OWNER block simulation (sim_authority.hpp): clients wake
+// neighbour checks on received BLOCK_UPDATEs and gate every queued event
+// on chunk ownership. A mixed pair would double-simulate (v25 peer) or
+// leave foreign cells frozen (v26 client missing the wakes). v26 also
+// adds pending-timer handoff: TIMER_HANDOFF (both directions) carries a
+// departing owner's in-flight redstone-queue records through the server
+// to the next owner, CHUNK_ROLE's OWNER grant piggybacks the stored
+// records, and the server persists them in the timers_* sidecar.
+static constexpr uint8_t NET_PROTOCOL_VERSION = 26;
 // Largest payload we will accept. Chunk diffs dominate; a chunk can have at
 // most CHUNK_BLOCK_SIZE (~35k) diffs, each ~12 bytes -> ~420KB. Round up.
 static constexpr uint32_t NET_MAX_PAYLOAD_LEN = 1u << 20; // 1 MiB
@@ -112,10 +121,18 @@ enum class NetMsgType : uint8_t {
     // (also for a rejected oversized box) — the client's "edits complete"
     // signal, since clean chunks emit no CHUNK_DIFF_RESULT.
     CHUNK_DIFF_DONE = 37,
+    // Pending-timer handoff (both directions): a client losing ownership of
+    // a chunk (role revoke, chunk unload, clean quit) uploads the chunk's
+    // in-flight redstone-queue timer records; the server merges them into
+    // the chunk's stored set and forwards them to the chunk's other owner,
+    // or attaches them to the next OWNER grant (which carries them in
+    // NetChunkRolePayload::timers). remaining_gt is frozen while records
+    // are in transit or stored — see docs/multiplayer.md.
+    TIMER_HANDOFF = 38,
 };
 // One past the highest NetMsgType value; the codec table (below) has exactly
 // this many rows, one per wire id.
-static constexpr int NET_MSG_TYPE_COUNT = 38;
+static constexpr int NET_MSG_TYPE_COUNT = 39;
 
 // NetCodec<P>: compile-time map from a payload struct to its wire codec.
 // Specializations are declared next to the registry at the bottom of this
@@ -512,16 +529,28 @@ bool net_deserialize_view( PacketReader &r, NetViewPayload &p );
 // chunk's authoritative entity records for VIEWER/OWNER (n=0 for NONE).
 // `populated` means the natural-spawn roll already ran during this server
 // coverage; `removed_natural` lists roll indices tombstoned by touched
-// naturals (never re-rolled).
+// naturals (never re-rolled). `timers` is non-empty only on OWNER grants:
+// the chunk's stored pending-timer records (TimerFileRecord — see
+// map_storage.hpp) hand over with the role.
 struct NetChunkRolePayload {
     int32_t cx, cy, cz;
     uint8_t role;
     uint8_t populated;
     std::vector<NetEntityRecord> records;
     std::vector<uint8_t> removed_natural;
+    std::vector<TimerFileRecord> timers;
 };
 void net_serialize_chunk_role( PacketWriter &w, const NetChunkRolePayload &p );
 bool net_deserialize_chunk_role( PacketReader &r, NetChunkRolePayload &p );
+
+// TIMER_HANDOFF (client -> server -> owner): one chunk's pending-timer
+// records. See the enum comment for the lifecycle.
+struct NetTimerHandoffPayload {
+    int32_t cx, cy, cz;
+    std::vector<TimerFileRecord> timers;
+};
+void net_serialize_timer_handoff( PacketWriter &w, const NetTimerHandoffPayload &p );
+bool net_deserialize_timer_handoff( PacketReader &r, NetTimerHandoffPayload &p );
 
 // ENTITY_SPAWN (client -> server -> viewers): one record.
 // Serialization is net_write_entity_record / net_read_entity_record.
@@ -767,6 +796,11 @@ template <> struct NetCodec<NetChunkRolePayload> {
     static void ser( PacketWriter &w, const NetChunkRolePayload &p ) { net_serialize_chunk_role( w, p ); }
     static bool de( PacketReader &r, NetChunkRolePayload &p ) { return net_deserialize_chunk_role( r, p ); }
     static void fill( NetChunkRolePayload &p );
+};
+template <> struct NetCodec<NetTimerHandoffPayload> {
+    static void ser( PacketWriter &w, const NetTimerHandoffPayload &p ) { net_serialize_timer_handoff( w, p ); }
+    static bool de( PacketReader &r, NetTimerHandoffPayload &p ) { return net_deserialize_timer_handoff( r, p ); }
+    static void fill( NetTimerHandoffPayload &p );
 };
 template <> struct NetCodec<NetEntityRecord> {
     static void ser( PacketWriter &w, const NetEntityRecord &p ) { net_write_entity_record( w, p ); }

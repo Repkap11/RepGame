@@ -10,6 +10,7 @@
 #include "common/constants_redstone.hpp"
 #include "common/game/game_state.hpp"
 #include "common/multiplayer.hpp"
+#include "common/sim_authority.hpp"
 #include "common/world.hpp"
 #include "common/Logging.hpp"
 
@@ -163,6 +164,13 @@ void redstone_settle( RepGameState &state ) {
             // instant write here would let inverter loops oscillate inside
             // one drain.
             if ( cur.id == REDSTONE_TORCH ) {
+                continue;
+            }
+            // Simulation authority: only the cell's owner writes and spreads
+            // it — reading foreign cells as inputs is fine, but their
+            // recompute/write/edge-trigger is the owner's pass, seeded by
+            // the relayed-write wake.
+            if ( !sim_owns_cell( state, pos ) ) {
                 continue;
             }
             const BlockState merged = recompute_cell_redstone_state( world, pos, cur );

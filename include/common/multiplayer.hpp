@@ -21,6 +21,7 @@ class Multiplayer {
     friend int test_net_multiplayer_mode( );
     friend int test_dimension( );
     friend int test_chunk_diff_gate( );
+    friend int test_sim_authority( );
     FramedSocket framed_socket;
     glm::vec3 prev_player_pos;
     glm::mat4 prev_rotation;

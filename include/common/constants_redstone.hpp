@@ -21,3 +21,10 @@
 #define WOOD_BUTTON_PRESS_GT 30
 // MC pressure-plate release: ~1 s after stepping off (the recheck cadence).
 #define PRESSURE_PLATE_RECHECK_GT 20
+// Load-time gate revival's multiplayer confirmation window: a candidate
+// gate must sit unchanged this long before the owner re-evaluates it.
+// Longer than every gate delay (repeater max 4 rt = 8 gt, torch 2 gt), so
+// a clock another client is actively simulating changes state — visible
+// here via relayed BLOCK_UPDATEs — inside the window, and only a truly
+// frozen gate survives unchanged to evaluation.
+#define REDSTONE_REVIVAL_CONFIRM_GT 20

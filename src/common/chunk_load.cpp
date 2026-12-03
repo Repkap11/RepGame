@@ -588,7 +588,13 @@ apply_edits:
     this->sidecars.items_file_present = 0;
     this->sidecars.vehicles.clear( );
     this->sidecars.vehicles_file_present = 0;
+    this->sidecars.timers.clear( );
+    this->sidecars.timers_file_present = 0;
     this->sidecars.player_edited = this->edited != nullptr ? 1 : 0;
+    // Redstone timer events: not mob-gated — nothing rolls here, records
+    // only exist where capture wrote them. Restored after finalize by the
+    // revival scan (redstone_revive_chunk).
+    this->sidecars.timers_file_present = map_storage.load_timers( this->chunk_pos, this->sidecars.timers ) ? 1 : 0;
     if ( !no_mobs ) {
         this->sidecars.mobs_file_present = map_storage.load_mobs( this->chunk_pos, this->sidecars.mobs, &this->sidecars.mobs_removed ) ? 1 : 0;
         std::set<uint8_t> roll_skip( this->sidecars.mobs_removed.begin( ), this->sidecars.mobs_removed.end( ) );

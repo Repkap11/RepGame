@@ -127,7 +127,9 @@ BlockID RepGame::change_block( const int place, BlockState blockState ) {
     }
     BlockID previous_block_id = globalGameState.world.get_loaded_block( block ).id;
     // globalGameState.world.set_loaded_block( block, blockState );
-    schedule_block_update<PlayerBlockPlacedEvent>( globalGameState, 0, block, blockState, false );
+    // Player intent: the edit applies locally even on a foreign chunk —
+    // its consequences are the owner's work (sim_authority.hpp).
+    schedule_block_update<PlayerBlockPlacedEvent>( globalGameState, 0, block, blockState, false, BreakDrops::None, BreakDebris::Spawn, true );
     return previous_block_id;
 }
 

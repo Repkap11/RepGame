@@ -21,6 +21,15 @@ TntExplodeEvent::TntExplodeEvent( long tick_number, const glm::ivec3 &pos, const
     this->name = inverse ? "TntExplodeEvent(inverse)" : "TntExplodeEvent";
 }
 
+bool TntExplodeEvent::sim_allowed( const RepGameState & ) const {
+    // The blast is the primed body's terminal effect — scheduled only by
+    // whichever client simulates that body (tnt_launch on the causer, or
+    // the entity-transfer reschedule on the new sim). Bodies stay
+    // causer-simulated, so the explode event follows the body's sim, not
+    // the explode cell's owner — like the landing write in settle_land.
+    return true;
+}
+
 // Launch velocity ranges (blocks/sec) for chain-ignited TNT.
 #define TNT_CHAIN_VEL_MIN 6.0f
 #define TNT_CHAIN_VEL_SPREAD 5.0f

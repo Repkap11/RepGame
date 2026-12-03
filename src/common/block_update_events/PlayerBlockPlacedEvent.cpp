@@ -1,6 +1,7 @@
 #include <stdlib.h>
 
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
+#include "common/utils/map_storage.hpp"
 #include "common/RepGame.hpp"
 #include "common/multiplayer.hpp"
 #include "common/block_update_events/BlockNextToChangeEvent.hpp"
@@ -9,14 +10,31 @@
 #include "common/block_update_events/DoorEvent.hpp"
 #include "common/block_update_events/TntExplodeEvent.hpp"
 #include "common/block_update_events/redstone_settle.hpp"
+#include "common/sim_authority.hpp"
 #include "common/break_drops.hpp"
 #include "common/chest.hpp"
 #include "common/constants_redstone.hpp"
 
 PlayerBlockPlacedEvent::PlayerBlockPlacedEvent( long tick_number, const glm::ivec3 &offset, BlockState blockState, bool state_update, BreakDrops drops,
-                                                BreakDebris debris ) //
-    : BlockUpdateEvent( tick_number ), block_pos( offset ), blockState( blockState ), state_update( state_update ), drops( drops ), debris( debris ) {
+                                                BreakDebris debris, bool intent ) //
+    : BlockUpdateEvent( tick_number ), block_pos( offset ), blockState( blockState ), state_update( state_update ), drops( drops ), debris( debris ), intent( intent ) {
     this->name = "PlayerBlockPlacedEvent";
+}
+
+bool PlayerBlockPlacedEvent::sim_allowed( const RepGameState &state ) const {
+    return this->intent || sim_owns_cell( state, this->block_pos );
+}
+
+bool PlayerBlockPlacedEvent::capture_timer( TimerFileRecord &record ) const {
+    record.type = TIMER_EVENT_BLOCK_WRITE;
+    record.x = this->block_pos.x;
+    record.y = this->block_pos.y;
+    record.z = this->block_pos.z;
+    record.state = this->blockState;
+    record.state_update = this->state_update ? 1 : 0;
+    record.drops = static_cast<uint8_t>( this->drops );
+    record.debris = static_cast<uint8_t>( this->debris );
+    return true;
 }
 
 void queue_neighbor_block_updates( RepGameState &state, const glm::ivec3 &pos ) {
@@ -368,6 +386,10 @@ void PlayerBlockPlacedEvent::performAction( RepGameState &repGameState ) {
 
     // Mechanism edge triggers (door sync, piston move start, TNT ignition)
     // run inline after the write — shared with the settle's cascade writes
-    // so both paths trigger mechanisms identically.
-    repgame_redstone_edge_triggers( repGameState, this->block_pos, current_block_state, this->blockState, this->state_update );
+    // so both paths trigger mechanisms identically. They are owner work:
+    // an intent write on a foreign cell relays to the owner, whose wake on
+    // the received write runs them.
+    if ( sim_owns_cell( repGameState, this->block_pos ) ) {
+        repgame_redstone_edge_triggers( repGameState, this->block_pos, current_block_state, this->blockState, this->state_update );
+    }
 }

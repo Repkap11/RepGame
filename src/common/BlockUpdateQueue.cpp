@@ -4,6 +4,7 @@
 #include "common/BlockUpdateQueue.hpp"
 #include "common/block_update_events/schedule.hpp"
 #include "common/block_update_events/redstone_settle.hpp"
+#include "common/block_update_events/redstone_persist.hpp"
 #include "common/utils/seed_fifo.hpp"
 
 BlockUpdateQueue::BlockUpdateQueue( ) : current_tick( 0 ) {
@@ -51,11 +52,21 @@ void BlockUpdateQueue::processAllBlockUpdates( RepGameState &repGameState, const
             break;
         }
         this->pending_events.pop( );
-        event->performAction( repGameState );
-        num_events++;
-        if ( num_events > 100000 ) {
-            pr_debug( "Error too many events!!!" );
-            repgame_fatal( );
+        // Drain-time ownership gate: a chunk this client doesn't own
+        // doesn't simulate — the event is discarded, not deferred
+        // (ownership changes re-trigger evaluation via revived gates and
+        // received-write wakes).
+        if ( !event->sim_allowed( repGameState ) ) {
+            event->on_sim_dropped( repGameState );
+            repGameState.sim_events_dropped++;
+        } else {
+            event->performAction( repGameState );
+            repGameState.sim_events_run++;
+            num_events++;
+            if ( num_events > 100000 ) {
+                pr_debug( "Error too many events!!!" );
+                repgame_fatal( );
+            }
         }
         event->~BlockUpdateEvent( );
         this->slot_free( event );
@@ -73,11 +84,17 @@ void BlockUpdateQueue::processUpTo( RepGameState &repGameState, const long now )
     }
     int num_events = 0;
     for ( BlockUpdateEvent *event : batch ) {
-        event->performAction( repGameState );
-        num_events++;
-        if ( num_events > 100000 ) {
-            pr_debug( "Error too many events!!!" );
-            repgame_fatal( );
+        if ( !event->sim_allowed( repGameState ) ) {
+            event->on_sim_dropped( repGameState );
+            repGameState.sim_events_dropped++;
+        } else {
+            event->performAction( repGameState );
+            repGameState.sim_events_run++;
+            num_events++;
+            if ( num_events > 100000 ) {
+                pr_debug( "Error too many events!!!" );
+                repgame_fatal( );
+            }
         }
         event->~BlockUpdateEvent( );
         this->slot_free( event );
@@ -85,6 +102,10 @@ void BlockUpdateQueue::processUpTo( RepGameState &repGameState, const long now )
 }
 
 void repgame_drain_block_updates( RepGameState &repGameState ) {
+    // Load-time convergence revival + the timer-event capture scan run
+    // before either drain: the scan must copy an event into its chunk
+    // record before the drain that would fire it into an unloaded cell.
+    redstone_persist_tick( repGameState );
     repGameState.blockUpdateQueue.processAllBlockUpdates( repGameState, repGameState.tick_number );
     repGameState.redstoneQueue.processUpTo( repGameState, redstone_tick_now( repGameState ) );
     // Wire-instant redstone: after both queue drains, settle dust power/
@@ -98,3 +119,10 @@ bool BlockUpdateOrderCompare::operator( )( const BlockUpdateEvent *a, const Bloc
 }
 
 BlockUpdateEvent::BlockUpdateEvent( const long tick_number ) : tick_number( tick_number ) {};
+
+bool BlockUpdateEvent::sim_allowed( const RepGameState & ) const {
+    return true;
+}
+
+void BlockUpdateEvent::on_sim_dropped( RepGameState & ) {
+}

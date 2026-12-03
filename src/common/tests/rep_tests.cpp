@@ -26,6 +26,11 @@ constexpr Test all_tests[] = {  //
     MK_TEST( repeaters ),       //
     MK_TEST( redstone_clock ),  //
     MK_TEST( dust_instant ),    //
+    MK_TEST( redstone_revival ), //
+    MK_TEST( redstone_revival_stable ), //
+    MK_TEST( redstone_revival_frontier ), //
+    MK_TEST( timer_sidecar ),   //
+    MK_TEST( sim_authority ),   //
     MK_TEST( lever ),           //
     MK_TEST( piston ),          //
     MK_TEST( piston_entities ), //

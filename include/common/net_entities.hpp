@@ -38,12 +38,19 @@ class NetEntities {
         std::vector<NetEntityRecord> records;
         // Tombstoned natural-roll indices for the mob re-roll (CHUNK_ROLE).
         std::vector<uint8_t> removed_natural;
+        // Pending-timer records riding an OWNER grant (CHUNK_ROLE timers).
+        std::vector<TimerFileRecord> timers;
         // Ids that entered this chunk (spawn relays, transfers, our own
         // spawns) after the grant was received: they are legitimately absent
         // from the stale record snapshot, so apply-time resync must keep them.
         std::set<NetEntityId> late_ids;
     };
     std::vector<PendingRole> pending_roles;
+
+    // TIMER_HANDOFF records that arrived before their chunk was CHUNK_LIVE;
+    // drained from tick() next to pending_roles. A live-but-not-owned chunk
+    // bounces its records straight back to the server instead.
+    std::map<glm::ivec3, std::vector<TimerFileRecord>, Compare_I_Vec3> pending_timers;
 
     // Ids removed this session (ENTITY_REMOVE). Filters stale record lists:
     // an entity removed while its chunk's grant sat pending must not be
@@ -69,6 +76,10 @@ class NetEntities {
     bool chunk_live( RepGameState &state, const glm::ivec3 &chunk ) const;
     bool chunk_in_view( const glm::ivec3 &chunk ) const;
     void send_view( int cx, int cy, int cz, int rx, int ry );
+    // Restore a chunk's timer records locally (owned + live) or bounce
+    // them back to the server when ownership raced away. `via` labels the
+    // timers_received dump event ("grant" / "handoff").
+    void receive_timers( RepGameState &state, const glm::ivec3 &chunk, std::vector<TimerFileRecord> timers, const char *via );
 
   public:
     explicit NetEntities( Multiplayer *mp ) : mp( mp ) {
@@ -123,6 +134,10 @@ class NetEntities {
     void send_explosion( double x, double y, double z, float radius );
     void send_chunk_populated( const glm::ivec3 &chunk );
     void send_player_hit( int32_t target_player_id, const glm::dvec3 &from, float damage );
+    // Upload a chunk's captured timer records to the server (ownership
+    // revoke, unload, clean quit, or a bounce-back). Emits the timers_sent
+    // dump event; no-op when not welcomed or the list is empty.
+    void send_timer_handoff( RepGameState &state, const glm::ivec3 &chunk, const std::vector<TimerFileRecord> &timers );
 
     // rep_tests seam: grant a role without a CHUNK_ROLE frame.
     void test_set_role( const glm::ivec3 &chunk, int role ) {

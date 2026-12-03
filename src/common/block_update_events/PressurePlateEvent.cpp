@@ -5,9 +5,18 @@
 #include "common/block_update_events/schedule.hpp"
 #include "common/constants_player.hpp"
 #include "common/constants_redstone.hpp"
+#include "common/utils/map_storage.hpp"
 
 PressurePlateEvent::PressurePlateEvent( long tick_number, const glm::ivec3 &pos ) : BlockUpdateEvent( tick_number ), block_pos( pos ) {
     this->name = "PressurePlateEvent";
+}
+
+bool PressurePlateEvent::capture_timer( TimerFileRecord &record ) const {
+    record.type = TIMER_EVENT_PRESSURE_PLATE;
+    record.x = this->block_pos.x;
+    record.y = this->block_pos.y;
+    record.z = this->block_pos.z;
+    return true;
 }
 
 // The plate counts as stood on while the player's AABB overlaps the plate's
@@ -39,7 +48,8 @@ void PressurePlateEvent::performAction( RepGameState &repGameState ) {
         if ( current_state.current_redstone_power == 0 ) {
             BlockState pressed_state = current_state;
             pressed_state.current_redstone_power = REDSTONE_SOURCE_POWER;
-            schedule_redstone_update<PlayerBlockPlacedEvent>( repGameState, 0, this->block_pos, pressed_state, true );
+            schedule_redstone_update<PlayerBlockPlacedEvent>( repGameState, 0, this->block_pos, pressed_state, true, BreakDrops::None,
+                                                              BreakDebris::Spawn, true );
             audio_play_sfx_gain( click_pool, click_gain );
         }
         schedule_redstone_update<PressurePlateEvent>( repGameState, PRESSURE_PLATE_RECHECK_GT, this->block_pos );
@@ -50,7 +60,8 @@ void PressurePlateEvent::performAction( RepGameState &repGameState ) {
     if ( current_state.id != LAST_BLOCK_ID && block_definition_get_definition( current_state.id )->is_pressure_plate && current_state.current_redstone_power > 0 ) {
         BlockState released_state = current_state;
         released_state.current_redstone_power = 0;
-        schedule_redstone_update<PlayerBlockPlacedEvent>( repGameState, 0, this->block_pos, released_state, true );
+        schedule_redstone_update<PlayerBlockPlacedEvent>( repGameState, 0, this->block_pos, released_state, true, BreakDrops::None,
+                                                          BreakDebris::Spawn, true );
         audio_play_sfx_gain( click_pool, click_gain );
     }
     repGameState.watched_pressure_plates.erase( this->block_pos );

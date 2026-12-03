@@ -261,6 +261,10 @@ void World::render( Multiplayer &multiplayer, const glm::dvec3 &camera_pos, cons
             this->mobs.adopt_chunk( *this, *chunk );
             this->items.adopt_chunk( *chunk );
             this->vehicles.adopt_chunk( *chunk );
+            // Redstone load-time convergence: the scan itself runs at the
+            // next drain, where RepGameState is at hand (render_resources
+            // has no state access).
+            this->redstone_revival_pending.push_back( chunk->get_chunk_pos( ) );
         }
         this->chunkLoader.just_finalized.clear( );
     }

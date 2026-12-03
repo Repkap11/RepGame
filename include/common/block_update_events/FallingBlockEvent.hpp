@@ -15,6 +15,7 @@ class FallingBlockEvent : public BlockUpdateEvent {
   public:
     FallingBlockEvent( long tick_number, const glm::ivec3 &pos );
     void performAction( RepGameState &repGameState ) override;
+    bool sim_allowed( const RepGameState &state ) const override;
 
   private:
     glm::ivec3 block_pos;

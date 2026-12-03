@@ -247,6 +247,10 @@ void mp_test::dump_state( RepGameState &state, const char *tag ) {
     int owners, viewers;
     net.role_counts( &owners, &viewers );
     jput( ",\"roles\":{\"owner\":%d,\"viewer\":%d}", owners, viewers );
+    // Simulation-authority tallies: events the drains ran vs dropped for
+    // non-owned target cells (both queues, cumulative), plus queued total.
+    jput( ",\"sim\":{\"run\":%ld,\"dropped\":%ld,\"queued\":%u}", state.sim_events_run, state.sim_events_dropped,
+          static_cast<unsigned>( state.blockUpdateQueue.event_count( ) + state.redstoneQueue.event_count( ) ) );
     // Near-player spawner outcome tally — which gate eats the attempts.
     {
         const MobSpawnDiag &sd = state.world.mobs.spawner_diag( );
@@ -431,19 +435,26 @@ static void run_cmd( RepGameState &state, char *line ) {
         }
         return;
     }
-    if ( strcmp( cmd, "setblock" ) == 0 && argc == 5 ) {
-        if ( !dbgcmd::setblock( state, glm::ivec3( atoi( argv[ 1 ] ), atoi( argv[ 2 ] ), atoi( argv[ 3 ] ) ), argv[ 4 ],
-                                &err ) ) {
+    if ( strcmp( cmd, "setblock" ) == 0 && ( argc == 5 || argc == 6 ) ) {
+        if ( !dbgcmd::setblock( state, glm::ivec3( atoi( argv[ 1 ] ), atoi( argv[ 2 ] ), atoi( argv[ 3 ] ) ), argv[ 4 ], &err,
+                                argc == 6 ? static_cast<unsigned char>( atoi( argv[ 5 ] ) ) : 0 ) ) {
             cmd_error( state, line );
         }
+        return;
+    }
+    if ( strcmp( cmd, "press" ) == 0 && argc == 4 ) {
+        // The real right-click button path (press write + queued release).
+        repgame_press_button( state, glm::ivec3( atoi( argv[ 1 ] ), atoi( argv[ 2 ] ), atoi( argv[ 3 ] ) ) );
+        mp_test::event( &state, "press", "\"pos\":[%d,%d,%d]", atoi( argv[ 1 ] ), atoi( argv[ 2 ] ), atoi( argv[ 3 ] ) );
         return;
     }
     if ( strcmp( cmd, "probe" ) == 0 && argc == 4 ) {
         const glm::ivec3 pos( atoi( argv[ 1 ] ), atoi( argv[ 2 ] ), atoi( argv[ 3 ] ) );
         const BlockState bs = state.world.get_loaded_block( pos );
         const char *n = bs.id == LAST_BLOCK_ID ? "unloaded" : block_definition_get_name( bs.id );
-        mp_test::event( &state, "probe", "\"pos\":[%d,%d,%d],\"block\":%d,\"name\":\"%s\",\"rotation\":%d",
-                        pos.x, pos.y, pos.z, static_cast<int>( bs.id ), n != nullptr ? n : "?", bs.rotation );
+        mp_test::event( &state, "probe", "\"pos\":[%d,%d,%d],\"block\":%d,\"name\":\"%s\",\"rotation\":%d,\"power\":%d",
+                        pos.x, pos.y, pos.z, static_cast<int>( bs.id ), n != nullptr ? n : "?", bs.rotation,
+                        bs.current_redstone_power );
         return;
     }
     if ( strcmp( cmd, "role" ) == 0 && argc == 4 ) {

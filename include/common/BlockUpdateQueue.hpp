@@ -14,6 +14,16 @@ class BlockUpdateOrderCompare {
     bool operator( )( const BlockUpdateEvent *a, const BlockUpdateEvent *b ) const;
 };
 
+// std::priority_queue keeps its container protected; deriving exposes it
+// for the persistence scan, which must iterate (and occasionally extract)
+// in-flight events without firing them.
+template <typename T, typename Container, typename Compare>
+struct IterablePriorityQueue : std::priority_queue<T, Container, Compare> {
+    const Container &container( ) const {
+        return this->c;
+    }
+};
+
 class BlockUpdateQueue {
   public:
     BlockUpdateQueue( );
@@ -37,18 +47,36 @@ class BlockUpdateQueue {
     // The redstone drain: runs every event with tick <= now as one batch.
     void processUpTo( RepGameState &repGameState, long now );
 
+    // Read-only iteration over every in-flight event (unordered — heap
+    // layout, not fire order) for the persistence scan. Defined after
+    // BlockUpdateEvent below — removal needs the complete type.
+    template <typename F>
+    void for_each_event( F &&fn ) const;
+    // Removes and destroys every event matching pred, rebuilding the heap.
+    // For the timer-event capture: extracted events have been copied into
+    // a chunk record and must never fire (their target chunk is gone).
+    template <typename F>
+    int remove_events_if( F &&pred );
+
+    // In-flight events (mp_test `sim.queued` instrumentation).
+    size_t event_count( ) const {
+        return this->pending_events.size( );
+    }
+
   private:
     static constexpr size_t EVENT_SLOT_BYTES = 128;
     void *slot_alloc( );
     void slot_free( void *p );
 
     long current_tick;
-    std::priority_queue<BlockUpdateEvent *, std::vector<BlockUpdateEvent *>, BlockUpdateOrderCompare> pending_events;
+    IterablePriorityQueue<BlockUpdateEvent *, std::vector<BlockUpdateEvent *>, BlockUpdateOrderCompare> pending_events;
     void *free_slots = nullptr;    // intrusive list through dead slots
     char *block_cursor = nullptr;  // next unallocated slot in the newest block
     char *block_end = nullptr;
     std::vector<void *> pool_blocks; // owned 4KB blocks, returned to the pool at exit
 };
+
+struct TimerFileRecord;
 
 class BlockUpdateEvent {
   public:
@@ -57,6 +85,52 @@ class BlockUpdateEvent {
     virtual void performAction( RepGameState &repGameState ) = 0;
 
     long tick_number;
+    // Simulation-authority gate (sim_authority.hpp): checked at drain
+    // time, just before performAction, so ownership changes between
+    // scheduling and firing are honored. Default true; owner-scoped
+    // events override to sim_owns_cell on their target cell(s), player-
+    // intent events return true unconditionally.
+    virtual bool sim_allowed( const RepGameState &state ) const;
+    // Runs when sim_allowed dropped the event: releases any dedupe-set
+    // slot performAction would have freed (pending_repeater_ticks,
+    // pending_fluid_updates, pending_leaf_decay, ...). Default no-op.
+    virtual void on_sim_dropped( RepGameState &state );
+    // Fills `record` with everything needed to re-schedule this event later
+    // and returns true when the event is a persistable timer type
+    // (redstone_persist). Base implementation: not persistable.
+    virtual bool capture_timer( TimerFileRecord & ) const {
+        return false;
+    }
     virtual ~BlockUpdateEvent( ) {
     }
 };
+
+template <typename F>
+void BlockUpdateQueue::for_each_event( F &&fn ) const {
+    for ( BlockUpdateEvent *event : this->pending_events.container( ) ) {
+        fn( event );
+    }
+}
+
+template <typename F>
+int BlockUpdateQueue::remove_events_if( F &&pred ) {
+    std::vector<BlockUpdateEvent *> kept;
+    int removed = 0;
+    for ( BlockUpdateEvent *event : this->pending_events.container( ) ) {
+        if ( pred( event ) ) {
+            event->~BlockUpdateEvent( );
+            this->slot_free( event );
+            removed++;
+        } else {
+            kept.push_back( event );
+        }
+    }
+    if ( !removed ) {
+        return 0;
+    }
+    this->pending_events = IterablePriorityQueue<BlockUpdateEvent *, std::vector<BlockUpdateEvent *>, BlockUpdateOrderCompare>( );
+    for ( BlockUpdateEvent *event : kept ) {
+        this->pending_events.push( event );
+    }
+    return removed;
+}

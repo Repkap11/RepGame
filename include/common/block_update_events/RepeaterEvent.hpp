@@ -20,6 +20,12 @@ class RepeaterEvent : public BlockUpdateEvent {
   public:
     RepeaterEvent( long tick_number, const glm::ivec3 &pos );
     void performAction( RepGameState &repGameState ) override;
+    bool sim_allowed( const RepGameState &state ) const override;
+    void on_sim_dropped( RepGameState &state ) override;
+    bool capture_timer( TimerFileRecord &record ) const override;
+    const glm::ivec3 &pos( ) const {
+        return this->block_pos;
+    }
 
   private:
     glm::ivec3 block_pos;

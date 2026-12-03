@@ -28,6 +28,7 @@ chunk/entities/player — all through the real loaders, read-only; see
     mobs_<x>_<y>_<z>        mob records for a chunk              [files backend]
     items_<x>_<y>_<z>       dropped-item records for a chunk     [files backend]
     carts_<x>_<y>_<z>       vehicle records for a chunk          [files backend]
+    timers_<x>_<y>_<z>      in-flight redstone timer events      [files backend]
 ```
 
 The `world_type` marker file is read once by
@@ -38,7 +39,7 @@ a sandstone floor and skip normal terrain (see `docs/mapgen.md`,
 ## Storage backends: `world.db` vs loose files
 
 Every per-chunk record kind (`chunk`/`chest`/`furnace`/`sign`/`mobs`/
-`items`/`carts`) is a **blob** — the byte payload described by the format
+`items`/`carts`/`timers`) is a **blob** — the byte payload described by the format
 sections below. `MapStorage` has two backends for storing blobs:
 
 - **`world.db` (sqlite)** — built where `REPGAME_MAP_SQLITE` links the
@@ -275,6 +276,45 @@ unlinking clears stale records without leaving empty files behind.
 Loaders: `MobManager`/`ItemManager`
 per-chunk ownership (`docs/mobs.md`, `docs/items-crafting.md`); the
 server keeps the same files via `ServerEntities::persist_chunk_entities`.
+
+## Timer-event sidecars (`timers_*`)
+
+```
+u32 record_size              // sizeof(TimerFileRecord)
+u32 count
+packed records...
+```
+
+`TimerFileRecord` (`map_storage.hpp`) is a packed
+`{ i32 x, y, z; i32 remaining_gt; u8 type; u8 door_mode, state_update,
+drops, debris, pad[3]; BlockState state }` — one in-flight redstone-clock
+event whose timing is not rederivable from cell state: a repeater pulse
+mid-delay (`TIMER_EVENT_REPEATER`), a door power sync
+(`TIMER_EVENT_DOOR`), a plate recheck chain
+(`TIMER_EVENT_PRESSURE_PLATE`) or a delayed mechanism write
+(`TIMER_EVENT_BLOCK_WRITE` — torch inversion, repeater on/off, button
+releases; only these carry the `state`/drops/debris payload). The type
+tags are append-only. `remaining_gt` is redstone game ticks left at
+capture time — the redstone clock is a pure function of `tick_number`
+and neither persists, so the delay remainder is all a restore needs.
+
+Unlike the entity sidecars, these files are not written by the chunk's
+own persist pass: a scan at the top of every block-update drain copies
+events whose target chunk has left into the record and removes them
+from the queue (exact transfer — the event never fires), writing the
+file synchronously, and the shutdown path captures everything still in
+flight. `load_terrain` reads the file into the chunk staging and the
+load-time revival scan re-schedules each record at now +
+`remaining_gt`, deleting the file. The semantics and edge cases are in
+`docs/redstone.md` ("Unload/load persistence").
+
+In multiplayer the roles invert: clients persist nothing locally, but
+the *server* owns the `timers_*` kind in its `world.db` — a departing
+owner's `TIMER_HANDOFF` records merge into the chunk's store in
+`ServerEntities` and are persisted by `persist_chunk_entities` /
+reloaded by `load_chunk_entities` like the entity sidecars (forwarded
+to a live owner or attached to the next OWNER grant before that — see
+docs/multiplayer.md "Pending-timer handoff").
 
 ## `player.dat`
 

@@ -88,6 +88,13 @@ void ServerEntities::send_chunk_role( Server &server, int fd, const glm::ivec3 &
                 p.records.push_back( pair.second );
             }
             p.removed_natural.assign( it->second.removed_natural.begin( ), it->second.removed_natural.end( ) );
+            if ( role == NET_ROLE_OWNER && !it->second.timers.empty( ) ) {
+                // The stored pending timers ride the OWNER grant; the
+                // grant is the authoritative handoff, so the store clears.
+                p.timers = it->second.timers;
+                it->second.timers.clear( );
+                se_pr_debug( "timers attached to OWNER grant fd:%d chunk:%d,%d,%d n:%zu", fd, chunk.x, chunk.y, chunk.z, p.timers.size( ) );
+            }
         }
     }
     PacketWriter w;
@@ -133,6 +140,7 @@ int ServerEntities::pick_owner( const ServerChunkEntities &ce, const glm::ivec3 
 }
 
 void ServerEntities::load_chunk_entities( ServerChunkEntities &ce, const glm::ivec3 &chunk ) {
+    ce.sidecars_loaded = true;
     if ( this->storage == nullptr ) {
         return;
     }
@@ -182,6 +190,10 @@ void ServerEntities::load_chunk_entities( ServerChunkEntities &ce, const glm::iv
         e.flags = rec.flags;
         e.age_ticks = rec.grow_ticks;
         ce.entities[ e.id ] = e;
+    }
+    this->storage->load_timers( chunk, ce.timers );
+    if ( !ce.timers.empty( ) ) {
+        se_pr_debug( "timers loaded chunk:%d,%d,%d n:%zu", chunk.x, chunk.y, chunk.z, ce.timers.size( ) );
     }
     std::vector<VehicleFileRecord> vehicles;
     this->storage->load_vehicles( chunk, vehicles );
@@ -303,6 +315,12 @@ void ServerEntities::persist_chunk_entities( ServerChunkEntities &ce, const glm:
         this->storage->persist_vehicles( chunk, out );
         ce.vehicles_dirty = false;
     }
+    // Timers always persist (an empty list deletes the sidecar) — a chunk
+    // whose timers were just forwarded must not leave a stale file.
+    if ( !ce.timers.empty( ) ) {
+        se_pr_debug( "timers persisted chunk:%d,%d,%d n:%zu", chunk.x, chunk.y, chunk.z, ce.timers.size( ) );
+    }
+    this->storage->persist_timers( chunk, ce.timers );
     this->storage->batch_end( );
 }
 
@@ -400,7 +418,7 @@ void ServerEntities::recompute_boxes( Server &server, int fd, const EntityClient
         } else if ( now ) {
             // Newly covered by this client.
             ServerChunkEntities &ce = this->chunks[ chunk ];
-            if ( ce.viewers.empty( ) && ce.entities.empty( ) && ce.owner_fd < 0 ) {
+            if ( !ce.sidecars_loaded ) {
                 // First cover: pull the persisted entities into records.
                 this->load_chunk_entities( ce, chunk );
                 for ( const auto &pair : ce.entities ) {
@@ -685,6 +703,52 @@ bool ServerEntities::on_client_message( Server &server, int client_fd, NetMsgTyp
         v.rx = std::min<int>( p.radius_xz, NET_ENTITY_RADIUS_XZ );
         v.ry = std::min<int>( p.radius_y, NET_ENTITY_RADIUS_Y );
         this->recompute_boxes( server, client_fd, old_view, v );
+        return true;
+    }
+
+    if ( type == NetMsgType::TIMER_HANDOFF ) {
+        NetTimerHandoffPayload p;
+        if ( !net_deserialize_timer_handoff( r, p ) ) {
+            se_pr_debug( "Malformed TIMER_HANDOFF from:%d", client_fd );
+            return true;
+        }
+        const glm::ivec3 chunk( p.cx, p.cy, p.cz );
+        ServerChunkEntities &ce = this->chunks[ chunk ];
+        if ( !ce.sidecars_loaded ) {
+            // First contact with this chunk: merge onto the persisted
+            // records rather than an empty set.
+            this->load_chunk_entities( ce, chunk );
+            for ( const auto &pair : ce.entities ) {
+                this->entity_chunk[ pair.first ] = chunk;
+            }
+        }
+        // Merge deduped by (x,y,z,type), incoming record wins.
+        for ( const TimerFileRecord &rec : p.timers ) {
+            std::vector<TimerFileRecord> &v = ce.timers;
+            v.erase( std::remove_if( v.begin( ), v.end( ), [ &rec ]( const TimerFileRecord &old ) {
+                        return old.x == rec.x && old.y == rec.y && old.z == rec.z && old.type == rec.type;
+                    } ),
+                     v.end( ) );
+            v.push_back( rec );
+        }
+        se_pr_debug( "timer handoff received from:%d chunk:%d,%d,%d n:%zu stored:%zu", client_fd, chunk.x, chunk.y, chunk.z, p.timers.size( ), ce.timers.size( ) );
+        if ( ce.owner_fd >= 0 && ce.owner_fd != client_fd ) {
+            // Another client owns the chunk now (ownership raced away from
+            // the sender, or a bounce-back): route the records to it.
+            NetTimerHandoffPayload fwd;
+            fwd.cx = chunk.x;
+            fwd.cy = chunk.y;
+            fwd.cz = chunk.z;
+            fwd.timers = ce.timers;
+            PacketWriter w;
+            net_serialize_timer_handoff( w, fwd );
+            server.queue_message( ce.owner_fd, NetMsgType::TIMER_HANDOFF, 0, w.take_buf( ) );
+            se_pr_debug( "timer handoff forwarded fd:%d chunk:%d,%d,%d n:%zu", ce.owner_fd, chunk.x, chunk.y, chunk.z, ce.timers.size( ) );
+            ce.timers.clear( );
+        }
+        // Otherwise (no owner, or the sender is still owner because the
+        // re-election hasn't run — e.g. a clean quit ahead of the socket
+        // close) the records stay stored until a grant or the persist.
         return true;
     }
 

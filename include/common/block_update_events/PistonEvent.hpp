@@ -13,6 +13,7 @@ class PistonEvent : public BlockUpdateEvent {
   public:
     PistonEvent( long tick_number, const glm::ivec3 &pos );
     void performAction( RepGameState &repGameState ) override;
+    bool sim_allowed( const RepGameState &state ) const override;
 
   private:
     glm::ivec3 block_pos;
@@ -25,6 +26,7 @@ class PistonLandEvent : public BlockUpdateEvent {
   public:
     PistonLandEvent( long tick_number, const glm::ivec3 &pos );
     void performAction( RepGameState &repGameState ) override;
+    bool sim_allowed( const RepGameState &state ) const override;
 
   private:
     glm::ivec3 block_pos;

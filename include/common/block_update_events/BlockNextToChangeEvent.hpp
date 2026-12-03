@@ -41,6 +41,11 @@ class BlockNextToChangeEvent : public BlockUpdateEvent {
   public:
     BlockNextToChangeEvent( long tick_number, const glm::ivec3 &pos, const glm::ivec3 &offset );
     void performAction( RepGameState &repGameState ) override;
+    // A wake between two cells runs while this client owns either cell —
+    // the boundary case (an owned cell next to a foreign write). Each
+    // individual effect inside perform_checks still gates on the cell it
+    // would write or schedule for.
+    bool sim_allowed( const RepGameState &state ) const override;
 
   private:
     glm::ivec3 block_pos;

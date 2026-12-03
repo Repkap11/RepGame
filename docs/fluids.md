@@ -165,14 +165,17 @@ bucket uses (`pick_water`).
 
 ## Multiplayer
 
-Fluids follow the causer-simulates rule (`docs/redstone.md`): the
-client whose action changed the world runs the `FluidUpdateEvent`s;
-remote `BLOCK_UPDATE`s write cells without queueing neighbor events.
-Every fluid write goes through `PlayerBlockPlacedEvent` →
-`multiplayer.set_block`, so peers receive each level/flow cell as an
-ordinary block change. A flow freezes when its simulating client
-leaves; another client's random tick re-arms the stranded flowing
-cells.
+Fluids follow the chunk-OWNER-simulates rule
+(`docs/multiplayer.md` "Simulation authority"): only the client holding
+NET_ROLE_OWNER for a cell's chunk runs its `FluidUpdateEvent`s —
+`fluid_schedule_update` no-ops on foreign cells and the drain gate
+drops queued events whose ownership was lost. A non-owner's placement
+or bucket pour still applies locally and relays (player intent); the
+owner's received-write wake re-arms the flow. Every fluid write goes
+through `PlayerBlockPlacedEvent` → `multiplayer.set_block`, so peers
+receive each level/flow cell as an ordinary block change. A flow
+freezes when its owner leaves and the chunk has no viewer to re-elect;
+a newly elected owner's wakes re-arm the stranded flowing cells.
 
 ## Known limits
 

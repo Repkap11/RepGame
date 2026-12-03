@@ -35,6 +35,10 @@ struct EntityClientView {
 
 struct ServerChunkEntities {
     int owner_fd = -1;
+    // The disk sidecars (entities + timers) were loaded into this entry —
+    // set by load_chunk_entities so a TIMER_HANDOFF-created entry isn't
+    // reloaded over its merged records on first cover.
+    bool sidecars_loaded = false;
     // The natural-spawn roll ran during this server coverage (CHUNK_POPULATED).
     // In-memory only — never read from or written to disk; on every re-cover
     // the pristine naturals are simply re-rolled by the new owner.
@@ -49,6 +53,11 @@ struct ServerChunkEntities {
     bool mobs_dirty = false;
     bool vehicles_dirty = false;
     std::map<NetEntityId, NetEntityRecord> entities;
+    // Pending-timer records (redstone-queue events) handed off by a former
+    // or departing owner via TIMER_HANDOFF; forwarded to a live owner,
+    // attached to the next OWNER grant, or persisted in the timers_*
+    // sidecar when the chunk uncovers / the server flushes.
+    std::vector<TimerFileRecord> timers;
     // Clients whose view box covers this chunk (owner included).
     std::set<int> viewers;
 };

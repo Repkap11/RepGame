@@ -72,12 +72,13 @@ active artifact dirs are never touched. Override with
 | `shear x y z` | shear the shearable mob nearest the point (as if shears held); mirrors send NET_ACTION_SHEAR for the owner to validate |
 | `fall <block> x y z` | spawn a falling-block body |
 | `tnt x y z` | spawn a primed TNT body (normal ignite path, `TNT_FUSE_TICKS`) |
-| `setblock x y z <block>` | normal player edit (BLOCK_UPDATE) |
+| `setblock x y z <block> [rot]` | normal player edit (BLOCK_UPDATE), optional block rotation |
 | `give <item> [count]` | add to the hotbar like a real pickup (fills the selected slot first) |
 | `damage <hp>` | `player_damage` on the local player; emits `damage_result {applied,health,dead}` (i-frames can refuse — retry after >0.5s) |
 | `eat` | right-click eat of the held food; emits `eat_result {applied,health}` |
 | `respawn` | death-screen Respawn; emits `respawn_result {health}` |
 | `sleep x y z` | `repgame_try_sleep` on the bed cell; emits `sleep_result {slept,time}` |
+| `press x y z` | the real right-click button path (instant press write + queued release) |
 | `probe x y z` | emit a `probe` event with the block at that cell |
 | `chat <rest of line>` | submit the raw remainder through `chat_submit` — plain text sends a CHAT, `/cmd` runs the local slash-command dispatcher (`/name`, `/msg`…) |
 | `role x y z` | emit a `role` event with the client's role for that chunk |
@@ -103,12 +104,18 @@ Two line types:
   `entity_transfer`, `probe`, `role`, `cprobe`, `damage_result`,
   `eat_result`, `respawn_result`, `sleep_result`, `quit`,
   `chat_received {kind,from,target,text}` (one per inbound CHAT frame;
-  `"`/`\` in the strings are backslash-escaped).
+  `"`/`\` in the strings are backslash-escaped), `timers_sent {chunk,n}`
+  (a TIMER_HANDOFF upload — ownership revoke, unload, clean quit or a
+  bounce-back), `timers_received {chunk,n,via:"grant"|"handoff"}` (timer
+  records restored onto the local redstone queue).
 - `{"type":"state",...}` — every `REPGAME_MP_DUMP_EVERY` ticks:
   - top level: `tick`, `session` (string), `connected` (0/1),
     `world_time`, `pos` (camera, `[x,y,z]` floats), `health` (half-hearts),
     `dead`, `air_ticks`, `tag` (when dumped via
     `dump <tag>`), `roles` `{"owner":N,"viewer":N}`,
+    `sim` `{"run":N,"dropped":N,"queued":N}` — simulation-authority
+    tallies (events executed vs dropped for non-owned cells, cumulative
+    over both block-update queues, plus the in-flight total),
     `spawner` `{"attempts","no_floor","no_headroom","not_live","not_owned","too_bright","bad_floor","spawned"}`
     — cumulative near-player spawner outcomes per rejection gate (the "0
     mobs" breakdown).

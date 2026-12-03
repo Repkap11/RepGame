@@ -46,6 +46,7 @@ class TntExplodeEvent : public BlockUpdateEvent {
   public:
     TntExplodeEvent( long tick_number, const glm::ivec3 &pos, uint32_t body_id, bool inverse );
     void performAction( RepGameState &repGameState ) override;
+    bool sim_allowed( const RepGameState &state ) const override;
 
   private:
     glm::ivec3 block_pos;

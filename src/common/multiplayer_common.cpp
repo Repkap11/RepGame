@@ -12,6 +12,7 @@
 #include "common/constants_world.hpp"
 #include "common/mp_test.hpp"
 #include "common/multiplayer.hpp"
+#include "common/block_update_events/PlayerBlockPlacedEvent.hpp" // queue_neighbor_block_updates
 #include "common/net/mpload_trace.hpp"
 #include "common/net/packet.hpp"
 
@@ -125,6 +126,14 @@ void Multiplayer::handle_frame( RepGameState &state, const std::vector<uint8_t> 
             }
             const BlockState prev_state = world.get_loaded_block( block_pos );
             world.set_loaded_block( block_pos, bu.blockState );
+            // Simulation authority: the received write wakes this chunk's
+            // neighbourhood on every client — only the chunk's OWNER
+            // actually runs the consequences (the drain's sim_allowed gate
+            // drops them elsewhere), which is how a write relayed from a
+            // foreign causer propagates into the owner's simulation.
+            // CHUNK_DIFF_RESULT (load) deliberately doesn't wake — gate
+            // revival covers that path.
+            queue_neighbor_block_updates( state, block_pos );
             // NO_DEBRIS marks in-place conversions and moves (grazes, tills,
             // grass spread/death, crop growth, lit swaps, piston moves) —
             // nothing broke, so no debris. Legacy unflagged writes keep the

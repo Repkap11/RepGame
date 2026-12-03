@@ -116,6 +116,25 @@ struct RepGameState {
     // neighborhoods synchronously to their power/shape fixed point —
     // wire is instant, only gates keep queued delays (docs/redstone.md).
     std::unordered_set<glm::ivec3> redstone_dirty_seeds;
+    // Simulation-authority tallies (mp_test `sim` dump fields): events the
+    // drains executed vs discarded because their target cell isn't locally
+    // owned. Session-scoped.
+    long sim_events_run = 0;
+    long sim_events_dropped = 0;
+    // Gate cells (torches/repeaters) queued by the load-time revival scan
+    // for a later, confirmed re-evaluation (redstone_persist). `seen` is
+    // the cell state the scan observed — a changed cell means someone is
+    // actively simulating it and the candidate is dropped.
+    // `first_seen_gt` is when the confirmation window started (reset
+    // while inputs are unloaded); `unloaded_since_gt` tracks how long the
+    // cell has waited on an unloaded frontier (-1 = all inputs loaded),
+    // giving the staleness cap a clock first_seen_gt's resets can't.
+    struct RevivalCandidate {
+        BlockState seen;
+        long first_seen_gt;
+        long unloaded_since_gt;
+    };
+    std::unordered_map<glm::ivec3, RevivalCandidate> redstone_revival_candidates;
     // Cells mid piston slide, keyed by the MOVING_PISTON cell they hold.
     // The map keeps the carried block's full state (repeater delay, power)
     // that a cell can't encode — the cell itself only stores {display_id,

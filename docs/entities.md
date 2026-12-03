@@ -140,8 +140,10 @@ light + CPU fuse-blink `flash`). Chains and the batch are only touched
 after `init()`/`render_inited`, so headless tests simulate fine. Landed
 bodies keep emitting at their rest cell until the target chunk's
 `needs_repopulation` drains (the remesh safety net). In multiplayer each
-body is simulated by the client that caused it (the existing "causer
-simulates" rule — remote block updates still don't run these events) and
+body is simulated by the client that caused it (the "causer simulates"
+rule for *entities* — block events instead follow the chunk
+OWNER-simulates rule, `docs/multiplayer.md` "Simulation authority",
+which is what spawns those bodies: the owner becomes the causer) and
 mirrored to viewers; see "Multiplayer entity sync" below for the
 spawn/state/remove/handover rules.
 
@@ -588,6 +590,17 @@ non-despawnable mobs and carts in `items_`/`mobs_`/`carts_` sidecar
 files on uncover —
 client-side entity files are off while the session is or was connected
 (`multiplayer_mode`; a never-connected session persists locally).
+The OWNER grant also rescans the chunk's redstone gates for revival
+candidates (`NetEntities::apply_chunk_role` → `redstone_revive_gates`):
+a clock frozen when its previous owner disconnected is re-evaluated by
+the new owner after the `REDSTONE_REVIVAL_CONFIRM_GT` confirmation
+window (docs/redstone.md, "Unload/load persistence"). Losing the role
+(OWNER→non-OWNER), unloading an owned chunk, or quitting hands the
+chunk's in-flight redstone-queue timers to the server as
+`TIMER_HANDOFF`, which re-routes them to the new owner or attaches them
+to a later OWNER grant (and persists them in the `timers_*` sidecar in
+between) — revival is the fallback only when no handoff could run
+(docs/multiplayer.md, "Pending-timer handoff").
 Natural mob spawning runs on the OWNER of an
 unrolled chunk from `Chunk::spawn_mobs`'s seeded roll, announced with
 `NET_MOB_FLAG_NATURAL` and completed by CHUNK_POPULATED; the roll skips

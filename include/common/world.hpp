@@ -37,6 +37,10 @@ class World {
     friend int test_falling_blocks( );
     friend int test_arrows( );
     friend int test_furnace( );
+    friend int test_redstone_revival( );
+    friend int test_redstone_revival_stable( );
+    friend int test_redstone_revival_frontier( );
+    friend int test_timer_sidecar( );
     // Portal travel's readiness gate (portal_travel.cpp) — needs the
     // private ChunkLoader handle for the active-window/live-chunk check.
     friend bool portal_destination_ready( RepGameState &state, int &unmet );
@@ -54,6 +58,11 @@ class World {
     // flips its chunk_io_enabled gate with multiplayer_mode() so chunk and
     // container files are only touched in local sessions.
     MapStorage *map_storage = nullptr;
+    // Chunks finalized since the last drain, queued for the redstone
+    // load-time convergence scan (redstone_revive_chunk) — pushed by the
+    // adoption loop in render(), drained at the top of
+    // repgame_drain_block_updates where RepGameState is available.
+    std::vector<glm::ivec3> redstone_revival_pending;
     Renderer renderer;
     SkyBox skyBox;
     MultiplayerAvatars multiplayer_avatars;
@@ -105,6 +114,10 @@ class World {
     void grass_random_tick( RepGameState &state, const glm::ivec3 &world_pos, const BlockState &cell );
 
   public:
+    // Drains redstone_revival_pending: re-converges redstone in chunks
+    // finalized since the last drain and restores their timer events
+    // (redstone_persist). Runs at the top of repgame_drain_block_updates.
+    void redstone_drain_revival( RepGameState &state );
     // Client-local mob simulation and rendering (REPGAME_MOBS=0 disables).
     MobManager mobs;
     BlockState get_loaded_block( const glm::ivec3 &block_pos ) const;

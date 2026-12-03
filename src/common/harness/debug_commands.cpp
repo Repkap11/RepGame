@@ -327,7 +327,9 @@ bool dbgcmd::setblock( RepGameState &state, const glm::ivec3 &pos, const char *b
         state.pending_container_loot.insert( pos );
     }
     // Scripted writes aren't breaks — no debris locally or on the wire.
-    schedule_block_update<PlayerBlockPlacedEvent>( state, 0, pos, bs, false, BreakDrops::None, BreakDebris::None );
+    // Intent: setblock plays the player role and applies on foreign chunks
+    // too (its consequences stay owner work).
+    schedule_block_update<PlayerBlockPlacedEvent>( state, 0, pos, bs, false, BreakDrops::None, BreakDebris::None, true );
     return true;
 }
 
@@ -349,7 +351,7 @@ bool dbgcmd::fill( RepGameState &state, const glm::ivec3 &a, const glm::ivec3 &b
     for ( int x = lo.x; x <= hi.x; x++ ) {
         for ( int y = lo.y; y <= hi.y; y++ ) {
             for ( int z = lo.z; z <= hi.z; z++ ) {
-                schedule_block_update<PlayerBlockPlacedEvent>( state, 0, glm::ivec3( x, y, z ), bs, false, BreakDrops::None, BreakDebris::None );
+                schedule_block_update<PlayerBlockPlacedEvent>( state, 0, glm::ivec3( x, y, z ), bs, false, BreakDrops::None, BreakDebris::None, true );
             }
         }
     }

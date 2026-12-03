@@ -1145,9 +1145,10 @@ def sc_tnt_explosion(run, A, B):
 
 
 def sc_piston_mover(run, A, B):
-    """Piston slides sync through the generic body path: A powers a piston,
-    B sees MOVING_PISTON cells + a mirror BODY_PISTON mid-slide, then the
-    landed head + stone; on unpower the base itself is MOVING_PISTON
+    """Piston slides sync through the generic body path: A powers a piston
+    inside B's chunk — B (the chunk OWNER) runs the slide, so B sees
+    MOVING_PISTON cells locally while A gets the mirror BODY_PISTON — then
+    the landed head + stone; on unpower the base itself is MOVING_PISTON
     mid-retract, then lands as the retracted piston."""
     gy = settle(run, A, B)
     base, src, dst, power = (260, gy, 10), (260, gy, 11), (260, gy, 12), (260, gy, 9)
@@ -1183,9 +1184,9 @@ def sc_piston_mover(run, A, B):
     seen_dst = probe_names(B, *dst, 2.0)
     if "MOVING_PISTON" not in seen_dst:
         raise Fail("B never saw MOVING_PISTON at the pushed cell: %s" % seen_dst)
-    movers = [b for b in piston_bodies(B) if b.get("remote") == 1]
+    movers = [b for b in piston_bodies(A) if b.get("remote") == 1]
     if not movers:
-        raise Fail("B saw no mirror BODY_PISTON during the slide")
+        raise Fail("A saw no mirror BODY_PISTON during the slide")
     wait_block(run, B, *src, "PISTON_ARM_COLLISION", timeout=90)
     wait_block(run, B, *dst, "STONE", timeout=30)
     if "STONE" not in seen_dst or seen_dst[-1] != "STONE":
@@ -1850,6 +1851,335 @@ def sc_avatar_at_mob_cap(run, A, B):
     run.wait("C sees A's avatar", lambda: avatar_near(C, A.pos), timeout=60)
 
 
+def _role_now(c, cx, cy, cz, timeout=10):
+    """Send one `role` command and return the role int it reports
+    (NET_ROLE_NONE=0 / VIEWER=1 / OWNER=2), or None on timeout."""
+    n0 = len(c.dump.events)
+    c.cmd("role %d %d %d" % (cx, cy, cz))
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        c.dump.poll()
+        hits = [e for e in c.dump.events[n0:]
+                if e.get("name") == "role" and e.get("detail", {}).get("chunk") == [cx, cy, cz]]
+        if hits:
+            return hits[-1]["detail"]["role"]
+        time.sleep(0.1)
+    return None
+
+
+def _clock_power_samples(run, c, x, y, z, samples=10, gap=0.3):
+    """Probe a cell's redstone power over a window; an oscillator yields
+    >=2 distinct values, a frozen circuit stays at one."""
+    seen = set()
+    for _ in range(samples):
+        d = wait_probe(run, c, x, y, z, timeout=15)
+        seen.add(d.get("power"))
+        time.sleep(gap)
+    return seen
+
+
+def sc_redstone_clock_rejoin(run, A, B):
+    """Frozen-clock revival in multiplayer (docs/redstone.md): a torch
+    oscillator must restart when its simulating owner disconnects and the
+    server re-elects a new owner, and again when a fresh client joins
+    after everyone left."""
+    gy = settle(run, A, B)
+    # Torch inverter on A's pad — test_redstone_revival's geometry:
+    # T attached to STONE_B's -x face (rotation 6) hard-powers STONE_A
+    # above; D2 reads it and weakly powers STONE_B, switching T off.
+    A.cmd("setblock 11 %d 10 STONE" % gy)          # STONE_B: torch attachment
+    A.cmd("setblock 10 %d 10 STONE" % (gy + 1))    # STONE_A: above the torch
+    run.sleep_ticks(20)
+    A.cmd("setblock 10 %d 10 REDSTONE_TORCH 6" % gy)
+    A.cmd("setblock 11 %d 10 REDSTONE_WIRE_CROSS_UNPOWERED" % (gy + 1))
+    torch_x, torch_y, torch_z = 10, gy, 10
+    chunk = [torch_x // 62, torch_y // 62, torch_z // 62]
+
+    seen = _clock_power_samples(run, A, torch_x, torch_y, torch_z)
+    if len(seen) < 2:
+        raise Fail("clock never oscillated on A (powers %s)" % sorted(seen))
+
+    # Phase 1: B moves onto A's pad so the clock chunk is covered by its
+    # view, then A quits — the server re-elects B and B's role-grant gate
+    # scan restarts the frozen circuit.
+    B.goto(10.5, gy + 1.7, 14.5)
+    run.sleep_ticks(60)
+    A.quit()
+    run.wait("B owns the clock chunk",
+             lambda: _role_now(B, *chunk) == 2, timeout=120)
+    seen = _clock_power_samples(run, B, torch_x, torch_y, torch_z)
+    if len(seen) < 2:
+        raise Fail("clock stayed dead on B after A left (powers %s)" % sorted(seen))
+
+    # Phase 2: everyone leaves, then a fresh client joins — the chunk's
+    # finalize scan + owner grant restart the clock again.
+    B.quit()
+    run.sleep_ticks(60)
+    C = run.client("C", POS_A)
+    run.wait_ready(C)
+    run.wait("C owns the clock chunk",
+             lambda: _role_now(C, *chunk) == 2, timeout=120)
+    seen = _clock_power_samples(run, C, torch_x, torch_y, torch_z, samples=14)
+    if len(seen) < 2:
+        raise Fail("clock stayed dead on fresh client C (powers %s)" % sorted(seen))
+
+
+def _sim(c):
+    """The client's last-state sim counters (mp_test.hpp `sim` field)."""
+    return (c.dump.last_state() or {}).get("sim") or {}
+
+
+def _probe_or(run, c, x, y, z):
+    """wait_probe that tolerates a missing probe reply so it can sit inside
+    a run.wait predicate (wait_probe raises Fail on timeout)."""
+    try:
+        return wait_probe(run, c, x, y, z, timeout=10)
+    except Fail:
+        return {}
+
+
+def sc_owner_sim_foreign_edit(run, A, B):
+    """A non-owner's edit applies (intent) but its side effects run on the
+    owner: B builds a powered dust line + lamp inside A's chunk; the lamp
+    lights via A's settle, and B's drain drops the foreign wakes it
+    scheduled from its own writes and A's relays."""
+    gy = settle(run, A, B)
+    chunk = [0, gy // 62, 0]
+    if _role_now(A, *chunk) != 2:
+        raise Fail("A is not OWNER of its pad chunk")
+    if _role_now(B, *chunk) == 2:
+        raise Fail("B unexpectedly owns A's pad chunk")
+
+    def setb(who, x, y, z, name):
+        who.cmd("setblock %d %d %d %s" % (x, y, z, name))
+
+    # Dust line x=9..13 powered by a source at x=8, lamp beside the source
+    # — all inside chunk 0. (A lamp at the line end gets nothing: dust
+    # only powers cells its display shape points into.) x=13 hangs off
+    # the 5x5 pad, so extend the floor under it first.
+    setb(B, 13, PLATFORM_Y, 10, "STONE")
+    run.sleep_ticks(5)
+    for x in range(9, 14):
+        setb(B, x, gy, 10, "REDSTONE_WIRE_CROSS_UNPOWERED")
+    setb(B, 8, gy, 9, "REDSTONE_LAMP")
+    run.sleep_ticks(20)
+    setb(B, 8, gy, 10, "REDSTONE_BLOCK")
+
+    run.wait("line end powered on A (owner)", lambda: _probe_or(run, A, 13, gy, 10).get("power", 0) > 0, timeout=60)
+    run.wait("line end powered on B (editor)", lambda: _probe_or(run, B, 13, gy, 10).get("power", 0) > 0, timeout=60)
+    run.wait("lamp lit on A", lambda: _probe_or(run, A, 8, gy, 9).get("power", 0) > 0, timeout=60)
+    run.wait("lamp lit on B", lambda: _probe_or(run, B, 8, gy, 9).get("power", 0) > 0, timeout=60)
+    run.wait("B dropped foreign sim events", lambda: _sim(B).get("dropped", 0) > 0, timeout=60)
+    run.wait("A ran sim events", lambda: _sim(A).get("run", 0) > 0, timeout=30)
+    power_a = wait_probe(run, A, 12, gy, 10, timeout=10).get("power")
+    power_b = wait_probe(run, B, 12, gy, 10, timeout=10).get("power")
+    if power_a != power_b:
+        raise Fail("dust power diverged: A=%s B=%s" % (power_a, power_b))
+
+    # Removing the source must go dark on both clients the same way.
+    setb(B, 8, gy, 10, "AIR")
+    run.wait("line dark on A", lambda: _probe_or(run, A, 13, gy, 10).get("power") == 0, timeout=60)
+    run.wait("line dark on B", lambda: _probe_or(run, B, 13, gy, 10).get("power") == 0, timeout=60)
+
+
+def sc_owner_sim_cross_border(run, A, B):
+    """A circuit straddling a chunk boundary propagates purely through
+    relayed writes: the +2-chunk incumbent hysteresis leaves exactly one
+    A-owned|B-owned boundary between the two pads — found by probing
+    roles, like sc_boundary_rest. A powered dust line across it lights
+    its far end in B's chunk, and a torch inverter whose cells live in
+    both chunks keeps oscillating."""
+    gy = settle(run, A, B)
+    cy = gy // 62
+    # The +2-chunk incumbent hysteresis means the A|B split isn't at a
+    # fixed chunk — probe the actual roles and find the boundary: a chunk
+    # A owns whose +x neighbour is owned by B (same as sc_boundary_rest).
+    roles = {cx: (_role_now(A, cx, cy, 0), _role_now(B, cx, cy, 0)) for cx in range(-1, 7)}
+    bc = None
+    for cx in range(-1, 6):
+        if roles[cx][0] == 2 and roles[cx + 1][0] != 2 and roles[cx + 1][1] == 2:
+            bc = cx
+    if bc is None:
+        raise Fail("no A-owned|B-owned chunk boundary found, roles=%s" % (roles,))
+    bx = 62 * (bc + 1)  # first x of the B-owned chunk
+
+    # Floor row across the boundary so the circuit sits on stone.
+    for x in range(bx - 8, bx + 12):
+        A.cmd("setblock %d %d 10 STONE" % (x, PLATFORM_Y))
+    run.sleep_ticks(20)
+    # Powered line crossing the boundary into B's chunk.
+    for x in range(bx - 4, bx + 4):
+        A.cmd("setblock %d %d 10 REDSTONE_WIRE_CROSS_UNPOWERED" % (x, gy))
+    run.sleep_ticks(10)
+    A.cmd("setblock %d %d 10 REDSTONE_BLOCK" % (bx - 5, gy))
+
+    run.wait("border line end powered on B (far owner)",
+             lambda: _probe_or(run, B, bx + 3, gy, 10).get("power", 0) > 0, timeout=90)
+    run.wait("border line end powered on A",
+             lambda: _probe_or(run, A, bx + 3, gy, 10).get("power", 0) > 0, timeout=60)
+
+    # Torch inverter straddling the boundary: torch + hard-powered stone in
+    # A's chunk (x=bx-1), attachment stone + dust in B's chunk (x=bx).
+    A.cmd("setblock %d %d 10 STONE" % (bx, gy + 3))       # STONE_B: attachment
+    A.cmd("setblock %d %d 10 STONE" % (bx - 1, gy + 4))   # STONE_A: above torch
+    run.sleep_ticks(10)
+    A.cmd("setblock %d %d 10 REDSTONE_TORCH 6" % (bx - 1, gy + 3))
+    A.cmd("setblock %d %d 10 REDSTONE_WIRE_CROSS_UNPOWERED" % (bx, gy + 4))
+    tx, ty, tz = bx - 1, gy + 3, 10
+    seen_a = _clock_power_samples(run, A, tx, ty, tz, samples=12)
+    if len(seen_a) < 2:
+        raise Fail("border clock never oscillated on A (powers %s)" % sorted(seen_a))
+    seen_b = _clock_power_samples(run, B, tx, ty, tz, samples=12)
+    if len(seen_b) < 2:
+        raise Fail("border clock never oscillated on B (powers %s)" % sorted(seen_b))
+
+
+def sc_owner_sim_fluid(run, A, B):
+    """A non-owner's water pour still flows: B setblocks WATER in A's
+    chunk; the owner runs the fluid sim and both clients see the spread."""
+    gy = settle(run, A, B)
+    chunk = [0, gy // 62, 0]
+    if _role_now(A, *chunk) != 2:
+        raise Fail("A is not OWNER of its pad chunk")
+    if _role_now(B, *chunk) == 2:
+        raise Fail("B unexpectedly owns A's pad chunk")
+
+    B.cmd("setblock 10 %d 10 WATER" % gy)
+    for who, tag in ((A, "owner"), (B, "editor")):
+        run.wait("water spread on %s" % tag,
+                 lambda c=who: _probe_or(run, c, 11, gy, 10).get("name") == "WATER",
+                 timeout=90)
+    run.wait("B dropped foreign sim events", lambda: _sim(B).get("dropped", 0) > 0, timeout=60)
+
+
+def _named_events(c, name):
+    return [e for e in c.dump.events if e.get("name") == name]
+
+
+def _timers_n(events, chunk):
+    for e in events:
+        if e.get("detail", {}).get("chunk") == chunk and e["detail"].get("n", 0) > 0:
+            return e["detail"]["n"]
+    return 0
+
+
+def sc_timer_handoff_flip(run, A, B):
+    """Ownership flip with a timer in flight: A presses a stone button,
+    ownership of A's pad chunk moves to B (both stay connected), and the
+    pending release must arrive on B via TIMER_HANDOFF and fire there."""
+    gy = settle(run, A, B)
+    chunk = [0, gy // 62, 0]
+    if _role_now(A, *chunk) != 2:
+        raise Fail("A is not OWNER of its pad chunk")
+
+    # rot-0 buttons mount on the -z face: stone at z-1, button beside it.
+    A.cmd("setblock 10 %d 9 STONE" % gy)
+    run.sleep_ticks(10)
+    A.cmd("setblock 10 %d 10 STONE_BUTTON 0" % gy)
+    run.sleep_ticks(10)
+    A.cmd("press 10 %d 10" % gy)
+    run.wait("button pressed on A",
+             lambda: _probe_or(run, A, 10, gy, 10).get("power") == 15, timeout=30)
+
+    # Flip ownership: B onto the pad, A a few chunks away (still viewing).
+    # Re-press in a loop until the revoke lands — a release must be in
+    # flight at the moment A's role drops (stone release = 20 gt ~ 1 s).
+    B.goto(10.5, gy + 1.7, 14.5)
+    A.goto(200.5, gy + 1.7, 10.5)
+    deadline = time.time() + 120
+    while _role_now(B, *chunk) != 2:
+        if time.time() > deadline:
+            raise Fail("B never took ownership of the pad chunk")
+        A.cmd("press 10 %d 10" % gy)
+        time.sleep(0.3)
+    run.wait("A lost ownership", lambda: _role_now(A, *chunk) != 2, timeout=30)
+
+    run.wait("A sent the timers",
+             lambda: _timers_n(_named_events(A, "timers_sent"), chunk) > 0, timeout=30)
+    run.wait("B received the timers",
+             lambda: _timers_n(_named_events(B, "timers_received"), chunk) > 0, timeout=60)
+    via = [e["detail"].get("via") for e in _named_events(B, "timers_received")
+           if e.get("detail", {}).get("chunk") == chunk]
+    if via and via[-1] not in ("grant", "handoff"):
+        raise Fail("unexpected timers_received via=%s" % via)
+
+    # The restored release event must fire on B: pressed -> released.
+    run.wait("button released on B",
+             lambda: _probe_or(run, B, 10, gy, 10).get("power") == 0, timeout=30)
+    # And A agrees (relayed write).
+    run.wait("button released on A",
+             lambda: _probe_or(run, A, 10, gy, 10).get("power") == 0, timeout=30)
+
+
+def sc_timer_button_logout_restart(run, A, B):
+    """A pressed button's pending release survives the last logout AND a
+    server restart: A presses and quits inside the release window; the
+    server stores the handoff into world.db; a fresh client's OWNER grant
+    restores it and the button releases."""
+    # B must never view A's chunk — it plays no part here.
+    B.quit()
+    gy = platform(run, A, 10, 10)
+    A.goto(10.5, gy + 1.7, 10.5)
+    chunk = [0, gy // 62, 0]
+    run.wait("A owns the pad chunk", lambda: _role_now(A, *chunk) == 2, timeout=120)
+
+    A.cmd("setblock 10 %d 9 STONE" % gy)
+    run.sleep_ticks(10)
+    A.cmd("setblock 10 %d 10 STONE_BUTTON 0" % gy)
+    run.sleep_ticks(10)
+    # Press and quit inside the stone-button 1 s release window — no wait
+    # for the press to confirm: the ctl runs the write on the next tick and
+    # the shutdown handoff ships the queued release to the server, where
+    # the last-viewer departure persists it.
+    A.cmd("press 10 %d 10" % gy)
+    run.sleep_ticks(8)
+    A.quit()
+    run.wait("handoff in server log",
+             lambda: "timer handoff received" in run.server_log_tail(200), timeout=30)
+    run.wait("timers persisted in server log",
+             lambda: "timers persisted" in run.server_log_tail(200), timeout=60)
+
+    run.restart_server()
+    C = run.client("C", POS_A)
+    run.wait_ready(C)
+    run.wait("C owns the pad chunk", lambda: _role_now(C, *chunk) == 2, timeout=120)
+    run.wait("C received the timers via grant",
+             lambda: _timers_n(_named_events(C, "timers_received"), chunk) > 0, timeout=60)
+    run.wait("button released on C",
+             lambda: _probe_or(run, C, 10, gy, 10).get("power") == 0, timeout=60)
+
+
+def sc_timer_crash_fallback(run, A, B):
+    """A SIGKILLed owner can't hand off: the revival confirm-window path is
+    the fallback that restarts the frozen clock on the next owner."""
+    gy = settle(run, A, B)
+    A.cmd("setblock 11 %d 10 STONE" % gy)
+    A.cmd("setblock 10 %d 10 STONE" % (gy + 1))
+    run.sleep_ticks(20)
+    A.cmd("setblock 10 %d 10 REDSTONE_TORCH 6" % gy)
+    A.cmd("setblock 11 %d 10 REDSTONE_WIRE_CROSS_UNPOWERED" % (gy + 1))
+    torch = (10, gy, 10)
+    chunk = [torch[0] // 62, torch[1] // 62, torch[2] // 62]
+
+    seen = _clock_power_samples(run, A, *torch)
+    if len(seen) < 2:
+        raise Fail("clock never oscillated on A (powers %s)" % sorted(seen))
+
+    # B is a live viewer of the clock chunk; kill A outright (SIGKILL —
+    # no shutdown handoff can run).
+    B.goto(10.5, gy + 1.7, 14.5)
+    run.sleep_ticks(60)
+    A.proc.kill()
+    A.proc.wait(timeout=10)
+    run.wait("B owns the clock chunk",
+             lambda: _role_now(B, *chunk) == 2, timeout=120)
+    if _timers_n(_named_events(A, "timers_sent"), chunk) != 0:
+        raise Fail("crashed A somehow emitted timers_sent")
+    seen = _clock_power_samples(run, B, *torch)
+    if len(seen) < 2:
+        raise Fail("clock stayed dead on B after A crashed (powers %s)" % sorted(seen))
+
+
 SCENARIOS = [
     ("item_mirror_visuals", sc_item_mirror_visuals),
     ("item_pickup", sc_item_pickup),
@@ -1869,6 +2199,13 @@ SCENARIOS = [
     ("tnt_explosion", sc_tnt_explosion),
     ("tnt_handover", sc_tnt_handover),
     ("piston_mover", sc_piston_mover),
+    ("redstone_clock_rejoin", sc_redstone_clock_rejoin),
+    ("owner_sim_foreign_edit", sc_owner_sim_foreign_edit),
+    ("owner_sim_cross_border", sc_owner_sim_cross_border),
+    ("owner_sim_fluid", sc_owner_sim_fluid),
+    ("timer_handoff_flip", sc_timer_handoff_flip),
+    ("timer_button_logout_restart", sc_timer_button_logout_restart),
+    ("timer_crash_fallback", sc_timer_crash_fallback),
     ("arrow_shoot", sc_arrow_shoot),
     ("arrow_mob_hit", sc_arrow_mob_hit),
     ("arrow_handover", sc_arrow_handover),

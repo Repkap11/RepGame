@@ -3,9 +3,14 @@
 #include "common/multiplayer.hpp"
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
 #include "common/block_update_events/schedule.hpp"
+#include "common/sim_authority.hpp"
 
 FallingBlockEvent::FallingBlockEvent( long tick_number, const glm::ivec3 &pos ) : BlockUpdateEvent( tick_number ), block_pos( pos ) {
     this->name = "FallingBlockEvent";
+}
+
+bool FallingBlockEvent::sim_allowed( const RepGameState &state ) const {
+    return sim_owns_cell( state, this->block_pos );
 }
 
 void FallingBlockEvent::performAction( RepGameState &repGameState ) {

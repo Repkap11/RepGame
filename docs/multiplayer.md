@@ -432,6 +432,130 @@ ride the same logic through the websockify bridge.
 ends; `0` disables heartbeats and the watchdog (e.g. long debugger
 pauses — a paused process is indistinguishable from a hung one).
 
+## Simulation authority
+
+Block-update side effects run on the chunk's OWNER, not the client that
+caused them (`include/common/sim_authority.hpp`,
+`sim_owns_cell(state, pos)`): singleplayer owns everything; in
+multiplayer a client simulates only cells in chunks where it holds
+NET_ROLE_OWNER — chunks with no local owner are simply frozen, like MC
+unloaded chunks. The rules:
+
+- Every queued `BlockUpdateEvent` is gated at drain time by
+  `sim_allowed` — checked in `processAllBlockUpdates`/`processUpTo`
+  just before `performAction`, so an ownership flip between scheduling
+  and firing is honoured. Dropped events run `on_sim_dropped`, which
+  releases the dedupe slot (`pending_repeater_ticks`,
+  `pending_fluid_updates`, `pending_leaf_decay`) `performAction` would
+  have freed, and bump `state.sim_events_dropped` (vs
+  `sim_events_run`). Scheduling helpers that insert those sets
+  (`repeater_schedule_update`, `fluid_schedule_update`, the leaf-decay
+  insert, revival candidates) also early-return on foreign cells so
+  the sets don't churn.
+- `BlockNextToChangeEvent` is allowed when *either* of its cells is
+  owned, and each individual effect inside `perform_checks` is gated
+  by the cell it writes/schedules for — the torch rewrite targets the
+  affecting cell, support-breaks/falling the changed cell, fluid/
+  repeater/leaf scheduling per position.
+- The redstone settle skips non-owned cells entirely: no write, no
+  spread, no edge triggers — but foreign cells are still read as
+  inputs, so an owned wire computes against the real neighbouring
+  state.
+- Random ticks (grass/crops/saplings/trees, stranded-fluid re-arming,
+  MOVING_PISTON orphan rescue) are per-cell gated the same way.
+- Player *intent* runs locally regardless of ownership: the player's
+  own `change_block` edit (and debug `setblock`), button press +
+  release, lever toggle, door TOGGLE, and pressure-plate updates carry
+  `intent=true` (`PlayerBlockPlacedEvent` ctor flag; `DoorEvent` is
+  intent iff TOGGLE; `PressurePlateEvent` always — only the local
+  player presses plates, so plates stay presser-simulated). Intent
+  covers the write itself plus inseparable halves (door/wing, bed,
+  chest-merge partner); the consequences — redstone edge triggers,
+  support breaks, wakes — remain owner work.
+- Cross-chunk propagation needs no explicit forwarding: a received
+  `BLOCK_UPDATE` on a live chunk calls
+  `queue_neighbor_block_updates`, which wakes the owner's side of the
+  boundary and seeds its settle. Owner A writes a boundary cell and
+  relays; owner B's wake on the relayed write evaluates B's cells and
+  relays its own writes back. Writes only happen on change, so the
+  chain terminates.
+- Timing across owners is not synchronized — a clock straddling a
+  boundary ticks at the speed of its cross-client relay loop, not a
+  shared redstone clock (tick_number is client-local; only world_time
+  is shared).
+- Bodies (TNT/falling blocks/pistons) stay causer-simulated entities —
+  but their *spawning* block events are owner-gated, so the owner
+  becomes the causer. A primed TNT's `TntExplodeEvent` is the exception:
+  it's the body's terminal effect, scheduled only by whichever client
+  simulates the body (or its transfer-reschedule), so it follows the
+  body's sim like `settle_land`'s landing write — a blast into a
+  foreign chunk writes on the causer and relays. Furnaces are already
+  server-authoritative.
+  Revival candidates (`docs/redstone.md`) evaluate only on the owner.
+- `NET_PROTOCOL_VERSION` 26 carries this semantic: a v25 peer would
+  double-simulate (it never gates) or leave cells frozen (it never
+  wakes on received writes).
+
+The mp-test dump's `sim` object reports `{run, dropped, queued}` —
+cumulative events executed/dropped by the gate across both queues plus
+the in-flight total — and the `owner_sim_*` scenarios exercise the
+split end to end.
+
+## Pending-timer handoff
+
+Owner-gating freezes a chunk's queued redstone-clock events when its
+owner goes away — an OWNER→non-OWNER revoke, a chunk unload, or a quit
+would otherwise drop every in-flight `RepeaterEvent`, button release,
+door sync and plate recheck. `TIMER_HANDOFF` (wire id 38, both
+directions) carries those events between owners as
+`TimerFileRecord`s — the same record shape the singleplayer `timers_*`
+sidecar uses (`include/common/utils/map_storage.hpp`).
+
+Client side (`net_entities.cpp`, `redstone_persist.cpp`):
+
+- `redstone_take_chunk_timers` captures every persistable redstone-queue
+  event targeting a chunk into records (its `remaining_gt` frozen at
+  take time), removes the events from the queue, and drops the chunk's
+  revival candidates — the records now own that chunk's pending timing.
+- It runs on an OWNER→non-OWNER `CHUNK_ROLE` transition (before the role
+  update), on the per-tick unload capture when an owned chunk leaves
+  locally, and on clean quit for every chunk still holding events —
+  each take uploads as `TIMER_HANDOFF`. Sends flush eagerly, so the quit
+  path just has to run before `Multiplayer::cleanup` closes the fd
+  (see `RepGame::cleanup` in `game_init.cpp`).
+- Receive: if the chunk is live and locally owned the records restore
+  via `redstone_restore_timer` (dedupe sets re-armed) and any revival
+  candidate at those cells is erased; live but not owned (ownership
+  raced away mid-flight) sends them straight back for the server to
+  re-route; not live yet stashes them next to `pending_roles` for the
+  same per-tick apply.
+- An OWNER grant's `NetChunkRolePayload::timers` rides the same path and
+  restores *before* `redstone_revive_gates` runs — a restored event's
+  exact owed timing wins over the confirm-window re-derivation.
+
+Server side (`server_entities.cpp`): the chunk entry's `timers` list is
+the store. A `TIMER_HANDOFF` merges into it deduped by `(x,y,z,type)`
+with the incoming record winning; when the chunk has a different live
+owner the whole store forwards immediately as `TIMER_HANDOFF` and
+clears, otherwise it waits for the next OWNER grant (which attaches and
+clears it — the disconnect re-election produces exactly that grant) or
+for the chunk's persist, which writes it to the `timers_*` sidecar via
+`map_storage.persist_timers` (empty deletes). `load_chunk_entities`
+reads it back on cover, so records survive the last logout and a server
+restart identically to the entity sidecars. `se_pr_debug` lines mark
+each receive/forward/attach/persist/load.
+
+`remaining_gt` is a *frozen duration*: no shared tick exists between
+clients or the server (tick_number is client-local), so records carry
+"time left", and the receiving owner re-anchors it against its own
+redstone clock — MC-like semantics where unowned/unloaded time doesn't
+advance.
+
+Crash fallback: an owner lost without a handoff (SIGKILL, heartbeat
+timeout) leaves no records — the revival candidate scan with
+`REDSTONE_REVIVAL_CONFIRM_GT` (docs/redstone.md) is what restarts a
+frozen gate in that case, exactly as before handoff existed.
+
 ## Testing
 
 - The `net_*` tests (`src/common/tests/test_net.cpp`, `make tests
@@ -443,14 +567,22 @@ pauses — a paused process is indistinguishable from a hung one).
   WELCOME sessions, VIEW/CHUNK_ROLE coverage, transfers, and the
   container conversation (subscribe, relayed writes with revisions,
   rejected-write correction, loot-on-break, furnace ticking +
-  lit-swap, sidecar persistence) plus the sign conversation (edit →
+  lit-swap, sidecar persistence), the timer-handoff store (merge →
+  OWNER-grant attach, forward-to-owner, persist → reload deduped), plus
+  the sign conversation (edit →
   broadcast, rejection on non-sign cells, sanitization, diff-request
   re-sync, clear-on-break, sidecar persist/reload).
 - `make mp-test` drives real server + headless clients through JSONL
   assertions — see the `mp-test` skill and `docs/entities.md`; the
-  `containers` scenario drives `copen`/`cset`/`cprobe` end to end and
+  `containers` scenario drives `copen`/`cset`/`cprobe` end to end,
   `sign_text` drives `signedit`/`signprobe` (edit broadcast, late-join
-  sync, clear-on-break).
+  sync, clear-on-break) and `redstone_clock_rejoin` drives a torch
+  clock through owner disconnect + fresh-join revival
+  (docs/redstone.md). The `timer_*` scenarios cover the handoff
+  lifecycle: `timer_handoff_flip` (owner revoke mid-press → forwarded
+  release fires on the new owner), `timer_button_logout_restart` (clean
+  quit → world.db → restart → grant restore), and `timer_crash_fallback`
+  (SIGKILL → revival path, no handoff).
 
 ## Load-in tracing (`REPGAME_MPLOAD_TRACE`)
 

@@ -14,6 +14,7 @@
 #include "common/block_update_events/FluidUpdateEvent.hpp"
 #include "common/block_update_events/PistonEvent.hpp"
 #include "common/chunk_dimensions.hpp"
+#include "common/sim_authority.hpp"
 
 #include <assert.h>
 #include <stdio.h>
@@ -137,6 +138,13 @@ void World::process_random_ticks( RepGameState &state ) {
             const BlockState cell = chunk.get_block( local );
             TreeSpec spec;
             const glm::ivec3 world_pos = chunk_origin + local;
+            // Simulation authority: only the chunk's OWNER runs natural
+            // ticks (growth, grass spread, fluid rescue, MOVING_PISTON
+            // orphan landing) — other clients see the results as relayed
+            // writes.
+            if ( !sim_owns_cell( state, world_pos ) ) {
+                continue;
+            }
             // Flowing fluid outlives its update events when a chunk unloads
             // (the queue isn't persisted): a random tick re-arms it. Sources
             // are stable so only flow levels need the rescue; the scheduler

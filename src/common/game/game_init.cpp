@@ -22,6 +22,7 @@
 #include "common/mob_stress.hpp"
 #include "common/game/game_internal.hpp"
 #include "common/block_update_events/PistonEvent.hpp"
+#include "common/block_update_events/redstone_persist.hpp"
 #include "common/constants_world.hpp"
 #include "common/constants_render.hpp"
 #include "common/constants_inventory.hpp"
@@ -65,6 +66,7 @@ void RepGame::initializeGameState( const char *world_name ) {
     globalGameState.block_mining.progress_ticks = 0.0f;
     globalGameState.watched_pressure_plates.clear( );
     globalGameState.pending_repeater_ticks.clear( );
+    globalGameState.redstone_revival_candidates.clear( );
     globalGameState.camera.angle_H = 0.0f;
     globalGameState.camera.angle_V = 0.0f;
     globalGameState.vr.active = false;
@@ -426,9 +428,17 @@ void RepGame::cleanup( ) {
     while ( !globalGameState.piston_moves.empty( ) ) {
         piston_land_cell( globalGameState, globalGameState.piston_moves.begin( )->first );
     }
+    // Multiplayer: hand every in-flight timer event to the server while
+    // the socket is still open — the records resume on the next owner
+    // instead of dying with this session. Singleplayer persists locally
+    // below (redstone_persist_all).
+    redstone_handoff_all( globalGameState );
     globalGameState.multiplayer.cleanup( );
     // Write live block bodies back into the world before the save tears down.
     globalGameState.world.bodies.land_all( globalGameState );
+    // Persist every timer event still in flight before the loader teardown
+    // — the per-tick capture only covers events whose chunk already left.
+    redstone_persist_all( globalGameState );
     globalGameState.world.cleanup( globalGameState.map_storage );
     globalGameState.blocksTexture.destroy( );
     globalGameState.ui.overlay.cleanup( );

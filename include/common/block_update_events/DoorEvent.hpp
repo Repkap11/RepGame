@@ -15,6 +15,15 @@ class DoorEvent : public BlockUpdateEvent {
     } Mode;
     DoorEvent( long tick_number, const glm::ivec3 &pos, Mode mode );
     void performAction( RepGameState &repGameState ) override;
+    // TOGGLE is player intent (always runs); SYNC_POWER is owner work.
+    bool sim_allowed( const RepGameState &state ) const override;
+    bool capture_timer( TimerFileRecord &record ) const override;
+    const glm::ivec3 &pos( ) const {
+        return this->block_pos;
+    }
+    Mode get_mode( ) const {
+        return this->mode;
+    }
 
   private:
     glm::ivec3 block_pos;

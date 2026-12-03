@@ -6,6 +6,7 @@
 #include "common/block.hpp"
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
 #include "common/block_update_events/schedule.hpp"
+#include "common/sim_authority.hpp"
 
 static const glm::ivec3 leaf_decay_dirs[ 6 ] = {
     glm::ivec3( 0, 1, 0 ),  //
@@ -47,6 +48,14 @@ bool leaf_has_log_support( World &world, const glm::ivec3 &pos ) {
 LeafDecayEvent::LeafDecayEvent( long tick_number, const glm::ivec3 &pos ) //
     : BlockUpdateEvent( tick_number ), block_pos( pos ) {
     this->name = "LeafDecayEvent";
+}
+
+bool LeafDecayEvent::sim_allowed( const RepGameState &state ) const {
+    return sim_owns_cell( state, this->block_pos );
+}
+
+void LeafDecayEvent::on_sim_dropped( RepGameState &state ) {
+    state.pending_leaf_decay.erase( this->block_pos );
 }
 
 void LeafDecayEvent::performAction( RepGameState &repGameState ) {

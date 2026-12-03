@@ -13,12 +13,17 @@
 #include "common/block_update_events/RepeaterEvent.hpp"
 #include "common/block_update_events/schedule.hpp"
 #include "common/chest.hpp"
+#include "common/sim_authority.hpp"
 #include "common/rail.hpp"
 #include "common/repeater.hpp"
 #include "common/constants_redstone.hpp"
 
 BlockNextToChangeEvent::BlockNextToChangeEvent( long tick_number, const glm::ivec3 &pos, const glm::ivec3 &offset ) : BlockUpdateEvent( tick_number ), block_pos( pos + offset ), affecting_block_pos( pos ) {
     this->name = "BlockNextToChangeEvent";
+}
+
+bool BlockNextToChangeEvent::sim_allowed( const RepGameState &state ) const {
+    return sim_owns_cell( state, this->block_pos ) || sim_owns_cell( state, this->affecting_block_pos );
 }
 
 // Returns true if the given dust display_id points toward the given horizontal direction,
@@ -817,7 +822,8 @@ void perform_checks( RepGameState &repGameState, //
     // — mining, explosions and support loss all funnel through it. Written
     // directly rather than as a state_update: the event queue's placement
     // guards only allow id-preserving updates on non-placeable cells.
-    if ( block_is_chest_half( affecting_block_state.id ) ) {
+    // The revert writes `affecting_block_pos`: only the cell's owner does it.
+    if ( sim_owns_cell( repGameState, affecting_block_pos ) && block_is_chest_half( affecting_block_state.id ) ) {
         const glm::ivec3 partner_pos = affecting_block_pos + chest_partner_offset( affecting_block_state.id, affecting_block_state.rotation );
         const BlockState partner_state = world.get_loaded_block( partner_pos );
         if ( partner_state.id != chest_partner_id( affecting_block_state.id ) || //
@@ -838,14 +844,14 @@ void perform_checks( RepGameState &repGameState, //
     // (redstone_settle.cpp), which recomputes through the same
     // recompute_cell_redstone_state and converges in the drain the write
     // landed in, so a queued write here would only duplicate it.
-    if ( affecting_block_state.id == REDSTONE_TORCH ) {
+    if ( affecting_block_state.id == REDSTONE_TORCH && sim_owns_cell( repGameState, affecting_block_pos ) ) {
         const BlockState new_block_state = recompute_cell_redstone_state( world, affecting_block_pos, affecting_block_state );
         if ( !BlockStates_equal( new_block_state, affecting_block_state ) ) {
             schedule_redstone_update<PlayerBlockPlacedEvent>( repGameState, REDSTONE_TORCH_DELAY_GT, affecting_block_pos, new_block_state, true );
         }
     }
 
-    if ( !block_can_survive_at( world, block_pos, updateing_block_state ) ) {
+    if ( sim_owns_cell( repGameState, block_pos ) && !block_can_survive_at( world, block_pos, updateing_block_state ) ) {
         // Support-loss breaks drop the broken block's items in survival.
         schedule_block_update<PlayerBlockPlacedEvent>( repGameState, 0, block_pos, BLOCK_STATE_AIR, false, BreakDrops::Survival );
     }
@@ -853,7 +859,7 @@ void perform_checks( RepGameState &repGameState, //
     // Gravity: a falls_with_gravity block over a loaded non-colliding cell
     // releases as a falling body. Queued 2 ticks out so a quick support
     // restore wins; the event re-checks live state when it fires.
-    if ( updateing_block->falls_with_gravity ) {
+    if ( updateing_block->falls_with_gravity && sim_owns_cell( repGameState, block_pos ) ) {
         const BlockState below = world.get_loaded_block( block_pos + glm::ivec3( 0, -1, 0 ) );
         if ( below.id != LAST_BLOCK_ID && !block_definition_get_definition( below.id )->collides_with_player ) {
             schedule_block_update<FallingBlockEvent>( repGameState, 2, block_pos );
@@ -894,6 +900,9 @@ void BlockNextToChangeEvent::performAction( RepGameState &repGameState ) {
     // jittered decay check for either position holding natural leaves. The
     // pending set keeps at most one check per leaf.
     for ( const glm::ivec3 &pos : { this->block_pos, this->affecting_block_pos } ) {
+        if ( !sim_owns_cell( repGameState, pos ) ) {
+            continue;
+        }
         const BlockState state = repGameState.world.get_loaded_block( pos );
         if ( state.id == LAST_BLOCK_ID || !block_is_natural_leaf( block_definition_get_definition( state.id ) ) ) {
             continue;
