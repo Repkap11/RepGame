@@ -25,6 +25,10 @@ bool PlayerBlockPlacedEvent::sim_allowed( const RepGameState &state ) const {
     return this->intent || sim_owns_cell( state, this->block_pos );
 }
 
+void PlayerBlockPlacedEvent::on_sim_dropped( RepGameState & ) {
+    // No dedupe slot.
+}
+
 bool PlayerBlockPlacedEvent::capture_timer( TimerFileRecord &record ) const {
     record.type = TIMER_EVENT_BLOCK_WRITE;
     record.x = this->block_pos.x;
@@ -51,7 +55,8 @@ void queue_neighbor_block_updates( RepGameState &state, const glm::ivec3 &pos ) 
     }
 }
 
-static void repgame_convert_block_impl( RepGameState &state, const glm::ivec3 &pos, const BlockID new_id, const bool natural ) {
+static void repgame_convert_block_impl( RepGameState &state, const glm::ivec3 &pos, const BlockID new_id, const bool natural,
+                                        const SimWrite authority ) {
     const BlockState current = state.world.get_loaded_block( pos );
     if ( current.id == LAST_BLOCK_ID || current.id == new_id ) {
         return;
@@ -60,23 +65,20 @@ static void repgame_convert_block_impl( RepGameState &state, const glm::ivec3 &p
     next.id = new_id;
     next.display_id = new_id;
     next.rotation = BLOCK_ROTATE_0;
-    if ( natural ) {
-        state.world.set_loaded_block_natural( pos, next );
-    } else {
-        state.world.set_loaded_block( pos, next );
-    }
     // No debris, on the wire or locally: a conversion transforms the cell in
     // place — grazing, tilling or trampling reads as a swap, not a break.
-    state.multiplayer.set_block( pos, next, NET_BU_FLAG_NO_DEBRIS );
+    sim_write_block( state, pos, next, authority, NET_BU_FLAG_NO_DEBRIS, natural ? WriteKind::Natural : WriteKind::Edit );
     queue_neighbor_block_updates( state, pos );
 }
 
 void repgame_convert_block( RepGameState &state, const glm::ivec3 &pos, const BlockID new_id ) {
-    repgame_convert_block_impl( state, pos, new_id, false );
+    // Player tool actions (hoe till, bonemeal crop pick, trample): intent.
+    repgame_convert_block_impl( state, pos, new_id, false, SimWrite::Intent );
 }
 
 void repgame_convert_block_natural( RepGameState &state, const glm::ivec3 &pos, const BlockID new_id ) {
-    repgame_convert_block_impl( state, pos, new_id, true );
+    // Mob trample/graze conversions: the mob's simulating client writes.
+    repgame_convert_block_impl( state, pos, new_id, true, SimWrite::BodySim );
 }
 
 // Doors place as a lower+upper pair: a lower needs a collidable support
@@ -214,11 +216,11 @@ void PlayerBlockPlacedEvent::performAction( RepGameState &repGameState ) {
         upper_state.id = new_block->door_partner;
         upper_state.display_id = new_block->door_partner;
         door_rotations( facing, false, hinge_right, lower_state.rotation, upper_state.rotation );
-        world.set_loaded_block( this->block_pos, lower_state );
-        repGameState.multiplayer.set_block( this->block_pos, lower_state );
+        sim_write_block( repGameState, this->block_pos, lower_state, this->intent ? SimWrite::Intent : SimWrite::Owner, 0 );
         repGameState.world.spawn_block_debris( this->block_pos, current_block_state, lower_state.id );
-        world.set_loaded_block( upper_pos, upper_state );
-        repGameState.multiplayer.set_block( upper_pos, upper_state );
+        // The upper half is the edit's inseparable partner — a pair never
+        // splits at a chunk border.
+        sim_write_block( repGameState, upper_pos, upper_state, this->intent ? SimWrite::Intent : SimWrite::Structure, 0 );
         repGameState.world.spawn_block_debris( upper_pos, upper_current, upper_state.id );
         queue_neighbor_block_updates( repGameState, this->block_pos );
         queue_neighbor_block_updates( repGameState, upper_pos );
@@ -239,11 +241,9 @@ void PlayerBlockPlacedEvent::performAction( RepGameState &repGameState ) {
         upper_state.id = new_block->tall_plant_partner;
         upper_state.display_id = new_block->tall_plant_partner;
         upper_state.rotation = BLOCK_ROTATE_0;
-        world.set_loaded_block( this->block_pos, this->blockState );
-        repGameState.multiplayer.set_block( this->block_pos, this->blockState );
+        sim_write_block( repGameState, this->block_pos, this->blockState, this->intent ? SimWrite::Intent : SimWrite::Owner, 0 );
         repGameState.world.spawn_block_debris( this->block_pos, current_block_state, this->blockState.id );
-        world.set_loaded_block( upper_pos, upper_state );
-        repGameState.multiplayer.set_block( upper_pos, upper_state );
+        sim_write_block( repGameState, upper_pos, upper_state, this->intent ? SimWrite::Intent : SimWrite::Structure, 0 );
         repGameState.world.spawn_block_debris( upper_pos, upper_current, upper_state.id );
         queue_neighbor_block_updates( repGameState, this->block_pos );
         queue_neighbor_block_updates( repGameState, upper_pos );
@@ -262,11 +262,9 @@ void PlayerBlockPlacedEvent::performAction( RepGameState &repGameState ) {
         BlockState head_state = this->blockState;
         head_state.id = new_block->bed_partner;
         head_state.display_id = new_block->bed_partner;
-        world.set_loaded_block( this->block_pos, this->blockState );
-        repGameState.multiplayer.set_block( this->block_pos, this->blockState );
+        sim_write_block( repGameState, this->block_pos, this->blockState, this->intent ? SimWrite::Intent : SimWrite::Owner, 0 );
         repGameState.world.spawn_block_debris( this->block_pos, current_block_state, this->blockState.id );
-        world.set_loaded_block( head_pos, head_state );
-        repGameState.multiplayer.set_block( head_pos, head_state );
+        sim_write_block( repGameState, head_pos, head_state, this->intent ? SimWrite::Intent : SimWrite::Structure, 0 );
         repGameState.world.spawn_block_debris( head_pos, head_current, head_state.id );
         queue_neighbor_block_updates( repGameState, this->block_pos );
         queue_neighbor_block_updates( repGameState, head_pos );
@@ -309,11 +307,9 @@ void PlayerBlockPlacedEvent::performAction( RepGameState &repGameState ) {
             BlockState merged_partner = partner_state;
             placed_state.id = placed_state.display_id = partner_is_left ? DOUBLE_CHEST_RIGHT_LATCH : DOUBLE_CHEST_LEFT_LATCH;
             merged_partner.id = merged_partner.display_id = partner_is_left ? DOUBLE_CHEST_LEFT_LATCH : DOUBLE_CHEST_RIGHT_LATCH;
-            world.set_loaded_block( this->block_pos, placed_state );
-            repGameState.multiplayer.set_block( this->block_pos, placed_state );
+            sim_write_block( repGameState, this->block_pos, placed_state, this->intent ? SimWrite::Intent : SimWrite::Owner, 0 );
             repGameState.world.spawn_block_debris( this->block_pos, current_block_state, placed_state.id );
-            world.set_loaded_block( partner_pos, merged_partner );
-            repGameState.multiplayer.set_block( partner_pos, merged_partner, NET_BU_FLAG_NO_DEBRIS );
+            sim_write_block( repGameState, partner_pos, merged_partner, this->intent ? SimWrite::Intent : SimWrite::Structure, NET_BU_FLAG_NO_DEBRIS );
             queue_neighbor_block_updates( repGameState, this->block_pos );
             queue_neighbor_block_updates( repGameState, partner_pos );
             return;
@@ -360,8 +356,8 @@ void PlayerBlockPlacedEvent::performAction( RepGameState &repGameState ) {
     if ( this->state_update && write_state.id == current_block_state.id ) {
         write_state.piston_extended = current_block_state.piston_extended;
     }
-    repGameState.world.set_loaded_block( this->block_pos, write_state );
-    repGameState.multiplayer.set_block( this->block_pos, write_state, debris_spawn ? 0 : NET_BU_FLAG_NO_DEBRIS );
+    sim_write_block( repGameState, this->block_pos, write_state, this->intent ? SimWrite::Intent : SimWrite::Owner,
+                     debris_spawn ? 0 : NET_BU_FLAG_NO_DEBRIS );
     // Removal writes requested drops (support loss in survival, natural leaf
     // decay in either mode, water popping a break-in-liquid block): the cell
     // held something real the write destroyed. Reading the partner cell live

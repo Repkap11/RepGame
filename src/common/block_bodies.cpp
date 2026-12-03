@@ -12,6 +12,7 @@
 #include "common/chunk.hpp"
 #include "common/multiplayer.hpp"
 #include "common/net_entities.hpp"
+#include "common/sim_authority.hpp"
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
 #include "common/block_update_events/PistonEvent.hpp"
 #include "common/block_update_events/TntExplodeEvent.hpp"
@@ -139,8 +140,7 @@ bool BlockBodies::settle_land( RepGameState &state, Body &b ) {
             // Replacing a plant/cutout block: it breaks with debris.
             world.spawn_block_debris( cell, cur, b.state.id );
         }
-        world.set_loaded_block( cell, b.state );
-        state.multiplayer.set_block( cell, b.state );
+        sim_write_block( state, cell, b.state, SimWrite::BodySim, 0 );
         queue_neighbor_block_updates( state, cell );
         lift_bodies_above( cell, b.id );
         if ( b.state.id == ANVIL || b.state.id == CHIPPED_ANVIL || b.state.id == DAMAGED_ANVIL || b.state.id == DEPRECATED_ANVIL ) {

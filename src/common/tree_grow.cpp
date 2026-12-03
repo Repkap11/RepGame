@@ -7,6 +7,7 @@
 #include "common/multiplayer.hpp"
 #include "common/block.hpp"
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
+#include "common/sim_authority.hpp"
 
 bool tree_spec_for_sapling( const BlockID sapling, const glm::ivec3 &pos, TreeSpec *out ) {
     // Same roll layout as the generator's sg_tree_for_cell: species is fixed
@@ -129,13 +130,10 @@ class WorldTreeTarget {
     }
 
     void set_block( const glm::ivec3 &pos, const BlockState &blockState ) {
-        if ( this->preserve_player_edited ) {
-            // Natural growth isn't a player edit: keep the pen rule out.
-            state.world.set_loaded_block_natural( pos, blockState );
-        } else {
-            state.world.set_loaded_block( pos, blockState );
-        }
-        state.multiplayer.set_block( pos, blockState, NET_BU_FLAG_NO_DEBRIS );
+        // Structure: growth is authorised once at the sapling (random tick
+        // owner-gated, bone meal intent) — the whole tree writes or none.
+        sim_write_block( state, pos, blockState, SimWrite::Structure, NET_BU_FLAG_NO_DEBRIS,
+                         this->preserve_player_edited ? WriteKind::Natural : WriteKind::Edit );
         if ( block_definition_get_definition( blockState.id )->is_log ) {
             trunk_cells.push_back( pos );
         }
@@ -223,13 +221,9 @@ static bool bamboo_soil( const BlockID id ) {
 }
 
 static void bamboo_write( RepGameState &state, const glm::ivec3 &pos, const BlockState &blockState, const bool preserve_player_edited ) {
-    if ( preserve_player_edited ) {
-        // Random-tick growth isn't a player edit: keep the pen rule out.
-        state.world.set_loaded_block_natural( pos, blockState );
-    } else {
-        state.world.set_loaded_block( pos, blockState );
-    }
-    state.multiplayer.set_block( pos, blockState, NET_BU_FLAG_NO_DEBRIS );
+    // Structure: the column's growth is authorised once at its origin.
+    sim_write_block( state, pos, blockState, SimWrite::Structure, NET_BU_FLAG_NO_DEBRIS,
+                     preserve_player_edited ? WriteKind::Natural : WriteKind::Edit );
     queue_neighbor_block_updates( state, pos );
 }
 

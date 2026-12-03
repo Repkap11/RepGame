@@ -29,6 +29,28 @@ bool PistonLandEvent::sim_allowed( const RepGameState &state ) const {
     return sim_owns_cell( state, this->block_pos );
 }
 
+void PistonEvent::on_sim_dropped( RepGameState & ) {
+    // No dedupe slot — piston_moves entries belong to the landing cells.
+}
+
+void PistonLandEvent::on_sim_dropped( RepGameState &state ) {
+    // Release the move entry piston_land_cell would have consumed; the
+    // MOVING_PISTON cell's {display_id, rotation} fallback can still land.
+    state.piston_moves.erase( this->block_pos );
+}
+
+bool PistonEvent::capture_timer( TimerFileRecord & ) const {
+    // Not a persisted timer: a piston's next move re-derives from the
+    // cell's stored power on the next edge.
+    return false;
+}
+
+bool PistonLandEvent::capture_timer( TimerFileRecord & ) const {
+    // Not a persisted timer: in-flight MOVING_PISTON cells land via the
+    // piston_moves side table or their fallback encoding on the next tick.
+    return false;
+}
+
 // True if a piston can move this block (push it or, for sticky pistons, pull
 // it). Only solid blocks move; non-solids in the push path are destroyed and
 // can never be pulled back.
@@ -54,8 +76,9 @@ static bool piston_can_move( const BlockState &block_state ) {
 // updates still queue so redstone and support re-evaluate around every
 // moved block.
 static void piston_set_block( RepGameState &repGameState, const glm::ivec3 &pos, const BlockState &block_state ) {
-    repGameState.world.set_loaded_block( pos, block_state );
-    repGameState.multiplayer.set_block( pos, block_state, NET_BU_FLAG_NO_DEBRIS );
+    // Structure: the push is authorised once at the (owner-gated) base cell —
+    // the MOVING_PISTON run never splits at a chunk border.
+    sim_write_block( repGameState, pos, block_state, SimWrite::Structure, NET_BU_FLAG_NO_DEBRIS );
     queue_neighbor_block_updates( repGameState, pos );
 }
 
@@ -113,8 +136,10 @@ void piston_land_cell( RepGameState &state, const glm::ivec3 &pos ) {
         }
     }
     // Relay what the cell settled to — the carried/fallback state lands the
-    // MOVING_PISTON the start write sent earlier.
-    state.multiplayer.set_block( pos, world.get_loaded_block( pos ), NET_BU_FLAG_NO_DEBRIS );
+    // MOVING_PISTON the start write sent earlier. BodySim: the landing runs
+    // on the client simulating the move (the random-tick caller is already
+    // owner-gated on this cell).
+    sim_write_block( state, pos, world.get_loaded_block( pos ), SimWrite::BodySim, NET_BU_FLAG_NO_DEBRIS );
     queue_neighbor_block_updates( state, pos );
 }
 

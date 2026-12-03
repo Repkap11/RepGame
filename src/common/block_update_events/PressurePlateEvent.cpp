@@ -11,6 +11,17 @@ PressurePlateEvent::PressurePlateEvent( long tick_number, const glm::ivec3 &pos 
     this->name = "PressurePlateEvent";
 }
 
+bool PressurePlateEvent::sim_allowed( const RepGameState & ) const {
+    // Presser-simulated intent: only the local player's feet can press a
+    // plate (the detection reads state.camera), so it always runs.
+    return true;
+}
+
+void PressurePlateEvent::on_sim_dropped( RepGameState &state ) {
+    // Always intent today; release the watch slot if that ever changes.
+    state.watched_pressure_plates.erase( this->block_pos );
+}
+
 bool PressurePlateEvent::capture_timer( TimerFileRecord &record ) const {
     record.type = TIMER_EVENT_PRESSURE_PLATE;
     record.x = this->block_pos.x;

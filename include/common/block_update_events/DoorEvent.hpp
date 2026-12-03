@@ -17,6 +17,7 @@ class DoorEvent : public BlockUpdateEvent {
     void performAction( RepGameState &repGameState ) override;
     // TOGGLE is player intent (always runs); SYNC_POWER is owner work.
     bool sim_allowed( const RepGameState &state ) const override;
+    void on_sim_dropped( RepGameState &state ) override;
     bool capture_timer( TimerFileRecord &record ) const override;
     const glm::ivec3 &pos( ) const {
         return this->block_pos;

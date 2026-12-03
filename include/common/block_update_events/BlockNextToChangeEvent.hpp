@@ -46,6 +46,8 @@ class BlockNextToChangeEvent : public BlockUpdateEvent {
     // individual effect inside perform_checks still gates on the cell it
     // would write or schedule for.
     bool sim_allowed( const RepGameState &state ) const override;
+    void on_sim_dropped( RepGameState &state ) override;
+    bool capture_timer( TimerFileRecord &record ) const override;
 
   private:
     glm::ivec3 block_pos;

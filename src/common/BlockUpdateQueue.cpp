@@ -119,10 +119,3 @@ bool BlockUpdateOrderCompare::operator( )( const BlockUpdateEvent *a, const Bloc
 }
 
 BlockUpdateEvent::BlockUpdateEvent( const long tick_number ) : tick_number( tick_number ) {};
-
-bool BlockUpdateEvent::sim_allowed( const RepGameState & ) const {
-    return true;
-}
-
-void BlockUpdateEvent::on_sim_dropped( RepGameState & ) {
-}

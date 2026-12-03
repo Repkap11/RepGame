@@ -12,8 +12,10 @@ class PressurePlateEvent : public BlockUpdateEvent {
     PressurePlateEvent( long tick_number, const glm::ivec3 &pos );
     // Presser-simulated: only the local player's feet can stand on a plate
     // (the detection reads state.camera), so the check chain is player
-    // intent and always runs — the base-class sim_allowed returns true.
+    // intent and always runs.
     void performAction( RepGameState &repGameState ) override;
+    bool sim_allowed( const RepGameState &state ) const override;
+    void on_sim_dropped( RepGameState &state ) override;
     bool capture_timer( TimerFileRecord &record ) const override;
     const glm::ivec3 &pos( ) const {
         return this->block_pos;

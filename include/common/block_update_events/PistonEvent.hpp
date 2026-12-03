@@ -14,6 +14,8 @@ class PistonEvent : public BlockUpdateEvent {
     PistonEvent( long tick_number, const glm::ivec3 &pos );
     void performAction( RepGameState &repGameState ) override;
     bool sim_allowed( const RepGameState &state ) const override;
+    void on_sim_dropped( RepGameState &state ) override;
+    bool capture_timer( TimerFileRecord &record ) const override;
 
   private:
     glm::ivec3 block_pos;
@@ -27,6 +29,8 @@ class PistonLandEvent : public BlockUpdateEvent {
     PistonLandEvent( long tick_number, const glm::ivec3 &pos );
     void performAction( RepGameState &repGameState ) override;
     bool sim_allowed( const RepGameState &state ) const override;
+    void on_sim_dropped( RepGameState &state ) override;
+    bool capture_timer( TimerFileRecord &record ) const override;
 
   private:
     glm::ivec3 block_pos;

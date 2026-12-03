@@ -57,8 +57,7 @@ void World::grass_random_tick( RepGameState &state, const glm::ivec3 &world_pos,
         next.id = DIRT;
         next.display_id = DIRT;
         next.rotation = BLOCK_ROTATE_0;
-        this->set_loaded_block_natural( world_pos, next );
-        state.multiplayer.set_block( world_pos, next, NET_BU_FLAG_NO_DEBRIS );
+        sim_write_block( state, world_pos, next, SimWrite::Owner, NET_BU_FLAG_NO_DEBRIS, WriteKind::Natural );
         return;
     }
     this->random_tick_state ^= this->random_tick_state << 13;
@@ -85,8 +84,10 @@ void World::grass_random_tick( RepGameState &state, const glm::ivec3 &world_pos,
         next.id = spread_id;
         next.display_id = spread_id;
         next.rotation = BLOCK_ROTATE_0;
-        this->set_loaded_block_natural( target, next );
-        state.multiplayer.set_block( target, next, NET_BU_FLAG_NO_DEBRIS );
+        // The spread target can sit in a neighbouring chunk this client
+        // doesn't own — Owner gating skips it (the target's owner spreads
+        // its own cells there).
+        sim_write_block( state, target, next, SimWrite::Owner, NET_BU_FLAG_NO_DEBRIS, WriteKind::Natural );
     }
 }
 
@@ -205,8 +206,7 @@ void World::process_random_ticks( RepGameState &state ) {
                 next.id = cell_def->crop_next;
                 next.display_id = cell_def->crop_next;
                 next.rotation = BLOCK_ROTATE_0;
-                this->set_loaded_block_natural( world_pos, next );
-                state.multiplayer.set_block( world_pos, next, NET_BU_FLAG_NO_DEBRIS );
+                sim_write_block( state, world_pos, next, SimWrite::Owner, NET_BU_FLAG_NO_DEBRIS, WriteKind::Natural );
                 continue;
             }
             if ( this->random_tick_state % SAPLING_GROW_CHANCE_DEN >= SAPLING_GROW_CHANCE_NUM ) {

@@ -15,6 +15,7 @@
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
 #include "common/block_update_events/schedule.hpp"
 #include "common/constants_sim.hpp"
+#include "common/sim_authority.hpp"
 #include "common/constants_world.hpp"
 
 TntExplodeEvent::TntExplodeEvent( long tick_number, const glm::ivec3 &pos, const uint32_t body_id, const bool inverse ) : BlockUpdateEvent( tick_number ), block_pos( pos ), body_id( body_id ), inverse( inverse ) {
@@ -28,6 +29,16 @@ bool TntExplodeEvent::sim_allowed( const RepGameState & ) const {
     // causer-simulated, so the explode event follows the body's sim, not
     // the explode cell's owner — like the landing write in settle_land.
     return true;
+}
+
+void TntExplodeEvent::on_sim_dropped( RepGameState & ) {
+    // No dedupe slot — the blast only ever runs on the body's sim anyway.
+}
+
+bool TntExplodeEvent::capture_timer( TimerFileRecord & ) const {
+    // Not a persisted timer: the fuse lives on the primed body, and body
+    // persistence isn't implemented.
+    return false;
 }
 
 // Launch velocity ranges (blocks/sec) for chain-ignited TNT.
@@ -65,8 +76,7 @@ void tnt_ignite( RepGameState &repGameState, const glm::vec3 &center, const glm:
     if ( cur.id == LAST_BLOCK_ID || !block_definition_get_definition( cur.id )->is_tnt ) {
         return;
     }
-    world.set_loaded_block( cell, BLOCK_STATE_AIR );
-    repGameState.multiplayer.set_block( cell, BLOCK_STATE_AIR, NET_BU_FLAG_NO_DEBRIS );
+    sim_write_block( repGameState, cell, BLOCK_STATE_AIR, SimWrite::BodySim, NET_BU_FLAG_NO_DEBRIS );
     queue_neighbor_block_updates( repGameState, cell );
     audio_play_sfx( "fuse" );
     tnt_launch( repGameState, center, velocity, fuse_ticks, inverse );
@@ -203,8 +213,7 @@ void TntExplodeEvent::performAction( RepGameState &repGameState ) {
                             }
                         }
                     }
-                    world.set_loaded_block( pos, gen_state );
-                    repGameState.multiplayer.set_block( pos, gen_state, NET_BU_FLAG_NO_DEBRIS );
+                    sim_write_block( repGameState, pos, gen_state, SimWrite::BodySim, NET_BU_FLAG_NO_DEBRIS );
                     queue_neighbor_block_updates( repGameState, pos );
                 }
             }
@@ -238,8 +247,7 @@ void TntExplodeEvent::performAction( RepGameState &repGameState ) {
                     continue; // unloaded chunk — leave it alone
                 }
                 if ( block_definition_get_definition( state.id )->is_tnt ) {
-                    world.set_loaded_block( pos, BLOCK_STATE_AIR );
-                    repGameState.multiplayer.set_block( pos, BLOCK_STATE_AIR, NET_BU_FLAG_NO_DEBRIS );
+                    sim_write_block( repGameState, pos, BLOCK_STATE_AIR, SimWrite::BodySim, NET_BU_FLAG_NO_DEBRIS );
                     queue_neighbor_block_updates( repGameState, pos );
                     chained_tnt.push_back( pos );
                     chained_inverse.push_back( block_definition_get_definition( state.id )->is_inverse_tnt );
@@ -281,8 +289,7 @@ void TntExplodeEvent::performAction( RepGameState &repGameState ) {
                         }
                     }
                 }
-                world.set_loaded_block( pos, BLOCK_STATE_AIR );
-                repGameState.multiplayer.set_block( pos, BLOCK_STATE_AIR );
+                sim_write_block( repGameState, pos, BLOCK_STATE_AIR, SimWrite::BodySim, 0 );
                 world.spawn_block_debris( pos, state, AIR, DEBRIS_PER_EXPLODED_BLOCK );
                 queue_neighbor_block_updates( repGameState, pos );
             }

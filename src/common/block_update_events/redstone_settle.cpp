@@ -181,8 +181,7 @@ void redstone_settle( RepGameState &state ) {
             // state_update event write but recomputed from live state, so
             // no staleness guards are needed: merged starts as a copy of
             // cur, carrying piston_extended/waterlogged along untouched.
-            world.set_loaded_block( pos, merged );
-            state.multiplayer.set_block( pos, merged, NET_BU_FLAG_NO_DEBRIS );
+            sim_write_block( state, pos, merged, SimWrite::Owner, NET_BU_FLAG_NO_DEBRIS );
             repgame_redstone_edge_triggers( state, pos, cur, merged, true );
             // Same fanout as any write: the physics wakes drive everything
             // the settle doesn't own — torch power re-evaluation (their 2 gt

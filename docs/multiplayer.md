@@ -501,6 +501,46 @@ cumulative events executed/dropped by the gate across both queues plus
 the in-flight total — and the `owner_sim_*` scenarios exercise the
 split end to end.
 
+### Writes state their authority
+
+Every simulation write goes through `sim_write_block`
+(`include/common/sim_authority.hpp`), which takes a `SimWrite` reason —
+`Owner` (block-update side effect: written only if `sim_owns_cell`,
+else skipped), `Intent` (the local player's own action and its
+inseparable door/bed/chest partner halves), `BodySim` (written by the
+client simulating an entity body — TNT blast, falling/piston landing),
+or `Structure` (multi-cell effect authorised once at its origin —
+tree/bamboo growth, piston push — all-or-nothing, never split at a
+chunk border). The helper writes locally and relays as `BLOCK_UPDATE`;
+it returns false only for `Owner` on a foreign cell. Neighbour wakes
+stay with the caller. Raw `multiplayer.set_block`/`set_loaded_block`
+pairs are only allowed with a `// sim-write exempt:` comment — the
+received-write apply in `multiplayer_common.cpp` is the canonical
+exemption (local write of an already-authoritative relay, no
+re-relay).
+
+### Adding block behaviour
+
+Checklist for a new block-update event or simulation write:
+
+- Pick the `sim_allowed` authority: owner of the target cell /
+  player intent / the body's simulating client — all three virtuals
+  (`sim_allowed`, `on_sim_dropped`, `capture_timer`) are pure, so the
+  compiler demands an answer.
+- Release every dedupe slot the event holds in `on_sim_dropped`
+  (`pending_repeater_ticks`, `pending_fluid_updates`,
+  `pending_leaf_decay`, `watched_pressure_plates`, `piston_moves`).
+- Decide `capture_timer`: a persisted `TimerFileRecord` needs the
+  restore path in `redstone_persist` too; transient events that
+  random ticks or wakes re-derive return false.
+- Player actions pass `intent=true` on `PlayerBlockPlacedEvent`.
+- Every world write goes through `sim_write_block` with the right
+  `SimWrite`; partner halves of one edit use `Intent`/`Structure`.
+- Add the event to `test_sim_authority`'s per-event matrix
+  (`src/common/tests/test_sim_authority.cpp`).
+- Test in multiplayer — the `owner_sim_*` mp-test scenarios — because
+  singleplayer owns every cell and never exercises the gate.
+
 ## Pending-timer handoff
 
 Owner-gating freezes a chunk's queued redstone-clock events when its

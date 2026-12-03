@@ -58,6 +58,12 @@ void LeafDecayEvent::on_sim_dropped( RepGameState &state ) {
     state.pending_leaf_decay.erase( this->block_pos );
 }
 
+bool LeafDecayEvent::capture_timer( TimerFileRecord & ) const {
+    // Not a persisted timer: the next neighbour wake re-queues the decay
+    // check for any unsupported leaf.
+    return false;
+}
+
 void LeafDecayEvent::performAction( RepGameState &repGameState ) {
     repGameState.pending_leaf_decay.erase( this->block_pos );
     const BlockState state = repGameState.world.get_loaded_block( this->block_pos );

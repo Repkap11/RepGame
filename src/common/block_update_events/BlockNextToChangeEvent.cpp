@@ -26,6 +26,15 @@ bool BlockNextToChangeEvent::sim_allowed( const RepGameState &state ) const {
     return sim_owns_cell( state, this->block_pos ) || sim_owns_cell( state, this->affecting_block_pos );
 }
 
+void BlockNextToChangeEvent::on_sim_dropped( RepGameState & ) {
+    // No dedupe slot — wakes are one-shot.
+}
+
+bool BlockNextToChangeEvent::capture_timer( TimerFileRecord & ) const {
+    // Not a persisted timer: a wake re-derives its checks from live cells.
+    return false;
+}
+
 // Returns true if the given dust display_id points toward the given horizontal direction,
 // i.e. the dust would weakly power a solid block in that direction.
 // dir_from_dust points from the dust toward the block being powered.
@@ -831,8 +840,7 @@ void perform_checks( RepGameState &repGameState, //
             BlockState reverted = affecting_block_state;
             reverted.id = CHEST;
             reverted.display_id = CHEST;
-            world.set_loaded_block( affecting_block_pos, reverted );
-            repGameState.multiplayer.set_block( affecting_block_pos, reverted, NET_BU_FLAG_NO_DEBRIS );
+            sim_write_block( repGameState, affecting_block_pos, reverted, SimWrite::Owner, NET_BU_FLAG_NO_DEBRIS );
             queue_neighbor_block_updates( repGameState, affecting_block_pos );
         }
     }

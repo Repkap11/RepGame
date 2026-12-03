@@ -528,6 +528,12 @@ are captured into `TIMER_HANDOFF` records that the server re-routes or
 persists (docs/multiplayer.md) — the confirm-window revival is the
 crash fallback for owners lost without a handoff.
 
+The authority choices are forced by the type system: `sim_allowed`,
+`on_sim_dropped` and `capture_timer` are pure virtual on
+`BlockUpdateEvent`, and every world write goes through
+`sim_write_block` with an explicit `SimWrite` — see the "Adding block
+behaviour" checklist in `docs/multiplayer.md`.
+
 ## Tests
 
 `test_redstone` (`src/common/tests/test_redstone.cpp`, `make tests

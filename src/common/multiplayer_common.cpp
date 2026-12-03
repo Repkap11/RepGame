@@ -125,6 +125,9 @@ void Multiplayer::handle_frame( RepGameState &state, const std::vector<uint8_t> 
                 break;
             }
             const BlockState prev_state = world.get_loaded_block( block_pos );
+            // sim-write exempt: applies a received BLOCK_UPDATE — the
+            // writer's authority was already stated on the sender's side;
+            // this is a local-only apply with no relay.
             world.set_loaded_block( block_pos, bu.blockState );
             // Simulation authority: the received write wakes this chunk's
             // neighbourhood on every client — only the chunk's OWNER

@@ -18,6 +18,10 @@ bool DoorEvent::sim_allowed( const RepGameState &state ) const {
     return this->mode == TOGGLE || sim_owns_cell( state, this->block_pos );
 }
 
+void DoorEvent::on_sim_dropped( RepGameState & ) {
+    // No dedupe slot.
+}
+
 bool DoorEvent::capture_timer( TimerFileRecord &record ) const {
     record.type = TIMER_EVENT_DOOR;
     record.x = this->block_pos.x;
@@ -69,10 +73,10 @@ void DoorEvent::performAction( RepGameState &repGameState ) {
     audio_play_sfx_gain( lower->door_redstone_only ? ( open ? "door_iron_open" : "door_iron_close" )
                                                    : ( open ? "door_wood_open" : "door_wood_close" ),
                          gain );
-    world.set_loaded_block( lower_pos, lower_state );
-    repGameState.multiplayer.set_block( lower_pos, lower_state, NET_BU_FLAG_NO_DEBRIS );
-    world.set_loaded_block( upper_pos, upper_state );
-    repGameState.multiplayer.set_block( upper_pos, upper_state, NET_BU_FLAG_NO_DEBRIS );
+    const SimWrite lower_authority = this->mode == TOGGLE ? SimWrite::Intent : SimWrite::Owner;
+    sim_write_block( repGameState, lower_pos, lower_state, lower_authority, NET_BU_FLAG_NO_DEBRIS );
+    // The upper half is the pair's inseparable partner — never split.
+    sim_write_block( repGameState, upper_pos, upper_state, this->mode == TOGGLE ? SimWrite::Intent : SimWrite::Structure, NET_BU_FLAG_NO_DEBRIS );
     queue_neighbor_block_updates( repGameState, lower_pos );
     queue_neighbor_block_updates( repGameState, upper_pos );
 }

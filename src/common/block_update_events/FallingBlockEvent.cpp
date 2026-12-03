@@ -13,6 +13,16 @@ bool FallingBlockEvent::sim_allowed( const RepGameState &state ) const {
     return sim_owns_cell( state, this->block_pos );
 }
 
+void FallingBlockEvent::on_sim_dropped( RepGameState & ) {
+    // No dedupe slot.
+}
+
+bool FallingBlockEvent::capture_timer( TimerFileRecord & ) const {
+    // Not a persisted timer: the support check re-queues the release on
+    // the next neighbour wake.
+    return false;
+}
+
 void FallingBlockEvent::performAction( RepGameState &repGameState ) {
     World &world = repGameState.world;
     const BlockState state = world.get_loaded_block( this->block_pos );
@@ -35,10 +45,9 @@ void FallingBlockEvent::performAction( RepGameState &repGameState ) {
         if ( id == 0 ) {
             break; // body cap: this block (and everything above it) stays
         }
-        world.set_loaded_block( cell, BLOCK_STATE_AIR );
         // The block becomes a falling body, not debris — peers see the same
         // via the entity spawn, so suppress the removal burst.
-        repGameState.multiplayer.set_block( cell, BLOCK_STATE_AIR, NET_BU_FLAG_NO_DEBRIS );
+        sim_write_block( repGameState, cell, BLOCK_STATE_AIR, SimWrite::Owner, NET_BU_FLAG_NO_DEBRIS );
         queue_neighbor_block_updates( repGameState, cell );
     }
 }

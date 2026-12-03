@@ -85,22 +85,26 @@ class BlockUpdateEvent {
     virtual void performAction( RepGameState &repGameState ) = 0;
 
     long tick_number;
-    // Simulation-authority gate (sim_authority.hpp): checked at drain
-    // time, just before performAction, so ownership changes between
-    // scheduling and firing are honored. Default true; owner-scoped
-    // events override to sim_owns_cell on their target cell(s), player-
-    // intent events return true unconditionally.
-    virtual bool sim_allowed( const RepGameState &state ) const;
-    // Runs when sim_allowed dropped the event: releases any dedupe-set
-    // slot performAction would have freed (pending_repeater_ticks,
-    // pending_fluid_updates, pending_leaf_decay, ...). Default no-op.
-    virtual void on_sim_dropped( RepGameState &state );
-    // Fills `record` with everything needed to re-schedule this event later
-    // and returns true when the event is a persistable timer type
-    // (redstone_persist). Base implementation: not persistable.
-    virtual bool capture_timer( TimerFileRecord & ) const {
-        return false;
-    }
+    // Simulation-authority contract (sim_authority.hpp) — deliberately
+    // pure virtual so every event type states its choice; a new event must
+    // decide all three and add itself to test_sim_authority's per-event
+    // matrix.
+    // Checked at drain time, just before performAction, so ownership
+    // changes between scheduling and firing are honored. Decide who may
+    // run the event: the owner of its target cell(s) (sim_owns_cell),
+    // player intent (unconditional — it applies locally even on a foreign
+    // cell), or the body-simulating client (unconditional, by exemption).
+    virtual bool sim_allowed( const RepGameState &state ) const = 0;
+    // Runs when sim_allowed dropped the event. Decide whether the event
+    // holds a dedupe-set slot performAction would have freed
+    // (pending_repeater_ticks, pending_fluid_updates, pending_leaf_decay,
+    // watched_pressure_plates, piston_moves, ...) and release it here —
+    // an unreleased slot wedges the cell until teardown.
+    virtual void on_sim_dropped( RepGameState &state ) = 0;
+    // Decide whether the event is a persistable timer type
+    // (redstone_persist): fill `record` with everything needed to
+    // re-schedule it later and return true, or return false.
+    virtual bool capture_timer( TimerFileRecord &record ) const = 0;
     virtual ~BlockUpdateEvent( ) {
     }
 };

@@ -157,6 +157,12 @@ void FluidUpdateEvent::on_sim_dropped( RepGameState &state ) {
     state.pending_fluid_updates.erase( this->block_pos );
 }
 
+bool FluidUpdateEvent::capture_timer( TimerFileRecord & ) const {
+    // Not a persisted timer: random ticks rescue flow cells that outlived
+    // their queue, and feeds recompute from live neighbours anyway.
+    return false;
+}
+
 void FluidUpdateEvent::performAction( RepGameState &repGameState ) {
     repGameState.pending_fluid_updates.erase( this->block_pos );
     World &world = repGameState.world;

@@ -9,6 +9,7 @@
 #include "common/fluid.hpp"
 #include "common/multiplayer.hpp"
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp" // queue_neighbor_block_updates
+#include "common/sim_authority.hpp"
 #include "common/Logging.hpp"
 #include "common/chunk_dimensions.hpp"
 
@@ -124,8 +125,8 @@ static void portal_write_cell( RepGameState &state, const glm::ivec3 &pos, const
     if ( cur.id == LAST_BLOCK_ID || BlockStates_equal( cur, bs ) ) {
         return;
     }
-    state.world.set_loaded_block( pos, bs );
-    state.multiplayer.set_block( pos, bs, NET_BU_FLAG_NO_DEBRIS );
+    // Intent: the lighting player's action fills the whole frame.
+    sim_write_block( state, pos, bs, SimWrite::Intent, NET_BU_FLAG_NO_DEBRIS );
     queue_neighbor_block_updates( state, pos );
 }
 

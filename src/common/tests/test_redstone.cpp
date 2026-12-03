@@ -683,6 +683,15 @@ class ClockProbeEvent : public BlockUpdateEvent {
             schedule_redstone_update<ClockProbeEvent>( state, 0, false );
         }
     }
+    bool sim_allowed( const RepGameState & ) const override {
+        return true; // test probe: always runs
+    }
+    void on_sim_dropped( RepGameState & ) override {
+        // No dedupe slot.
+    }
+    bool capture_timer( TimerFileRecord & ) const override {
+        return false; // not a persisted timer: test-only probe
+    }
 
   private:
     bool chain;
