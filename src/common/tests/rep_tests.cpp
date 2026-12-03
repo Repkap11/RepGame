@@ -37,6 +37,7 @@ constexpr Test all_tests[] = {  //
     MK_TEST( sim_authority ),   //
     MK_TEST( lever ),           //
     MK_TEST( piston ),          //
+    MK_TEST( piston_sticky ),   //
     MK_TEST( piston_entities ), //
     MK_TEST( rails ),           //
     MK_TEST( minecarts ),       //

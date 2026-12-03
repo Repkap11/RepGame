@@ -1800,3 +1800,224 @@ int test_dust_instant( ) {
 
     return failures;
 }
+
+// Slime/honey piston attachment: MC PistonStructureResolver semantics. All
+// structures float at y=12+ (the y=10 floor would otherwise stick to slime
+// from below). Pistons face +z (rotation 0), powered by a REDSTONE_BLOCK at
+// z-1 beside the base.
+int test_piston_sticky( ) {
+    if ( block_definitions == nullptr ) {
+        block_definitions_initilize_definitions( nullptr );
+    }
+    int failures = 0;
+    auto check_bool = [ & ]( const char *name, bool cond ) {
+        pr_test( "  %-55s %s", name, cond ? "PASS" : "FAIL" );
+        if ( !cond ) {
+            failures++;
+        }
+    };
+    RepGameState &gs = *new RepGameState( ); // leaked on purpose — see test_redstone
+    gs.tick_number = 0;
+    gs.camera.pos = glm::dvec3( 0, 0, 0 );
+    test_setup_world( gs.world );
+    World &world = gs.world;
+    const BlockState stone = { STONE, 0, 0, STONE, 0 };
+    for ( int x = 0; x < 32; x++ ) {
+        for ( int z = 0; z < 32; z++ ) {
+            world.set_loaded_block( glm::ivec3( x, 10, z ), stone );
+        }
+    }
+    auto place = [ & ]( const glm::ivec3 &pos, const BlockState &block_state ) {
+        gs.blockUpdateQueue.addBlockUpdate<PlayerBlockPlacedEvent>( gs.tick_number, pos, block_state, false );
+    };
+    auto piston_body_count = [ & ]( ) {
+        int n = 0;
+        for ( const auto &b : world.bodies.debug_bodies( ) ) {
+            n += b.kind == BlockBodies::BODY_PISTON;
+        }
+        return n;
+    };
+    auto moving_count = [ & ]( ) {
+        int n = 0;
+        for ( int x = 0; x < 32; x++ ) {
+            for ( int y = 0; y < 32; y++ ) {
+                for ( int z = 0; z < 32; z++ ) {
+                    n += world.get_loaded_block( glm::ivec3( x, y, z ) ).id == MOVING_PISTON;
+                }
+            }
+        }
+        return n;
+    };
+    const BlockState slime = { SLIME, 0, 0, SLIME, 0 };
+    const BlockState honey = { HONEY_BLOCK, 0, 0, HONEY_BLOCK, 0 };
+    const BlockState piston = { PISTON, 0, 0, PISTON, 0 };
+    const BlockState sticky = { STICKY_PISTON, 0, 0, STICKY_PISTON, 0 };
+    const BlockState power = { REDSTONE_BLOCK, 0, 0, REDSTONE_BLOCK, 0 };
+    const BlockState bedrock = { BEDROCK, 0, 0, BEDROCK, 0 };
+
+    // --- case 1: slime carries stone above and beside it ----------------------
+    // Piston at (1,12,20) pushes slime (1,12,21) with stone above (1,13,21)
+    // and stone beside (2,12,21). All three end at z+1.
+    place( glm::ivec3( 1, 12, 20 ), piston );
+    place( glm::ivec3( 1, 12, 21 ), slime );
+    place( glm::ivec3( 1, 13, 21 ), stone );
+    place( glm::ivec3( 2, 12, 21 ), stone );
+    test_run_redstone_ticks( gs, 2 );
+    place( glm::ivec3( 1, 12, 19 ), power );
+    test_run_game_ticks( gs, 3 ); // mid-slide
+    // case 11: mid-slide assertions on this shape.
+    failures += check_id( world, "sticky: mid head cell MOVING_PISTON", glm::ivec3( 1, 12, 21 ), MOVING_PISTON );
+    failures += check_id( world, "sticky: mid slime dst MOVING_PISTON", glm::ivec3( 1, 12, 22 ), MOVING_PISTON );
+    failures += check_id( world, "sticky: mid above dst MOVING_PISTON", glm::ivec3( 1, 13, 22 ), MOVING_PISTON );
+    failures += check_id( world, "sticky: mid beside dst MOVING_PISTON", glm::ivec3( 2, 12, 22 ), MOVING_PISTON );
+    check_bool( "sticky: mid mover count is 3 blocks + head", piston_body_count( ) == 4 );
+    test_run_redstone_ticks( gs, 3 );
+    failures += check_id( world, "sticky: slime moved +z", glm::ivec3( 1, 12, 22 ), SLIME );
+    failures += check_id( world, "sticky: stone above moved +z", glm::ivec3( 1, 13, 22 ), STONE );
+    failures += check_id( world, "sticky: stone beside moved +z", glm::ivec3( 2, 12, 22 ), STONE );
+    failures += check_id( world, "sticky: slime source is the head", glm::ivec3( 1, 12, 21 ), PISTON_ARM_COLLISION );
+    failures += check_id( world, "sticky: above source AIR", glm::ivec3( 1, 13, 21 ), AIR );
+    failures += check_id( world, "sticky: beside source AIR", glm::ivec3( 2, 12, 21 ), AIR );
+    check_bool( "sticky: slime push settled clean", moving_count( ) == 0 && gs.piston_moves.empty( ) );
+    world.bodies.tick( gs );
+
+    // --- case 2: honey carries stone above and beside it ----------------------
+    place( glm::ivec3( 4, 12, 20 ), piston );
+    place( glm::ivec3( 4, 12, 21 ), honey );
+    place( glm::ivec3( 4, 13, 21 ), stone );
+    place( glm::ivec3( 5, 12, 21 ), stone );
+    test_run_redstone_ticks( gs, 2 );
+    place( glm::ivec3( 4, 12, 19 ), power );
+    test_run_redstone_ticks( gs, 6 );
+    failures += check_id( world, "sticky: honey moved +z", glm::ivec3( 4, 12, 22 ), HONEY_BLOCK );
+    failures += check_id( world, "sticky: honey above stone moved +z", glm::ivec3( 4, 13, 22 ), STONE );
+    failures += check_id( world, "sticky: honey beside stone moved +z", glm::ivec3( 5, 12, 22 ), STONE );
+    check_bool( "sticky: honey push settled clean", moving_count( ) == 0 && gs.piston_moves.empty( ) );
+    world.bodies.tick( gs );
+
+    // --- case 3: slime and honey never stick to each other --------------------
+    place( glm::ivec3( 7, 12, 20 ), piston );
+    place( glm::ivec3( 7, 12, 21 ), slime );
+    place( glm::ivec3( 8, 12, 21 ), honey ); // beside the slime
+    test_run_redstone_ticks( gs, 2 );
+    place( glm::ivec3( 7, 12, 19 ), power );
+    test_run_redstone_ticks( gs, 6 );
+    failures += check_id( world, "sticky: slime moved off honey", glm::ivec3( 7, 12, 22 ), SLIME );
+    failures += check_id( world, "sticky: honey did not follow slime", glm::ivec3( 8, 12, 21 ), HONEY_BLOCK );
+    world.bodies.tick( gs );
+    place( glm::ivec3( 10, 12, 20 ), piston );
+    place( glm::ivec3( 10, 12, 21 ), honey );
+    place( glm::ivec3( 11, 12, 21 ), slime ); // beside the honey
+    test_run_redstone_ticks( gs, 2 );
+    place( glm::ivec3( 10, 12, 19 ), power );
+    test_run_redstone_ticks( gs, 6 );
+    failures += check_id( world, "sticky: honey moved off slime", glm::ivec3( 10, 12, 22 ), HONEY_BLOCK );
+    failures += check_id( world, "sticky: slime did not follow honey", glm::ivec3( 11, 12, 21 ), SLIME );
+    check_bool( "sticky: no-stick cases settled clean", moving_count( ) == 0 && gs.piston_moves.empty( ) );
+    world.bodies.tick( gs );
+
+    // --- case 4: plain stone does not stick sideways (regression) -------------
+    place( glm::ivec3( 13, 12, 20 ), piston );
+    place( glm::ivec3( 13, 12, 21 ), stone );
+    place( glm::ivec3( 14, 12, 21 ), stone );
+    test_run_redstone_ticks( gs, 2 );
+    place( glm::ivec3( 13, 12, 19 ), power );
+    test_run_redstone_ticks( gs, 6 );
+    failures += check_id( world, "sticky: plain stone pushed", glm::ivec3( 13, 12, 22 ), STONE );
+    failures += check_id( world, "sticky: plain stone neighbour unmoved", glm::ivec3( 14, 12, 21 ), STONE );
+    world.bodies.tick( gs );
+
+    // --- case 5: sticky piston pulls slime plus the stone on top --------------
+    // Sticky piston at (16,12,20) extends its head into (16,12,21); slime at
+    // (16,12,22) with stone above (16,13,22) get pulled back -z on release.
+    place( glm::ivec3( 16, 12, 20 ), sticky );
+    place( glm::ivec3( 16, 12, 22 ), slime );
+    place( glm::ivec3( 16, 13, 22 ), stone );
+    test_run_redstone_ticks( gs, 2 );
+    place( glm::ivec3( 16, 12, 19 ), power );
+    test_run_redstone_ticks( gs, 6 );
+    failures += check_id( world, "sticky: pull setup head extended", glm::ivec3( 16, 12, 21 ), STICKY_PISTON_ARM_COLLISION );
+    place( glm::ivec3( 16, 12, 19 ), BLOCK_STATE_AIR );
+    test_run_redstone_ticks( gs, 8 );
+    failures += check_id( world, "sticky: head cell ends as slime", glm::ivec3( 16, 12, 21 ), SLIME );
+    failures += check_id( world, "sticky: stone above pulled -z", glm::ivec3( 16, 13, 21 ), STONE );
+    failures += check_id( world, "sticky: slime pull cell vacated", glm::ivec3( 16, 12, 22 ), AIR );
+    failures += check_id( world, "sticky: stone pull cell vacated", glm::ivec3( 16, 13, 22 ), AIR );
+    check_bool( "sticky: pull settled clean", moving_count( ) == 0 && gs.piston_moves.empty( ) );
+    world.bodies.tick( gs );
+
+    // --- case 6: bedrock stuck to slime's side is ignored, not fatal ----------
+    place( glm::ivec3( 19, 12, 20 ), piston );
+    place( glm::ivec3( 19, 12, 21 ), slime );
+    place( glm::ivec3( 20, 12, 21 ), bedrock );
+    test_run_redstone_ticks( gs, 2 );
+    place( glm::ivec3( 19, 12, 19 ), power );
+    test_run_redstone_ticks( gs, 6 );
+    failures += check_id( world, "sticky: slime moved past bedrock", glm::ivec3( 19, 12, 22 ), SLIME );
+    failures += check_id( world, "sticky: bedrock unmoved", glm::ivec3( 20, 12, 21 ), BEDROCK );
+    world.bodies.tick( gs );
+
+    // --- case 7: side-attached line blocked by bedrock refuses the push -------
+    // Slime at (22,12,21) sticks to stone (23,12,21) whose forward cell
+    // (23,12,22) is bedrock — the whole move is impossible.
+    place( glm::ivec3( 22, 12, 20 ), piston );
+    place( glm::ivec3( 22, 12, 21 ), slime );
+    place( glm::ivec3( 23, 12, 21 ), stone );
+    place( glm::ivec3( 23, 12, 22 ), bedrock );
+    test_run_redstone_ticks( gs, 2 );
+    place( glm::ivec3( 22, 12, 19 ), power );
+    test_run_redstone_ticks( gs, 6 );
+    {
+        const BlockState b = world.get_loaded_block( glm::ivec3( 22, 12, 20 ) );
+        check_bool( "sticky: blocked side-line base powered but unextended", b.id == PISTON && b.current_redstone_power > 0 && b.piston_extended == 0 );
+    }
+    failures += check_id( world, "sticky: blocked side-line slime unmoved", glm::ivec3( 22, 12, 21 ), SLIME );
+    failures += check_id( world, "sticky: blocked side-line stone unmoved", glm::ivec3( 23, 12, 21 ), STONE );
+    check_bool( "sticky: blocked side-line spawned no bodies", piston_body_count( ) == 0 );
+    check_bool( "sticky: blocked side-line left no table entries", gs.piston_moves.empty( ) );
+
+    // --- case 8: a 13-long slime chain exceeds the push limit -----------------
+    place( glm::ivec3( 25, 12, 18 ), piston );
+    for ( int i = 1; i <= 13; i++ ) {
+        world.set_loaded_block( glm::ivec3( 25, 12, 18 + i ), slime );
+    }
+    test_run_redstone_ticks( gs, 2 );
+    place( glm::ivec3( 25, 12, 17 ), power );
+    test_run_redstone_ticks( gs, 6 );
+    {
+        const BlockState b = world.get_loaded_block( glm::ivec3( 25, 12, 18 ) );
+        check_bool( "sticky: 13-slime chain never extended", b.id == PISTON && b.piston_extended == 0 );
+    }
+    failures += check_id( world, "sticky: 13-slime chain front unmoved", glm::ivec3( 25, 12, 19 ), SLIME );
+    check_bool( "sticky: 13-slime chain spawned no bodies", piston_body_count( ) == 0 );
+    check_bool( "sticky: 13-slime chain left no table entries", gs.piston_moves.empty( ) );
+
+    // --- case 9: attached line ending in a flower destroys it ------------------
+    // Piston at (28,12,20) pushes slime (28,12,21) + stone (28,12,22) into a
+    // dandelion at (28,12,23) (supported by stone at (28,11,23)).
+    place( glm::ivec3( 28, 12, 20 ), piston );
+    place( glm::ivec3( 28, 12, 21 ), slime );
+    place( glm::ivec3( 28, 12, 22 ), stone );
+    world.set_loaded_block( glm::ivec3( 28, 11, 23 ), stone );
+    place( glm::ivec3( 28, 12, 23 ), { DANDELION, 0, 0, DANDELION, 0 } );
+    test_run_redstone_ticks( gs, 2 );
+    place( glm::ivec3( 28, 12, 19 ), power );
+    test_run_redstone_ticks( gs, 6 );
+    failures += check_id( world, "sticky: slime moved into stone cell", glm::ivec3( 28, 12, 22 ), SLIME );
+    failures += check_id( world, "sticky: stone moved into flower cell", glm::ivec3( 28, 12, 23 ), STONE );
+    check_bool( "sticky: flower-destroy push settled clean", moving_count( ) == 0 && gs.piston_moves.empty( ) );
+    world.bodies.tick( gs );
+
+    // --- case 10: slime beside the piston base never moves the base ------------
+    place( glm::ivec3( 30, 12, 20 ), piston );
+    place( glm::ivec3( 31, 12, 20 ), slime ); // perpendicular to the base
+    test_run_redstone_ticks( gs, 2 );
+    place( glm::ivec3( 30, 12, 19 ), power );
+    test_run_redstone_ticks( gs, 6 );
+    failures += check_id( world, "sticky: piston base stayed put", glm::ivec3( 30, 12, 20 ), PISTON );
+    failures += check_id( world, "sticky: slime beside base unmoved", glm::ivec3( 31, 12, 20 ), SLIME );
+    failures += check_id( world, "sticky: base-adjacent head extended", glm::ivec3( 30, 12, 21 ), PISTON_ARM_COLLISION );
+    check_bool( "sticky: base-adjacent settled clean", moving_count( ) == 0 && gs.piston_moves.empty( ) );
+
+    return failures;
+}

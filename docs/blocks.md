@@ -547,7 +547,9 @@ invisible, non-solid `piston_immovable` placeholder that still collides with
 the player. The mesher skips it outright — the carried block is drawn by
 the sliding `BODY_PISTON` body — while `display_id`/`rotation` encode the
 carried block so a cell that outlives its side-table entry still lands
-correctly (see docs/redstone.md for the move lifecycle).
+correctly (see docs/redstone.md for the move lifecycle). Slime and honey
+blocks carry `piston_sticky_group` (1 and 2): pistons move the whole group
+of blocks stuck to them, and the two groups never stick to each other.
 
 Fences and fence gates draw several box instances per cell in the CPU
 meshing pass (chunk_mesh.cpp phase 2, `fence_boxes`/`fence_gate_boxes` in

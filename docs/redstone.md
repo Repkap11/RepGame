@@ -184,7 +184,8 @@ dust visually connects to), `initial_redstone_power`,
 so they never transmit), `is_torch`, `is_button`, `is_pressure_plate`,
 `is_lever`,
 `is_redstone_mechanism`, `is_piston`, `is_sticky_piston`,
-`is_piston_head`, `piston_immovable`, `is_tnt`, `is_inverse_tnt`.
+`is_piston_head`, `piston_immovable`, `piston_sticky_group`, `is_tnt`,
+`is_inverse_tnt`.
 
 ## Dust
 
@@ -257,10 +258,20 @@ drain the power write lands (a delay-0 schedule would leave
 the base showing its unpowered model for a drain before the retraction's
 `MOVING_PISTON` swap). The event first lands every in-flight
 move of that base (`piston_finish_moves` — MC's finish-on-reverse), then
-starts the slide. Powered extends: scan up to `PISTON_PUSH_LIMIT` (12) solid
-movable cells until a free cell (air or `can_be_placed_in`) or a destroyable
-non-solid (broken into debris); unloaded cells and `piston_immovable`/
-powered-piston/head/`MOVING_PISTON` cells block the push.
+starts the slide. Powered extends: `piston_resolve` (a port of MC's
+`PistonStructureResolver`) gathers the whole stuck-together structure —
+slime/honey blocks (`piston_sticky_group` 1/2) stick to any movable block
+they touch and to same-group sticky blocks, but never to each other — up to
+`PISTON_PUSH_LIMIT` (12) moved+destroyed cells. Lines end at a free cell
+(air or `can_be_placed_in`) or a destroyable non-solid (broken into debris);
+unloaded cells and `piston_immovable`/powered-piston/head/`MOVING_PISTON`
+cells in a pushed line refuse the whole move, while a sticky neighbour that
+can't move (bedrock stuck to slime) is simply ignored. Branching sideways
+lines colliding with the already-collected push list trigger MC's
+`reorderListAtCollision` rotation so write order stays correct. The resolved
+`PistonStructure` is written by `piston_apply_structure`: sources nothing
+moves into are AIR-vacated, every destination gets a `MOVING_PISTON` plus a
+mover and side-table entry, and destroy cells break into debris.
 
 Physical extension is tracked separately from activation power in
 `BlockState::piston_extended` (MC's `extended` blockstate): the flag is set
@@ -313,8 +324,10 @@ removes the base; without that ordering a retracting base's landing write
 would resurrect the piston after the break.
 
 Unpowered retracts: the head slides back into the base and is discarded at
-arrival; sticky pistons pull the block that was in front into the vacated
-head cell as a `MOVING_PISTON` move, and the pull cell relays AIR. The base
+arrival; sticky pistons resolve the structure in front of the head (the
+retracting head cell reads as air) and pull the whole stuck group one cell
+back as `MOVING_PISTON` moves — a pull that fails resolution (push limit,
+immovable) retracts just the head, matching MC. The pull cells relay AIR. The base
 cell itself becomes a `MOVING_PISTON` move for the slide (its destination is
 its own cell, carried = the real power-0 base, drawn by a stationary mover
 holding the *extended* state) so the model doesn't snap to the unpowered

@@ -5,6 +5,7 @@
  "id": 640,
  "is_seethrough": true,
  "name": "HONEY_BLOCK",
+ "piston_sticky_group": 2,
  "render_order": "Translucent",
  "textures": {
   "bottom": "honey_bottom",

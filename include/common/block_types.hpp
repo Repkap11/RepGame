@@ -394,6 +394,10 @@ typedef struct {
     // PistonEvent refuses to push/pull these (plus powered pistons, heads,
     // and unloaded LAST_BLOCK_ID cells, which are handled there).
     bool piston_immovable;
+    // 0 = not sticky; non-zero groups stick to any movable block and to
+    // same-group sticky blocks, but never to a different sticky group
+    // (slime=1 and honey=2 don't stick to each other).
+    int piston_sticky_group;
     // Gravity block (sand, gravel, concrete powder, anvils): an unsupported
     // cell becomes a FALLING BlockBodies entity that lands and rewrites the
     // block. See FallingBlockEvent / BlockBodies.

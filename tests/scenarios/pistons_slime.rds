@@ -1,0 +1,39 @@
+# Slime/honey piston attachment: sticky piston facing +z pushes then pulls a
+# slime block with stone attached; honey beside slime never sticks. Flat floor
+# is SANDSTONE at y=0; AIR starts at y=1. Structures float at y=2+ so the
+# floor doesn't stick to the slime from below.
+wait_idle 20 6000
+
+# --- Sticky push + pull with attached stone ----------------------------------
+# Sticky piston at (10,2,10) facing +z (rot 0); slime at (10,2,11) carries the
+# stone on top (10,3,11) and beside it (11,2,11) when pushed to z+1.
+setblock 10 2 10 STICKY_PISTON 0
+setblock 10 2 11 SLIME
+setblock 10 3 11 STONE
+setblock 11 2 11 STONE
+setblock 10 2 9 REDSTONE_BLOCK
+wait 40
+assert_block 10 2 12 SLIME
+assert_block 10 3 12 STONE
+assert_block 11 2 12 STONE
+assert_block 10 2 11 STICKY_PISTON_ARM_COLLISION
+# Release: slime is pulled back into the head cell, stone follows.
+setblock 10 2 9 AIR
+wait 40
+assert_block 10 2 11 SLIME
+assert_block 10 3 11 STONE
+assert_block 11 2 11 STONE
+assert_block 10 2 12 AIR
+
+# --- Honey beside slime never sticks -----------------------------------------
+# Piston at (20,2,20) facing +z pushes slime at (20,2,21); the honey beside it
+# at (21,2,21) stays put.
+setblock 20 2 20 PISTON 0
+setblock 20 2 21 SLIME
+setblock 21 2 21 HONEY_BLOCK
+setblock 20 2 19 REDSTONE_BLOCK
+wait 40
+assert_block 20 2 22 SLIME
+assert_block 21 2 21 HONEY_BLOCK
+
+screenshot pistons_slime_end

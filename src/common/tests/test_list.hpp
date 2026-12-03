@@ -21,6 +21,7 @@ int test_timer_sidecar( );
 int test_sim_authority( );
 int test_lever( );
 int test_piston( );
+int test_piston_sticky( );
 int test_piston_entities( );
 int test_rails( );
 int test_minecarts( );

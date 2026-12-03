@@ -1,5 +1,7 @@
 #include "common/block_update_events/PistonEvent.hpp"
 
+#include <algorithm>
+#include <climits>
 #include <vector>
 
 #include "common/RepGame.hpp"
@@ -157,6 +159,277 @@ void piston_finish_moves( RepGameState &state, const glm::ivec3 &base_pos ) {
     }
 }
 
+// --- Slime/honey structure resolution (port of MC's PistonStructureResolver) --
+
+struct PistonStructure {
+    std::vector<glm::ivec3> push;    // cells to move; destinations are pos + move_dir
+    std::vector<glm::ivec3> destroy; // non-colliding cells broken by the move
+};
+
+// A cell coordinate that can never occur — the extend pass's free_cell.
+static const glm::ivec3 PISTON_NO_CELL( INT_MIN, INT_MIN, INT_MIN );
+
+// 0 unless the block is a real sticky block (slime=1, honey=2).
+static int piston_sticky_group_of( const BlockState &s ) {
+    if ( s.id >= LAST_BLOCK_ID ) {
+        return 0;
+    }
+    return block_definition_get_definition( s.id )->piston_sticky_group;
+}
+
+// a sticks to b iff either side is sticky and they are not two different
+// sticky groups (slime never sticks to honey). Air never sticks.
+static bool piston_can_stick( const BlockState &a, const BlockState &b ) {
+    if ( a.id == AIR || b.id == AIR ) {
+        return false;
+    }
+    const int ga = piston_sticky_group_of( a );
+    const int gb = piston_sticky_group_of( b );
+    return ( ga || gb ) && !( ga && gb && ga != gb );
+}
+
+struct PistonResolver {
+    World &world;
+    const glm::ivec3 base;
+    const glm::ivec3 move;
+    const glm::ivec3 free_cell; // reads as AIR (the retracting head cell)
+    bool extending;
+    PistonStructure &out;
+    bool failed = false;
+
+    BlockState read( const glm::ivec3 &pos ) {
+        if ( pos == free_cell ) {
+            return BLOCK_STATE_AIR;
+        }
+        const BlockState s = world.get_loaded_block( pos );
+        if ( s.id == LAST_BLOCK_ID ) {
+            failed = true; // an unloaded read fails the whole resolve
+        }
+        return s;
+    }
+
+    bool in_push( const glm::ivec3 &pos ) const {
+        return std::find( out.push.begin( ), out.push.end( ), pos ) != out.push.end( );
+    }
+
+    // For the 4 directions perpendicular to move, sticky neighbours join the
+    // structure. A neighbour that can't move is ignored via add_line's
+    // early-return, not failed.
+    void add_branching( const glm::ivec3 &pos_ref ) {
+        // Copy: callers pass elements of out.push, which nested add_line
+        // push_backs may reallocate — a reference would dangle.
+        const glm::ivec3 pos = pos_ref;
+        const BlockState cs = read( pos );
+        for ( int axis = 0; axis < 3; axis++ ) {
+            if ( move[ axis ] != 0 ) {
+                continue;
+            }
+            for ( int sign = -1; sign <= 1; sign += 2 ) {
+                glm::ivec3 d( 0 );
+                d[ axis ] = sign;
+                const glm::ivec3 np = pos + d;
+                const BlockState ns = read( np );
+                if ( failed ) {
+                    return;
+                }
+                if ( piston_can_stick( cs, ns ) && !add_line( np ) ) {
+                    failed = true;
+                }
+                if ( failed ) {
+                    return;
+                }
+            }
+        }
+    }
+
+    // Walk backwards (-move) to the start of the stuck run containing `from`,
+    // then walk forwards (+move) adding cells. Returns false on failure.
+    bool add_line( const glm::ivec3 &from ) {
+        const BlockState s = read( from );
+        if ( failed ) {
+            return false;
+        }
+        if ( s.id == AIR || !piston_can_move( s ) || from == base || in_push( from ) ) {
+            return true; // ignored
+        }
+        glm::ivec3 back = from;
+        for ( ;; ) {
+            const glm::ivec3 next = back - move;
+            if ( next == base ) {
+                break;
+            }
+            const BlockState cs = read( back );
+            const BlockState ns = read( next );
+            if ( failed ) {
+                return false;
+            }
+            if ( !piston_can_stick( cs, ns ) || !piston_can_move( ns ) ) {
+                break;
+            }
+            back = next;
+        }
+        glm::ivec3 cur = back;
+        for ( ;; ) {
+            const BlockState cs = read( cur );
+            if ( failed ) {
+                return false;
+            }
+            const Block *cb = block_definition_get_definition( cs.id );
+            if ( cs.id == AIR || cb->can_be_placed_in ) {
+                return true; // free cell ends the line
+            }
+            const auto it = std::find( out.push.begin( ), out.push.end( ), cur );
+            if ( it != out.push.end( ) ) {
+                // MC's reorderListAtCollision: the cells after the collision
+                // point move to the front (so they are written first), get
+                // their branches resolved, and the colliding cell ends last.
+                const int n = static_cast<int>( it - out.push.begin( ) );
+                std::rotate( out.push.begin( ), out.push.begin( ) + n + 1, out.push.end( ) );
+                const int moved = static_cast<int>( out.push.size( ) ) - n - 1;
+                std::vector<glm::ivec3> moved_pos( out.push.begin( ), out.push.begin( ) + moved );
+                for ( const glm::ivec3 &p : moved_pos ) {
+                    add_branching( p );
+                    if ( failed ) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+            if ( cur == base ) {
+                return false;
+            }
+            if ( !cb->collides_with_player ) {
+                // Destroyable non-solid ends the line and is broken.
+                if ( static_cast<int>( out.push.size( ) + out.destroy.size( ) ) + 1 > PISTON_PUSH_LIMIT ) {
+                    return false;
+                }
+                out.destroy.push_back( cur );
+                return true;
+            }
+            if ( !piston_can_move( cs ) ) {
+                return false;
+            }
+            if ( static_cast<int>( out.push.size( ) + out.destroy.size( ) ) + 1 > PISTON_PUSH_LIMIT ) {
+                return false;
+            }
+            out.push.push_back( cur );
+            cur += move;
+        }
+    }
+};
+
+static bool piston_resolve( World &world, const glm::ivec3 &base, const glm::ivec3 &start,
+                            const glm::ivec3 &move, bool extending, const glm::ivec3 &free_cell,
+                            PistonStructure &out ) {
+    PistonResolver r{ world, base, move, free_cell, extending, out };
+    const BlockState s = r.read( start );
+    if ( r.failed ) {
+        return false;
+    }
+    const Block *sb = block_definition_get_definition( s.id );
+    if ( s.id == AIR || sb->can_be_placed_in ) {
+        return true; // free start: empty structure
+    }
+    if ( !piston_can_move( s ) ) {
+        // On extend a breakable non-solid in front is destroyed; anything
+        // else immovable (bedrock, powered piston, head, MOVING_PISTON)
+        // refuses the whole move.
+        if ( extending && !sb->collides_with_player ) {
+            out.destroy.push_back( start );
+            return true;
+        }
+        return false;
+    }
+    if ( !r.add_line( start ) || r.failed ) {
+        return false;
+    }
+    // Branching appends while iterating — index loop, not range-for.
+    for ( size_t i = 0; i < out.push.size( ); i++ ) {
+        const BlockState cs = r.read( out.push[ i ] );
+        if ( r.failed ) {
+            return false;
+        }
+        if ( piston_sticky_group_of( cs ) != 0 ) {
+            r.add_branching( glm::ivec3( out.push[ i ] ) );
+            if ( r.failed ) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+// Writes the resolved structure: AIR-vacates cells nothing moves into,
+// MOVING_PISTON-writes every destination, spawns one mover per moved block,
+// and breaks destroy cells into debris. `reserved_dst` is a destination the
+// caller writes itself afterwards (the head cell on extend) and must not be
+// AIR-vacated. `fallback_id` names the incoming block for debris when no
+// push source is found behind a destroy cell.
+static void piston_apply_structure( RepGameState &state, const glm::ivec3 &base, const glm::ivec3 &move,
+                                    const PistonStructure &structure, long start_gt, const glm::ivec3 &reserved_dst,
+                                    BlockID fallback_id ) {
+    World &world = state.world;
+    const size_t n = structure.push.size( );
+    // Capture states and shape snapshots BEFORE any write.
+    std::vector<BlockState> states( n );
+    std::vector<BlockEmitNeighbors> snaps( n );
+    for ( size_t i = 0; i < n; i++ ) {
+        states[ i ] = world.get_loaded_block( structure.push[ i ] );
+        snaps[ i ] = BlockBodies::world_snapshot( world, structure.push[ i ] );
+    }
+    std::vector<BlockState> destroy_states( structure.destroy.size( ) );
+    for ( size_t i = 0; i < structure.destroy.size( ); i++ ) {
+        destroy_states[ i ] = world.get_loaded_block( structure.destroy[ i ] );
+    }
+    auto is_dst = [ & ]( const glm::ivec3 &p ) {
+        for ( const glm::ivec3 &src : structure.push ) {
+            if ( src + move == p ) {
+                return true;
+            }
+        }
+        return false;
+    };
+    for ( size_t i = 0; i < n; i++ ) {
+        const glm::ivec3 src = structure.push[ i ];
+        if ( !is_dst( src ) && src != reserved_dst ) {
+            piston_set_block( state, src, BLOCK_STATE_AIR );
+            schedule_redstone_update<PistonLandEvent>( state, PISTON_MOVE_GT, src );
+        }
+    }
+    for ( size_t i = 0; i < n; i++ ) {
+        const glm::ivec3 src = structure.push[ i ];
+        const glm::ivec3 dst = src + move;
+        RepGameState::PistonMove pmove;
+        pmove.carried = states[ i ];
+        pmove.base = base;
+        pmove.body_id = world.bodies.spawn_piston_mover( states[ i ], src, dst, start_gt, PISTON_MOVE_GT, snaps[ i ] );
+        state.piston_moves[ dst ] = pmove;
+        const BlockState moving = { MOVING_PISTON, states[ i ].rotation, 0, states[ i ].id, 0 };
+        piston_set_block( state, dst, moving );
+        schedule_redstone_update<PistonLandEvent>( state, PISTON_MOVE_GT, dst );
+    }
+    for ( size_t i = 0; i < structure.destroy.size( ); i++ ) {
+        // The incoming block id: step back along -move until a push source.
+        BlockID incoming = fallback_id;
+        glm::ivec3 step = structure.destroy[ i ] - move;
+        for ( size_t k = 0; k <= n; k++ ) {
+            bool found = false;
+            for ( size_t j = 0; j < n; j++ ) {
+                if ( structure.push[ j ] == step ) {
+                    incoming = states[ j ].id;
+                    found = true;
+                    break;
+                }
+            }
+            if ( found ) {
+                break;
+            }
+            step -= move;
+        }
+        world.spawn_block_debris( structure.destroy[ i ], destroy_states[ i ], incoming );
+    }
+}
+
 glm::ivec3 piston_break_target( RepGameState &state, const glm::ivec3 &pos ) {
     const BlockState raw = state.world.get_loaded_block( pos );
     if ( raw.id >= LAST_BLOCK_ID ) {
@@ -205,41 +478,12 @@ void piston_update( RepGameState &repGameState, const glm::ivec3 &block_pos ) {
         if ( head_present ) {
             return;
         }
-        // Scan the push path. The first free cell (air or liquid) ends the
-        // chain; a breakable non-solid ends it too and gets destroyed.
-        BlockState chain[ PISTON_PUSH_LIMIT ];
-        int chain_len = 0;
-        int dest_i = 0;
-        bool destroy = false;
-        glm::ivec3 destroy_pos;
-        BlockState destroy_state = BLOCK_STATE_AIR;
-        for ( int i = 1; i <= PISTON_PUSH_LIMIT + 1; i++ ) {
-            const glm::ivec3 cell = block_pos + dir * i;
-            const BlockState cell_state = world.get_loaded_block( cell );
-            if ( cell_state.id == LAST_BLOCK_ID ) {
-                return; // never push into an unloaded/loading chunk
-            }
-            const Block *cell_block = block_definition_get_definition( cell_state.id );
-            if ( cell_state.id == AIR || cell_block->can_be_placed_in ) {
-                dest_i = i;
-                break;
-            }
-            if ( !cell_block->collides_with_player ) {
-                dest_i = i;
-                destroy = true;
-                destroy_pos = cell;
-                destroy_state = cell_state;
-                break;
-            }
-            if ( !piston_can_move( cell_state ) ) {
-                return;
-            }
-            if ( chain_len >= PISTON_PUSH_LIMIT ) {
-                return;
-            }
-            chain[ chain_len++ ] = cell_state;
-        }
-        if ( dest_i == 0 ) {
+        // Resolve the pushed structure: slime/honey groups stick together,
+        // free cells (air or liquid) end lines, breakable non-solids are
+        // destroyed. Failure (push limit, immovable, unloaded cell) leaves
+        // everything untouched.
+        PistonStructure structure;
+        if ( !piston_resolve( world, block_pos, head_pos, dir, /*extending=*/true, PISTON_NO_CELL, structure ) ) {
             return;
         }
 
@@ -252,28 +496,9 @@ void piston_update( RepGameState &repGameState, const glm::ivec3 &block_pos ) {
         BlockState base_extended = base_state;
         base_extended.piston_extended = 1;
         piston_set_block( repGameState, block_pos, base_extended );
-        // Shape snapshots before any writes — a destination MOVING_PISTON
-        // would otherwise clobber a neighbour read for the next mover's
-        // source cell.
-        BlockEmitNeighbors snap[ PISTON_PUSH_LIMIT ];
-        for ( int i = 2; i <= dest_i; i++ ) {
-            snap[ i - 2 ] = BlockBodies::world_snapshot( world, block_pos + dir * ( i - 1 ) );
-        }
-        // MOVING_PISTON writes run farthest-first so no cell is read after
-        // being overwritten; each carries its block in the side table and
-        // lands through its own PistonLandEvent PISTON_MOVE_GT later.
-        for ( int i = dest_i; i >= 2; i-- ) {
-            const glm::ivec3 dst = block_pos + dir * i;
-            const BlockState carried = chain[ i - 2 ];
-            RepGameState::PistonMove move;
-            move.carried = carried;
-            move.base = block_pos;
-            move.body_id = world.bodies.spawn_piston_mover( carried, block_pos + dir * ( i - 1 ), dst, start_gt, PISTON_MOVE_GT, snap[ i - 2 ] );
-            repGameState.piston_moves[ dst ] = move;
-            const BlockState moving = { MOVING_PISTON, carried.rotation, 0, carried.id, 0 };
-            piston_set_block( repGameState, dst, moving );
-            schedule_redstone_update<PistonLandEvent>( repGameState, PISTON_MOVE_GT, dst );
-        }
+        // head_pos is reserved: the head write below lands there after the
+        // structure's vacates, so the cell ends MOVING_PISTON.
+        piston_apply_structure( repGameState, block_pos, dir, structure, start_gt, head_pos, head_id );
         const BlockState head_block_state = { head_id, base_state.rotation, 0, head_id, 0 };
         RepGameState::PistonMove head_move;
         head_move.carried = head_block_state;
@@ -284,9 +509,6 @@ void piston_update( RepGameState &repGameState, const glm::ivec3 &block_pos ) {
         const BlockState moving_head = { MOVING_PISTON, base_state.rotation, 0, head_id, 0 };
         piston_set_block( repGameState, head_pos, moving_head );
         schedule_redstone_update<PistonLandEvent>( repGameState, PISTON_MOVE_GT, head_pos );
-        if ( destroy ) {
-            world.spawn_block_debris( destroy_pos, destroy_state, dest_i >= 2 ? chain[ dest_i - 2 ].id : head_id );
-        }
         audio_play_sfx_gain( "piston_out", audio_distance_gain( glm::distance( repGameState.camera.pos, glm::dvec3( block_pos ) + 0.5 ) ) );
     } else {
         // Unpowered: retract the head, and sticky pistons pull back the block
@@ -321,22 +543,14 @@ void piston_update( RepGameState &repGameState, const glm::ivec3 &block_pos ) {
         }
         world.bodies.spawn_piston_mover( slide_state, head_pos, block_pos, start_gt, PISTON_MOVE_GT, piston_nb_air( slide_state ) );
         if ( base->is_sticky_piston ) {
-            const glm::ivec3 pull_pos = head_pos + dir;
-            const BlockState pull_state = world.get_loaded_block( pull_pos );
-            if ( piston_can_move( pull_state ) ) {
-                // Snapshot before the pull cell's AIR write.
-                const BlockEmitNeighbors pull_nb = BlockBodies::world_snapshot( world, pull_pos );
-                // The pulled block lands where the head was.
-                piston_set_block( repGameState, pull_pos, BLOCK_STATE_AIR );
-                RepGameState::PistonMove move;
-                move.carried = pull_state;
-                move.base = block_pos;
-                move.body_id = world.bodies.spawn_piston_mover( pull_state, pull_pos, head_pos, start_gt, PISTON_MOVE_GT, pull_nb );
-                repGameState.piston_moves[ head_pos ] = move;
-                const BlockState moving = { MOVING_PISTON, pull_state.rotation, 0, pull_state.id, 0 };
-                piston_set_block( repGameState, head_pos, moving );
-                schedule_redstone_update<PistonLandEvent>( repGameState, PISTON_MOVE_GT, pull_pos );
-                schedule_redstone_update<PistonLandEvent>( repGameState, PISTON_MOVE_GT, head_pos );
+            // Resolve the pulled structure: head_pos reads as AIR (the
+            // retracting head cell) and is the destination of the block at
+            // head_pos+dir, so it is never vacated. A failed pull (push
+            // limit, immovable) retracts just the head — correct MC behaviour.
+            PistonStructure structure;
+            if ( piston_resolve( world, block_pos, head_pos + dir, -dir, /*extending=*/false, head_pos, structure ) && !structure.push.empty( ) ) {
+                piston_apply_structure( repGameState, block_pos, -dir, structure, start_gt, PISTON_NO_CELL,
+                                        base->is_sticky_piston ? STICKY_PISTON_ARM_COLLISION : PISTON_ARM_COLLISION );
                 return;
             }
         }

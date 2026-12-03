@@ -90,7 +90,7 @@ BOOL_FIELDS = {
     "forms_sources",
     "hides_self_same_rot",
 }
-INT_FIELDS = {"no_light", "flows", "flow_range", "flow_slope", "initial_redstone_power", "emits_light", "light_absorb"}
+INT_FIELDS = {"no_light", "flows", "flow_range", "flow_slope", "initial_redstone_power", "emits_light", "light_absorb", "piston_sticky_group"}
 FLOAT_FIELDS = {"hardness", "fall_mass"}
 VEC3_SHORT = {"scale", "offset", "tex_offset"}
 VEC3_BOOL = {"hides_self"}

@@ -5,6 +5,7 @@
  "id": 1115,
  "is_seethrough": true,
  "name": "SLIME",
+ "piston_sticky_group": 1,
  "render_order": "Translucent",
  "textures": {
   "all": "slime"

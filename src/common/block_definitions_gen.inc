@@ -9919,6 +9919,7 @@ block_definitions[ 640 ].affected_by_redstone_power = false;
 block_definitions[ 640 ].casts_shadow = false;
 block_definitions[ 640 ].hardness = 0.449999988f;
 block_definitions[ 640 ].is_seethrough = true;
+block_definitions[ 640 ].piston_sticky_group = 2;
 block_definitions[ 640 ].renderOrder = RenderOrder_Translucent;
 
 // HONEYCOMB_BLOCK (641)
@@ -16959,6 +16960,7 @@ block_definitions[ 1115 ].affected_by_redstone_power = false;
 block_definitions[ 1115 ].casts_shadow = false;
 block_definitions[ 1115 ].hardness = 0.449999988f;
 block_definitions[ 1115 ].is_seethrough = true;
+block_definitions[ 1115 ].piston_sticky_group = 1;
 block_definitions[ 1115 ].renderOrder = RenderOrder_Translucent;
 
 // SMALL_AMETHYST_BUD (1116)
