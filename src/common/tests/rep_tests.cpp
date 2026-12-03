@@ -12,9 +12,13 @@
 typedef struct Test {
     const char *name;
     int ( *test_func )( );
+    // Slow tests (multi-minute terrain surveys / long tick simulations) are
+    // skipped when no filter is given; any explicit filter still matches them.
+    bool slow;
 } Test;
 
-#define MK_TEST( name ) { #name, &test_##name }
+#define MK_TEST( name ) { #name, &test_##name, false }
+#define MK_TEST_SLOW( name ) { #name, &test_##name, true }
 
 constexpr Test all_tests[] = {  //
     MK_TEST( vr_projection ),   //
@@ -68,15 +72,15 @@ constexpr Test all_tests[] = {  //
     MK_TEST( cake ),            //
     MK_TEST( doors ),           //
     MK_TEST( block_world ),     //
-    MK_TEST( mapgen ),          //
-    MK_TEST( dimension ),       //
+    MK_TEST_SLOW( mapgen ),     //
+    MK_TEST_SLOW( dimension ),  //
     MK_TEST( waterlog ),        //
     MK_TEST( fluids ),          //
     MK_TEST( lighting ),        //
     MK_TEST( tnt ),             //
     MK_TEST( falling_blocks ),  //
     MK_TEST( structure_border ), //
-    MK_TEST( fortress ),         //
+    MK_TEST_SLOW( fortress ),    //
     MK_TEST( particles ),        //
     MK_TEST( mobs ),             //
     MK_TEST( audio_sfx_budget ), //
@@ -113,10 +117,10 @@ constexpr Test all_tests[] = {  //
     MK_TEST( bamboo_grow ),      //
     MK_TEST( leaf_placement ),   //
     MK_TEST( shears_bonemeal ),  //
-    MK_TEST( farming ),          //
-    MK_TEST( grass ),            //
-    MK_TEST( grass_persist ),    //
-    { nullptr, nullptr }
+    MK_TEST_SLOW( farming ),     //
+    MK_TEST_SLOW( grass ),       //
+    MK_TEST_SLOW( grass_persist ), //
+    { nullptr, nullptr, false }
 
 };
 
@@ -133,6 +137,7 @@ int rep_tests_start( int argc, const char *const *argv ) {
 
     int run_count = 0;
     int fail_count = 0;
+    int slow_count = 0;
     const char *failed[ sizeof( all_tests ) / sizeof( all_tests[ 0 ] ) ];
     for ( const Test *test = all_tests; test->name != nullptr && test->test_func != nullptr; test++ ) {
         if ( argc > 0 ) {
@@ -146,6 +151,9 @@ int rep_tests_start( int argc, const char *const *argv ) {
             if ( !selected ) {
                 continue;
             }
+        } else if ( test->slow ) {
+            slow_count++;
+            continue;
         }
         run_count++;
         if ( const int result = test->test_func( ) ) {
@@ -158,6 +166,9 @@ int rep_tests_start( int argc, const char *const *argv ) {
     if ( run_count == 0 ) {
         pr_test( "No tests matched the filter\n" );
         return 1;
+    }
+    if ( slow_count > 0 ) {
+        pr_test( "Skipped %d slow tests; opt in with TESTS=\"mapgen dimension fortress farming grass grass_persist\"\n", slow_count );
     }
     if ( fail_count > 0 ) {
         pr_test( "%d of %d test(s) failed:", fail_count, run_count );

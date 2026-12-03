@@ -53,7 +53,9 @@ cmake earlier in PATH gets baked into custom commands via
 
 - `make tests` — debug client unit tests (`RepGame --tests`,
   `src/common/tests/`); `make tests TESTS="net_ mobs"` runs only tests whose
-  name contains a filter
+  name contains a filter. Six slow tests (`mapgen dimension fortress farming
+  grass grass_persist` — minutes of terrain surveys / long tick sims) are
+  excluded from the default no-filter run; name them in TESTS to opt in
 - `make server-test` — server self-test (`RepGameServer --selftest`)
 - `make test` — tests + server-test (`test-all` adds mp-test)
 - `make mp-test` — end-to-end multiplayer scenarios; see the `mp-test` skill
