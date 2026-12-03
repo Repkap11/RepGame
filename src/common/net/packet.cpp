@@ -540,10 +540,15 @@ static void net_write_timer_record( PacketWriter &w, const TimerFileRecord &rec 
 }
 
 static bool net_read_timer_record( PacketReader &r, TimerFileRecord &rec ) {
-    if ( !r.read_i32( rec.x ) ) return false;
-    if ( !r.read_i32( rec.y ) ) return false;
-    if ( !r.read_i32( rec.z ) ) return false;
-    if ( !r.read_i32( rec.remaining_gt ) ) return false;
+    int32_t x = 0, y = 0, z = 0, remaining_gt = 0;
+    if ( !r.read_i32( x ) ) return false;
+    if ( !r.read_i32( y ) ) return false;
+    if ( !r.read_i32( z ) ) return false;
+    if ( !r.read_i32( remaining_gt ) ) return false;
+    rec.x = x;
+    rec.y = y;
+    rec.z = z;
+    rec.remaining_gt = remaining_gt;
     if ( !r.read_u8( rec.type ) ) return false;
     if ( !r.read_u8( rec.door_mode ) ) return false;
     if ( !r.read_u8( rec.state_update ) ) return false;

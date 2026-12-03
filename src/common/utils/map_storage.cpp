@@ -882,8 +882,7 @@ int load_chunk_edits_legacy( BlobReader &r, const char *file_name, const uint32_
             continue;
         }
 
-        BlockState blockState = BLOCK_STATE_AIR;
-        memset( &blockState, 0, sizeof( BlockState ) );
+        BlockState blockState = { };
         int storage_offset_size = 0;
         if ( storage_type_size == 8 ) {
             storage_offset_size = 2;
@@ -966,8 +965,7 @@ int MapStorage::load_chunk_edits( const glm::ivec3 &chunk_offset, ChunkEdits &ou
     uint32_t prev_end = 0;
     for ( uint32_t i = 0; i < run_count; i++ ) {
         uint32_t start = 0, count = 0;
-        BlockState state = BLOCK_STATE_AIR;
-        memset( &state, 0, sizeof( BlockState ) );
+        BlockState state = { };
         if ( !r.get( start ) || !r.get( count ) || !r.get( raw.data( ), record_size ) ||
              count == 0 || start < prev_end || start + count > CHUNK_BLOCK_SIZE ) {
             out = ChunkEdits{ };
