@@ -1240,6 +1240,87 @@ int test_piston( ) {
         const BlockCoords extended = adjusted( ext_copy );
         check_bool( "piston: extended flag swaps to recessed model", extended.face[ FACE_FRONT ] == TEX_PISTON_FRONT_EXTENDED && extended.scale_z == 12 );
     }
+
+    // --- interaction: moving bases/heads pick and break as the logical piston ---
+    // A free-standing piston at (2,11,5) faces +z. Its moving head placeholder
+    // is voxel-pickable as a head, its retracting base placeholder as a base,
+    // and the kinematic body raycast canonicalizes both to the base cell.
+    const glm::ivec3 interaction_base( 2, 11, 5 );
+    const glm::ivec3 interaction_head( 2, 11, 6 );
+    const glm::ivec3 interaction_power( 2, 11, 4 );
+    place( interaction_base, { PISTON, 0, 0, PISTON, 0 } );
+    test_run_redstone_ticks( gs, 2 );
+    place( interaction_power, { REDSTONE_BLOCK, 0, 0, REDSTONE_BLOCK, 0 } );
+    test_run_game_ticks( gs, 3 ); // mid-extension
+    const BlockState moving_head = world.get_loaded_block( interaction_head );
+    check_bool( "piston interaction: extension setup has moving head", moving_head.id == MOVING_PISTON && moving_head.display_id == PISTON_ARM_COLLISION );
+    glm::ivec3 pick_out( -1, -1, -1 );
+    int pick_face = -1;
+    check_bool( "piston interaction: moving head cell raycasts as head",
+                RayTraversal::find_block_from_to( world, glm::dvec3( 2.5, 11.5, 8.5 ), glm::dvec3( 2.5, 11.5, 4.5 ), pick_out, &pick_face ) &&
+                    pick_out == interaction_head );
+    check_bool( "piston interaction: moving head normalizes to head id",
+                block_state_piston_interaction( moving_head ).id == PISTON_ARM_COLLISION );
+    check_bool( "piston interaction: moving head break target is base", piston_break_target( gs, interaction_head ) == interaction_base );
+
+    world.bodies.tick( gs ); // advance the kinematic slide to its clock position
+    bool extending_body_hit = false;
+    glm::ivec3 extending_body_target( -1, -1, -1 );
+    for ( const BlockBodies::Body &body : world.bodies.debug_bodies( ) ) {
+        if ( body.kind != BlockBodies::BODY_PISTON || body.state.id >= LAST_BLOCK_ID ||
+             !block_definition_get_definition( body.state.id )->is_piston_head ) {
+            continue;
+        }
+        const double plate_z = body.min.z + 0.9;
+        const glm::dvec3 ray_from( 2.5, 11.5, plate_z + 1.25 );
+        const glm::dvec3 ray_dir = glm::normalize( glm::dvec3( 0.0, 0.0, -1.0 ) );
+        BlockBodies::PistonPick body_pick;
+        extending_body_hit = world.bodies.raycast_piston_pick( world, ray_from, ray_dir, 3.0, &body_pick );
+        extending_body_target = body_pick.pos;
+        break;
+    }
+    check_bool( "piston interaction: extending head body raycasts", extending_body_hit );
+    check_bool( "piston interaction: extending head body targets base", extending_body_target == interaction_base );
+
+    test_run_redstone_ticks( gs, 3 ); // extension lands
+    failures += check_id( world, "piston interaction: extension head landed", interaction_head, PISTON_ARM_COLLISION );
+    place( interaction_power, BLOCK_STATE_AIR );
+    test_run_game_ticks( gs, 3 ); // mid-retraction
+    const BlockState moving_base = world.get_loaded_block( interaction_base );
+    check_bool( "piston interaction: retraction setup has moving base", moving_base.id == MOVING_PISTON && moving_base.display_id == PISTON );
+    check_bool( "piston interaction: moving base normalizes to piston id", block_state_piston_interaction( moving_base ).id == PISTON );
+    pick_out = glm::ivec3( -1, -1, -1 );
+    check_bool( "piston interaction: retracting base cell raycasts",
+                RayTraversal::find_block_from_to( world, glm::dvec3( 2.5, 11.5, 3.5 ), glm::dvec3( 2.5, 11.5, 7.5 ), pick_out, &pick_face ) &&
+                    pick_out == interaction_base );
+    check_bool( "piston interaction: moving base break target is itself", piston_break_target( gs, interaction_base ) == interaction_base );
+
+    world.bodies.tick( gs );
+    bool retracting_body_hit = false;
+    glm::ivec3 retracting_body_target( -1, -1, -1 );
+    for ( const BlockBodies::Body &body : world.bodies.debug_bodies( ) ) {
+        if ( body.kind != BlockBodies::BODY_PISTON || body.state.id >= LAST_BLOCK_ID ||
+             !block_definition_get_definition( body.state.id )->is_piston_head ) {
+            continue;
+        }
+        const double plate_z = body.min.z + 0.9;
+        const glm::dvec3 ray_from( 2.5, 11.5, plate_z + 1.25 );
+        BlockBodies::PistonPick body_pick;
+        retracting_body_hit = world.bodies.raycast_piston_pick( world, ray_from, glm::dvec3( 0.0, 0.0, -1.0 ), 3.0, &body_pick );
+        retracting_body_target = body_pick.pos;
+        break;
+    }
+    check_bool( "piston interaction: retracting head body raycasts", retracting_body_hit );
+    check_bool( "piston interaction: retracting head body targets base", retracting_body_target == interaction_base );
+
+    // Breaking the base mid-retraction first lands the in-flight move, so the
+    // landing write can't resurrect the piston after the player's AIR write.
+    place( interaction_base, BLOCK_STATE_AIR );
+    test_run_game_ticks( gs, 1 );
+    failures += check_id( world, "piston interaction: moving base break applies", interaction_base, AIR );
+    test_run_redstone_ticks( gs, 4 );
+    failures += check_id( world, "piston interaction: broken base is not resurrected", interaction_base, AIR );
+    check_bool( "piston interaction: break left no move state", moving_count( ) == 0 && gs.piston_moves.empty( ) );
     return failures;
 }
 

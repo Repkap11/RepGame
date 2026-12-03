@@ -20,6 +20,7 @@
 #include "common/harness/debug_commands.hpp"
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
 #include "common/block_update_events/BlockNextToChangeEvent.hpp"
+#include "common/block_update_events/PistonEvent.hpp"
 #include "common/block_update_events/DoorEvent.hpp"
 #include "common/block_update_events/TntExplodeEvent.hpp"
 #include "common/block_update_events/PressurePlateEvent.hpp"
@@ -41,16 +42,17 @@
 // ahead of the eye, tossed along the look direction with a little lift, and
 void RepGame::process_mouse_events( ) {
     if ( !globalGameState.input.inventory_open && globalGameState.block_selection.selectionInBounds && globalGameState.input.mouse.buttons.middle && !globalGameState.input.mouse.buttons.middle_pressed_in_ui && globalGameState.input.click_delay_middle == 0 ) {
-        BlockState blockState = globalGameState.world.get_loaded_block( globalGameState.block_selection.pos_destroy );
+        BlockState blockState = block_state_piston_interaction( globalGameState.world.get_loaded_block( globalGameState.block_selection.pos_destroy ) );
         pr_debug( "Selected block:%d rotation:%d redstone_power:%d display:%d", blockState.id, blockState.rotation, blockState.current_redstone_power, blockState.display_id );
         globalGameState.input.click_delay_middle = 30;
         // A door's upper half picks the lower's item; a crop stage picks the
-        // seed/produce item that plants it. A piston head picks the piston
-        // it belongs to — the head cell itself isn't obtainable.
+        // seed/produce item that plants it. A piston head — settled or in
+        // flight — picks the piston it belongs to.
         ItemID pick_id = LAST_BLOCK_ID;
         if ( blockState.id != LAST_BLOCK_ID ) {
             if ( block_definition_get_definition( blockState.id )->is_piston_head ) {
-                blockState = globalGameState.world.get_loaded_block( piston_head_base( globalGameState.world, globalGameState.block_selection.pos_destroy, blockState ) );
+                blockState = block_state_piston_interaction(
+                    globalGameState.world.get_loaded_block( piston_break_target( globalGameState, globalGameState.block_selection.pos_destroy ) ) );
             }
             pick_id = item_for_crop_block( blockState.id );
             if ( pick_id == LAST_BLOCK_ID ) {
@@ -234,7 +236,7 @@ void RepGame::process_mouse_events( ) {
             // Survival mode: blocks take time to break. Accumulate progress
             // each tick the button is held on the same block.
             const glm::ivec3 target_pos = globalGameState.block_selection.pos_destroy;
-            const BlockState target_state = globalGameState.world.get_loaded_block( target_pos );
+            const BlockState target_state = block_state_piston_interaction( globalGameState.world.get_loaded_block( target_pos ) );
             const Block *target_def = target_state.id == LAST_BLOCK_ID ? nullptr : block_definition_get_definition( target_state.id );
             // hardness < 0 is unbreakable (bedrock/barrier); 0 breaks instantly.
             if ( target_def != nullptr && target_def->hardness >= 0.0f ) {

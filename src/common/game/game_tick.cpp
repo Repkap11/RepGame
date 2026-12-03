@@ -23,6 +23,7 @@
 #include "common/block_update_events/TntExplodeEvent.hpp"
 #include "common/block_update_events/schedule.hpp"
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
+#include "common/block_update_events/PistonEvent.hpp"
 #include "common/game/game_internal.hpp"
 #include "common/piston_push.hpp"
 #include "common/constants_sim.hpp"
@@ -295,6 +296,25 @@ void RepGame::update_block_selection( ) {
         item_is_block( selected_block ) && block_definition_get_definition( static_cast<BlockID>( selected_block ) )->is_scaffolding;
     double hit_t = 0.0;
     sel.selectionInBounds = RayTraversal::find_block_from_to( globalGameState.world, ray_origin, pos_with_reach, sel.pos_destroy, &whichFace, 0, &hit_t, scaffold_sides );
+
+    // Moving piston parts are kinematic bodies, not voxel geometry. Give
+    // them a coarse shaped pick when the body is closer than the voxel hit;
+    // the resulting target remains the logical base cell so block updates
+    // never have to address a fractional body position.
+    BlockBodies::PistonPick piston_pick;
+    const double piston_pick_max_t = sel.selectionInBounds ? hit_t : static_cast<double>( REACH_DISTANCE );
+    if ( globalGameState.world.bodies.raycast_piston_pick( globalGameState.world, ray_origin, sel.ray_dir, piston_pick_max_t, &piston_pick ) ) {
+        sel.selectionInBounds = 1;
+        sel.pos_destroy = piston_pick.pos;
+        whichFace = piston_pick.face;
+        hit_t = piston_pick.dist;
+    }
+    // A moving head's placeholder cell and its body both canonicalize to the
+    // piston base. Without that, tiny distance changes could alternate the
+    // selected cell between head and base and continually restart mining.
+    if ( sel.selectionInBounds && globalGameState.world.get_loaded_block( sel.pos_destroy ).id == MOVING_PISTON ) {
+        sel.pos_destroy = piston_break_target( globalGameState, sel.pos_destroy );
+    }
 
     sel.face = whichFace;
     sel.pos_create = RayTraversal::placement_cell( sel.pos_destroy, whichFace );

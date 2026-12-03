@@ -300,6 +300,18 @@ mover is still sliding into them (`bodies.piston_move_pending`), since the
 sim's landing write is authoritative — and all in-flight moves
 land in `cleanup` so `MOVING_PISTON` never persists.
 
+Interaction is the one place the placeholder is reinterpreted:
+`block_state_piston_interaction` maps a `MOVING_PISTON` carrying a piston
+base or head back to that logical part for ray picking, selection outline,
+mining hardness/progress and middle-click pick (other carried blocks stay
+unselectable). `piston_break_target` sends settled and in-flight heads to
+their base, using the `piston_moves` association when one exists and the
+geometric base lookup otherwise. A non-state-update AIR write in
+`PlayerBlockPlacedEvent` first runs `piston_finish_moves` for the target's
+associated base, so breaking a piston mid-slide lands the move and then
+removes the base; without that ordering a retracting base's landing write
+would resurrect the piston after the break.
+
 Unpowered retracts: the head slides back into the base and is discarded at
 arrival; sticky pistons pull the block that was in front into the vacated
 head cell as a `MOVING_PISTON` move, and the pull cell relays AIR. The base

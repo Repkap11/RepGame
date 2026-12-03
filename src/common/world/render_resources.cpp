@@ -276,7 +276,7 @@ void World::set_selected_block( const glm::ivec3 &selected, const bool shouldDra
         this->mouseSelection.hide( );
         return;
     }
-    this->mouseSelection.set_block( *this, selected, shouldDraw, blockState );
+    this->mouseSelection.set_block( *this, selected, shouldDraw, block_state_piston_interaction( blockState ) );
 }
 
 void World::init_sign_text( const FontRenderer &font ) {

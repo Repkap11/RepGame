@@ -184,7 +184,12 @@ bucket is held — mode 3 (sources only) for an empty bucket, mode 2
 `pos_fluid_create` / `fluidSelectionInBounds` (`docs/fluids.md`).
 `World::set_selected_block` feeds the
 `MouseSelection` highlight box, and `mobs.resolve_target` lets a closer
-mob pre-empt the block target for left clicks.
+mob pre-empt the block target for left clicks. Piston motion is an
+exception to the voxel-only rule: `BlockBodies::raycast_piston_pick` also
+tests the shaped boxes of moving piston bases/heads and canonicalizes the
+hit to the logical base cell, while a `MOVING_PISTON` cell carrying a
+piston part reads as that part through `block_state_piston_interaction`.
+Pushed ordinary blocks stay unselectable.
 
 - **Mining.** Survival: holding left click accumulates
   `block_mining.progress_ticks` by `item_mining_speed(held, block)` per
@@ -194,9 +199,13 @@ mob pre-empt the block target for left clicks.
   multiplies the rate — anything else mines at 1. Retargeting resets
   progress. Creative breaks instantly. `break_selected_block` plays the
   dig sound, rolls drops (`block_roll_drops` — survival only, spawned as
-  item entities), and loots chest contents. Mining a piston head
-  retargets the removal at its base (`piston_head_base`) so the whole
-  piston drops; the head cell then pops through the survive check.
+  item entities), and loots chest contents. Mining a piston head —
+  settled or hidden in a `MOVING_PISTON` placeholder — retargets the
+  removal at its base (`piston_break_target`, falling back to
+  `piston_head_base`) so the whole piston drops; the head cell then pops
+  through the survive check. If a slide is still in flight, the queued AIR
+  write first lands that move (`piston_finish_moves`) so the landing can't
+  resurrect the base being broken.
   While either mouse button is held on the world (mining, mob hits,
   placement, or air), `held_swing` (`tick_input_latches` →
   `HeldSwing::tick`) runs a looping 0..1 chop phase that

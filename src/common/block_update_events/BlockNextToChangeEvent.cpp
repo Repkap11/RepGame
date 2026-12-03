@@ -229,7 +229,7 @@ inline int get_rotated_face( int face, int rotation ) {
 // orphaned head — callers test `!= block_pos` for "attached".
 glm::ivec3 piston_head_base( World &world, const glm::ivec3 &block_pos, const BlockState &block_state ) {
     const glm::ivec3 base_pos = block_pos - piston_facing_dir( block_state.rotation );
-    const BlockState base_state = world.get_loaded_block( base_pos );
+    const BlockState base_state = block_state_piston_interaction( world.get_loaded_block( base_pos ) );
     if ( base_state.id != LAST_BLOCK_ID && block_definition_get_definition( base_state.id )->is_piston && base_pos + piston_facing_dir( base_state.rotation ) == block_pos ) {
         return base_pos;
     }

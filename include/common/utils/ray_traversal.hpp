@@ -24,12 +24,15 @@ class RayTraversal {
     static glm::ivec3 placement_cell( const glm::ivec3 &hit, int face );
     // Slab test of `origin + t*dir` against the AABB [bmin, bmax]. True when
     // the ray's box entry is at t <= max_t; *out_t gets the entry distance
-    // (0 when the ray starts inside the box).
+    // (0 when the ray starts inside the box) and *out_face, when given, the
+    // cube face whose outward normal points back along the ray.
     static bool ray_aabb_entry( const glm::dvec3 &origin, const glm::dvec3 &dir,
-                                const glm::dvec3 &bmin, const glm::dvec3 &bmax, double max_t, double *out_t ) {
+                                const glm::dvec3 &bmin, const glm::dvec3 &bmax, double max_t, double *out_t, int *out_face = nullptr ) {
         // t0 stays >= 0: an origin inside the box reports entry distance 0
         // and a box entirely behind the ray misses (its exit t is negative).
         double t0 = 0.0, t1 = max_t;
+        int entry_axis = -1;
+        int entry_sign = 0;
         for ( int a = 0; a < 3; a++ ) {
             const double o = origin[ a ], d = dir[ a ];
             if ( fabs( d ) < 1e-9 ) {
@@ -43,7 +46,11 @@ class RayTraversal {
                     ta = tb;
                     tb = tmp;
                 }
-                t0 = ta > t0 ? ta : t0;
+                if ( ta > t0 ) {
+                    t0 = ta;
+                    entry_axis = a;
+                    entry_sign = d > 0.0 ? 1 : -1;
+                }
                 t1 = tb < t1 ? tb : t1;
             }
         }
@@ -52,6 +59,23 @@ class RayTraversal {
         }
         if ( out_t != nullptr ) {
             *out_t = t0;
+        }
+        if ( out_face != nullptr ) {
+            if ( entry_axis < 0 ) {
+                // Inside-origin hit: use the dominant ray axis as a stable
+                // coarse face rather than leaving placement faceless.
+                entry_axis = 0;
+                if ( fabs( dir.y ) > fabs( dir[ entry_axis ] ) ) {
+                    entry_axis = 1;
+                }
+                if ( fabs( dir.z ) > fabs( dir[ entry_axis ] ) ) {
+                    entry_axis = 2;
+                }
+                entry_sign = dir[ entry_axis ] >= 0.0 ? 1 : -1;
+            }
+            static const int entry_faces_positive_dir[ 3 ] = { FACE_LEFT, FACE_BOTTOM, FACE_FRONT };
+            static const int entry_faces_negative_dir[ 3 ] = { FACE_RIGHT, FACE_TOP, FACE_BACK };
+            *out_face = entry_sign > 0 ? entry_faces_positive_dir[ entry_axis ] : entry_faces_negative_dir[ entry_axis ];
         }
         return true;
     }

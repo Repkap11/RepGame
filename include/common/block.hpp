@@ -202,6 +202,38 @@ static inline glm::ivec3 piston_facing_dir( unsigned char rotation ) {
     return glm::ivec3( FACE_DIR_X_OFFSETS[ face ], FACE_DIR_Y_OFFSETS[ face ], FACE_DIR_Z_OFFSETS[ face ] );
 }
 
+// Interaction-only view of a piston part hidden inside a MOVING_PISTON
+// placeholder. The placeholder itself is invisible and unbreakable, but a
+// slide carrying a piston base or head should keep targeting that logical
+// part. Other carried blocks stay unselectable: they belong to the move,
+// not to the piston being broken. Power and extension are zeroed — the
+// exact carried state lives in RepGameState::piston_moves, while selection
+// only needs a stable id/rotation and a conservative shape.
+static inline bool block_state_moving_piston_part( const BlockState &state, BlockState *logical ) {
+    if ( state.id != MOVING_PISTON || state.display_id >= LAST_BLOCK_ID ) {
+        return false;
+    }
+    const Block *carried = block_definition_get_definition( state.display_id );
+    if ( !carried->is_piston && !carried->is_piston_head ) {
+        return false;
+    }
+    if ( logical != nullptr ) {
+        *logical = state;
+        logical->id = state.display_id;
+        logical->display_id = state.display_id;
+        logical->current_redstone_power = 0;
+        logical->piston_extended = 0;
+    }
+    return true;
+}
+
+// `state`, except that a MOVING_PISTON carrying a piston base/head reads as
+// that logical part for picking, mining, outlining and pick-block.
+static inline BlockState block_state_piston_interaction( const BlockState &state ) {
+    BlockState logical;
+    return block_state_moving_piston_part( state, &logical ) ? logical : state;
+}
+
 // Pixel-space (0-16) box of a piston head plate for each rotation. The mesh
 // shader already yaws scale/offset for rotations 0-3, so block_adjust only
 // needs this for 4/5; collision and ray code consume all six.

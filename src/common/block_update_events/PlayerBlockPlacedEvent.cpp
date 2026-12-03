@@ -149,6 +149,32 @@ bool player_placement_valid( World &world, const glm::ivec3 &pos, const BlockSta
 }
 
 void PlayerBlockPlacedEvent::performAction( RepGameState &repGameState ) {
+    // Breaking a piston while one of its moves is in flight first lands
+    // that slide; otherwise the retracting base's MOVING_PISTON landing
+    // would resurrect the piston after the AIR write. The local move table
+    // also identifies the owning piston when the write lands directly on a
+    // moving destination cell.
+    if ( !this->state_update && this->blockState.id == AIR && !repGameState.piston_moves.empty( ) ) {
+        glm::ivec3 finish_base = this->block_pos;
+        bool local_move_cell = false;
+        const auto move = repGameState.piston_moves.find( this->block_pos );
+        if ( move != repGameState.piston_moves.end( ) ) {
+            finish_base = move->second.base;
+            local_move_cell = true;
+        }
+        // Extension entries are keyed by their destination cells, not the
+        // base, so a local causer breaking its own piston base across a
+        // chunk border doesn't show up in the direct lookup above.
+        for ( const auto &entry : repGameState.piston_moves ) {
+            if ( entry.second.base == finish_base ) {
+                local_move_cell = true;
+                break;
+            }
+        }
+        if ( local_move_cell || sim_owns_cell( repGameState, this->block_pos ) ) {
+            piston_finish_moves( repGameState, finish_base );
+        }
+    }
     BlockState current_block_state = repGameState.world.get_loaded_block( this->block_pos );
     // A door power update takes only the power: the rotation was computed
     // before the update was queued and a toggle since then would be undone

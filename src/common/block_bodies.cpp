@@ -19,6 +19,7 @@
 #include "common/block_update_events/schedule.hpp"
 #include "common/block_instance_batch.hpp"
 #include "common/fluid.hpp"
+#include "common/utils/ray_traversal.hpp"
 #include "common/constants_sim.hpp"
 #include "common/chunk_dimensions.hpp"
 #include "common/constants_physics.hpp"
@@ -337,6 +338,71 @@ bool BlockBodies::piston_move_pending( const glm::ivec3 &cell ) const {
         }
     }
     return false;
+}
+
+static glm::ivec3 piston_endpoint_cell( const glm::dvec3 &v ) {
+    return glm::ivec3( glm::floor( v + glm::dvec3( 0.5 ) ) );
+}
+
+// The piston base cell a BODY_PISTON interaction should target. Head movers
+// are the only directional case: extension starts at the base, retraction
+// ends at it. Base movers (including the stationary extended-base visual
+// used while retracting) target their `to` cell.
+static glm::ivec3 piston_pick_target_cell( const BlockBodies::Body &b ) {
+    const glm::ivec3 from_cell = piston_endpoint_cell( b.from );
+    const glm::ivec3 to_cell = piston_endpoint_cell( b.to );
+    const Block *part = b.state.id < LAST_BLOCK_ID ? block_definition_get_definition( b.state.id ) : nullptr;
+    if ( part != nullptr && part->is_piston_head ) {
+        const glm::ivec3 facing = piston_facing_dir( b.state.rotation );
+        if ( from_cell + facing == to_cell ) {
+            return from_cell;
+        }
+        if ( to_cell + facing == from_cell ) {
+            return to_cell;
+        }
+    }
+    return to_cell;
+}
+
+bool BlockBodies::raycast_piston_pick( const World &world, const glm::dvec3 &origin, const glm::dvec3 &dir, double max_t, PistonPick *out ) const {
+    if ( this->piston_body_count == 0 ) {
+        return false;
+    }
+    bool found = false;
+    double best_t = max_t;
+    PistonPick best;
+    for ( const Body &b : this->bodies ) {
+        if ( b.kind != BODY_PISTON || b.state.id >= LAST_BLOCK_ID ) {
+            continue;
+        }
+        const Block *part = block_definition_get_definition( b.state.id );
+        if ( !part->is_piston && !part->is_piston_head ) {
+            continue;
+        }
+        const glm::ivec3 target = piston_pick_target_cell( b );
+        const BlockState target_state = block_state_piston_interaction( world.get_loaded_block( target ) );
+        if ( target_state.id >= LAST_BLOCK_ID || !block_definition_get_definition( target_state.id )->is_piston ) {
+            continue;
+        }
+        glm::dvec3 mins[ FENCE_MAX_BOXES ];
+        glm::dvec3 maxs[ FENCE_MAX_BOXES ];
+        const int num_boxes = Collision::shaped_boxes_for_state( b.min, glm::ivec3( glm::floor( b.from ) ), b.state, b.nb, mins, maxs );
+        for ( int box = 0; box < num_boxes; box++ ) {
+            double hit_t = 0.0;
+            int hit_face = -1;
+            if ( RayTraversal::ray_aabb_entry( origin, dir, mins[ box ], maxs[ box ], best_t, &hit_t, &hit_face ) && ( !found || hit_t < best_t ) ) {
+                found = true;
+                best_t = hit_t;
+                best.pos = target;
+                best.face = hit_face;
+                best.dist = hit_t;
+            }
+        }
+    }
+    if ( found && out != nullptr ) {
+        *out = best;
+    }
+    return found;
 }
 
 void BlockBodies::rebuild_piston_collision_boxes( ) {

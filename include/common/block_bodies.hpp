@@ -102,6 +102,15 @@ class BlockBodies {
     // `cell` — the cell's MOVING_PISTON is in-flight, not orphaned, so the
     // random-tick rescue must leave it alone.
     bool piston_move_pending( const glm::ivec3 &cell ) const;
+    // Coarse picking hit against a live BODY_PISTON shape. `pos` is never
+    // the fractional body position — it is the logical piston-base cell an
+    // interaction should target.
+    struct PistonPick {
+        glm::ivec3 pos = glm::ivec3( 0 );
+        int face = -1;
+        double dist = 0.0;
+    };
+    bool raycast_piston_pick( const World &world, const glm::dvec3 &origin, const glm::dvec3 &dir, double max_t, PistonPick *out ) const;
     // Shaped collision AABBs for live BODY_PISTON movers at their current
     // interpolated positions. Rebuilt lazily after spawns/removals and at the
     // end of every body tick; empty when no movers are live.

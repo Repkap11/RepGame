@@ -40,6 +40,17 @@ the sliding block is an ordinary obstacle for ordinary motion. A
 full cube (`block_collision_boxes` skips it while `piston_move_pending`) —
 orphaned cells keep the fallback collision.
 
+Those same shaped mover boxes also provide coarse interaction picking:
+`BlockBodies::raycast_piston_pick` considers only movers whose carried state
+is a piston base or piston head (pushed ordinary blocks remain body-only),
+rejects a mover whose logical base cell no longer holds a piston, and
+returns the base cell rather than the fractional body position. Head movers
+map extension back to their `from` cell and retraction to their `to` cell;
+base movers map to `to`. `RepGame::update_block_selection` compares the
+nearest body hit with the voxel hit, so a sliding arm can be targeted even
+where no `MOVING_PISTON` cell exists (notably a retracting head), while the
+actual break still targets an integer cell.
+
 Collision alone can't push: a sliding block advances into a stationary
 entity that never crosses a face under its own movement. So after entity
 integration, `repgame_piston_push_entities` (game/piston_push.cpp, runs in

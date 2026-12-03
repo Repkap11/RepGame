@@ -157,6 +157,26 @@ void piston_finish_moves( RepGameState &state, const glm::ivec3 &base_pos ) {
     }
 }
 
+glm::ivec3 piston_break_target( RepGameState &state, const glm::ivec3 &pos ) {
+    const BlockState raw = state.world.get_loaded_block( pos );
+    if ( raw.id >= LAST_BLOCK_ID ) {
+        return pos;
+    }
+    const BlockState logical = block_state_piston_interaction( raw );
+    const Block *part = block_definition_get_definition( logical.id );
+    if ( !part->is_piston_head ) {
+        return pos;
+    }
+    if ( raw.id == MOVING_PISTON ) {
+        const auto it = state.piston_moves.find( pos );
+        if ( it != state.piston_moves.end( ) && it->second.carried.id < LAST_BLOCK_ID &&
+             block_definition_get_definition( it->second.carried.id )->is_piston_head ) {
+            return it->second.base;
+        }
+    }
+    return piston_head_base( state.world, pos, logical );
+}
+
 void piston_update( RepGameState &repGameState, const glm::ivec3 &block_pos ) {
     piston_finish_moves( repGameState, block_pos );
 

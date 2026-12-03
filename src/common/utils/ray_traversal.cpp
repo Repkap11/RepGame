@@ -231,10 +231,13 @@ static int contains_pixel( Block *pixel_block, BlockState &block_state, const gl
 static int contains_block( World &world, const glm::dvec3 &dir, const glm::dvec3 &initial, const glm::ivec3 &block_pos, int pick_mode, bool scaffold_sides, int *which_face, double *out_t,
                            double max_t ) {
     BlockState blockState = world.get_loaded_block( block_pos );
-    BlockID blockID = blockState.id;
-    if ( blockID >= LAST_BLOCK_ID ) {
+    if ( blockState.id >= LAST_BLOCK_ID ) {
         return 1;
     }
+    // A MOVING_PISTON carrying a piston base/head picks as that logical
+    // part; every other carried block remains the invisible placeholder.
+    blockState = block_state_piston_interaction( blockState );
+    const BlockID blockID = blockState.id;
     Block *block = block_definition_get_definition( blockID );
     // Fluid pick modes: 1 floats on WATER cells (lily pads), 2 hits any
     // fluid cell (a filled bucket aims its pour at the flow itself), 3

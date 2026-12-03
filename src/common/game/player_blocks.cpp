@@ -20,6 +20,7 @@
 #include "common/harness/debug_commands.hpp"
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
 #include "common/block_update_events/BlockNextToChangeEvent.hpp"
+#include "common/block_update_events/PistonEvent.hpp"
 #include "common/block_update_events/DoorEvent.hpp"
 #include "common/block_update_events/TntExplodeEvent.hpp"
 #include "common/block_update_events/PressurePlateEvent.hpp"
@@ -112,20 +113,15 @@ BlockID RepGame::change_block( const int place, BlockState blockState ) {
         }
     } else {
         block = globalGameState.block_selection.pos_destroy;
-        // Mining a piston head breaks the piston it belongs to — the head
-        // cell is only the base's collision face: retarget the removal at
-        // the base so the drop and debris land on the piston, and the head
-        // pops off through the support check. An orphaned head breaks in
-        // place.
-        const BlockState target_state = globalGameState.world.get_loaded_block( block );
-        if ( target_state.id != LAST_BLOCK_ID && block_definition_get_definition( target_state.id )->is_piston_head ) {
-            block = piston_head_base( globalGameState.world, block, target_state );
-        }
+        // Mining a piston head — settled or hidden in a MOVING_PISTON
+        // placeholder — breaks the piston it belongs to. An orphaned head
+        // breaks in place.
+        block = piston_break_target( globalGameState, block );
     }
     if ( place && !player_placement_valid( globalGameState.world, block, blockState ) ) {
         return LAST_BLOCK_ID;
     }
-    BlockID previous_block_id = globalGameState.world.get_loaded_block( block ).id;
+    const BlockID previous_block_id = block_state_piston_interaction( globalGameState.world.get_loaded_block( block ) ).id;
     // globalGameState.world.set_loaded_block( block, blockState );
     // Player intent: the edit applies locally even on a foreign chunk —
     // its consequences are the owner's work (sim_authority.hpp).

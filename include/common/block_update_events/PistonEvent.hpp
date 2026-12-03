@@ -47,3 +47,7 @@ void piston_land_cell( RepGameState &state, const glm::ivec3 &pos );
 // base's MOVING_PISTON swap on retract) starts that game tick, not one
 // drain later.
 void piston_update( RepGameState &state, const glm::ivec3 &pos );
+// The cell an AIR write should target when the player breaks the piston
+// part at `pos`: settled and in-flight heads retarget their base (using
+// the piston_moves association when one exists), everything else stays put.
+glm::ivec3 piston_break_target( RepGameState &state, const glm::ivec3 &pos );
