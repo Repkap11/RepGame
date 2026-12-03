@@ -327,7 +327,11 @@ Attachments survive the swap because `MOVING_PISTON` still
 `collides_with_player`, so every support check keeps passing. The arm
 itself is an `is_piston_head` block
 (`PISTON_ARM_COLLISION`/`STICKY_PISTON_ARM_COLLISION`) kept alive by
-`block_can_survive_at`'s base check. Every touched cell queues a
+`block_can_survive_at`'s base check. Pistons and repeaters are not
+floors: `block_supports_present` refuses them as support for redstone
+dust and repeaters, so neither can be placed or rest on one — except a
+downward-facing piston base, whose flat back face points up and carries
+dust fine. Every touched cell queues a
 physics-clock neighbour update, so redstone and support re-evaluate around
 the whole moved chain. While the slide is in flight the mover's shaped
 boxes are the collision — a `MOVING_PISTON` cell represented by a live

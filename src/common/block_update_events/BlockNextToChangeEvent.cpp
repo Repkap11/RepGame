@@ -412,7 +412,8 @@ bool block_supports_present( World &world, const glm::ivec3 &block_pos, const Bl
         // Bamboo's rotation is a leaf tier, likewise not a yaw.
         int rotated_face = get_rotated_face( face, ( block->is_cake || block->is_bamboo ) ? 0 : block_state.rotation );
         if ( block->needs_place_on_any_solid[ rotated_face ] ) {
-            BlockID next_to_block_id = world.get_loaded_block( glm::ivec3( block_pos.x - FACE_DIR_X_OFFSETS[ face ], block_pos.y - FACE_DIR_Y_OFFSETS[ face ], block_pos.z - FACE_DIR_Z_OFFSETS[ face ] ) ).id;
+            const BlockState next_to_state = world.get_loaded_block( glm::ivec3( block_pos.x - FACE_DIR_X_OFFSETS[ face ], block_pos.y - FACE_DIR_Y_OFFSETS[ face ], block_pos.z - FACE_DIR_Z_OFFSETS[ face ] ) );
+            const BlockID next_to_block_id = next_to_state.id;
             // Bamboo and its shoot are the same plant family — either
             // stage supports the other (worldgen writes stacked shoots
             // that convert to stalks bottom-up through random ticks).
@@ -427,8 +428,17 @@ bool block_supports_present( World &world, const glm::ivec3 &block_pos, const Bl
                 block_is_ok_to_place = true;
                 break;
             } else {
+                const Block *support_def = next_to_block_id != LAST_BLOCK_ID ? block_definition_get_definition( next_to_block_id ) : nullptr;
+                // Pistons and repeaters aren't solid floors: redstone dust
+                // and repeaters can't rest on one (MC pops them off). A
+                // piston base facing down (rotation 5) is the exception —
+                // its flat back face points up and carries dust fine.
+                const bool piston_back_up = support_def != nullptr && ( support_def->is_piston || support_def->is_sticky_piston ) && next_to_state.rotation == 5;
+                const bool no_redstone_support = support_def != nullptr &&
+                                                 ( support_def->is_piston_head || ( ( support_def->is_piston || support_def->is_sticky_piston ) && !piston_back_up ) || support_def->is_repeater ) &&
+                                                 ( block->is_redstone_dust || block->is_repeater );
                 block_is_ok_to_place = block->can_float_on_water ? next_to_block_id == WATER
-                                                               : next_to_block_id != LAST_BLOCK_ID && block_definition_get_definition( next_to_block_id )->collides_with_player;
+                                                                 : support_def != nullptr && support_def->collides_with_player && !no_redstone_support;
                 if ( block_is_ok_to_place ) {
                     break;
                 }

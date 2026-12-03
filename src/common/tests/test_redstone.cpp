@@ -665,6 +665,54 @@ int test_repeaters( ) {
     run( 10 );
     failures += check_id( world, "repeater pops without its support", glm::ivec3( 26, 11, 28 ), AIR );
 
+    // A piston head is a moving part, not a floor: dust and repeaters placed
+    // on top of an extended head are rejected.
+    place( glm::ivec3( 28, 11, 24 ), { PISTON, 4, 0, PISTON, 0 } ); // facing up
+    place( glm::ivec3( 28, 11, 23 ), { REDSTONE_BLOCK, 0, 0, REDSTONE_BLOCK, 0 } );
+    run( 6 );
+    failures += check_id( world, "piston head extended upward", glm::ivec3( 28, 12, 24 ), PISTON_ARM_COLLISION );
+    place( glm::ivec3( 28, 13, 24 ), rep_x );
+    run( 4 );
+    failures += check_id( world, "repeater can't rest on a piston head", glm::ivec3( 28, 13, 24 ), AIR );
+    place( glm::ivec3( 28, 13, 24 ), { REDSTONE_WIRE_CROSS, 0, 0, REDSTONE_WIRE_CROSS, 0 } );
+    run( 4 );
+    failures += check_id( world, "dust can't rest on a piston head", glm::ivec3( 28, 13, 24 ), AIR );
+
+    // A repeater isn't a solid floor either: nothing redstone rests on one.
+    place( glm::ivec3( 30, 11, 28 ), rep_x );
+    run( 4 );
+    failures += check_id( world, "repeater support placed", glm::ivec3( 30, 11, 28 ), REPEATER );
+    place( glm::ivec3( 30, 12, 28 ), { REDSTONE_WIRE_CROSS, 0, 0, REDSTONE_WIRE_CROSS, 0 } );
+    run( 4 );
+    failures += check_id( world, "dust can't rest on a repeater", glm::ivec3( 30, 12, 28 ), AIR );
+    place( glm::ivec3( 30, 12, 28 ), rep_x );
+    run( 4 );
+    failures += check_id( world, "repeater can't rest on a repeater", glm::ivec3( 30, 12, 28 ), AIR );
+
+    // Piston bases aren't floors either, whatever their facing.
+    place( glm::ivec3( 24, 11, 30 ), { PISTON, 0, 0, PISTON, 0 } );       // sideways (+z)
+    place( glm::ivec3( 26, 11, 30 ), { PISTON, 4, 0, PISTON, 0 } );       // upward
+    place( glm::ivec3( 27, 11, 30 ), { STICKY_PISTON, 0, 0, STICKY_PISTON, 0 } );
+    run( 4 );
+    failures += check_id( world, "sideways piston placed", glm::ivec3( 24, 11, 30 ), PISTON );
+    failures += check_id( world, "upward piston placed", glm::ivec3( 26, 11, 30 ), PISTON );
+    failures += check_id( world, "sticky piston placed", glm::ivec3( 27, 11, 30 ), STICKY_PISTON );
+    place( glm::ivec3( 24, 12, 30 ), { REDSTONE_WIRE_CROSS, 0, 0, REDSTONE_WIRE_CROSS, 0 } );
+    place( glm::ivec3( 26, 12, 30 ), { REDSTONE_WIRE_CROSS, 0, 0, REDSTONE_WIRE_CROSS, 0 } );
+    place( glm::ivec3( 27, 12, 30 ), rep_x );
+    run( 4 );
+    failures += check_id( world, "dust can't rest on a sideways piston", glm::ivec3( 24, 12, 30 ), AIR );
+    failures += check_id( world, "dust can't rest on an upward piston", glm::ivec3( 26, 12, 30 ), AIR );
+    failures += check_id( world, "repeater can't rest on a sticky piston", glm::ivec3( 27, 12, 30 ), AIR );
+
+    // A downward piston's flat back face points up: dust rests on it fine.
+    place( glm::ivec3( 29, 11, 30 ), { PISTON, 5, 0, PISTON, 0 } );
+    run( 4 );
+    failures += check_id( world, "downward piston placed", glm::ivec3( 29, 11, 30 ), PISTON );
+    place( glm::ivec3( 29, 12, 30 ), { REDSTONE_WIRE_CROSS, 0, 0, REDSTONE_WIRE_CROSS, 0 } );
+    run( 4 );
+    check_bool( "dust rests on a downward piston", world.get_loaded_block( glm::ivec3( 29, 12, 30 ) ).id != AIR );
+
     check_bool( "no repeater ticks left pending", gs.pending_repeater_ticks.empty( ) );
     return failures;
 }
