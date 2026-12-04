@@ -2298,14 +2298,55 @@ int test_observer( ) {
         check_bool( "render: rot UP powered shows lit on top", coords.face[ FACE_TOP ] == TEX_OBSERVER_BACK_LIT );
     }
 
-    // --- a powered observer pushed by a piston lands off ---------------------------------
-    const glm::ivec3 pblock( 52, 11, 29 ), pist( 52, 11, 30 ), pobs( 52, 11, 31 ), pland( 52, 11, 32 );
-    place( pobs, { OBSERVER, 0, REDSTONE_SOURCE_POWER, OBSERVER, 0 } );
-    place( pblock, { REDSTONE_BLOCK, 0, 0, REDSTONE_BLOCK, 0 } );
-    place( pist, { PISTON, 0, 0, PISTON, 0 } );
-    test_run_redstone_ticks( gs, 10 );
-    check_bool( "piston pushed the powered observer", world.get_loaded_block( pobs ).id == PISTON_ARM_COLLISION && world.get_loaded_block( pland ).id == OBSERVER );
-    check_bool( "pushed observer landed unpowered", world.get_loaded_block( pland ).current_redstone_power == 0 );
+    // --- pushed observers (MC Java): an unpowered one fires one 2 gt pulse ----------------
+    // after landing; a powered one (stranded, no tick pending) just turns off.
+    // Returns the landed / on / off redstone ticks (-1 = never seen).
+    struct PushTrace {
+        long landed_at = -1, on_at = -1, off_at = -1;
+        bool landed_unpowered = false, head_out = false;
+    };
+    auto push_observer = [ & ]( int x, unsigned char initial_power ) {
+        const glm::ivec3 pblock( x, 11, 29 ), pist( x, 11, 30 ), pobs( x, 11, 31 ), pland( x, 11, 32 );
+        // Rotation 1 watches an empty side cell, so placing the piston
+        // behind it can't trigger a pulse before the push.
+        place( pobs, { OBSERVER, 1, initial_power, OBSERVER, 0 } );
+        place( pblock, { REDSTONE_BLOCK, 0, 0, REDSTONE_BLOCK, 0 } );
+        place( pist, { PISTON, 0, 0, PISTON, 0 } );
+        PushTrace t;
+        for ( int i = 0; i < 20; i++ ) {
+            test_run_redstone_ticks( gs, 1 );
+            const BlockState s = world.get_loaded_block( pland );
+            const long now = redstone_tick_now( gs );
+            if ( s.id != OBSERVER ) {
+                continue;
+            }
+            if ( t.landed_at < 0 ) {
+                t.landed_at = now;
+                t.landed_unpowered = s.current_redstone_power == 0;
+            } else if ( t.on_at < 0 && s.current_redstone_power > 0 ) {
+                t.on_at = now;
+            } else if ( t.on_at >= 0 && t.off_at < 0 && s.current_redstone_power == 0 ) {
+                t.off_at = now;
+            }
+        }
+        t.head_out = world.get_loaded_block( pobs ).id == PISTON_ARM_COLLISION;
+        check_bool( "pushed observer left nothing pending", world.get_loaded_block( pland ).current_redstone_power == 0 &&
+                                                                gs.pending_observer_ticks.find( pland ) == gs.pending_observer_ticks.end( ) );
+        return t;
+    };
+    {
+        const PushTrace t = push_observer( 52, 0 );
+        check_bool( "piston pushed the unpowered observer", t.head_out && t.landed_at >= 0 );
+        check_bool( "unpowered pushed observer landed unpowered", t.landed_unpowered );
+        check_bool( "unpowered pushed observer pulses 2 gt after landing", t.on_at >= 0 && t.on_at - t.landed_at == OBSERVER_DELAY_GT );
+        check_bool( "unpowered pushed observer pulse lasts 2 gt", t.off_at >= 0 && t.off_at - t.on_at == OBSERVER_DELAY_GT );
+    }
+    {
+        const PushTrace t = push_observer( 56, REDSTONE_SOURCE_POWER );
+        check_bool( "piston pushed the powered observer", t.head_out && t.landed_at >= 0 );
+        check_bool( "powered pushed observer landed unpowered", t.landed_unpowered );
+        check_bool( "powered pushed observer fires no fresh pulse", t.on_at < 0 );
+    }
 
     return failures;
 }

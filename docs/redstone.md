@@ -463,7 +463,11 @@ stored power untouched; only `ObserverEvent` flips it.
 
 A powered observer pushed by a piston lands unpowered unless it has a
 tick pending (`piston_land_cell`) — mid-pulse observers keep their owed
-off-tick through the move.
+off-tick through the move. An observer that lands unpowered arms a pulse
+(`observer_schedule_pulse`, MC Java's landing shape update reaching its
+own facing), so it fires once 2 gt after landing — what flying machines
+rely on. The arm runs before the powered reset, so a moved powered
+observer just turns off without a fresh pulse (Java; Bedrock differs).
 
 ## Unload/load persistence
 
