@@ -1,4 +1,5 @@
 #include "common/repeater.hpp"
+#include "common/observer.hpp"
 #include "common/world.hpp"
 #include "common/constants_redstone.hpp"
 #include "common/block_update_events/BlockNextToChangeEvent.hpp"
@@ -61,8 +62,8 @@ bool repeater_input_powered( World &world, const glm::ivec3 &pos, const BlockSta
     if ( back_def->is_redstone_dust ) {
         return back.current_redstone_power > 0 && dust_points_toward( back.display_id, out_dir );
     }
-    if ( back_def->is_repeater ) {
-        return repeater_points_into( back, back_pos, pos );
+    if ( back_def->is_repeater || back_def->is_observer ) {
+        return diode_points_into( back, back_pos, pos );
     }
     if ( back_def->initial_redstone_power > 0 ) {
         return true;

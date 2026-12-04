@@ -12660,7 +12660,11 @@ block_definitions[ 829 ].textures[ FACE_FRONT ] = TEX_OBSERVER_BACK;
 block_definitions[ 829 ].textures[ FACE_LEFT ] = TEX_OBSERVER_SIDE;
 block_definitions[ 829 ].textures[ FACE_BACK ] = TEX_OBSERVER_FRONT;
 block_definitions[ 829 ].icon_texture = TEX_OBSERVER_TOP;
+block_definitions[ 829 ].connects_to_redstone_dust = true;
+block_definitions[ 829 ].icon_is_isometric = true;
+block_definitions[ 829 ].is_observer = true;
 block_definitions[ 829 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 829 ].rotate_on_placement = true;
 
 // OBSIDIAN (830)
 block_definitions[ 830 ].textures[ FACE_TOP ] = TEX_OBSIDIAN;

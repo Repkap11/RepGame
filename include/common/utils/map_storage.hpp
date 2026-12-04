@@ -95,11 +95,13 @@ struct __attribute__( ( packed ) ) VehicleFileRecord {
 #define TIMER_EVENT_DOOR 2
 #define TIMER_EVENT_PRESSURE_PLATE 3
 #define TIMER_EVENT_BLOCK_WRITE 4
+#define TIMER_EVENT_OBSERVER 5
 
 // Per-chunk timer-event save record (persist_timers/load_timers): one
 // in-flight redstone-clock event whose timing is not rederivable from cell
 // state — a repeater pulse mid-delay, a button's pending release, a door
-// power sync, a plate recheck chain, or a delayed mechanism write
+// power sync, a plate recheck chain, an observer pulse mid-flight, or a
+// delayed mechanism write
 // (torch inversion, repeater on/off). Packed on disk with the shared-prefix
 // read convention like the other sidecars. remaining_gt is the redstone
 // game ticks left at capture time; re-scheduling adds it to the load-time

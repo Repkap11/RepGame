@@ -35,10 +35,12 @@
 #include "common/block_update_events/BlockNextToChangeEvent.hpp"
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
 #include "common/block_update_events/RepeaterEvent.hpp"
+#include "common/block_update_events/ObserverEvent.hpp"
 #include "common/block_update_events/DoorEvent.hpp"
 #include "common/block_update_events/PressurePlateEvent.hpp"
 #include "common/block_update_events/schedule.hpp"
 #include "common/constants_redstone.hpp"
+#include "common/observer.hpp"
 #include "common/game/game_state.hpp"
 #include "common/multiplayer.hpp"
 #include "common/sim_authority.hpp"
@@ -61,7 +63,7 @@ static bool cell_revival_gate( const BlockState &cell ) {
     if ( cell.id == LAST_BLOCK_ID ) {
         return false;
     }
-    return block_definition_get_definition( cell.id )->is_repeater;
+    return block_definition_get_definition( cell.id )->is_repeater || block_definition_get_definition( cell.id )->is_observer;
 }
 
 // A gate is only re-evaluated when every input it could read is loaded:
@@ -97,6 +99,10 @@ void redstone_restore_timer( RepGameState &state, const TimerFileRecord &record 
     case TIMER_EVENT_BLOCK_WRITE:
         schedule_redstone_update<PlayerBlockPlacedEvent>( state, record.remaining_gt, pos, record.state, record.state_update != 0,
                                                           static_cast<BreakDrops>( record.drops ), static_cast<BreakDebris>( record.debris ) );
+        break;
+    case TIMER_EVENT_OBSERVER:
+        state.pending_observer_ticks.insert( pos );
+        schedule_redstone_update<ObserverEvent>( state, record.remaining_gt, pos );
         break;
     }
 }
@@ -341,6 +347,13 @@ static void redstone_revival_tick( RepGameState &state ) {
             const BlockState next = recompute_cell_redstone_state( state.world, pos, cell );
             if ( !BlockStates_equal( next, cell ) ) {
                 schedule_redstone_update<PlayerBlockPlacedEvent>( state, REDSTONE_TORCH_DELAY_GT, pos, next, true );
+            }
+        } else if ( block_definition_get_definition( cell.id )->is_observer ) {
+            // Observer: a powered cell with no pending tick owed its
+            // off-half of the pulse — re-arm it. An unpowered observer
+            // waits for the next watched change like any fresh cell.
+            if ( cell.current_redstone_power > 0 && state.pending_observer_ticks.insert( pos ).second ) {
+                schedule_redstone_update<ObserverEvent>( state, OBSERVER_DELAY_GT, pos );
             }
         } else {
             // Repeater: re-check input vs output; the scheduler dedupes

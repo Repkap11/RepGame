@@ -77,7 +77,7 @@ BOOL_FIELDS = {
     "collides_with_player", "breaks_in_liquid", "waterloggable",
     "affected_by_redstone_power", "transmits_redstone_power", "can_be_placed_in",
     "connects_to_redstone_dust", "is_redstone_dust", "is_torch", "is_repeater",
-    "is_button", "is_lever",
+    "is_button", "is_lever", "is_observer",
     "is_pressure_plate", "is_redstone_mechanism", "is_piston", "is_sticky_piston",
     "is_piston_head", "is_tnt", "is_inverse_tnt", "piston_immovable",
     "is_fence", "is_fence_gate", "is_wall", "is_bars", "falls_with_gravity", "spine_shell",
@@ -1196,17 +1196,22 @@ def postprocess_tile(img, name, meta, src):
         # side profile on the left flank (its u runs opposite the right
         # face's) or a top tile authored with its length axis on u when the
         # top face samples u along x. "x"/"y" mirror, "transpose" swaps the
-        # axes, "180" rotates half a turn; the names describe the sampled
+        # axes, "180" rotates half a turn, "90"/"270" rotate a quarter
+        # turn; the names describe the sampled
         # result, which coincides with the same-named PIL op here because
         # the GL upload's X mirror cancels itself out for x, and
         # y/transpose/180 are unaffected by it (x-mirror + y-mirror is a
-        # half turn in either space).
+        # half turn in either space). For the quarter turns the mirror
+        # swaps the sampled sense — check which of "90"/"270" looks right
+        # in a capture rather than reasoning it in advance.
         ops = {"x": Image.Transpose.FLIP_LEFT_RIGHT,
                "y": Image.Transpose.FLIP_TOP_BOTTOM,
                "transpose": Image.Transpose.TRANSPOSE,
+               "90": Image.Transpose.ROTATE_90,
+               "270": Image.Transpose.ROTATE_270,
                "180": Image.Transpose.ROTATE_180}
         if flip not in ops:
-            fail("texture %r: flip must be x, y, transpose or 180" % name)
+            fail("texture %r: flip must be x, y, transpose, 90, 270 or 180" % name)
         img = img.transpose(ops[flip])
     return img
 

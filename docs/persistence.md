@@ -291,7 +291,8 @@ drops, debris, pad[3]; BlockState state }` — one in-flight redstone-clock
 event whose timing is not rederivable from cell state: a repeater pulse
 mid-delay (`TIMER_EVENT_REPEATER`), a door power sync
 (`TIMER_EVENT_DOOR`), a plate recheck chain
-(`TIMER_EVENT_PRESSURE_PLATE`) or a delayed mechanism write
+(`TIMER_EVENT_PRESSURE_PLATE`), an observer pulse mid-flight
+(`TIMER_EVENT_OBSERVER`) or a delayed mechanism write
 (`TIMER_EVENT_BLOCK_WRITE` — torch inversion, repeater on/off, button
 releases; only these carry the `state`/drops/debris payload). The type
 tags are append-only. `remaining_gt` is redstone game ticks left at

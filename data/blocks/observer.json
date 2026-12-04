@@ -1,6 +1,10 @@
 {
+ "connects_to_redstone_dust": true,
+ "icon_is_isometric": true,
  "id": 829,
+ "is_observer": true,
  "name": "OBSERVER",
+ "rotate_on_placement": true,
  "textures": {
   "back": "observer_front",
   "bottom": "observer_top",

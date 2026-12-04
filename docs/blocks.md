@@ -93,7 +93,9 @@ repo-authored 16x16 tiles; `data/textures.json` carries per-texture metadata:
 - `random_rotate` — tile participates in per-block random rotation. Used by
   dirt, grass top, snow and all leaf tiles.
 - `flip` — whole-tile transform applied last: `"x"` mirrors left-right,
-  `"y"` flips top-bottom, `"transpose"` swaps the axes, `"180"` rotates a
+  `"y"` flips top-bottom, `"transpose"` swaps the axes, `"90"`/`"270"`
+  rotate a quarter turn (the vertical observer lateral tiles use them),
+  `"180"` rotates a
   half turn (the repeater top tiles use it — Bedrock's groove runs toward
   the fixed-torch end while ours must run under the movable torch). Use
   when a face's

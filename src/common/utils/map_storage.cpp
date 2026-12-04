@@ -1556,7 +1556,7 @@ int MapStorage::load_timers( const glm::ivec3 &chunk_offset, std::vector<TimerFi
         TimerFileRecord timer = { };
         const size_t prefix = sizeof( TimerFileRecord ) <= (size_t)record_size ? sizeof( TimerFileRecord ) : (size_t)record_size;
         memcpy( &timer, record, prefix );
-        if ( timer.type < TIMER_EVENT_REPEATER || timer.type > TIMER_EVENT_BLOCK_WRITE || timer.remaining_gt < 0 ) {
+        if ( timer.type < TIMER_EVENT_REPEATER || timer.type > TIMER_EVENT_OBSERVER || timer.remaining_gt < 0 ) {
             continue;
         }
         out.push_back( timer );

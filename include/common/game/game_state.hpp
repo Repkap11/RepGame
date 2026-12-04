@@ -109,6 +109,10 @@ struct RepGameState {
     // re-arms itself for pulse extension), erased when the event fires.
     // At most one pending tick per repeater.
     std::unordered_set<glm::ivec3> pending_repeater_ticks;
+    // Observer cells with an ObserverEvent queued: added when a watched
+    // cell changes (observer_notify_change) or the event re-arms itself
+    // for the off-half of the pulse, erased when the event fires.
+    std::unordered_set<glm::ivec3> pending_observer_ticks;
     // Cells written since the last drain-end redstone settle: added by
     // queue_neighbor_block_updates (every power-affecting write funnels
     // through it), consumed by redstone_settle at the end of

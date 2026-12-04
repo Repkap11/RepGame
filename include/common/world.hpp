@@ -41,6 +41,7 @@ class World {
     friend int test_redstone_revival_stable( );
     friend int test_redstone_revival_frontier( );
     friend int test_timer_sidecar( );
+    friend int test_observer_timer_sidecar( );
     friend int test_sim_authority( );
     // Portal travel's readiness gate (portal_travel.cpp) — needs the
     // private ChunkLoader handle for the active-window/live-chunk check.
@@ -115,6 +116,10 @@ class World {
     void grass_random_tick( RepGameState &state, const glm::ivec3 &world_pos, const BlockState &cell );
 
   public:
+    // Crop random tick: advances one stage of the cell's crop_next chain
+    // in place — a natural write that notifies watching observers itself
+    // (the neighbour queue stays out of random ticks).
+    void crop_random_tick( RepGameState &state, const glm::ivec3 &world_pos, const BlockState &cell );
     // Drains redstone_revival_pending: re-converges redstone in chunks
     // finalized since the last drain and restores their timer events
     // (redstone_persist). Runs at the top of repgame_drain_block_updates.

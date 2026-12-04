@@ -125,6 +125,14 @@ void piston_land_cell( RepGameState &state, const glm::ivec3 &pos ) {
     // is picked up here instead (also covers the fallback landing path).
     {
         const BlockState settled = world.get_loaded_block( pos );
+        // MC: a powered observer landing from a piston move with no pulse
+        // pending turns off — the move consumed its trigger.
+        if ( settled.id != LAST_BLOCK_ID && block_definition_get_definition( settled.id )->is_observer &&
+             settled.current_redstone_power > 0 && state.pending_observer_ticks.find( pos ) == state.pending_observer_ticks.end( ) ) {
+            BlockState unpowered = settled;
+            unpowered.current_redstone_power = 0;
+            world.set_loaded_block( pos, unpowered );
+        }
         if ( settled.id != LAST_BLOCK_ID && block_definition_get_definition( settled.id )->is_piston ) {
             const int power = mechanism_direct_power( world, pos );
             if ( power != settled.current_redstone_power ) {

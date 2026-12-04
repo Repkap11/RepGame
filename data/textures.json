@@ -2532,13 +2532,27 @@
   "observer_back": {
     "source": "textures/blocks/observer_back"
   },
+  "observer_back_lit": {
+    "keep": true,
+    "source": "textures/blocks/observer_back_lit"
+  },
   "observer_front": {
     "source": "textures/blocks/observer_front"
   },
   "observer_side": {
     "source": "textures/blocks/observer_side"
   },
+  "observer_side_vert": {
+    "flip": "90",
+    "keep": true,
+    "source": "textures/blocks/observer_side"
+  },
   "observer_top": {
+    "source": "textures/blocks/observer_top"
+  },
+  "observer_top_vert": {
+    "flip": "90",
+    "keep": true,
     "source": "textures/blocks/observer_top"
   },
   "obsidian": {

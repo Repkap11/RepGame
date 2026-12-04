@@ -189,9 +189,10 @@ unsigned char RepGame::getPlacedRotation( const BlockID blockID ) const {
             rotation = static_cast<unsigned char>( x_axis ? LEVER_ROT_CEILING_X : LEVER_ROT_CEILING );
         }
     }
-    // Pistons can also face up/down: the head points at the player, so looking
-    // steeply down places an upward-facing piston, steeply up a downward one.
-    if ( block->is_piston ) {
+    // Pistons and observers can also face up/down: the head/output points
+    // at the player, so looking steeply down places an upward-facing
+    // block, steeply up a downward one.
+    if ( block->is_piston || block->is_observer ) {
         if ( globalGameState.camera.angle_V > 60 ) {
             rotation = PISTON_ROTATE_UP;
         } else if ( globalGameState.camera.angle_V < -60 ) {

@@ -16,6 +16,7 @@
 #include "common/sim_authority.hpp"
 #include "common/rail.hpp"
 #include "common/repeater.hpp"
+#include "common/observer.hpp"
 #include "common/constants_redstone.hpp"
 
 BlockNextToChangeEvent::BlockNextToChangeEvent( long tick_number, const glm::ivec3 &pos, const glm::ivec3 &offset ) : BlockUpdateEvent( tick_number ), block_pos( pos + offset ), affecting_block_pos( pos ) {
@@ -106,11 +107,11 @@ static int dust_adjacent_source_power( World &world, const glm::ivec3 &pos ) {
         if ( neighbor_block->is_redstone_dust ) {
             continue;
         }
-        // A repeater feeds dust only through its output cell — before the
-        // generic power <= 1 read, because a powered repeater stores 15 and
-        // would otherwise feed dust from every side.
-        if ( neighbor_block->is_repeater ) {
-            if ( repeater_points_into( neighbor, pos + dir, pos ) && neighbor.current_redstone_power > max ) {
+        // A diode (repeater, observer) feeds dust only through its output
+        // cell — before the generic power <= 1 read, because a powered
+        // diode stores 15 and would otherwise feed dust from every side.
+        if ( neighbor_block->is_repeater || neighbor_block->is_observer ) {
+            if ( diode_points_into( neighbor, pos + dir, pos ) && neighbor.current_redstone_power > max ) {
                 max = neighbor.current_redstone_power;
             }
             continue;
@@ -555,8 +556,9 @@ static int block_neighbor_power( World &world, const glm::ivec3 &pos, bool soft_
                 new_power = REDSTONE_TORCH_POWER;
             }
         }
-        // A powered repeater strongly powers only the cell it points into.
-        if ( neighbor_block->is_repeater && repeater_points_into( neighbor, pos + dir, pos ) && REDSTONE_TORCH_POWER > new_power ) {
+        // A powered diode (repeater, observer) strongly powers only the
+        // cell it points into.
+        if ( ( neighbor_block->is_repeater || neighbor_block->is_observer ) && diode_points_into( neighbor, pos + dir, pos ) && REDSTONE_TORCH_POWER > new_power ) {
             new_power = REDSTONE_SOURCE_POWER;
         }
     }
@@ -632,14 +634,19 @@ int mechanism_direct_power( World &world, const glm::ivec3 &pos ) {
 
 // Whether dust draws a connection to a same-y neighbour: the generic
 // connects_to_redstone_dust flag, restricted for repeaters to the two
-// cells on their facing axis (x_axis = the dust-side direction is +x).
-// Repeater facing bit 0 selects the axis: rotations 0/2 lie on z, 1/3 on x.
-static bool dust_connects_side( const Block *neighbor_def, const BlockState &neighbor, bool x_axis ) {
+// cells on their facing axis and for observers to their single output
+// cell (the back). Repeater facing bit 0 selects the axis: rotations 0/2
+// lie on z, 1/3 on x.
+static bool dust_connects_side( const Block *neighbor_def, const BlockState &neighbor, const glm::ivec3 &neighbor_pos, const glm::ivec3 &dust_pos ) {
     if ( !neighbor_def->connects_to_redstone_dust ) {
         return false;
     }
     if ( neighbor_def->is_repeater ) {
+        const bool x_axis = ( dust_pos - neighbor_pos ).x != 0;
         return ( neighbor.rotation & 1 ) == ( x_axis ? 1 : 0 );
+    }
+    if ( neighbor_def->is_observer ) {
+        return neighbor_pos + observer_output_dir( neighbor.rotation ) == dust_pos;
     }
     return true;
 }
@@ -666,10 +673,10 @@ BlockState recompute_cell_redstone_state( World &world, const glm::ivec3 &affect
             if ( connects_left_id == LAST_BLOCK_ID || connects_right_id == LAST_BLOCK_ID || connects_front_id == LAST_BLOCK_ID || connects_back_id == LAST_BLOCK_ID ) {
                 pr_debug( "Not ready" );
             } else {
-                bool connects_left = dust_connects_side( NEXT_TO_BLOCK( 1, 0, 0 ), NEXT_TO_STATE( 1, 0, 0 ), true );
-                bool connects_right = dust_connects_side( NEXT_TO_BLOCK( -1, 0, 0 ), NEXT_TO_STATE( -1, 0, 0 ), true );
-                bool connects_front = dust_connects_side( NEXT_TO_BLOCK( 0, 0, 1 ), NEXT_TO_STATE( 0, 0, 1 ), false );
-                bool connects_back = dust_connects_side( NEXT_TO_BLOCK( 0, 0, -1 ), NEXT_TO_STATE( 0, 0, -1 ), false );
+                bool connects_left = dust_connects_side( NEXT_TO_BLOCK( 1, 0, 0 ), NEXT_TO_STATE( 1, 0, 0 ), affecting_block_pos + glm::ivec3( 1, 0, 0 ), affecting_block_pos );
+                bool connects_right = dust_connects_side( NEXT_TO_BLOCK( -1, 0, 0 ), NEXT_TO_STATE( -1, 0, 0 ), affecting_block_pos + glm::ivec3( -1, 0, 0 ), affecting_block_pos );
+                bool connects_front = dust_connects_side( NEXT_TO_BLOCK( 0, 0, 1 ), NEXT_TO_STATE( 0, 0, 1 ), affecting_block_pos + glm::ivec3( 0, 0, 1 ), affecting_block_pos );
+                bool connects_back = dust_connects_side( NEXT_TO_BLOCK( 0, 0, -1 ), NEXT_TO_STATE( 0, 0, -1 ), affecting_block_pos + glm::ivec3( 0, 0, -1 ), affecting_block_pos );
 
                 // Vertical diagonal connections are gated by the corner cell
                 // between the two dusts. The edge to pos+dir+up exists iff
@@ -779,17 +786,25 @@ BlockState recompute_cell_redstone_state( World &world, const glm::ivec3 &affect
                 attach_pos.z += 1;
             }
             BlockState attach_state = world.get_loaded_block( attach_pos );
-            // Any power (> 0) to the attachment block turns the torch off: hard power (> 1) from a
-            // torch/redstone block, or soft power (1) from dust pointing into the block.
-            new_power = attach_state.current_redstone_power > 0 ? 0 : REDSTONE_TORCH_POWER;
+            const Block *attach_def = attach_state.id == LAST_BLOCK_ID ? nullptr : block_definition_get_definition( attach_state.id );
+            if ( attach_def != nullptr && attach_def->is_observer ) {
+                // An observer's stored power reaches only its output cell:
+                // a torch mounted on that back face turns off while a side
+                // torch stays lit — matching the directional emit.
+                new_power = observer_points_into( attach_state, attach_pos, affecting_block_pos ) ? 0 : REDSTONE_TORCH_POWER;
+            } else {
+                // Any power (> 0) to the attachment block turns the torch off: hard power (> 1) from a
+                // torch/redstone block, or soft power (1) from dust pointing into the block.
+                new_power = attach_state.current_redstone_power > 0 ? 0 : REDSTONE_TORCH_POWER;
+            }
         } else if ( affecting_block->is_button || affecting_block->is_pressure_plate || affecting_block->is_lever ) {
             // Buttons, pressure plates and levers own their power through
             // their press/toggle state — neighboring redstone can't
             // change it.
             new_power = affecting_block_state.current_redstone_power;
-        } else if ( affecting_block->is_repeater ) {
-            // Repeaters own their power too: only RepeaterEvent flips it,
-            // after the cell's delay.
+        } else if ( affecting_block->is_repeater || affecting_block->is_observer ) {
+            // Repeaters and observers own their power too: only their
+            // scheduled event flips it, after the cell's delay.
             new_power = affecting_block_state.current_redstone_power;
         } else if ( affecting_block->transmits_redstone_power ) {
             // Dust: power = strongest source reachable through the dust

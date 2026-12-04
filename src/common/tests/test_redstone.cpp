@@ -4,6 +4,7 @@
 #include "common/block_update_events/PressurePlateEvent.hpp"
 #include "common/block_update_events/PistonEvent.hpp"
 #include "common/piston_push.hpp"
+#include "common/observer.hpp"
 #include "common/repeater.hpp"
 #include "common/chunk_dimensions.hpp"
 #include "common/constants_player.hpp"
@@ -2018,6 +2019,245 @@ int test_piston_sticky( ) {
     failures += check_id( world, "sticky: slime beside base unmoved", glm::ivec3( 31, 12, 20 ), SLIME );
     failures += check_id( world, "sticky: base-adjacent head extended", glm::ivec3( 30, 12, 21 ), PISTON_ARM_COLLISION );
     check_bool( "sticky: base-adjacent settled clean", moving_count( ) == 0 && gs.piston_moves.empty( ) );
+
+    return failures;
+}
+
+// Observer (id 829): the piston rotation encoding, the 2 gt on / 2 gt off
+// pulse out the back, the directional output (only the back cell is fed),
+// watched-cell change detection — including the settle-driven writes and
+// the natural writes that skip the neighbour queue — the two-observer
+// clock, vertical facings, and the powered-observer piston landing.
+int test_observer( ) {
+    if ( block_definitions == nullptr ) {
+        block_definitions_initilize_definitions( nullptr );
+    }
+    int failures = 0;
+    auto check_bool = [ & ]( const char *name, bool cond ) {
+        pr_test( "  %-55s %s", name, cond ? "PASS" : "FAIL" );
+        if ( !cond ) {
+            failures++;
+        }
+    };
+
+    // --- encoding ---------------------------------------------------------
+    bool dirs_ok = true;
+    for ( int r = 0; r < 6; r++ ) {
+        dirs_ok &= observer_output_dir( r ) == piston_facing_dir( r );
+    }
+    check_bool( "output dir == piston facing for rots 0-5", dirs_ok );
+    check_bool( "watched cell is opposite the output",
+                observer_front_pos( glm::ivec3( 1, 2, 3 ), { OBSERVER, 0, 0, OBSERVER, 0 } ) == glm::ivec3( 1, 2, 2 ) &&
+                    observer_front_pos( glm::ivec3( 1, 2, 3 ), { OBSERVER, PISTON_ROTATE_UP, 0, OBSERVER, 0 } ) == glm::ivec3( 1, 1, 3 ) );
+
+    RepGameState &gs = *new RepGameState( ); // leaked on purpose — see test_redstone
+    gs.tick_number = 0;
+    gs.camera.pos = glm::dvec3( 0, 0, 0 );
+    test_setup_world( gs.world );
+    World &world = gs.world;
+    const BlockState stone = { STONE, 0, 0, STONE, 0 };
+    for ( int x = 0; x < 62; x++ ) {
+        for ( int z = 0; z < 62; z++ ) {
+            world.set_loaded_block( glm::ivec3( x, 10, z ), stone );
+        }
+    }
+    auto place = [ & ]( const glm::ivec3 &pos, const BlockState &block_state ) {
+        gs.blockUpdateQueue.addBlockUpdate<PlayerBlockPlacedEvent>( gs.tick_number, pos, block_state, false );
+    };
+    const BlockState obs_z = { OBSERVER, 0, 0, OBSERVER, 0 }; // outputs +z, watches z-1
+
+    // --- pulse timing -----------------------------------------------------
+    // [watched stone] observer dust lamp; breaking the stone pulses the
+    // observer for [T+2, T+4) out the +z back.
+    const glm::ivec3 watched( 4, 11, 4 ), obs( 4, 11, 5 ), out_dust( 4, 11, 6 ), out_lamp( 4, 11, 7 );
+    place( watched, stone );
+    place( obs, obs_z );
+    place( out_dust, { REDSTONE_WIRE_CROSS, 0, 0, REDSTONE_WIRE_CROSS, 0 } );
+    place( out_lamp, { REDSTONE_LAMP, 0, 0, REDSTONE_LAMP, 0 } );
+    place( glm::ivec3( 5, 11, 5 ), { REDSTONE_WIRE_CROSS, 0, 0, REDSTONE_WIRE_CROSS, 0 } ); // dust beside
+    place( glm::ivec3( 4, 11, 3 ), { REDSTONE_WIRE_CROSS, 0, 0, REDSTONE_WIRE_CROSS, 0 } ); // dust in front
+    test_run_redstone_ticks( gs, 4 );
+    check_bool( "placing an observer doesn't pulse it", world.get_loaded_block( obs ).current_redstone_power == 0 );
+    check_bool( "dust behind an unpowered observer is dark", world.get_loaded_block( out_dust ).current_redstone_power == 0 );
+
+    place( watched, BLOCK_STATE_AIR );
+    test_run_redstone_ticks( gs, 0 );
+    const long change_gt = redstone_tick_now( gs );
+    long on_gt = -1, off_gt = -1;
+    int dust_max = 0, lamp_max = 0;
+    bool side_powered = false;
+    for ( int i = 0; i < 10 && off_gt < 0; i++ ) {
+        test_run_redstone_ticks( gs, 1 );
+        const long now = redstone_tick_now( gs );
+        const int p = world.get_loaded_block( obs ).current_redstone_power;
+        dust_max = std::max( dust_max, world.get_loaded_block( out_dust ).current_redstone_power );
+        lamp_max = std::max( lamp_max, world.get_loaded_block( out_lamp ).current_redstone_power );
+        if ( on_gt < 0 && p > 0 ) {
+            on_gt = now;
+        }
+        if ( p > 0 ) {
+            side_powered |= world.get_loaded_block( glm::ivec3( 5, 11, 5 ) ).current_redstone_power > 0 ||
+                            world.get_loaded_block( glm::ivec3( 4, 11, 3 ) ).current_redstone_power > 0;
+        }
+        if ( on_gt >= 0 && p == 0 ) {
+            off_gt = now;
+        }
+    }
+    check_bool( "observer turns on ~2 gt after the change", on_gt >= change_gt + OBSERVER_DELAY_GT && on_gt <= change_gt + OBSERVER_DELAY_GT + 1 );
+    check_bool( "observer turns off ~2 gt later", off_gt >= on_gt + OBSERVER_DELAY_GT && off_gt <= on_gt + OBSERVER_DELAY_GT + 1 );
+    check_bool( "dust at the back reads 14 while pulsing", dust_max == 14 );
+    check_bool( "lamp behind the observer activates", lamp_max == 1 );
+    check_bool( "dust beside and in front stay dark", !side_powered );
+    check_bool( "back dust dark again after the pulse", world.get_loaded_block( out_dust ).current_redstone_power == 0 );
+    check_bool( "no observer tick left pending", gs.pending_observer_ticks.empty( ) );
+    check_bool( "dust at the back draws a z line", world.get_loaded_block( out_dust ).display_id == REDSTONE_WIRE_LINE_2 );
+    check_bool( "dust beside stays a cross", world.get_loaded_block( glm::ivec3( 5, 11, 5 ) ).display_id == REDSTONE_WIRE_CROSS );
+
+    // --- torches on the faces ----------------------------------------------
+    // obs2 outputs -x (rot 1); a torch on that back face goes out during the
+    // pulse while a torch mounted on the watched (front) face stays lit —
+    // its own placement into the watched cell is the trigger.
+    const glm::ivec3 obs2( 14, 11, 20 ), front_torch( 15, 11, 20 ), back_torch( 13, 11, 20 );
+    place( obs2, { OBSERVER, 1, 0, OBSERVER, 0 } );
+    test_run_redstone_ticks( gs, 2 );
+    place( back_torch, { REDSTONE_TORCH, 6, 0, REDSTONE_TORCH, 0 } ); // mounted on obs2's -x (output) face
+    test_run_redstone_ticks( gs, 2 );
+    place( front_torch, { REDSTONE_TORCH, 4, 0, REDSTONE_TORCH, 0 } ); // mounted on obs2's +x (watched) face
+    int front_torch_min = 15, back_torch_min = 15;
+    bool front_lit = false;
+    for ( int i = 0; i < 8; i++ ) {
+        test_run_redstone_ticks( gs, 1 );
+        const int fp = world.get_loaded_block( front_torch ).current_redstone_power;
+        front_lit |= fp > 0; // skip the placement drain: the write lands dark, the settle lights it
+        if ( front_lit ) {
+            front_torch_min = std::min( front_torch_min, fp );
+        }
+        back_torch_min = std::min( back_torch_min, world.get_loaded_block( back_torch ).current_redstone_power );
+    }
+    check_bool( "torch on the back face goes out during the pulse", back_torch_min == 0 );
+    check_bool( "torch on the front face stays lit", front_torch_min > 0 );
+
+    // --- foreign changes don't trigger --------------------------------------
+    const glm::ivec3 obs3( 20, 11, 18 );
+    place( obs3, obs_z ); // watches (20,11,17)
+    test_run_redstone_ticks( gs, 4 );
+    place( glm::ivec3( 21, 11, 18 ), stone ); // a side cell, not the watched one
+    test_run_redstone_ticks( gs, 4 );
+    check_bool( "a change at a side cell doesn't pulse", world.get_loaded_block( obs3 ).current_redstone_power == 0 );
+    check_bool( "no observer tick pending for the side change", gs.pending_observer_ticks.empty( ) );
+
+    // --- a change mid-pulse is ignored, not stacked ---------------------------
+    const glm::ivec3 obs4( 24, 11, 18 );
+    place( obs4, obs_z ); // watches (24,11,17)
+    place( glm::ivec3( 24, 11, 17 ), stone );
+    test_run_redstone_ticks( gs, 4 );
+    place( glm::ivec3( 24, 11, 17 ), BLOCK_STATE_AIR );
+    test_run_redstone_ticks( gs, 1 );
+    place( glm::ivec3( 24, 11, 17 ), stone ); // second change inside the pending window
+    int on_edges = 0;
+    bool was_on = false;
+    for ( int i = 0; i < 10; i++ ) {
+        test_run_redstone_ticks( gs, 1 );
+        const bool on = world.get_loaded_block( obs4 ).current_redstone_power > 0;
+        if ( on && !was_on ) {
+            on_edges++;
+        }
+        was_on = on;
+    }
+    check_bool( "two changes 1 gt apart give exactly one pulse", on_edges == 1 );
+
+    // --- a settle-written change is seen ---------------------------------------
+    // Observer watches a dust cell; a redstone block placed next to the dust
+    // powers it through the settle — that write is a change too.
+    const glm::ivec3 obs5( 28, 11, 18 ), sdust( 28, 11, 17 );
+    place( obs5, obs_z );
+    place( sdust, { REDSTONE_WIRE_CROSS, 0, 0, REDSTONE_WIRE_CROSS, 0 } );
+    test_run_redstone_ticks( gs, 4 );
+    place( glm::ivec3( 28, 11, 16 ), { REDSTONE_BLOCK, 0, 0, REDSTONE_BLOCK, 0 } );
+    bool settle_pulsed = false;
+    for ( int i = 0; i < 8; i++ ) {
+        test_run_redstone_ticks( gs, 1 );
+        settle_pulsed |= world.get_loaded_block( obs5 ).current_redstone_power > 0;
+    }
+    check_bool( "a settle-written change pulses the watcher", settle_pulsed );
+
+    // --- the two-observer clock --------------------------------------------------
+    const glm::ivec3 c1( 34, 11, 24 ), c2( 34, 11, 25 );
+    place( c1, { OBSERVER, 2, 0, OBSERVER, 0 } ); // outputs -z, watches +z = c2
+    place( c2, obs_z );                          // outputs +z, watches -z = c1
+    int clock_edges = 0;
+    was_on = false;
+    const long clock_t0 = redstone_tick_now( gs );
+    while ( redstone_tick_now( gs ) < clock_t0 + 40 ) {
+        test_run_redstone_ticks( gs, 1 );
+        const bool on = world.get_loaded_block( c1 ).current_redstone_power > 0;
+        if ( on && !was_on ) {
+            clock_edges++;
+        }
+        was_on = on;
+    }
+    check_bool( "observer pair clocks (>=5 on-edges in 40 gt)", clock_edges >= 5 );
+
+    // --- vertical facing -----------------------------------------------------------
+    const glm::ivec3 vobs( 40, 11, 28 ), vlamp( 40, 12, 28 ), vbelow( 40, 10, 28 );
+    place( vobs, { OBSERVER, PISTON_ROTATE_UP, 0, OBSERVER, 0 } ); // output up, watches the floor
+    place( vlamp, { REDSTONE_LAMP, 0, 0, REDSTONE_LAMP, 0 } );
+    test_run_redstone_ticks( gs, 4 );
+    place( vbelow, BLOCK_STATE_AIR ); // knock the floor out
+    bool vpulse = false;
+    int vlamp_max = 0;
+    for ( int i = 0; i < 8; i++ ) {
+        test_run_redstone_ticks( gs, 1 );
+        vpulse |= world.get_loaded_block( vobs ).current_redstone_power > 0;
+        vlamp_max = std::max( vlamp_max, world.get_loaded_block( vlamp ).current_redstone_power );
+    }
+    check_bool( "down-watching observer pulses on the change below", vpulse );
+    check_bool( "power emits upward into the lamp", vlamp_max == 1 );
+
+    // --- natural write: crop growth ---------------------------------------------------
+    const glm::ivec3 cfarm( 46, 10, 28 ), ccrop( 46, 11, 28 ), cobs( 46, 11, 27 );
+    world.set_loaded_block( cfarm, { FARMLAND, 0, 0, FARMLAND, 0 } );
+    world.set_loaded_block( ccrop, { WHEAT_0, 0, 0, WHEAT_0, 0 } );
+    place( cobs, { OBSERVER, 2, 0, OBSERVER, 0 } ); // outputs -z, watches +z = ccrop
+    test_run_redstone_ticks( gs, 4 );
+    world.crop_random_tick( gs, ccrop, world.get_loaded_block( ccrop ) );
+    check_bool( "crop grew a stage", world.get_loaded_block( ccrop ).id == WHEAT_1 );
+    bool cpulse = false;
+    for ( int i = 0; i < 8; i++ ) {
+        test_run_redstone_ticks( gs, 1 );
+        cpulse |= world.get_loaded_block( cobs ).current_redstone_power > 0;
+    }
+    check_bool( "crop growth pulses the watching observer", cpulse );
+
+    // --- render state ------------------------------------------------------------------
+    {
+        const Block *obs_def = block_definition_get_definition( OBSERVER );
+        BlockCoords coords = {};
+        const auto bake = [ & ]( const BlockState &s ) {
+            for ( int i = 0; i < NUM_FACES_IN_CUBE; i++ ) {
+                coords.face[ i ] = obs_def->textures[ i ];
+            }
+            block_adjust_coord_based_on_state( obs_def, &s, &coords );
+        };
+        bake( { OBSERVER, 0, 0, OBSERVER, 0 } );
+        check_bool( "render: rot 0 unpowered shows the dark back", coords.face[ FACE_FRONT ] == TEX_OBSERVER_BACK );
+        bake( { OBSERVER, 0, REDSTONE_SOURCE_POWER, OBSERVER, 0 } );
+        check_bool( "render: rot 0 powered shows the lit back", coords.face[ FACE_FRONT ] == TEX_OBSERVER_BACK_LIT );
+        bake( { OBSERVER, PISTON_ROTATE_UP, 0, OBSERVER, 0 } );
+        check_bool( "render: rot UP puts back on top, front on the bottom",
+                    coords.face[ FACE_TOP ] == TEX_OBSERVER_BACK && coords.face[ FACE_BOTTOM ] == TEX_OBSERVER_FRONT );
+        bake( { OBSERVER, PISTON_ROTATE_UP, REDSTONE_SOURCE_POWER, OBSERVER, 0 } );
+        check_bool( "render: rot UP powered shows lit on top", coords.face[ FACE_TOP ] == TEX_OBSERVER_BACK_LIT );
+    }
+
+    // --- a powered observer pushed by a piston lands off ---------------------------------
+    const glm::ivec3 pblock( 52, 11, 29 ), pist( 52, 11, 30 ), pobs( 52, 11, 31 ), pland( 52, 11, 32 );
+    place( pobs, { OBSERVER, 0, REDSTONE_SOURCE_POWER, OBSERVER, 0 } );
+    place( pblock, { REDSTONE_BLOCK, 0, 0, REDSTONE_BLOCK, 0 } );
+    place( pist, { PISTON, 0, 0, PISTON, 0 } );
+    test_run_redstone_ticks( gs, 10 );
+    check_bool( "piston pushed the powered observer", world.get_loaded_block( pobs ).id == PISTON_ARM_COLLISION && world.get_loaded_block( pland ).id == OBSERVER );
+    check_bool( "pushed observer landed unpowered", world.get_loaded_block( pland ).current_redstone_power == 0 );
 
     return failures;
 }

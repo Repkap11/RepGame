@@ -14,6 +14,9 @@
 // MC piston move duration: the moving_piston slide takes 2 gt (the block
 // event itself starts on the edge's game tick, so there is no extra delay).
 #define PISTON_MOVE_GT 2
+// MC observer pulse delay: a watched-cell change powers the output 2 gt
+// later, and the powered observer turns itself off 2 gt after that.
+#define OBSERVER_DELAY_GT 2
 // MC door open/close on a power edge: 1 gt.
 #define DOOR_DELAY_GT 1
 // MC button press durations: stone 1 s, wood 1.5 s.

@@ -198,6 +198,15 @@ typedef struct {
     // display_id, see common/repeater.hpp). RepeaterEvent owns the stored
     // power; dust connects only along the facing axis.
     bool is_repeater;
+    // Observers (OBSERVER): an opaque cube that watches the cell its face
+    // points at and emits a 2 gt full-power pulse out its back when that
+    // cell changes — MC's ObserverBlock. The facing is the piston rotation
+    // encoding (0-3 yaw, PISTON_ROTATE_UP/DOWN); the face texture sits in
+    // the def's back slot so piston_facing_dir(rotation) is the output
+    // direction. ObserverEvent owns the stored power; the settle and every
+    // generic power read treat it as a directional source — dust connects
+    // only at the back. See common/observer.hpp.
+    bool is_observer;
     // Fences draw as a post plus rails that connect to neighbors; gates draw
     // a closed or open multi-box model (see fence_boxes/fence_gate_boxes in
     // block.cpp). Gates store their open state in rotation bit 2

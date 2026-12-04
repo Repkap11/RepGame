@@ -15,6 +15,7 @@
 #include "common/block_update_events/PistonEvent.hpp"
 #include "common/chunk_dimensions.hpp"
 #include "common/sim_authority.hpp"
+#include "common/observer.hpp"
 
 #include <assert.h>
 #include <stdio.h>
@@ -57,7 +58,11 @@ void World::grass_random_tick( RepGameState &state, const glm::ivec3 &world_pos,
         next.id = DIRT;
         next.display_id = DIRT;
         next.rotation = BLOCK_ROTATE_0;
-        sim_write_block( state, world_pos, next, SimWrite::Owner, NET_BU_FLAG_NO_DEBRIS, WriteKind::Natural );
+        // Natural writes skip the neighbour queue, so notify watching
+        // observers explicitly (only when the write landed).
+        if ( sim_write_block( state, world_pos, next, SimWrite::Owner, NET_BU_FLAG_NO_DEBRIS, WriteKind::Natural ) ) {
+            observer_notify_change( state, world_pos );
+        }
         return;
     }
     this->random_tick_state ^= this->random_tick_state << 13;
@@ -86,8 +91,11 @@ void World::grass_random_tick( RepGameState &state, const glm::ivec3 &world_pos,
         next.rotation = BLOCK_ROTATE_0;
         // The spread target can sit in a neighbouring chunk this client
         // doesn't own — Owner gating skips it (the target's owner spreads
-        // its own cells there).
-        sim_write_block( state, target, next, SimWrite::Owner, NET_BU_FLAG_NO_DEBRIS, WriteKind::Natural );
+        // its own cells there). Only a landed write is a change an
+        // observer can see.
+        if ( sim_write_block( state, target, next, SimWrite::Owner, NET_BU_FLAG_NO_DEBRIS, WriteKind::Natural ) ) {
+            observer_notify_change( state, target );
+        }
     }
 }
 
@@ -113,6 +121,20 @@ void World::grass_random_tick( RepGameState &state, const glm::ivec3 &world_pos,
 // A shoot's growth tick pops a small column instead of one segment, so a
 // planted bamboo reads as a plant right away.
 #define BAMBOO_SAPLING_SEGMENTS 3
+
+void World::crop_random_tick( RepGameState &state, const glm::ivec3 &world_pos, const BlockState &cell ) {
+    const Block *cell_def = block_definition_get_definition( cell.id );
+    BlockState next = cell;
+    next.id = cell_def->crop_next;
+    next.display_id = cell_def->crop_next;
+    next.rotation = BLOCK_ROTATE_0;
+    // The natural write skips the neighbour queue — notify watching
+    // observers directly (the crop-farm use case). Only a landed write is
+    // a change an observer can see.
+    if ( sim_write_block( state, world_pos, next, SimWrite::Owner, NET_BU_FLAG_NO_DEBRIS, WriteKind::Natural ) ) {
+        observer_notify_change( state, world_pos );
+    }
+}
 
 void World::process_random_ticks( RepGameState &state ) {
     const glm::ivec3 center_chunk( static_cast<int>( floor( state.camera.pos.x / CHUNK_SIZE_X ) ),
@@ -202,11 +224,7 @@ void World::process_random_ticks( RepGameState &state ) {
                 if ( this->random_tick_state % CROP_GROW_CHANCE_DEN != 0 ) {
                     continue;
                 }
-                BlockState next = cell;
-                next.id = cell_def->crop_next;
-                next.display_id = cell_def->crop_next;
-                next.rotation = BLOCK_ROTATE_0;
-                sim_write_block( state, world_pos, next, SimWrite::Owner, NET_BU_FLAG_NO_DEBRIS, WriteKind::Natural );
+                this->crop_random_tick( state, world_pos, cell );
                 continue;
             }
             if ( this->random_tick_state % SAPLING_GROW_CHANCE_DEN >= SAPLING_GROW_CHANCE_NUM ) {

@@ -1223,6 +1223,41 @@ void block_adjust_coord_based_on_state( const Block *block, const BlockState *bl
         }
     }
 
+    if ( block->is_observer ) {
+        // The output tile lives in the def's FRONT slot (it faces the
+        // player at placement, and piston_facing_dir(rotation) is the
+        // output direction); powered swaps it for the lit variant.
+        // Vertical rotations get no shader-side x-tilt — only the yaw in
+        // rotation & 3 (rot UP → 0, rot DOWN → 1) — so the face
+        // permutation is baked here: the output face lands on TOP/BOTTOM,
+        // the watch face opposite, and the laterals carry rotated top/side
+        // variants with their arrows running along the facing axis, like
+        // MC's x-rotated model. The shader still yaws the lateral slots by
+        // that residual rotation, so each tile goes into the slot the
+        // face-shift lands on its intended world face.
+        const unsigned char rot = blockState->rotation;
+        const TextureID output = blockState->current_redstone_power > 0 ? TEX_OBSERVER_BACK_LIT : TEX_OBSERVER_BACK;
+        if ( rot == PISTON_ROTATE_UP || rot == PISTON_ROTATE_DOWN ) {
+            const int out_slot = rot == PISTON_ROTATE_UP ? FACE_TOP : FACE_BOTTOM;
+            blockCoord->face[ out_slot ] = output;
+            blockCoord->face[ OPPOSITE_FACE[ out_slot ] ] = TEX_OBSERVER_FRONT;
+            const int yaw = rot & 3;
+            int front_slot = FACE_FRONT, back_slot = FACE_BACK, right_slot = FACE_RIGHT, left_slot = FACE_LEFT;
+            for ( int i = 0; i < yaw; i++ ) {
+                front_slot = FACE_ROTATE_90[ front_slot ];
+                back_slot = FACE_ROTATE_90[ back_slot ];
+                right_slot = FACE_ROTATE_90[ right_slot ];
+                left_slot = FACE_ROTATE_90[ left_slot ];
+            }
+            blockCoord->face[ front_slot ] = TEX_OBSERVER_TOP_VERT;
+            blockCoord->face[ back_slot ] = TEX_OBSERVER_TOP_VERT;
+            blockCoord->face[ right_slot ] = TEX_OBSERVER_SIDE_VERT;
+            blockCoord->face[ left_slot ] = TEX_OBSERVER_SIDE_VERT;
+        } else {
+            blockCoord->face[ FACE_FRONT ] = output;
+        }
+    }
+
     if ( block->is_piston_head ) {
         // The plate's rim faces are 4px strips sampling only the tile's outer
         // quarter: rims thin in u see columns 0-3, rims thin in v see rows

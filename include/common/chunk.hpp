@@ -371,6 +371,7 @@ class Chunk {
     friend int test_redstone_revival( );
     friend int test_redstone_revival_stable( );
     friend int test_timer_sidecar( );
+    friend int test_observer_timer_sidecar( );
     friend int test_chunk_edits( );
     friend int test_async_remesh( );
     friend int test_chunk_diff_gate( );

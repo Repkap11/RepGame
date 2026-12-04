@@ -5,6 +5,7 @@
 
 #include "test_util.hpp"
 #include "common/block_update_events/BlockNextToChangeEvent.hpp"
+#include "common/block_update_events/ObserverEvent.hpp"
 #include "common/block_update_events/RepeaterEvent.hpp"
 #include "common/block_update_events/redstone_persist.hpp"
 #include "common/block_update_events/schedule.hpp"
@@ -337,5 +338,95 @@ int test_timer_sidecar( ) {
     check_bool( "timers record consumed on restore", gs.map_storage.load_timers( glm::ivec3( 0, 0, 0 ), records ) == 0 );
     test_run_redstone_ticks( gs, 8 );
     check_bool( "repeater pulse completes after restore", world.get_loaded_block( repeater_pos ).current_redstone_power > 0 );
+    return failures;
+}
+
+// The observer pulse timer: a pending ObserverEvent survives chunk
+// unload/reload through the timers sidecar, and the revival scan turns off
+// a powered observer stranded with no pending tick.
+int test_observer_timer_sidecar( ) {
+    if ( block_definitions == nullptr ) {
+        block_definitions_initilize_definitions( nullptr );
+    }
+    int failures = 0;
+    auto check_bool = [ & ]( const char *name, bool cond ) {
+        pr_test( "  %-55s %s", name, cond ? "PASS" : "FAIL" );
+        if ( !cond ) {
+            failures++;
+        }
+    };
+    std::filesystem::remove_all( "/tmp/repgame/observer_sidecar_home" );
+    ScopedTempHome temp_home( "/tmp/repgame/observer_sidecar_home" );
+    RepGameState &gs = *new RepGameState( );
+    gs.tick_number = 0;
+    gs.camera.pos = glm::dvec3( 0, 0, 0 );
+    test_setup_world( gs.world );
+    gs.map_storage.init( "observer_sidecar_test" );
+    World &world = gs.world;
+    const BlockState stone = { STONE, 0, 0, STONE, 0 };
+    for ( int x = 0; x < 16; x++ ) {
+        for ( int z = 0; z < 16; z++ ) {
+            world.set_loaded_block( glm::ivec3( x, 10, z ), stone );
+        }
+    }
+    auto place = [ & ]( const glm::ivec3 &pos, const BlockState &block_state ) {
+        gs.blockUpdateQueue.addBlockUpdate<PlayerBlockPlacedEvent>( gs.tick_number, pos, block_state, false );
+    };
+    // watched stone -- observer(rot 0, watches z-1); breaking the stone arms
+    // the pulse OBSERVER_DELAY_GT out — pending through the unload.
+    const glm::ivec3 obs_pos( 4, 11, 5 );
+    place( glm::ivec3( 4, 11, 4 ), stone );
+    place( obs_pos, { OBSERVER, 0, 0, OBSERVER, 0 } );
+    test_run_redstone_ticks( gs, 2 );
+    place( glm::ivec3( 4, 11, 4 ), BLOCK_STATE_AIR );
+    test_run_redstone_ticks( gs, 1 );
+    check_bool( "observer tick pending before unload", gs.pending_observer_ticks.count( obs_pos ) == 1 );
+
+    Chunk *chunk = world.chunkLoader.get_chunk( glm::ivec3( 0, 0, 0 ) );
+    check_bool( "test chunk found", chunk != nullptr );
+    chunk->set_load_state( CHUNK_LOADING );
+    test_run_game_ticks( gs, 1 );
+
+    int queued_observers = 0;
+    gs.redstoneQueue.for_each_event( [ & ]( const BlockUpdateEvent *event ) {
+        TimerFileRecord scratch = { };
+        if ( event->capture_timer( scratch ) && scratch.type == TIMER_EVENT_OBSERVER ) {
+            queued_observers++;
+        }
+    } );
+    check_bool( "observer event captured out of the queue", queued_observers == 0 );
+    std::vector<TimerFileRecord> records;
+    check_bool( "timers record written", gs.map_storage.load_timers( glm::ivec3( 0, 0, 0 ), records ) == 1 );
+    bool observer_recorded = false;
+    for ( const TimerFileRecord &record : records ) {
+        if ( record.type == TIMER_EVENT_OBSERVER && record.x == obs_pos.x && record.y == obs_pos.y && record.z == obs_pos.z ) {
+            observer_recorded = true;
+        }
+    }
+    check_bool( "observer pulse in the record", observer_recorded );
+
+    // Restore: the revived ObserverEvent fires the on half of the pulse.
+    chunk->set_load_state( CHUNK_LIVE );
+    chunk->sidecars.timers_file_present = gs.map_storage.load_timers( glm::ivec3( 0, 0, 0 ), chunk->sidecars.timers ) ? 1 : 0;
+    redstone_revive_chunk( gs, *chunk );
+    bool pulse_seen = false;
+    for ( int i = 0; i < 8; i++ ) {
+        test_run_redstone_ticks( gs, 1 );
+        pulse_seen |= world.get_loaded_block( obs_pos ).current_redstone_power == REDSTONE_SOURCE_POWER;
+    }
+    check_bool( "observer pulse completes after restore", pulse_seen );
+    check_bool( "observer back off after the restored pulse", world.get_loaded_block( obs_pos ).current_redstone_power == 0 );
+
+    // Revival: a powered observer with no pending tick gets turned off.
+    const glm::ivec3 powered_pos( 8, 11, 5 );
+    place( powered_pos, { OBSERVER, 0, REDSTONE_SOURCE_POWER, OBSERVER, 0 } );
+    test_run_redstone_ticks( gs, 2 );
+    check_bool( "powered observer holds its own power", world.get_loaded_block( powered_pos ).current_redstone_power == REDSTONE_SOURCE_POWER );
+    check_bool( "powered observer has no tick pending", gs.pending_observer_ticks.empty( ) );
+    // The gate scan walks the chunk's edited bitset — the placed observer
+    // is already marked, so revive picks it up as a candidate directly.
+    redstone_revive_chunk( gs, *chunk );
+    test_run_redstone_ticks( gs, 6 );
+    check_bool( "revival turns off the stranded powered observer", world.get_loaded_block( powered_pos ).current_redstone_power == 0 );
     return failures;
 }

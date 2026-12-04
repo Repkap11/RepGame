@@ -8,6 +8,7 @@
 #include "common/block.hpp"
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
 #include "common/sim_authority.hpp"
+#include "common/observer.hpp"
 
 bool tree_spec_for_sapling( const BlockID sapling, const glm::ivec3 &pos, TreeSpec *out ) {
     // Same roll layout as the generator's sg_tree_for_cell: species is fixed
@@ -132,8 +133,12 @@ class WorldTreeTarget {
     void set_block( const glm::ivec3 &pos, const BlockState &blockState ) {
         // Structure: growth is authorised once at the sapling (random tick
         // owner-gated, bone meal intent) — the whole tree writes or none.
-        sim_write_block( state, pos, blockState, SimWrite::Structure, NET_BU_FLAG_NO_DEBRIS,
-                         this->preserve_player_edited ? WriteKind::Natural : WriteKind::Edit );
+        // Leaf cells don't queue neighbour updates (only the recorded
+        // trunk cells do), so notify watching observers directly.
+        if ( sim_write_block( state, pos, blockState, SimWrite::Structure, NET_BU_FLAG_NO_DEBRIS,
+                              this->preserve_player_edited ? WriteKind::Natural : WriteKind::Edit ) ) {
+            observer_notify_change( state, pos );
+        }
         if ( block_definition_get_definition( blockState.id )->is_log ) {
             trunk_cells.push_back( pos );
         }

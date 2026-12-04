@@ -11,6 +11,7 @@
 #include "common/block_update_events/TntExplodeEvent.hpp"
 #include "common/block_update_events/redstone_settle.hpp"
 #include "common/sim_authority.hpp"
+#include "common/observer.hpp"
 #include "common/break_drops.hpp"
 #include "common/chest.hpp"
 #include "common/constants_redstone.hpp"
@@ -48,6 +49,11 @@ void queue_neighbor_block_updates( RepGameState &state, const glm::ivec3 &pos ) 
     // wakes below keep driving support/gravity/fluid/repeater checks and
     // the torch delay path.
     redstone_note_write( state, pos );
+    // An observer watching this cell sees the change — its trigger sits
+    // here because this is the funnel every "cell changed" write passes
+    // (the few owner-side natural writes that skip this queue call
+    // observer_notify_change directly: world_ticks, tree_grow).
+    observer_notify_change( state, pos );
     glm::ivec3 offsets[ 14 ];
     const int count = redstone_wake_offsets( state.world, pos, offsets );
     for ( int i = 0; i < count; i++ ) {

@@ -105,6 +105,8 @@ Which events wait on which clock:
 | `FluidUpdateEvent` | physics | `fluid_schedule_update` |
 | `RepeaterEvent` schedule/re-arm | redstone | `2 * delay` |
 | `RepeaterEvent` on/off write | redstone | 0 |
+| `ObserverEvent` schedule/re-arm | redstone | `OBSERVER_DELAY_GT` (2) |
+| `ObserverEvent` on/off write | redstone | 0 |
 | `piston_update` on a power edge | inline | same drain |
 | `PistonEvent` landing re-check | redstone | 0 |
 | `PistonLandEvent` per moved cell | redstone | `PISTON_MOVE_GT` (2) |
@@ -143,6 +145,7 @@ The event types live in `src/common/block_update_events/`:
   rescue. The whole model lives in `docs/fluids.md`.
 - `RepeaterEvent` — delayed power re-emission for repeaters; see
   "Repeaters" below.
+- `ObserverEvent` — the observer's pulse tick; see "Observers" below.
 - `FallingBlockEvent`, `DoorEvent`, `PistonEvent`,
   `PressurePlateEvent`, `TntExplodeEvent` — mechanism-specific; below.
 
@@ -422,6 +425,43 @@ output block hard-powers it at 15, while blocks beside or behind it see
 nothing. Dust connects visually to a repeater only along its axis (in
 front or behind), so side dust stays a cross and gets no power.
 
+**Observers** (`is_observer`, `OBSERVER`) are change detectors: the
+block watches the cell its face looks at, and when that cell's contents
+change it emits a 2 gt pulse of hard power 15 out the opposite (back)
+side. Facing reuses the piston rotation encoding (0–3 yaw,
+`PISTON_ROTATE_UP`/`DOWN` for the vertical pair); `observer_output_dir`
+is `piston_facing_dir(rotation)` and the watched cell is
+`pos - output_dir` (`observer_front_pos` in `src/common/observer.cpp`).
+Observers are opaque but *not* `is_solid` — they hold no weak power and
+only ever emit their own pulse level.
+
+The trigger lives in `observer_notify_change`: every write that goes
+through `queue_neighbor_block_updates` — the funnel for place/break,
+state updates and the settle's cascade writes — wakes any face-adjacent
+observer whose watched cell is the changed one. The few natural writes
+that skip that queue call it directly (`World::crop_random_tick`,
+the grass death/spread writes in `world_ticks.cpp`,
+`WorldTreeTarget::set_block` in `tree_grow.cpp`). Arm is
+`observer_schedule_pulse`, deduped by
+`RepGameState::pending_observer_ticks`: an already-powered observer or
+one with a tick pending ignores further changes — MC's "one pulse, not
+stacked" semantics. `ObserverEvent` fires `OBSERVER_DELAY_GT` (2) after
+the change: an unpowered observer writes 15 and re-arms for another 2 gt
+(which then writes 0), so a change at T powers the output for
+[T+2, T+4). Two observers facing each other are the classic 4 gt clock.
+
+Like the repeater, the observer's power reads are one-way:
+`diode_points_into` treats it as a source only for its back cell — dust
+or a lamp beside the observer or in front of its face sees nothing, a
+torch mounted on the back face turns off during the pulse while a side
+torch stays lit, and dust connects visually only to the back (the line
+shape, side dust stays a cross). `perform_checks` leaves an observer's
+stored power untouched; only `ObserverEvent` flips it.
+
+A powered observer pushed by a piston lands unpowered unless it has a
+tick pending (`piston_land_cell`) — mid-pulse observers keep their owed
+off-tick through the move.
+
 ## Unload/load persistence
 
 Power levels live on the cells, so a reloaded chunk restores the wire
@@ -570,7 +610,11 @@ TESTS=redstone`) builds a torch/dust/piston/lamp scenario and asserts
 the MC semantics listed at the top of that file — read its header
 comment for the canonical example. `test_repeaters` (same file,
 `TESTS=repeater`) covers facing, delay cycling, pulse extension and
-hard power. `test_redstone_clock` (same file) covers the clock itself:
+hard power. `test_observer` (same file, `TESTS=observer`) covers the
+encoding, pulse timing, directional output and dust shape, torches on
+the faces, foreign/mid-pulse changes, settle-driven and natural-write
+triggers, the two-observer clock, vertical facing, render state and the
+powered-observer piston landing. `test_redstone_clock` (same file) covers the clock itself:
 the `redstone_tick_now` mapping, delay-0 and delay-n firing semantics,
 dust speed, and the torch/piston/button/plate game-tick delays.
 `test_doors` (same file), `test_lever` (same file, `TESTS=lever` —
@@ -581,6 +625,8 @@ queues. `test_redstone_persist.cpp` covers unload/load persistence:
 revival), `redstone_revival_stable` (a converged circuit is undisturbed
 and revival schedules nothing), `redstone_revival_frontier` (gates with
 an unloaded face neighbour are never re-evaluated — zero events, zero
-cell changes) and `timer_sidecar` (a repeater pulse round-trips capture → record →
-restore through a real `MapStorage`). Tests drive the clocks with `test_run_game_ticks` /
+cell changes), `timer_sidecar` (a repeater pulse round-trips capture → record →
+restore through a real `MapStorage`) and `observer_timer_sidecar`
+(an observer pulse round-trips the same path and the revival scan
+turns off a stranded powered observer). Tests drive the clocks with `test_run_game_ticks` /
 `test_run_redstone_ticks` (`src/common/tests/test_util.hpp`).

@@ -47,6 +47,7 @@ void block_definitions_initilize_definitions( Texture *texture ) {
         block->mineable = MINEABLE_NONE;
         block->connects_to_redstone_dust = false;
         block->is_redstone_dust = false;
+        block->is_observer = false;
         block->is_fence = false;
         block->is_fence_gate = false;
         block->is_wall = false;
@@ -144,9 +145,11 @@ void block_definitions_initilize_definitions( Texture *texture ) {
         // A block can hold redstone power only if it's a full opaque cube.
         // Transparent blocks (glass, leaves), non-full blocks (slabs, plates,
         // flowers), and non-colliding blocks (air, water, torches, dust) are
-        // never powered. Pistons are opaque but are excluded too — a powered
-        // piston must not transmit power to anything.
-        block->is_solid = block->collides_with_player && !block->is_seethrough && !block->non_full_size && !block->is_piston && !block->is_piston_head;
+        // never powered. Pistons and observers are opaque but are excluded
+        // too — a powered piston must not transmit power to anything, and an
+        // observer's stored power emits only through its back, which the
+        // generic power reads can't express.
+        block->is_solid = block->collides_with_player && !block->is_seethrough && !block->non_full_size && !block->is_piston && !block->is_piston_head && !block->is_observer;
         // if ( block->id == OAK_LEAVES ) {
         //     pr_debug( "Got" );
         // }

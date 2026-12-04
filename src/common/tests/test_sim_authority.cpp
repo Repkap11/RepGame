@@ -19,6 +19,8 @@
 #include "common/block_update_events/PistonEvent.hpp"
 #include "common/block_update_events/PressurePlateEvent.hpp"
 #include "common/block_update_events/TntExplodeEvent.hpp"
+#include "common/block_update_events/ObserverEvent.hpp"
+#include "common/observer.hpp"
 #include "common/block.hpp"
 #include "common/block_update_events/redstone_settle.hpp"
 #include "common/block_update_events/redstone_persist.hpp"
@@ -115,6 +117,21 @@ int test_sim_authority( ) {
         delete &gs;
     }
 
+    // --- ObserverEvent: drop releases the dedupe slot ---
+    {
+        RepGameState &gs = *new RepGameState( );
+        gs.tick_number = 0;
+        gs.camera.pos = glm::dvec3( 0, 0, 0 );
+        test_setup_world( gs.world );
+        fake_multiplayer( gs );
+        gs.redstoneQueue.addBlockUpdate<ObserverEvent>( redstone_tick_now( gs ), owned_pos );
+        gs.pending_observer_ticks.insert( owned_pos );
+        test_run_game_ticks( gs, 2 );
+        check_bool( "ObserverEvent: drop releases the dedupe slot", gs.pending_observer_ticks.empty( ) );
+        check_bool( "ObserverEvent: foreign drop counted", gs.sim_events_dropped >= 1 );
+        delete &gs;
+    }
+
     // --- scheduling helpers no-op on foreign cells ---
     {
         RepGameState &gs = *new RepGameState( );
@@ -135,6 +152,8 @@ int test_sim_authority( ) {
                         gs.pending_fluid_updates.count( foreign_pos ) == 0 );
         repeater_schedule_update( gs, foreign_pos );
         check_bool( "repeater schedule: foreign skipped", gs.pending_repeater_ticks.empty( ) );
+        observer_schedule_pulse( gs, foreign_pos );
+        check_bool( "observer schedule: foreign skipped", gs.pending_observer_ticks.empty( ) );
         delete &gs;
     }
 
