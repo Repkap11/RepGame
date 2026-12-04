@@ -54,10 +54,11 @@ bool PistonLandEvent::capture_timer( TimerFileRecord & ) const {
     return false;
 }
 
-// True if a piston can move this block (push it or, for sticky pistons, pull
-// it). Only solid blocks move; non-solids in the push path are destroyed and
-// can never be pulled back.
-static bool piston_can_move( const BlockState &block_state ) {
+// True if a piston can move this block — `extending` selects push vs pull:
+// MC's PUSH_ONLY blocks (glazed terracotta) move when pushed but are never
+// part of a pull. Only solid blocks move; non-solids in the push path are
+// destroyed and can never be pulled back.
+static bool piston_can_move( const BlockState &block_state, bool extending ) {
     if ( block_state.id == AIR || block_state.id == LAST_BLOCK_ID ) {
         return false;
     }
@@ -65,9 +66,14 @@ static bool piston_can_move( const BlockState &block_state ) {
     if ( !block->collides_with_player || block->piston_immovable || block->is_piston_head || block_state.id == MOVING_PISTON ) {
         return false;
     }
-    // A powered (extended) piston can't be moved: it would leave its head
-    // behind pointing at a cell that no longer contains the base.
-    if ( block->is_piston && block_state.current_redstone_power > 0 ) {
+    if ( !extending && block->piston_push_only ) {
+        return false;
+    }
+    // An extended piston can't be moved: it would leave its head behind
+    // pointing at a cell that no longer contains the base. MC tests the
+    // EXTENDED blockstate — a powered piston whose push was refused stayed
+    // retracted and moves fine.
+    if ( block->is_piston && block_state.piston_extended ) {
         return false;
     }
     return true;
@@ -114,6 +120,7 @@ void piston_land_cell( RepGameState &state, const glm::ivec3 &pos ) {
             // remeshes — avoids a flicker frame.
             state.world.bodies.take( it->second.body_id, nullptr );
         }
+        state.piston_landed[ pos ] = it->second.base;
         state.piston_moves.erase( it );
     } else if ( cur.id == MOVING_PISTON ) {
         // No side-table entry (crash or stale cell): land the {display_id,
@@ -142,7 +149,7 @@ void piston_land_cell( RepGameState &state, const glm::ivec3 &pos ) {
             }
         }
         if ( settled.id != LAST_BLOCK_ID && block_definition_get_definition( settled.id )->is_piston ) {
-            const int power = mechanism_direct_power( world, pos );
+            const int power = piston_activation_power( world, pos, settled );
             if ( power != settled.current_redstone_power ) {
                 BlockState repowered = settled;
                 repowered.current_redstone_power = power;
@@ -194,9 +201,13 @@ static int piston_sticky_group_of( const BlockState &s ) {
 }
 
 // a sticks to b iff either side is sticky and they are not two different
-// sticky groups (slime never sticks to honey). Air never sticks.
+// sticky groups (slime never sticks to honey). Air and PUSH_ONLY blocks
+// (glazed terracotta) never stick.
 static bool piston_can_stick( const BlockState &a, const BlockState &b ) {
     if ( a.id == AIR || b.id == AIR ) {
+        return false;
+    }
+    if ( block_definition_get_definition( a.id )->piston_push_only || block_definition_get_definition( b.id )->piston_push_only ) {
         return false;
     }
     const int ga = piston_sticky_group_of( a );
@@ -265,7 +276,7 @@ struct PistonResolver {
         if ( failed ) {
             return false;
         }
-        if ( s.id == AIR || !piston_can_move( s ) || from == base || in_push( from ) ) {
+        if ( s.id == AIR || !piston_can_move( s, extending ) || from == base || in_push( from ) ) {
             return true; // ignored
         }
         glm::ivec3 back = from;
@@ -279,7 +290,7 @@ struct PistonResolver {
             if ( failed ) {
                 return false;
             }
-            if ( !piston_can_stick( cs, ns ) || !piston_can_move( ns ) ) {
+            if ( !piston_can_stick( cs, ns ) || !piston_can_move( ns, extending ) ) {
                 break;
             }
             back = next;
@@ -322,7 +333,7 @@ struct PistonResolver {
                 out.destroy.push_back( cur );
                 return true;
             }
-            if ( !piston_can_move( cs ) ) {
+            if ( !piston_can_move( cs, extending ) ) {
                 return false;
             }
             if ( static_cast<int>( out.push.size( ) + out.destroy.size( ) ) + 1 > PISTON_PUSH_LIMIT ) {
@@ -346,9 +357,9 @@ static bool piston_resolve( World &world, const glm::ivec3 &base, const glm::ive
     if ( s.id == AIR || sb->can_be_placed_in ) {
         return true; // free start: empty structure
     }
-    if ( !piston_can_move( s ) ) {
+    if ( !piston_can_move( s, extending ) ) {
         // On extend a breakable non-solid in front is destroyed; anything
-        // else immovable (bedrock, powered piston, head, MOVING_PISTON)
+        // else immovable (bedrock, extended piston, head, MOVING_PISTON)
         // refuses the whole move.
         if ( extending && !sb->collides_with_player ) {
             out.destroy.push_back( start );
@@ -467,8 +478,6 @@ glm::ivec3 piston_break_target( RepGameState &state, const glm::ivec3 &pos ) {
 }
 
 void piston_update( RepGameState &repGameState, const glm::ivec3 &block_pos ) {
-    piston_finish_moves( repGameState, block_pos );
-
     World &world = repGameState.world;
     const BlockState base_state = world.get_loaded_block( block_pos );
     if ( base_state.id == LAST_BLOCK_ID ) {
@@ -487,13 +496,49 @@ void piston_update( RepGameState &repGameState, const glm::ivec3 &block_pos ) {
           // side-table entry was lost — the display_id fallback still names
           // the head id.
           ( head_state.id == MOVING_PISTON && block_definition_get_definition( head_state.display_id )->is_piston_head ) );
+    const bool powered = base_state.current_redstone_power > 0;
+
+    // Already consistent with the stored power — nothing to transition.
+    // Returning before piston_finish_moves keeps a spurious wake (the
+    // neighbour-update re-check, which runs piston_update on every update
+    // like MC's checkIfExtend) from landing an in-flight slide early.
+    if ( powered == head_present ) {
+        return;
+    }
+
+    // MC's block-drop (TRIGGER_DROP, and the same outcome via triggerEvent's
+    // isPushable check): power removed while this piston's own extension is
+    // still sliding into pos+2dir — the pushed blocks keep sliding to their
+    // destinations; only the arm retracts. Pull/retract moves never have a
+    // destination at pos+2dir, so a move there belonging to this base is
+    // always its extension. Detected before piston_finish_moves, which
+    // would otherwise land the whole slide.
+    const auto two_it = repGameState.piston_moves.find( head_pos + dir );
+    const auto landed_it = repGameState.piston_landed.find( head_pos + dir );
+    const bool drop = !powered && ( ( two_it != repGameState.piston_moves.end( ) && two_it->second.base == block_pos ) ||
+                                    ( landed_it != repGameState.piston_landed.end( ) && landed_it->second == block_pos ) );
+    if ( drop ) {
+        // Consume the head's own in-flight move so its queued land event
+        // can't materialize the arm — Java finalTicks the head entity, then
+        // the retract removes it. Pushed cells stay in flight and land on
+        // their scheduled PistonLandEvents.
+        const auto head_move = repGameState.piston_moves.find( head_pos );
+        if ( head_move != repGameState.piston_moves.end( ) ) {
+            if ( head_move->second.body_id != 0 ) {
+                world.bodies.take( head_move->second.body_id, nullptr );
+            }
+            repGameState.piston_moves.erase( head_move );
+        }
+    } else {
+        // A power flip mid-move lands the in-flight move first, so the new
+        // edge sees settled cells (MC's finish-on-reverse).
+        piston_finish_moves( repGameState, block_pos );
+    }
+
     const long start_gt = redstone_tick_now( repGameState );
 
-    if ( base_state.current_redstone_power > 0 ) {
-        // Powered: extend unless already extended.
-        if ( head_present ) {
-            return;
-        }
+    if ( powered ) {
+        // Powered: extend unless already extended (checked above).
         // Resolve the pushed structure: slime/honey groups stick together,
         // free cells (air or liquid) end lines, breakable non-solids are
         // destroyed. Failure (push limit, immovable, unloaded cell) leaves
@@ -528,11 +573,10 @@ void piston_update( RepGameState &repGameState, const glm::ivec3 &block_pos ) {
         audio_play_sfx_gain( "piston_out", audio_distance_gain( glm::distance( repGameState.camera.pos, glm::dvec3( block_pos ) + 0.5 ) ) );
     } else {
         // Unpowered: retract the head, and sticky pistons pull back the block
-        // that was directly in front of it. Only pull when the head was
-        // actually removed — a stale duplicate retract must not pull twice.
-        if ( !head_present ) {
-            return;
-        }
+        // that was directly in front of it (unless this is a block-drop —
+        // the still-sliding push is left to reach its destination). Only
+        // pull when the head was actually removed — a stale duplicate
+        // retract must not pull twice (head_present checked above).
         audio_play_sfx_gain( "piston_in", audio_distance_gain( glm::distance( repGameState.camera.pos, glm::dvec3( block_pos ) + 0.5 ) ) );
         // The base keeps drawing its extended model for the slide: the cell
         // becomes MOVING_PISTON carrying the retracted (power-0, extension-0)
@@ -558,7 +602,7 @@ void piston_update( RepGameState &repGameState, const glm::ivec3 &block_pos ) {
             slide_state = it != repGameState.piston_moves.end( ) ? it->second.carried : BlockState{ head_state.display_id, head_state.rotation, 0, head_state.display_id, 0 };
         }
         world.bodies.spawn_piston_mover( slide_state, head_pos, block_pos, start_gt, PISTON_MOVE_GT, piston_nb_air( slide_state ) );
-        if ( base->is_sticky_piston ) {
+        if ( base->is_sticky_piston && !drop ) {
             // Resolve the pulled structure: head_pos reads as AIR (the
             // retracting head cell) and is the destination of the block at
             // head_pos+dir, so it is never vacated. A failed pull (push

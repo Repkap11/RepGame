@@ -151,6 +151,13 @@ struct RepGameState {
         uint32_t body_id;
     };
     std::unordered_map<glm::ivec3, PistonMove> piston_moves;
+    // Cells a piston move landed on during the current drain (dst -> base),
+    // cleared at the top of repgame_drain_block_updates. A retract edge only
+    // fires in the drain-end settle — after the batched land events — so a
+    // power drop arriving exactly as the extension lands would otherwise
+    // look settled. MC evaluates the retract while the moving blocks are
+    // still extending entities, so the block-drop check must count them.
+    std::unordered_map<glm::ivec3, glm::ivec3> piston_landed;
 
     // Local player: input, camera, block interaction, and the player's own
     // inventories (persisted in player.dat; the panels in `ui` render them).
