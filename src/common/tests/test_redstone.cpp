@@ -2071,6 +2071,241 @@ int test_piston_sticky( ) {
     return failures;
 }
 
+// Java-fidelity piston behaviours: quasi-connectivity (power through the cell
+// above the base) held latched as a BUD until a face-neighbour update
+// discharges it, the facing cell never powering the piston, a powered but
+// obstructed piston re-firing when the way clears and still being movable
+// (movability tracks EXTENDED, not power), the sticky block-drop when power
+// dies mid-extension, and PUSH_ONLY glazed terracotta.
+int test_piston_qc( ) {
+    if ( block_definitions == nullptr ) {
+        block_definitions_initilize_definitions( nullptr );
+    }
+    int failures = 0;
+    auto check_bool = [ & ]( const char *name, bool cond ) {
+        pr_test( "  %-55s %s", name, cond ? "PASS" : "FAIL" );
+        if ( !cond ) {
+            failures++;
+        }
+    };
+    RepGameState &gs = *new RepGameState( ); // leaked on purpose — see test_redstone
+    gs.tick_number = 0;
+    gs.camera.pos = glm::dvec3( 0, 0, 0 );
+    test_setup_world( gs.world );
+    World &world = gs.world;
+    const BlockState stone = { STONE, 0, 0, STONE, 0 };
+    for ( int x = 0; x < 32; x++ ) {
+        for ( int z = 0; z < 32; z++ ) {
+            world.set_loaded_block( glm::ivec3( x, 10, z ), stone );
+        }
+    }
+    auto place = [ & ]( const glm::ivec3 &pos, const BlockState &block_state ) {
+        gs.blockUpdateQueue.addBlockUpdate<PlayerBlockPlacedEvent>( gs.tick_number, pos, block_state, false );
+    };
+    auto moving_count = [ & ]( ) {
+        int n = 0;
+        for ( int x = 0; x < 32; x++ ) {
+            for ( int y = 0; y < 32; y++ ) {
+                for ( int z = 0; z < 32; z++ ) {
+                    n += world.get_loaded_block( glm::ivec3( x, y, z ) ).id == MOVING_PISTON;
+                }
+            }
+        }
+        return n;
+    };
+    const BlockState piston = { PISTON, 0, 0, PISTON, 0 };
+    const BlockState sticky = { STICKY_PISTON, 0, 0, STICKY_PISTON, 0 };
+    const BlockState power = { REDSTONE_BLOCK, 0, 0, REDSTONE_BLOCK, 0 };
+    const BlockState bedrock = { BEDROCK, 0, 0, BEDROCK, 0 };
+    const BlockState slime = { SLIME, 0, 0, SLIME, 0 };
+    const BlockState terracotta = { WHITE_GLAZED_TERRACOTTA, 0, 0, WHITE_GLAZED_TERRACOTTA, 0 };
+
+    // --- case 1: quasi-connectivity latched as a BUD --------------------------
+    // The redstone block two cells above only powers the piston through the
+    // cell above it — it must not fire until a face-neighbour update.
+    place( glm::ivec3( 4, 12, 4 ), piston ); // faces +z, head cell (4,12,5)
+    test_run_redstone_ticks( gs, 2 );
+    place( glm::ivec3( 4, 14, 4 ), power );
+    test_run_redstone_ticks( gs, 4 );
+    failures += check_id( world, "qc: latent QC power does not fire", glm::ivec3( 4, 12, 5 ), AIR );
+    place( glm::ivec3( 4, 12, 3 ), stone ); // a face-neighbour update discharges it
+    test_run_redstone_ticks( gs, 4 );
+    failures += check_id( world, "qc: bud fires on a neighbour update", glm::ivec3( 4, 12, 5 ), PISTON_ARM_COLLISION );
+    place( glm::ivec3( 4, 14, 4 ), BLOCK_STATE_AIR ); // source gone, still latched
+    test_run_redstone_ticks( gs, 4 );
+    failures += check_id( world, "qc: QC loss stays latched", glm::ivec3( 4, 12, 5 ), PISTON_ARM_COLLISION );
+    place( glm::ivec3( 4, 12, 3 ), BLOCK_STATE_AIR ); // the next update retracts
+    test_run_redstone_ticks( gs, 4 );
+    failures += check_id( world, "qc: bud retracts on the next update", glm::ivec3( 4, 12, 5 ), AIR );
+
+    // --- case 2: the facing cell never powers the piston ----------------------
+    place( glm::ivec3( 8, 12, 4 ), piston );
+    place( glm::ivec3( 8, 12, 5 ), power ); // a redstone block in the head cell
+    test_run_redstone_ticks( gs, 4 );
+    {
+        const BlockState b = world.get_loaded_block( glm::ivec3( 8, 12, 4 ) );
+        check_bool( "qc: front-face power never activates", b.id == PISTON && b.piston_extended == 0 && b.current_redstone_power == 0 );
+    }
+    failures += check_id( world, "qc: front block never pushed", glm::ivec3( 8, 12, 5 ), REDSTONE_BLOCK );
+    place( glm::ivec3( 8, 12, 5 ), BLOCK_STATE_AIR );
+    place( glm::ivec3( 8, 12, 4 ), BLOCK_STATE_AIR );
+    test_run_redstone_ticks( gs, 4 );
+
+    // --- case 3: powered but obstructed re-fires when the way clears ----------
+    place( glm::ivec3( 12, 12, 4 ), piston );
+    place( glm::ivec3( 12, 12, 5 ), bedrock ); // immovable in the head cell
+    place( glm::ivec3( 12, 12, 3 ), power );
+    test_run_redstone_ticks( gs, 4 );
+    {
+        const BlockState b = world.get_loaded_block( glm::ivec3( 12, 12, 4 ) );
+        check_bool( "qc: blocked piston powered, unextended", b.id == PISTON && b.current_redstone_power > 0 && b.piston_extended == 0 );
+    }
+    place( glm::ivec3( 12, 12, 5 ), BLOCK_STATE_AIR );
+    test_run_redstone_ticks( gs, 4 );
+    failures += check_id( world, "qc: cleared way re-fires", glm::ivec3( 12, 12, 5 ), PISTON_ARM_COLLISION );
+    place( glm::ivec3( 12, 12, 3 ), BLOCK_STATE_AIR );
+    test_run_redstone_ticks( gs, 4 );
+    failures += check_id( world, "qc: power off retracts", glm::ivec3( 12, 12, 5 ), AIR );
+
+    // --- case 4: sticky block-drop on a pulse shorter than the slide ----------
+    place( glm::ivec3( 16, 12, 4 ), sticky );
+    place( glm::ivec3( 16, 12, 5 ), stone );
+    test_run_redstone_ticks( gs, 2 );
+    place( glm::ivec3( 16, 12, 3 ), power );
+    test_run_redstone_ticks( gs, 1 ); // mid-slide
+    check_bool( "qc: drop setup mid-slide", world.get_loaded_block( glm::ivec3( 16, 12, 6 ) ).id == MOVING_PISTON );
+    place( glm::ivec3( 16, 12, 3 ), BLOCK_STATE_AIR );
+    test_run_redstone_ticks( gs, 5 );
+    failures += check_id( world, "qc: dropped stone stays at destination", glm::ivec3( 16, 12, 6 ), STONE );
+    failures += check_id( world, "qc: head cell clear after drop", glm::ivec3( 16, 12, 5 ), AIR );
+    check_bool( "qc: drop settled clean", moving_count( ) == 0 && gs.piston_moves.empty( ) );
+
+    // --- case 5: a powered-but-blocked piston is still pushable ---------------
+    // B faces +z, powered from below but blocked by bedrock. The plain piston
+    // at x=20 pushes slime into it — EXTENDED (not power) gates movability —
+    // and B lands powered, where its landing re-check extends it.
+    place( glm::ivec3( 20, 12, 4 ), { PISTON, 3, 0, PISTON, 0 } ); // faces +x
+    place( glm::ivec3( 21, 12, 4 ), slime );
+    place( glm::ivec3( 22, 12, 4 ), piston ); // faces +z
+    place( glm::ivec3( 22, 11, 4 ), power );
+    place( glm::ivec3( 22, 12, 5 ), bedrock );
+    place( glm::ivec3( 23, 11, 4 ), power ); // keeps B powered at its landing cell
+    test_run_redstone_ticks( gs, 4 );
+    {
+        const BlockState b = world.get_loaded_block( glm::ivec3( 22, 12, 4 ) );
+        check_bool( "qc: powered blocked piston setup", b.id == PISTON && b.current_redstone_power > 0 && b.piston_extended == 0 );
+    }
+    place( glm::ivec3( 20, 12, 3 ), power );
+    test_run_redstone_ticks( gs, 6 );
+    failures += check_id( world, "qc: powered blocked piston was pushed", glm::ivec3( 23, 12, 4 ), PISTON );
+    test_run_redstone_ticks( gs, 4 );
+    failures += check_id( world, "qc: moved piston re-extends powered", glm::ivec3( 23, 12, 5 ), PISTON_ARM_COLLISION );
+
+    // --- case 6: glazed terracotta — pushable, never sticks, never pulled -----
+    place( glm::ivec3( 26, 12, 4 ), piston );
+    place( glm::ivec3( 26, 12, 5 ), terracotta );
+    test_run_redstone_ticks( gs, 2 );
+    place( glm::ivec3( 26, 12, 3 ), power );
+    test_run_redstone_ticks( gs, 5 );
+    failures += check_id( world, "qc: terracotta pushed", glm::ivec3( 26, 12, 6 ), WHITE_GLAZED_TERRACOTTA );
+    place( glm::ivec3( 26, 12, 3 ), BLOCK_STATE_AIR );
+    test_run_redstone_ticks( gs, 4 );
+    failures += check_id( world, "qc: plain piston retracted clean", glm::ivec3( 26, 12, 5 ), AIR );
+    // A sticky piston retracting next to it must not pull it.
+    place( glm::ivec3( 29, 12, 4 ), sticky );
+    place( glm::ivec3( 29, 12, 6 ), terracotta );
+    test_run_redstone_ticks( gs, 2 );
+    place( glm::ivec3( 29, 12, 3 ), power );
+    test_run_redstone_ticks( gs, 5 );
+    failures += check_id( world, "qc: sticky head reached terracotta", glm::ivec3( 29, 12, 5 ), STICKY_PISTON_ARM_COLLISION );
+    place( glm::ivec3( 29, 12, 3 ), BLOCK_STATE_AIR );
+    test_run_redstone_ticks( gs, 5 );
+    failures += check_id( world, "qc: terracotta never pulled", glm::ivec3( 29, 12, 6 ), WHITE_GLAZED_TERRACOTTA );
+    failures += check_id( world, "qc: pull head retracted", glm::ivec3( 29, 12, 5 ), AIR );
+    check_bool( "qc: all cases settled clean", moving_count( ) == 0 && gs.piston_moves.empty( ) );
+
+    return failures;
+}
+
+// The canonical 6-block slimestone engine — 2 sticky pistons, 2 slime blocks,
+// 2 observers both watching up. Launching the back observer keeps the whole
+// assembly leapfrogging along x; it only works when quasi-connectivity, the
+// block-drop and EXTENDED-based movability all behave like Java.
+int test_flying_machine( ) {
+    if ( block_definitions == nullptr ) {
+        block_definitions_initilize_definitions( nullptr );
+    }
+    int failures = 0;
+    auto check_bool = [ & ]( const char *name, bool cond ) {
+        pr_test( "  %-55s %s", name, cond ? "PASS" : "FAIL" );
+        if ( !cond ) {
+            failures++;
+        }
+    };
+    RepGameState &gs = *new RepGameState( ); // leaked on purpose — see test_redstone
+    gs.tick_number = 0;
+    gs.camera.pos = glm::dvec3( 0, 0, 0 );
+    test_setup_world( gs.world );
+    World &world = gs.world;
+    const BlockState stone = { STONE, 0, 0, STONE, 0 };
+    for ( int x = 0; x < 32; x++ ) {
+        for ( int z = 0; z < 32; z++ ) {
+            world.set_loaded_block( glm::ivec3( x, 10, z ), stone );
+        }
+    }
+    auto place = [ & ]( const glm::ivec3 &pos, const BlockState &block_state ) {
+        gs.blockUpdateQueue.addBlockUpdate<PlayerBlockPlacedEvent>( gs.tick_number, pos, block_state, false );
+    };
+    auto moving_count = [ & ]( ) {
+        int n = 0;
+        for ( int x = 0; x < 32; x++ ) {
+            for ( int y = 0; y < 32; y++ ) {
+                for ( int z = 0; z < 32; z++ ) {
+                    n += world.get_loaded_block( glm::ivec3( x, y, z ) ).id == MOVING_PISTON;
+                }
+            }
+        }
+        return n;
+    };
+    const BlockState slime = { SLIME, 0, 0, SLIME, 0 };
+
+    // The engine hovers at y=12+ — the floor at y=10 would otherwise stick to
+    // the slime (branching scans the axes perpendicular to the push), just
+    // like building one on the ground in MC.
+    place( glm::ivec3( 15, 12, 15 ), { STICKY_PISTON, 3, 0, STICKY_PISTON, 0 } );  // SP1, pushes +x
+    place( glm::ivec3( 15, 12, 16 ), slime );                                    // back slime
+    place( glm::ivec3( 16, 12, 15 ), slime );                                    // front slime
+    place( glm::ivec3( 16, 12, 16 ), { STICKY_PISTON, 1, 0, STICKY_PISTON, 0 } ); // SP2, pushes -x
+    place( glm::ivec3( 15, 13, 16 ), { OBSERVER, PISTON_ROTATE_DOWN, 0, OBSERVER, 0 } ); // back, watches +y
+    place( glm::ivec3( 16, 13, 15 ), { OBSERVER, PISTON_ROTATE_DOWN, 0, OBSERVER, 0 } ); // front, watches +y
+    test_run_redstone_ticks( gs, 4 );
+    // Launch: a place+remove in the cell the back observer watches — a drain
+    // separates them so the observer sees a real change.
+    place( glm::ivec3( 15, 14, 16 ), stone );
+    test_run_redstone_ticks( gs, 1 );
+    place( glm::ivec3( 15, 14, 16 ), BLOCK_STATE_AIR );
+    test_run_redstone_ticks( gs, 40 );
+
+    int count = 0, min_x = 32, max_x = -1;
+    for ( int x = 0; x < 32; x++ ) {
+        for ( int y = 0; y < 32; y++ ) {
+            for ( int z = 13; z < 19; z++ ) {
+                const BlockState b = world.get_loaded_block( glm::ivec3( x, y, z ) );
+                if ( b.id == SLIME || b.id == STICKY_PISTON || b.id == OBSERVER ) {
+                    count++;
+                    min_x = x < min_x ? x : min_x;
+                    max_x = x > max_x ? x : max_x;
+                }
+            }
+        }
+    }
+    check_bool( "flying machine: all 6 blocks accounted for", count == 6 );
+    check_bool( "flying machine: translated clear of the launch cells", min_x > 16 || max_x < 15 );
+    check_bool( "flying machine: no orphaned movers", moving_count( ) == 0 && gs.piston_moves.empty( ) );
+
+    return failures;
+}
+
 // Observer (id 829): the piston rotation encoding, the 2 gt on / 2 gt off
 // pulse out the back, the directional output (only the back cell is fed),
 // watched-cell change detection — including the settle-driven writes and

@@ -24,6 +24,8 @@ int test_sim_authority( );
 int test_lever( );
 int test_piston( );
 int test_piston_sticky( );
+int test_piston_qc( );
+int test_flying_machine( );
 int test_piston_entities( );
 int test_rails( );
 int test_minecarts( );
