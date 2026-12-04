@@ -7,6 +7,7 @@
 #include "common/RepGame.hpp"
 #include "common/multiplayer.hpp"
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
+#include "common/block_update_events/PistonEvent.hpp"
 #include "common/block_update_events/FallingBlockEvent.hpp"
 #include "common/block_update_events/LeafDecayEvent.hpp"
 #include "common/block_update_events/FluidUpdateEvent.hpp"
@@ -487,7 +488,10 @@ static bool activator_attached_to( const glm::ivec3 &activator_pos, const BlockS
 // mechanisms never count — they would latch each other on forever). Never
 // reads the cell's own stored power. Extracted from perform_checks so
 // powered_rail_chain_powered can re-run the same scan off the event path.
-static int block_neighbor_power( World &world, const glm::ivec3 &pos, bool soft_ok, bool is_mechanism ) {
+// `ignore_dir` skips one face direction entirely (pistons exclude the cell
+// their head would move into — MC's `direction != pushDirection`); pass
+// (0,0,0), which never appears in the direction list, for no skip.
+static int block_neighbor_power( World &world, const glm::ivec3 &pos, bool soft_ok, bool is_mechanism, const glm::ivec3 &ignore_dir ) {
     // Solid block: hard power (>1) from redstone blocks, a torch below,
     // or an attached pressed button/plate; soft power (1) from dust
     // pointing in or a torch's sides; mechanisms activate next to any
@@ -511,6 +515,9 @@ static int block_neighbor_power( World &world, const glm::ivec3 &pos, bool soft_
     // - Torch to the side attached to this block: skip (doesn't power attachment)
     // Torch to the side NOT attached to this block: soft power, handled below.
     for ( const glm::ivec3 &dir : directions ) {
+        if ( dir == ignore_dir ) {
+            continue;
+        }
         BlockState neighbor = world.get_loaded_block( pos + dir );
         if ( neighbor.id == LAST_BLOCK_ID ) {
             continue;
@@ -567,6 +574,9 @@ static int block_neighbor_power( World &world, const glm::ivec3 &pos, bool soft_
         new_power = 0;
         // Check for soft power (dust adjacent, or torch to the side not attached)
         for ( const glm::ivec3 &dir : directions ) {
+            if ( dir == ignore_dir ) {
+                continue;
+            }
             BlockState neighbor = world.get_loaded_block( pos + dir );
             if ( neighbor.id == LAST_BLOCK_ID ) {
                 continue;
@@ -612,6 +622,9 @@ static int block_neighbor_power( World &world, const glm::ivec3 &pos, bool soft_
         // rules above.
         if ( new_power == 0 && is_mechanism ) {
             for ( const glm::ivec3 &dir : directions ) {
+                if ( dir == ignore_dir ) {
+                    continue;
+                }
                 const BlockState neighbor = world.get_loaded_block( pos + dir );
                 if ( neighbor.id == LAST_BLOCK_ID || neighbor.current_redstone_power == 0 ) {
                     continue;
@@ -628,7 +641,26 @@ static int block_neighbor_power( World &world, const glm::ivec3 &pos, bool soft_
 }
 
 int mechanism_direct_power( World &world, const glm::ivec3 &pos ) {
-    const int power = block_neighbor_power( world, pos, true, true );
+    const int power = block_neighbor_power( world, pos, true, true, glm::ivec3( 0 ) );
+    return power > 1 ? 1 : power;
+}
+
+// MC's PistonBaseBlock.getNeighborSignal — the activation input a piston
+// recomputes on every neighbour update: powered by any face neighbour EXCEPT
+// the front cell (`direction != pushDirection`), or by quasi-connectivity —
+// the cell above is scanned as if a mechanism sat there, skipping only the
+// direction back down to the piston itself (Java also checks hasSignal on
+// the cell below, but a block's own cell can't power itself so it's dead).
+// The QC charge only becomes visible when this cell recomputes — the
+// settle's change-driven worklist reaches the piston only through its own
+// wake neighbourhood, never through the distance-2 QC source, so QC power
+// sits latently until any face neighbour changes: Java's "BUD" semantics.
+int piston_activation_power( World &world, const glm::ivec3 &pos, const BlockState &base_state ) {
+    const glm::ivec3 dir = piston_facing_dir( base_state.rotation );
+    int power = block_neighbor_power( world, pos, /*soft_ok=*/true, /*is_mechanism=*/true, dir );
+    if ( power == 0 ) {
+        power = block_neighbor_power( world, pos + glm::ivec3( 0, 1, 0 ), true, true, glm::ivec3( 0, -1, 0 ) );
+    }
     return power > 1 ? 1 : power;
 }
 
@@ -813,9 +845,12 @@ BlockState recompute_cell_redstone_state( World &world, const glm::ivec3 &affect
         } else if ( affecting_block->is_solid || affecting_block->is_redstone_mechanism ) {
             // Solid blocks hold real power; mechanisms draw from the same
             // neighbourhood scan and are capped to "activated" (1) below so
-            // they never emit power themselves.
-            new_power = block_neighbor_power( world, affecting_block_pos, //
-                                              affecting_block->affected_by_redstone_power, affecting_block->is_redstone_mechanism );
+            // they never emit power themselves. Pistons use their own scan —
+            // front-face exclusion plus quasi-connectivity.
+            new_power = affecting_block->is_piston
+                            ? piston_activation_power( world, affecting_block_pos, affecting_block_state )
+                            : block_neighbor_power( world, affecting_block_pos, //
+                                                    affecting_block->affected_by_redstone_power, affecting_block->is_redstone_mechanism, glm::ivec3( 0 ) );
             // A powered rail with no direct activation still powers when a
             // directly-activated powered rail sits within 8 connected hops
             // along the track (the BFS reads only direct activation, so a
@@ -897,6 +932,17 @@ void perform_checks( RepGameState &repGameState, //
         if ( below.id != LAST_BLOCK_ID && !block_definition_get_definition( below.id )->collides_with_player ) {
             schedule_block_update<FallingBlockEvent>( repGameState, 2, block_pos );
         }
+    }
+
+    // MC's neighborChanged → checkIfExtend: a piston re-evaluates its move
+    // on every neighbour update, not only on stored-power edges. A powered
+    // piston whose push was refused (push limit, immovable, unloaded cell)
+    // extends as soon as the way clears, and quasi-connectivity power a
+    // settle recompute applied discharges through any of these wakes.
+    // piston_update is idempotent — a piston already consistent with its
+    // stored power returns before touching in-flight moves.
+    if ( updateing_block->is_piston && sim_owns_cell( repGameState, block_pos ) ) {
+        piston_update( repGameState, block_pos );
     }
 }
 

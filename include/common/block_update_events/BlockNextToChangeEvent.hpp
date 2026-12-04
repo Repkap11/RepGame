@@ -23,6 +23,13 @@ glm::ivec3 piston_head_base( World &world, const glm::ivec3 &block_pos, const Bl
 // rail loop can't hold itself on.
 int mechanism_direct_power( World &world, const glm::ivec3 &pos );
 
+// MC's PistonBaseBlock.getNeighborSignal: mechanism activation of the piston
+// cell at `pos` (whose base state is `base_state`) with the front-face cell
+// excluded, falling back to quasi-connectivity — the cell above scanned as
+// a mechanism, skipping only the piston itself. The latched/BUD semantics
+// come free from the settle's change-driven reachability.
+int piston_activation_power( World &world, const glm::ivec3 &pos, const BlockState &base_state );
+
 // Returns true if the given dust display_id points toward the given
 // horizontal direction, i.e. the dust would weakly power a solid block in
 // that direction. dir_from_dust points from the dust toward the block
