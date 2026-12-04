@@ -1,6 +1,7 @@
 {
  "id": 1096,
  "name": "RESPAWN_ANCHOR",
+ "piston_immovable": true,
  "textures": {
   "bottom": "respawn_anchor_bottom",
   "side": "respawn_anchor_side0",

@@ -1,6 +1,7 @@
 {
  "id": 533,
  "name": "DISPENSER",
+ "piston_immovable": true,
  "textures": {
   "back": "furnace_side",
   "bottom": "furnace_top",

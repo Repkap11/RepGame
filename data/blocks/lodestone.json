@@ -1,6 +1,7 @@
 {
  "id": 734,
  "name": "LODESTONE",
+ "piston_immovable": true,
  "textures": {
   "bottom": "lodestone_top",
   "side": "lodestone_side",

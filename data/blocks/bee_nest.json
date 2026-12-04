@@ -1,6 +1,7 @@
 {
  "id": 114,
  "name": "BEE_NEST",
+ "piston_immovable": true,
  "textures": {
   "back": "bee_nest_side",
   "bottom": "bee_nest_bottom",

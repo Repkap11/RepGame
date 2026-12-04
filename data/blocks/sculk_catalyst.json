@@ -2,6 +2,7 @@
  "emits_light": 6,
  "id": 1104,
  "name": "SCULK_CATALYST",
+ "piston_immovable": true,
  "textures": {
   "bottom": "sculk_catalyst_bottom",
   "side": "sculk_catalyst_side",

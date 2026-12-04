@@ -1,6 +1,7 @@
 {
  "id": 187,
  "name": "BLUE_GLAZED_TERRACOTTA",
+ "piston_push_only": true,
  "textures": {
   "all": "glazed_terracotta_blue"
  }

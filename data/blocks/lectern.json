@@ -1,6 +1,7 @@
 {
  "id": 676,
  "name": "LECTERN",
+ "piston_immovable": true,
  "textures": {
   "back": "lectern_front",
   "bottom": "planks_oak",

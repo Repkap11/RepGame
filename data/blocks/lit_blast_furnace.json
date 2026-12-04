@@ -1,6 +1,7 @@
 {
  "id": 729,
  "name": "LIT_BLAST_FURNACE",
+ "piston_immovable": true,
  "textures": {
   "back": "blast_furnace_side",
   "bottom": "blast_furnace_top",

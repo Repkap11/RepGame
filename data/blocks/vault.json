@@ -5,6 +5,7 @@
  "is_seethrough": true,
  "name": "VAULT",
  "no_light": 6815743,
+ "piston_immovable": true,
  "textures": {
   "back": "vault_front_off",
   "bottom": "vault_bottom",

@@ -1,6 +1,7 @@
 {
  "id": 1338,
  "name": "WAXED_WEATHERED_COPPER_CHEST",
+ "piston_immovable": true,
  "textures": {
   "back": "weathered_copper_chest_inventory_side",
   "bottom": "weathered_copper_chest_inventory_top",

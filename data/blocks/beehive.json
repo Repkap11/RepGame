@@ -1,6 +1,7 @@
 {
  "id": 115,
  "name": "BEEHIVE",
+ "piston_immovable": true,
  "textures": {
   "back": "beehive_side",
   "bottom": "beehive_top",

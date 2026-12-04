@@ -1,6 +1,7 @@
 {
  "id": 1235,
  "name": "TRAPPED_CHEST",
+ "piston_immovable": true,
  "textures": {
   "back": "chest_side",
   "bottom": "chest_top",

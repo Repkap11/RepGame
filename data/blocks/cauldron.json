@@ -5,6 +5,7 @@
  "id": 250,
  "is_seethrough": true,
  "name": "CAULDRON",
+ "piston_immovable": true,
  "render_order": "Translucent",
  "textures": {
   "back": "cauldron_side",

@@ -1,6 +1,7 @@
 {
  "id": 544,
  "name": "DROPPER",
+ "piston_immovable": true,
  "textures": {
   "back": "furnace_side",
   "bottom": "furnace_top",

@@ -408,6 +408,10 @@ typedef struct {
     // same-group sticky blocks, but never to a different sticky group
     // (slime=1 and honey=2 don't stick to each other).
     int piston_sticky_group;
+    // MC's PushReaction.PUSH_ONLY (glazed terracotta): the block pushes fine
+    // in the direct line but never sticks to slime/honey and is never part
+    // of a pull — a retracting sticky piston leaves it behind.
+    bool piston_push_only;
     // Gravity block (sand, gravel, concrete powder, anvils): an unsupported
     // cell becomes a FALLING BlockBodies entity that lands and rewrites the
     // block. See FallingBlockEvent / BlockBodies.

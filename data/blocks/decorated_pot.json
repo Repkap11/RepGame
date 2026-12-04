@@ -5,6 +5,7 @@
  "is_seethrough": true,
  "name": "DECORATED_POT",
  "no_light": 6815743,
+ "piston_immovable": true,
  "textures": {
   "all": "decorated_pot_side"
  }

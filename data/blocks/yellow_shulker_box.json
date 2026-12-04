@@ -1,6 +1,7 @@
 {
  "id": 1398,
  "name": "YELLOW_SHULKER_BOX",
+ "piston_immovable": true,
  "textures": {
   "all": "shulker_top_yellow"
  }

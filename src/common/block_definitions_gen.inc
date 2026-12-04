@@ -929,6 +929,7 @@ block_definitions[ 61 ].icon_texture = TEX_FURNACE_FRONT_OFF;
 block_definitions[ 61 ].hardness = 4.0f;
 block_definitions[ 61 ].icon_is_isometric = true;
 block_definitions[ 61 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 61 ].piston_immovable = true;
 block_definitions[ 61 ].rotate_on_placement = true;
 
 // ANDESITE_DOUBLE_SLAB (62)
@@ -1349,6 +1350,7 @@ block_definitions[ 86 ].emits_light = 13;
 block_definitions[ 86 ].hardness = 4.0f;
 block_definitions[ 86 ].icon_is_isometric = true;
 block_definitions[ 86 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 86 ].piston_immovable = true;
 block_definitions[ 86 ].rotate_on_placement = true;
 
 // BAMBOO_MOSAIC_DOUBLE_SLAB (87)
@@ -1721,6 +1723,7 @@ block_definitions[ 108 ].textures[ FACE_LEFT ] = TEX_BARREL_SIDE;
 block_definitions[ 108 ].textures[ FACE_BACK ] = TEX_BARREL_TOP;
 block_definitions[ 108 ].icon_texture = TEX_BARREL_SIDE;
 block_definitions[ 108 ].mineable = MINEABLE_AXE;
+block_definitions[ 108 ].piston_immovable = true;
 
 // WATERLILY (109)
 block_definitions[ 109 ].textures[ FACE_TOP ] = TEX_CARRIED_WATERLILY;
@@ -1795,6 +1798,7 @@ block_definitions[ 113 ].hardness = 0.35f;
 block_definitions[ 113 ].is_seethrough = true;
 block_definitions[ 113 ].mineable = MINEABLE_PICKAXE;
 block_definitions[ 113 ].no_light = 6815743;
+block_definitions[ 113 ].piston_immovable = true;
 
 // BEE_NEST (114)
 block_definitions[ 114 ].textures[ FACE_TOP ] = TEX_BEE_NEST_TOP;
@@ -1805,6 +1809,7 @@ block_definitions[ 114 ].textures[ FACE_LEFT ] = TEX_BEE_NEST_SIDE;
 block_definitions[ 114 ].textures[ FACE_BACK ] = TEX_BEE_NEST_SIDE;
 block_definitions[ 114 ].icon_texture = TEX_BEE_NEST_TOP;
 block_definitions[ 114 ].mineable = MINEABLE_AXE;
+block_definitions[ 114 ].piston_immovable = true;
 
 // BEEHIVE (115)
 block_definitions[ 115 ].textures[ FACE_TOP ] = TEX_BEEHIVE_TOP;
@@ -1815,6 +1820,7 @@ block_definitions[ 115 ].textures[ FACE_LEFT ] = TEX_BEEHIVE_SIDE;
 block_definitions[ 115 ].textures[ FACE_BACK ] = TEX_BEEHIVE_SIDE;
 block_definitions[ 115 ].icon_texture = TEX_BEEHIVE_TOP;
 block_definitions[ 115 ].mineable = MINEABLE_AXE;
+block_definitions[ 115 ].piston_immovable = true;
 
 // BELL (116)
 block_definitions[ 116 ].textures[ FACE_TOP ] = TEX_VILLAGEBELL;
@@ -1829,6 +1835,7 @@ block_definitions[ 116 ].hardness = 0.35f;
 block_definitions[ 116 ].is_seethrough = true;
 block_definitions[ 116 ].mineable = MINEABLE_PICKAXE;
 block_definitions[ 116 ].no_light = 6815743;
+block_definitions[ 116 ].piston_immovable = true;
 
 // BIG_DRIPLEAF (117)
 block_definitions[ 117 ].textures[ FACE_TOP ] = TEX_BIG_DRIPLEAF_SIDE2;
@@ -2612,6 +2619,7 @@ block_definitions[ 159 ].textures[ FACE_LEFT ] = TEX_GLAZED_TERRACOTTA_BLACK;
 block_definitions[ 159 ].textures[ FACE_BACK ] = TEX_GLAZED_TERRACOTTA_BLACK;
 block_definitions[ 159 ].icon_texture = TEX_GLAZED_TERRACOTTA_BLACK;
 block_definitions[ 159 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 159 ].piston_push_only = true;
 
 // MELON_STEM (160)
 block_definitions[ 160 ].textures[ FACE_TOP ] = TEX_AIR;
@@ -2642,6 +2650,7 @@ block_definitions[ 161 ].textures[ FACE_LEFT ] = TEX_SHULKER_TOP_BLACK;
 block_definitions[ 161 ].textures[ FACE_BACK ] = TEX_SHULKER_TOP_BLACK;
 block_definitions[ 161 ].icon_texture = TEX_SHULKER_TOP_BLACK;
 block_definitions[ 161 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 161 ].piston_immovable = true;
 
 // BLACK_STAINED_GLASS_PANE (162)
 block_definitions[ 162 ].textures[ FACE_TOP ] = TEX_GLASS_PANE_TOP_BLACK;
@@ -2879,6 +2888,7 @@ block_definitions[ 177 ].textures[ FACE_LEFT ] = TEX_BLAST_FURNACE_SIDE;
 block_definitions[ 177 ].textures[ FACE_BACK ] = TEX_BLAST_FURNACE_SIDE;
 block_definitions[ 177 ].icon_texture = TEX_BLAST_FURNACE_TOP;
 block_definitions[ 177 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 177 ].piston_immovable = true;
 
 // CAKE (178)
 block_definitions[ 178 ].textures[ FACE_TOP ] = TEX_CAKE_TOP;
@@ -3030,6 +3040,7 @@ block_definitions[ 187 ].textures[ FACE_LEFT ] = TEX_GLAZED_TERRACOTTA_BLUE;
 block_definitions[ 187 ].textures[ FACE_BACK ] = TEX_GLAZED_TERRACOTTA_BLUE;
 block_definitions[ 187 ].icon_texture = TEX_GLAZED_TERRACOTTA_BLUE;
 block_definitions[ 187 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 187 ].piston_push_only = true;
 
 // BLUE_ICE (188)
 block_definitions[ 188 ].textures[ FACE_TOP ] = TEX_BLUE_ICE;
@@ -3050,6 +3061,7 @@ block_definitions[ 189 ].textures[ FACE_LEFT ] = TEX_SHULKER_TOP_BLUE;
 block_definitions[ 189 ].textures[ FACE_BACK ] = TEX_SHULKER_TOP_BLUE;
 block_definitions[ 189 ].icon_texture = TEX_SHULKER_TOP_BLUE;
 block_definitions[ 189 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 189 ].piston_immovable = true;
 
 // BLUE_STAINED_GLASS_PANE (190)
 block_definitions[ 190 ].textures[ FACE_TOP ] = TEX_GLASS_PANE_TOP_BLUE;
@@ -3260,6 +3272,7 @@ block_definitions[ 203 ].hardness = 0.35f;
 block_definitions[ 203 ].is_seethrough = true;
 block_definitions[ 203 ].mineable = MINEABLE_PICKAXE;
 block_definitions[ 203 ].no_light = 6815743;
+block_definitions[ 203 ].piston_immovable = true;
 
 // BRICK_DOUBLE_SLAB (204)
 block_definitions[ 204 ].textures[ FACE_TOP ] = TEX_BRICK;
@@ -3441,6 +3454,7 @@ block_definitions[ 215 ].textures[ FACE_LEFT ] = TEX_GLAZED_TERRACOTTA_BROWN;
 block_definitions[ 215 ].textures[ FACE_BACK ] = TEX_GLAZED_TERRACOTTA_BROWN;
 block_definitions[ 215 ].icon_texture = TEX_GLAZED_TERRACOTTA_BROWN;
 block_definitions[ 215 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 215 ].piston_push_only = true;
 
 // RED_FLOWER_IN_POT (216)
 block_definitions[ 216 ].textures[ FACE_TOP ] = TEX_AIR;
@@ -3483,6 +3497,7 @@ block_definitions[ 218 ].textures[ FACE_LEFT ] = TEX_SHULKER_TOP_BROWN;
 block_definitions[ 218 ].textures[ FACE_BACK ] = TEX_SHULKER_TOP_BROWN;
 block_definitions[ 218 ].icon_texture = TEX_SHULKER_TOP_BROWN;
 block_definitions[ 218 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 218 ].piston_immovable = true;
 
 // BROWN_STAINED_GLASS_PANE (219)
 block_definitions[ 219 ].textures[ FACE_TOP ] = TEX_GLASS_PANE_TOP_BROWN;
@@ -3816,6 +3831,7 @@ block_definitions[ 240 ].casts_shadow = false;
 block_definitions[ 240 ].hardness = 0.35f;
 block_definitions[ 240 ].is_seethrough = true;
 block_definitions[ 240 ].no_light = 6815743;
+block_definitions[ 240 ].piston_immovable = true;
 
 // CAMPFIRE (241)
 block_definitions[ 241 ].textures[ FACE_TOP ] = TEX_CAMPFIRE;
@@ -3831,6 +3847,7 @@ block_definitions[ 241 ].hardness = 0.35f;
 block_definitions[ 241 ].is_seethrough = true;
 block_definitions[ 241 ].mineable = MINEABLE_AXE;
 block_definitions[ 241 ].no_light = 6815743;
+block_definitions[ 241 ].piston_immovable = true;
 
 // CANDLE (242)
 block_definitions[ 242 ].textures[ FACE_TOP ] = TEX_AIR;
@@ -3957,6 +3974,7 @@ block_definitions[ 250 ].casts_shadow = false;
 block_definitions[ 250 ].hardness = 0.449999988f;
 block_definitions[ 250 ].is_seethrough = true;
 block_definitions[ 250 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 250 ].piston_immovable = true;
 block_definitions[ 250 ].renderOrder = RenderOrder_Translucent;
 
 // CAVE_VINES (251)
@@ -4053,6 +4071,7 @@ block_definitions[ 256 ].textures[ FACE_LEFT ] = TEX_CHAIN_COMMAND_BLOCK_SIDE_MI
 block_definitions[ 256 ].textures[ FACE_BACK ] = TEX_CHAIN_COMMAND_BLOCK_FRONT_MIPMAP;
 block_definitions[ 256 ].icon_texture = TEX_CHAIN_COMMAND_BLOCK_CONDITIONAL_MIPMAP;
 block_definitions[ 256 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 256 ].piston_immovable = true;
 
 // CHERRY_BUTTON (257)
 block_definitions[ 257 ].textures[ FACE_TOP ] = TEX_CHERRY_PLANKS;
@@ -5140,6 +5159,7 @@ block_definitions[ 328 ].textures[ FACE_FRONT ] = TEX_COMMAND_BLOCK_BACK_MIPMAP;
 block_definitions[ 328 ].textures[ FACE_LEFT ] = TEX_COMMAND_BLOCK_SIDE_MIPMAP;
 block_definitions[ 328 ].textures[ FACE_BACK ] = TEX_COMMAND_BLOCK_FRONT_MIPMAP;
 block_definitions[ 328 ].icon_texture = TEX_COMMAND_BLOCK_CONDITIONAL_MIPMAP;
+block_definitions[ 328 ].piston_immovable = true;
 
 // COMPOSTER (329)
 block_definitions[ 329 ].textures[ FACE_TOP ] = TEX_COMPOSTER_TOP;
@@ -5190,6 +5210,7 @@ block_definitions[ 332 ].hardness = 0.35f;
 block_definitions[ 332 ].is_seethrough = true;
 block_definitions[ 332 ].mineable = MINEABLE_PICKAXE;
 block_definitions[ 332 ].no_light = 6815743;
+block_definitions[ 332 ].piston_immovable = true;
 
 // COPPER_BARS (333)
 block_definitions[ 333 ].textures[ FACE_TOP ] = TEX_COPPER_BARS;
@@ -5260,6 +5281,7 @@ block_definitions[ 337 ].textures[ FACE_LEFT ] = TEX_COPPER_CHEST_INVENTORY_SIDE
 block_definitions[ 337 ].textures[ FACE_BACK ] = TEX_COPPER_CHEST_INVENTORY_SIDE;
 block_definitions[ 337 ].icon_texture = TEX_COPPER_CHEST_INVENTORY_TOP;
 block_definitions[ 337 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 337 ].piston_immovable = true;
 
 // COPPER_DOOR (338)
 block_definitions[ 338 ].textures[ FACE_TOP ] = TEX_COPPER_DOOR_BOTTOM;
@@ -6628,6 +6650,7 @@ block_definitions[ 417 ].textures[ FACE_BACK ] = TEX_CRYING_OBSIDIAN;
 block_definitions[ 417 ].icon_texture = TEX_CRYING_OBSIDIAN;
 block_definitions[ 417 ].emits_light = 10;
 block_definitions[ 417 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 417 ].piston_immovable = true;
 
 // CUT_COPPER (418)
 block_definitions[ 418 ].textures[ FACE_TOP ] = TEX_CUT_COPPER;
@@ -6772,6 +6795,7 @@ block_definitions[ 428 ].is_end_portal_frame = true;
 block_definitions[ 428 ].is_pickable = false;
 block_definitions[ 428 ].is_seethrough = true;
 block_definitions[ 428 ].no_light = 6815743;
+block_definitions[ 428 ].piston_immovable = true;
 block_definitions[ 428 ].scale = { 16, 13, 16 };
 block_definitions[ 428 ].tex_offset = { 0, -3, 0 };
 
@@ -6865,6 +6889,7 @@ block_definitions[ 435 ].textures[ FACE_LEFT ] = TEX_GLAZED_TERRACOTTA_CYAN;
 block_definitions[ 435 ].textures[ FACE_BACK ] = TEX_GLAZED_TERRACOTTA_CYAN;
 block_definitions[ 435 ].icon_texture = TEX_GLAZED_TERRACOTTA_CYAN;
 block_definitions[ 435 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 435 ].piston_push_only = true;
 
 // BIRCH_LOG (436)
 block_definitions[ 436 ].textures[ FACE_TOP ] = TEX_LOG_BIRCH_TOP;
@@ -6888,6 +6913,7 @@ block_definitions[ 437 ].textures[ FACE_LEFT ] = TEX_SHULKER_TOP_CYAN;
 block_definitions[ 437 ].textures[ FACE_BACK ] = TEX_SHULKER_TOP_CYAN;
 block_definitions[ 437 ].icon_texture = TEX_SHULKER_TOP_CYAN;
 block_definitions[ 437 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 437 ].piston_immovable = true;
 
 // JUNGLE_LOG (438)
 block_definitions[ 438 ].textures[ FACE_TOP ] = TEX_LOG_JUNGLE_TOP;
@@ -7439,6 +7465,7 @@ block_definitions[ 470 ].textures[ FACE_LEFT ] = TEX_DAYLIGHT_DETECTOR_SIDE;
 block_definitions[ 470 ].textures[ FACE_BACK ] = TEX_DAYLIGHT_DETECTOR_SIDE;
 block_definitions[ 470 ].icon_texture = TEX_DAYLIGHT_DETECTOR_TOP;
 block_definitions[ 470 ].mineable = MINEABLE_AXE;
+block_definitions[ 470 ].piston_immovable = true;
 
 // DAYLIGHT_DETECTOR_INVERTED (471)
 block_definitions[ 471 ].textures[ FACE_TOP ] = TEX_DAYLIGHT_DETECTOR_TOP;
@@ -7449,6 +7476,7 @@ block_definitions[ 471 ].textures[ FACE_LEFT ] = TEX_DAYLIGHT_DETECTOR_SIDE;
 block_definitions[ 471 ].textures[ FACE_BACK ] = TEX_DAYLIGHT_DETECTOR_SIDE;
 block_definitions[ 471 ].icon_texture = TEX_DAYLIGHT_DETECTOR_TOP;
 block_definitions[ 471 ].mineable = MINEABLE_AXE;
+block_definitions[ 471 ].piston_immovable = true;
 
 // DEAD_BRAIN_CORAL_BLOCK (472)
 block_definitions[ 472 ].textures[ FACE_TOP ] = TEX_CORAL_PINK_DEAD;
@@ -7692,6 +7720,7 @@ block_definitions[ 487 ].casts_shadow = false;
 block_definitions[ 487 ].hardness = 0.35f;
 block_definitions[ 487 ].is_seethrough = true;
 block_definitions[ 487 ].no_light = 6815743;
+block_definitions[ 487 ].piston_immovable = true;
 
 // RED_SANDSTONE (488)
 block_definitions[ 488 ].textures[ FACE_TOP ] = TEX_RED_SANDSTONE_TOP;
@@ -8376,6 +8405,7 @@ block_definitions[ 533 ].textures[ FACE_LEFT ] = TEX_FURNACE_SIDE;
 block_definitions[ 533 ].textures[ FACE_BACK ] = TEX_FURNACE_SIDE;
 block_definitions[ 533 ].icon_texture = TEX_FURNACE_TOP;
 block_definitions[ 533 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 533 ].piston_immovable = true;
 
 // DOUBLE_CUT_COPPER_SLAB (534)
 block_definitions[ 534 ].textures[ FACE_TOP ] = TEX_CUT_COPPER;
@@ -8502,6 +8532,7 @@ block_definitions[ 544 ].textures[ FACE_LEFT ] = TEX_FURNACE_SIDE;
 block_definitions[ 544 ].textures[ FACE_BACK ] = TEX_FURNACE_SIDE;
 block_definitions[ 544 ].icon_texture = TEX_FURNACE_TOP;
 block_definitions[ 544 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 544 ].piston_immovable = true;
 
 // EMERALD_ORE (545)
 block_definitions[ 545 ].textures[ FACE_TOP ] = TEX_EMERALD_ORE;
@@ -8526,6 +8557,7 @@ block_definitions[ 546 ].hardness = 0.35f;
 block_definitions[ 546 ].is_seethrough = true;
 block_definitions[ 546 ].mineable = MINEABLE_PICKAXE;
 block_definitions[ 546 ].no_light = 6815743;
+block_definitions[ 546 ].piston_immovable = true;
 
 // END_BRICK_STAIRS (547)
 block_definitions[ 547 ].textures[ FACE_TOP ] = TEX_END_BRICKS;
@@ -8568,6 +8600,7 @@ block_definitions[ 549 ].emits_light = 15;
 block_definitions[ 549 ].hardness = 0.35f;
 block_definitions[ 549 ].is_seethrough = true;
 block_definitions[ 549 ].no_light = 6815743;
+block_definitions[ 549 ].piston_immovable = true;
 
 // END_PORTAL (550)
 block_definitions[ 550 ].textures[ FACE_TOP ] = TEX_END_PORTAL;
@@ -8599,6 +8632,7 @@ block_definitions[ 551 ].hardness = 0.35f;
 block_definitions[ 551 ].is_end_portal_frame = true;
 block_definitions[ 551 ].is_seethrough = true;
 block_definitions[ 551 ].no_light = 6815743;
+block_definitions[ 551 ].piston_immovable = true;
 block_definitions[ 551 ].scale = { 16, 13, 16 };
 block_definitions[ 551 ].tex_offset = { 0, -3, 0 };
 
@@ -8684,6 +8718,7 @@ block_definitions[ 557 ].textures[ FACE_LEFT ] = TEX_ENDER_CHEST_SIDE;
 block_definitions[ 557 ].textures[ FACE_BACK ] = TEX_ENDER_CHEST_SIDE;
 block_definitions[ 557 ].icon_texture = TEX_ENDER_CHEST_TOP;
 block_definitions[ 557 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 557 ].piston_immovable = true;
 
 // EXPOSED_CHISELED_COPPER (558)
 block_definitions[ 558 ].textures[ FACE_TOP ] = TEX_EXPOSED_CHISELED_COPPER;
@@ -8764,6 +8799,7 @@ block_definitions[ 563 ].textures[ FACE_LEFT ] = TEX_EXPOSED_COPPER_CHEST_INVENT
 block_definitions[ 563 ].textures[ FACE_BACK ] = TEX_EXPOSED_COPPER_CHEST_INVENTORY_SIDE;
 block_definitions[ 563 ].icon_texture = TEX_EXPOSED_COPPER_CHEST_INVENTORY_TOP;
 block_definitions[ 563 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 563 ].piston_immovable = true;
 
 // EXPOSED_COPPER_DOOR (564)
 block_definitions[ 564 ].textures[ FACE_TOP ] = TEX_EXPOSED_COPPER_DOOR_BOTTOM;
@@ -9258,6 +9294,7 @@ block_definitions[ 593 ].textures[ FACE_BACK ] = TEX_GLOWING_OBSIDIAN;
 block_definitions[ 593 ].icon_texture = TEX_GLOWING_OBSIDIAN;
 block_definitions[ 593 ].emits_light = 12;
 block_definitions[ 593 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 593 ].piston_immovable = true;
 
 // GOLDEN_DANDELION (594)
 block_definitions[ 594 ].textures[ FACE_TOP ] = TEX_AIR;
@@ -9509,6 +9546,7 @@ block_definitions[ 610 ].textures[ FACE_LEFT ] = TEX_GLAZED_TERRACOTTA_GRAY;
 block_definitions[ 610 ].textures[ FACE_BACK ] = TEX_GLAZED_TERRACOTTA_GRAY;
 block_definitions[ 610 ].icon_texture = TEX_GLAZED_TERRACOTTA_GRAY;
 block_definitions[ 610 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 610 ].piston_push_only = true;
 
 // GRAY_SHULKER_BOX (611)
 block_definitions[ 611 ].textures[ FACE_TOP ] = TEX_SHULKER_TOP_GRAY;
@@ -9519,6 +9557,7 @@ block_definitions[ 611 ].textures[ FACE_LEFT ] = TEX_SHULKER_TOP_GRAY;
 block_definitions[ 611 ].textures[ FACE_BACK ] = TEX_SHULKER_TOP_GRAY;
 block_definitions[ 611 ].icon_texture = TEX_SHULKER_TOP_GRAY;
 block_definitions[ 611 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 611 ].piston_immovable = true;
 
 // GRAY_STAINED_GLASS_PANE (612)
 block_definitions[ 612 ].textures[ FACE_TOP ] = TEX_GLASS_PANE_TOP_GRAY;
@@ -9724,6 +9763,7 @@ block_definitions[ 626 ].textures[ FACE_LEFT ] = TEX_GLAZED_TERRACOTTA_GREEN;
 block_definitions[ 626 ].textures[ FACE_BACK ] = TEX_GLAZED_TERRACOTTA_GREEN;
 block_definitions[ 626 ].icon_texture = TEX_GLAZED_TERRACOTTA_GREEN;
 block_definitions[ 626 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 626 ].piston_push_only = true;
 
 // GREEN_SHULKER_BOX (627)
 block_definitions[ 627 ].textures[ FACE_TOP ] = TEX_SHULKER_TOP_GREEN;
@@ -9734,6 +9774,7 @@ block_definitions[ 627 ].textures[ FACE_LEFT ] = TEX_SHULKER_TOP_GREEN;
 block_definitions[ 627 ].textures[ FACE_BACK ] = TEX_SHULKER_TOP_GREEN;
 block_definitions[ 627 ].icon_texture = TEX_SHULKER_TOP_GREEN;
 block_definitions[ 627 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 627 ].piston_immovable = true;
 
 // GREEN_STAINED_GLASS_PANE (628)
 block_definitions[ 628 ].textures[ FACE_TOP ] = TEX_GLASS_PANE_TOP_GREEN;
@@ -9944,6 +9985,7 @@ block_definitions[ 642 ].hardness = 0.35f;
 block_definitions[ 642 ].is_seethrough = true;
 block_definitions[ 642 ].mineable = MINEABLE_PICKAXE;
 block_definitions[ 642 ].no_light = 6815743;
+block_definitions[ 642 ].piston_immovable = true;
 
 // HORN_CORAL_BLOCK (643)
 block_definitions[ 643 ].textures[ FACE_TOP ] = TEX_CORAL_YELLOW;
@@ -10110,6 +10152,7 @@ block_definitions[ 655 ].textures[ FACE_FRONT ] = TEX_JIGSAW_BACK;
 block_definitions[ 655 ].textures[ FACE_LEFT ] = TEX_JIGSAW_SIDE;
 block_definitions[ 655 ].textures[ FACE_BACK ] = TEX_JIGSAW_FRONT;
 block_definitions[ 655 ].icon_texture = TEX_JIGSAW_LOCK;
+block_definitions[ 655 ].piston_immovable = true;
 
 // JUKEBOX (656)
 block_definitions[ 656 ].textures[ FACE_TOP ] = TEX_JUKEBOX_TOP;
@@ -10120,6 +10163,7 @@ block_definitions[ 656 ].textures[ FACE_LEFT ] = TEX_JUKEBOX_SIDE;
 block_definitions[ 656 ].textures[ FACE_BACK ] = TEX_JUKEBOX_SIDE;
 block_definitions[ 656 ].icon_texture = TEX_JUKEBOX_TOP;
 block_definitions[ 656 ].mineable = MINEABLE_AXE;
+block_definitions[ 656 ].piston_immovable = true;
 
 // JUNGLE_DOUBLE_SLAB (657)
 block_definitions[ 657 ].textures[ FACE_TOP ] = TEX_PLANKS_JUNGLE;
@@ -10390,6 +10434,7 @@ block_definitions[ 672 ].casts_shadow = false;
 block_definitions[ 672 ].hardness = 0.449999988f;
 block_definitions[ 672 ].is_seethrough = true;
 block_definitions[ 672 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 672 ].piston_immovable = true;
 block_definitions[ 672 ].renderOrder = RenderOrder_Translucent;
 
 // LEAF_LITTER (673)
@@ -10453,6 +10498,7 @@ block_definitions[ 676 ].textures[ FACE_LEFT ] = TEX_LECTERN_SIDES;
 block_definitions[ 676 ].textures[ FACE_BACK ] = TEX_LECTERN_FRONT;
 block_definitions[ 676 ].icon_texture = TEX_LECTERN_TOP;
 block_definitions[ 676 ].mineable = MINEABLE_AXE;
+block_definitions[ 676 ].piston_immovable = true;
 
 // LEVER (677)
 block_definitions[ 677 ].textures[ FACE_TOP ] = TEX_COBBLESTONE;
@@ -10599,6 +10645,7 @@ block_definitions[ 686 ].textures[ FACE_LEFT ] = TEX_GLAZED_TERRACOTTA_LIGHT_BLU
 block_definitions[ 686 ].textures[ FACE_BACK ] = TEX_GLAZED_TERRACOTTA_LIGHT_BLUE;
 block_definitions[ 686 ].icon_texture = TEX_GLAZED_TERRACOTTA_LIGHT_BLUE;
 block_definitions[ 686 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 686 ].piston_push_only = true;
 
 // LIGHT_BLUE_SHULKER_BOX (687)
 block_definitions[ 687 ].textures[ FACE_TOP ] = TEX_SHULKER_TOP_LIGHT_BLUE;
@@ -10609,6 +10656,7 @@ block_definitions[ 687 ].textures[ FACE_LEFT ] = TEX_SHULKER_TOP_LIGHT_BLUE;
 block_definitions[ 687 ].textures[ FACE_BACK ] = TEX_SHULKER_TOP_LIGHT_BLUE;
 block_definitions[ 687 ].icon_texture = TEX_SHULKER_TOP_LIGHT_BLUE;
 block_definitions[ 687 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 687 ].piston_immovable = true;
 
 // LIGHT_BLUE_STAINED_GLASS_PANE (688)
 block_definitions[ 688 ].textures[ FACE_TOP ] = TEX_GLASS_PANE_TOP_LIGHT_BLUE;
@@ -10814,6 +10862,7 @@ block_definitions[ 702 ].textures[ FACE_LEFT ] = TEX_SHULKER_TOP_SILVER;
 block_definitions[ 702 ].textures[ FACE_BACK ] = TEX_SHULKER_TOP_SILVER;
 block_definitions[ 702 ].icon_texture = TEX_SHULKER_TOP_SILVER;
 block_definitions[ 702 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 702 ].piston_immovable = true;
 
 // LIGHT_GRAY_STAINED_GLASS (703)
 block_definitions[ 703 ].textures[ FACE_TOP ] = TEX_GLASS_SILVER;
@@ -11097,6 +11146,7 @@ block_definitions[ 721 ].textures[ FACE_LEFT ] = TEX_GLAZED_TERRACOTTA_LIME;
 block_definitions[ 721 ].textures[ FACE_BACK ] = TEX_GLAZED_TERRACOTTA_LIME;
 block_definitions[ 721 ].icon_texture = TEX_GLAZED_TERRACOTTA_LIME;
 block_definitions[ 721 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 721 ].piston_push_only = true;
 
 // LIME_SHULKER_BOX (722)
 block_definitions[ 722 ].textures[ FACE_TOP ] = TEX_SHULKER_TOP_LIME;
@@ -11107,6 +11157,7 @@ block_definitions[ 722 ].textures[ FACE_LEFT ] = TEX_SHULKER_TOP_LIME;
 block_definitions[ 722 ].textures[ FACE_BACK ] = TEX_SHULKER_TOP_LIME;
 block_definitions[ 722 ].icon_texture = TEX_SHULKER_TOP_LIME;
 block_definitions[ 722 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 722 ].piston_immovable = true;
 
 // LIME_STAINED_GLASS_PANE (723)
 block_definitions[ 723 ].textures[ FACE_TOP ] = TEX_GLASS_PANE_TOP_LIME;
@@ -11199,6 +11250,7 @@ block_definitions[ 729 ].textures[ FACE_LEFT ] = TEX_BLAST_FURNACE_SIDE;
 block_definitions[ 729 ].textures[ FACE_BACK ] = TEX_BLAST_FURNACE_SIDE;
 block_definitions[ 729 ].icon_texture = TEX_BLAST_FURNACE_TOP;
 block_definitions[ 729 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 729 ].piston_immovable = true;
 
 // LIT_DEEPSLATE_REDSTONE_ORE (730)
 block_definitions[ 730 ].textures[ FACE_TOP ] = TEX_DEEPSLATE_REDSTONE_ORE;
@@ -11242,6 +11294,7 @@ block_definitions[ 733 ].textures[ FACE_LEFT ] = TEX_SMOKER_SIDE;
 block_definitions[ 733 ].textures[ FACE_BACK ] = TEX_SMOKER_SIDE;
 block_definitions[ 733 ].icon_texture = TEX_SMOKER_TOP;
 block_definitions[ 733 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 733 ].piston_immovable = true;
 
 // LODESTONE (734)
 block_definitions[ 734 ].textures[ FACE_TOP ] = TEX_LODESTONE_TOP;
@@ -11252,6 +11305,7 @@ block_definitions[ 734 ].textures[ FACE_LEFT ] = TEX_LODESTONE_SIDE;
 block_definitions[ 734 ].textures[ FACE_BACK ] = TEX_LODESTONE_SIDE;
 block_definitions[ 734 ].icon_texture = TEX_LODESTONE_TOP;
 block_definitions[ 734 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 734 ].piston_immovable = true;
 
 // LOG (735)
 block_definitions[ 735 ].textures[ FACE_TOP ] = TEX_LOG_OAK_TOP;
@@ -11407,6 +11461,7 @@ block_definitions[ 746 ].textures[ FACE_LEFT ] = TEX_GLAZED_TERRACOTTA_MAGENTA;
 block_definitions[ 746 ].textures[ FACE_BACK ] = TEX_GLAZED_TERRACOTTA_MAGENTA;
 block_definitions[ 746 ].icon_texture = TEX_GLAZED_TERRACOTTA_MAGENTA;
 block_definitions[ 746 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 746 ].piston_push_only = true;
 
 // MAGENTA_SHULKER_BOX (747)
 block_definitions[ 747 ].textures[ FACE_TOP ] = TEX_SHULKER_TOP_MAGENTA;
@@ -11417,6 +11472,7 @@ block_definitions[ 747 ].textures[ FACE_LEFT ] = TEX_SHULKER_TOP_MAGENTA;
 block_definitions[ 747 ].textures[ FACE_BACK ] = TEX_SHULKER_TOP_MAGENTA;
 block_definitions[ 747 ].icon_texture = TEX_SHULKER_TOP_MAGENTA;
 block_definitions[ 747 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 747 ].piston_immovable = true;
 
 // MAGENTA_STAINED_GLASS (748)
 block_definitions[ 748 ].textures[ FACE_TOP ] = TEX_GLASS_MAGENTA;
@@ -12675,6 +12731,7 @@ block_definitions[ 830 ].textures[ FACE_LEFT ] = TEX_OBSIDIAN;
 block_definitions[ 830 ].textures[ FACE_BACK ] = TEX_OBSIDIAN;
 block_definitions[ 830 ].icon_texture = TEX_OBSIDIAN;
 block_definitions[ 830 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 830 ].piston_immovable = true;
 
 // OCHRE_FROGLIGHT (831)
 block_definitions[ 831 ].textures[ FACE_TOP ] = TEX_OCHRE_FROGLIGHT_TOP;
@@ -12831,6 +12888,7 @@ block_definitions[ 841 ].textures[ FACE_LEFT ] = TEX_GLAZED_TERRACOTTA_ORANGE;
 block_definitions[ 841 ].textures[ FACE_BACK ] = TEX_GLAZED_TERRACOTTA_ORANGE;
 block_definitions[ 841 ].icon_texture = TEX_GLAZED_TERRACOTTA_ORANGE;
 block_definitions[ 841 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 841 ].piston_push_only = true;
 
 // ORANGE_POPLAR_LEAVES (842)
 block_definitions[ 842 ].textures[ FACE_TOP ] = TEX_ORANGE_POPLAR_LEAVES;
@@ -12856,6 +12914,7 @@ block_definitions[ 843 ].textures[ FACE_LEFT ] = TEX_SHULKER_TOP_ORANGE;
 block_definitions[ 843 ].textures[ FACE_BACK ] = TEX_SHULKER_TOP_ORANGE;
 block_definitions[ 843 ].icon_texture = TEX_SHULKER_TOP_ORANGE;
 block_definitions[ 843 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 843 ].piston_immovable = true;
 
 // ORANGE_STAINED_GLASS (844)
 block_definitions[ 844 ].textures[ FACE_TOP ] = TEX_GLASS_ORANGE;
@@ -13137,6 +13196,7 @@ block_definitions[ 861 ].textures[ FACE_LEFT ] = TEX_OXIDIZED_COPPER_CHEST_INVEN
 block_definitions[ 861 ].textures[ FACE_BACK ] = TEX_OXIDIZED_COPPER_CHEST_INVENTORY_SIDE;
 block_definitions[ 861 ].icon_texture = TEX_OXIDIZED_COPPER_CHEST_INVENTORY_TOP;
 block_definitions[ 861 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 861 ].piston_immovable = true;
 
 // OXIDIZED_COPPER_DOOR (862)
 block_definitions[ 862 ].textures[ FACE_TOP ] = TEX_OXIDIZED_COPPER_DOOR_BOTTOM;
@@ -13924,6 +13984,7 @@ block_definitions[ 910 ].textures[ FACE_LEFT ] = TEX_GLAZED_TERRACOTTA_PINK;
 block_definitions[ 910 ].textures[ FACE_BACK ] = TEX_GLAZED_TERRACOTTA_PINK;
 block_definitions[ 910 ].icon_texture = TEX_GLAZED_TERRACOTTA_PINK;
 block_definitions[ 910 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 910 ].piston_push_only = true;
 
 // PINK_PETALS (911)
 block_definitions[ 911 ].textures[ FACE_TOP ] = TEX_AIR;
@@ -13957,6 +14018,7 @@ block_definitions[ 912 ].textures[ FACE_LEFT ] = TEX_SHULKER_TOP_PINK;
 block_definitions[ 912 ].textures[ FACE_BACK ] = TEX_SHULKER_TOP_PINK;
 block_definitions[ 912 ].icon_texture = TEX_SHULKER_TOP_PINK;
 block_definitions[ 912 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 912 ].piston_immovable = true;
 
 // PINK_STAINED_GLASS (913)
 block_definitions[ 913 ].textures[ FACE_TOP ] = TEX_GLASS_PINK;
@@ -15607,6 +15669,7 @@ block_definitions[ 1020 ].textures[ FACE_LEFT ] = TEX_GLAZED_TERRACOTTA_PURPLE;
 block_definitions[ 1020 ].textures[ FACE_BACK ] = TEX_GLAZED_TERRACOTTA_PURPLE;
 block_definitions[ 1020 ].icon_texture = TEX_GLAZED_TERRACOTTA_PURPLE;
 block_definitions[ 1020 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 1020 ].piston_push_only = true;
 
 // PURPLE_SHULKER_BOX (1021)
 block_definitions[ 1021 ].textures[ FACE_TOP ] = TEX_SHULKER_TOP_PURPLE;
@@ -15617,6 +15680,7 @@ block_definitions[ 1021 ].textures[ FACE_LEFT ] = TEX_SHULKER_TOP_PURPLE;
 block_definitions[ 1021 ].textures[ FACE_BACK ] = TEX_SHULKER_TOP_PURPLE;
 block_definitions[ 1021 ].icon_texture = TEX_SHULKER_TOP_PURPLE;
 block_definitions[ 1021 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 1021 ].piston_immovable = true;
 
 // PURPLE_STAINED_GLASS (1022)
 block_definitions[ 1022 ].textures[ FACE_TOP ] = TEX_GLASS_PURPLE;
@@ -16301,6 +16365,7 @@ block_definitions[ 1067 ].textures[ FACE_LEFT ] = TEX_GLAZED_TERRACOTTA_RED;
 block_definitions[ 1067 ].textures[ FACE_BACK ] = TEX_GLAZED_TERRACOTTA_RED;
 block_definitions[ 1067 ].icon_texture = TEX_GLAZED_TERRACOTTA_RED;
 block_definitions[ 1067 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 1067 ].piston_push_only = true;
 
 // RED_MUSHROOM_BLOCK (1068)
 block_definitions[ 1068 ].textures[ FACE_TOP ] = TEX_MUSHROOM_BLOCK_INSIDE;
@@ -16453,6 +16518,7 @@ block_definitions[ 1078 ].textures[ FACE_LEFT ] = TEX_SHULKER_TOP_RED;
 block_definitions[ 1078 ].textures[ FACE_BACK ] = TEX_SHULKER_TOP_RED;
 block_definitions[ 1078 ].icon_texture = TEX_SHULKER_TOP_RED;
 block_definitions[ 1078 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 1078 ].piston_immovable = true;
 
 // RED_STAINED_GLASS (1079)
 block_definitions[ 1079 ].textures[ FACE_TOP ] = TEX_GLASS_RED;
@@ -16570,6 +16636,7 @@ block_definitions[ 1087 ].textures[ FACE_LEFT ] = TEX_REINFORCED_DEEPSLATE_SIDE;
 block_definitions[ 1087 ].textures[ FACE_BACK ] = TEX_REINFORCED_DEEPSLATE_SIDE;
 block_definitions[ 1087 ].icon_texture = TEX_REINFORCED_DEEPSLATE_TOP;
 block_definitions[ 1087 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 1087 ].piston_immovable = true;
 
 // REPEATING_COMMAND_BLOCK (1088)
 block_definitions[ 1088 ].textures[ FACE_TOP ] = TEX_REPEATING_COMMAND_BLOCK_CONDITIONAL_MIPMAP;
@@ -16579,6 +16646,7 @@ block_definitions[ 1088 ].textures[ FACE_FRONT ] = TEX_REPEATING_COMMAND_BLOCK_B
 block_definitions[ 1088 ].textures[ FACE_LEFT ] = TEX_REPEATING_COMMAND_BLOCK_SIDE_MIPMAP;
 block_definitions[ 1088 ].textures[ FACE_BACK ] = TEX_REPEATING_COMMAND_BLOCK_FRONT_MIPMAP;
 block_definitions[ 1088 ].icon_texture = TEX_REPEATING_COMMAND_BLOCK_CONDITIONAL_MIPMAP;
+block_definitions[ 1088 ].piston_immovable = true;
 
 // RESIN_BLOCK (1089)
 block_definitions[ 1089 ].textures[ FACE_TOP ] = TEX_RESIN_BLOCK;
@@ -16683,6 +16751,7 @@ block_definitions[ 1096 ].textures[ FACE_LEFT ] = TEX_RESPAWN_ANCHOR_SIDE0;
 block_definitions[ 1096 ].textures[ FACE_BACK ] = TEX_RESPAWN_ANCHOR_SIDE0;
 block_definitions[ 1096 ].icon_texture = TEX_RESPAWN_ANCHOR_TOP_OFF;
 block_definitions[ 1096 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 1096 ].piston_immovable = true;
 
 // ROSE_BUSH (1097)
 block_definitions[ 1097 ].textures[ FACE_TOP ] = TEX_AIR;
@@ -16811,6 +16880,7 @@ block_definitions[ 1104 ].textures[ FACE_LEFT ] = TEX_SCULK_CATALYST_SIDE;
 block_definitions[ 1104 ].textures[ FACE_BACK ] = TEX_SCULK_CATALYST_SIDE;
 block_definitions[ 1104 ].icon_texture = TEX_SCULK_CATALYST_TOP;
 block_definitions[ 1104 ].emits_light = 6;
+block_definitions[ 1104 ].piston_immovable = true;
 
 // SCULK_SENSOR (1105)
 block_definitions[ 1105 ].textures[ FACE_TOP ] = TEX_SCULK_SENSOR_TENDRIL_INACTIVE;
@@ -16824,6 +16894,7 @@ block_definitions[ 1105 ].casts_shadow = false;
 block_definitions[ 1105 ].hardness = 0.35f;
 block_definitions[ 1105 ].is_seethrough = true;
 block_definitions[ 1105 ].no_light = 6815743;
+block_definitions[ 1105 ].piston_immovable = true;
 
 // SCULK_SHRIEKER (1106)
 block_definitions[ 1106 ].textures[ FACE_TOP ] = TEX_SCULK_SHRIEKER_INNER_TOP;
@@ -16833,6 +16904,7 @@ block_definitions[ 1106 ].textures[ FACE_FRONT ] = TEX_SCULK_SHRIEKER_INNER_TOP;
 block_definitions[ 1106 ].textures[ FACE_LEFT ] = TEX_SCULK_SHRIEKER_INNER_TOP;
 block_definitions[ 1106 ].textures[ FACE_BACK ] = TEX_SCULK_SHRIEKER_INNER_TOP;
 block_definitions[ 1106 ].icon_texture = TEX_SCULK_SHRIEKER_INNER_TOP;
+block_definitions[ 1106 ].piston_immovable = true;
 
 // SCULK_VEIN (1107)
 block_definitions[ 1107 ].textures[ FACE_TOP ] = TEX_AIR;
@@ -16932,6 +17004,7 @@ block_definitions[ 1112 ].textures[ FACE_LEFT ] = TEX_SHULKER_TOP_WHITE;
 block_definitions[ 1112 ].textures[ FACE_BACK ] = TEX_SHULKER_TOP_WHITE;
 block_definitions[ 1112 ].icon_texture = TEX_SHULKER_TOP_WHITE;
 block_definitions[ 1112 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 1112 ].piston_immovable = true;
 
 // SILVER_GLAZED_TERRACOTTA (1113)
 block_definitions[ 1113 ].textures[ FACE_TOP ] = TEX_GLAZED_TERRACOTTA_SILVER;
@@ -16942,6 +17015,7 @@ block_definitions[ 1113 ].textures[ FACE_LEFT ] = TEX_GLAZED_TERRACOTTA_SILVER;
 block_definitions[ 1113 ].textures[ FACE_BACK ] = TEX_GLAZED_TERRACOTTA_SILVER;
 block_definitions[ 1113 ].icon_texture = TEX_GLAZED_TERRACOTTA_SILVER;
 block_definitions[ 1113 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 1113 ].piston_push_only = true;
 
 // SKULL (1114)
 block_definitions[ 1114 ].textures[ FACE_TOP ] = TEX_SOUL_SAND;
@@ -17015,6 +17089,7 @@ block_definitions[ 1119 ].textures[ FACE_LEFT ] = TEX_SMOKER_SIDE;
 block_definitions[ 1119 ].textures[ FACE_BACK ] = TEX_SMOKER_SIDE;
 block_definitions[ 1119 ].icon_texture = TEX_SMOKER_TOP;
 block_definitions[ 1119 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 1119 ].piston_immovable = true;
 
 // SMOOTH_BASALT (1120)
 block_definitions[ 1120 ].textures[ FACE_TOP ] = TEX_SMOOTH_BASALT;
@@ -17239,6 +17314,7 @@ block_definitions[ 1137 ].hardness = 0.35f;
 block_definitions[ 1137 ].is_seethrough = true;
 block_definitions[ 1137 ].mineable = MINEABLE_AXE;
 block_definitions[ 1137 ].no_light = 6815743;
+block_definitions[ 1137 ].piston_immovable = true;
 
 // SOUL_FIRE (1138)
 block_definitions[ 1138 ].textures[ FACE_TOP ] = TEX_AIR;
@@ -18082,6 +18158,7 @@ block_definitions[ 1199 ].textures[ FACE_FRONT ] = TEX_STRUCTURE_BLOCK;
 block_definitions[ 1199 ].textures[ FACE_LEFT ] = TEX_STRUCTURE_BLOCK;
 block_definitions[ 1199 ].textures[ FACE_BACK ] = TEX_STRUCTURE_BLOCK;
 block_definitions[ 1199 ].icon_texture = TEX_STRUCTURE_BLOCK;
+block_definitions[ 1199 ].piston_immovable = true;
 
 // STRUCTURE_VOID (1200)
 block_definitions[ 1200 ].textures[ FACE_TOP ] = TEX_STRUCTURE_VOID;
@@ -18095,6 +18172,7 @@ block_definitions[ 1200 ].affected_by_redstone_power = false;
 block_definitions[ 1200 ].casts_shadow = false;
 block_definitions[ 1200 ].hardness = 0.449999988f;
 block_definitions[ 1200 ].is_seethrough = true;
+block_definitions[ 1200 ].piston_immovable = true;
 block_definitions[ 1200 ].renderOrder = RenderOrder_Translucent;
 
 // SULFUR (1201)
@@ -18673,6 +18751,7 @@ block_definitions[ 1235 ].textures[ FACE_LEFT ] = TEX_CHEST_SIDE;
 block_definitions[ 1235 ].textures[ FACE_BACK ] = TEX_CHEST_SIDE;
 block_definitions[ 1235 ].icon_texture = TEX_CHEST_TOP;
 block_definitions[ 1235 ].mineable = MINEABLE_AXE;
+block_definitions[ 1235 ].piston_immovable = true;
 
 // TRIAL_SPAWNER (1236)
 block_definitions[ 1236 ].textures[ FACE_TOP ] = TEX_TRIAL_SPAWNER_TOP_INACTIVE;
@@ -18687,6 +18766,7 @@ block_definitions[ 1236 ].hardness = 0.35f;
 block_definitions[ 1236 ].is_seethrough = true;
 block_definitions[ 1236 ].mineable = MINEABLE_PICKAXE;
 block_definitions[ 1236 ].no_light = 6815743;
+block_definitions[ 1236 ].piston_immovable = true;
 
 // TRIPWIRE (1237)
 block_definitions[ 1237 ].textures[ FACE_TOP ] = TEX_TRIP_WIRE;
@@ -19019,6 +19099,7 @@ block_definitions[ 1257 ].textures[ FACE_LEFT ] = TEX_SHULKER_TOP_UNDYED;
 block_definitions[ 1257 ].textures[ FACE_BACK ] = TEX_SHULKER_TOP_UNDYED;
 block_definitions[ 1257 ].icon_texture = TEX_SHULKER_TOP_UNDYED;
 block_definitions[ 1257 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 1257 ].piston_immovable = true;
 
 // UNPOWERED_COMPARATOR (1258)
 block_definitions[ 1258 ].textures[ FACE_TOP ] = TEX_COMPARATOR_OFF;
@@ -19061,6 +19142,7 @@ block_definitions[ 1260 ].casts_shadow = false;
 block_definitions[ 1260 ].hardness = 0.35f;
 block_definitions[ 1260 ].is_seethrough = true;
 block_definitions[ 1260 ].no_light = 6815743;
+block_definitions[ 1260 ].piston_immovable = true;
 
 // VERDANT_FROGLIGHT (1261)
 block_definitions[ 1261 ].textures[ FACE_TOP ] = TEX_VERDANT_FROGLIGHT_TOP;
@@ -19546,6 +19628,7 @@ block_definitions[ 1290 ].textures[ FACE_LEFT ] = TEX_COPPER_CHEST_INVENTORY_SID
 block_definitions[ 1290 ].textures[ FACE_BACK ] = TEX_COPPER_CHEST_INVENTORY_SIDE;
 block_definitions[ 1290 ].icon_texture = TEX_COPPER_CHEST_INVENTORY_TOP;
 block_definitions[ 1290 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 1290 ].piston_immovable = true;
 
 // WAXED_COPPER_DOOR (1291)
 block_definitions[ 1291 ].textures[ FACE_TOP ] = TEX_COPPER_DOOR_BOTTOM;
@@ -19770,6 +19853,7 @@ block_definitions[ 1305 ].textures[ FACE_LEFT ] = TEX_EXPOSED_COPPER_CHEST_INVEN
 block_definitions[ 1305 ].textures[ FACE_BACK ] = TEX_EXPOSED_COPPER_CHEST_INVENTORY_SIDE;
 block_definitions[ 1305 ].icon_texture = TEX_EXPOSED_COPPER_CHEST_INVENTORY_TOP;
 block_definitions[ 1305 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 1305 ].piston_immovable = true;
 
 // WAXED_EXPOSED_COPPER_DOOR (1306)
 block_definitions[ 1306 ].textures[ FACE_TOP ] = TEX_EXPOSED_COPPER_DOOR_BOTTOM;
@@ -20034,6 +20118,7 @@ block_definitions[ 1322 ].textures[ FACE_LEFT ] = TEX_OXIDIZED_COPPER_CHEST_INVE
 block_definitions[ 1322 ].textures[ FACE_BACK ] = TEX_OXIDIZED_COPPER_CHEST_INVENTORY_SIDE;
 block_definitions[ 1322 ].icon_texture = TEX_OXIDIZED_COPPER_CHEST_INVENTORY_TOP;
 block_definitions[ 1322 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 1322 ].piston_immovable = true;
 
 // WAXED_OXIDIZED_COPPER_DOOR (1323)
 block_definitions[ 1323 ].textures[ FACE_TOP ] = TEX_OXIDIZED_COPPER_DOOR_BOTTOM;
@@ -20278,6 +20363,7 @@ block_definitions[ 1338 ].textures[ FACE_LEFT ] = TEX_WEATHERED_COPPER_CHEST_INV
 block_definitions[ 1338 ].textures[ FACE_BACK ] = TEX_WEATHERED_COPPER_CHEST_INVENTORY_SIDE;
 block_definitions[ 1338 ].icon_texture = TEX_WEATHERED_COPPER_CHEST_INVENTORY_TOP;
 block_definitions[ 1338 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 1338 ].piston_immovable = true;
 
 // WAXED_WEATHERED_COPPER_DOOR (1339)
 block_definitions[ 1339 ].textures[ FACE_TOP ] = TEX_WEATHERED_COPPER_DOOR_BOTTOM;
@@ -20522,6 +20608,7 @@ block_definitions[ 1354 ].textures[ FACE_LEFT ] = TEX_WEATHERED_COPPER_CHEST_INV
 block_definitions[ 1354 ].textures[ FACE_BACK ] = TEX_WEATHERED_COPPER_CHEST_INVENTORY_SIDE;
 block_definitions[ 1354 ].icon_texture = TEX_WEATHERED_COPPER_CHEST_INVENTORY_TOP;
 block_definitions[ 1354 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 1354 ].piston_immovable = true;
 
 // WEATHERED_COPPER_DOOR (1355)
 block_definitions[ 1355 ].textures[ FACE_TOP ] = TEX_WEATHERED_COPPER_DOOR_BOTTOM;
@@ -20843,6 +20930,7 @@ block_definitions[ 1375 ].textures[ FACE_LEFT ] = TEX_GLAZED_TERRACOTTA_WHITE;
 block_definitions[ 1375 ].textures[ FACE_BACK ] = TEX_GLAZED_TERRACOTTA_WHITE;
 block_definitions[ 1375 ].icon_texture = TEX_GLAZED_TERRACOTTA_WHITE;
 block_definitions[ 1375 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 1375 ].piston_push_only = true;
 
 // WHITE_SHULKER_BOX (1376)
 block_definitions[ 1376 ].textures[ FACE_TOP ] = TEX_SHULKER_TOP_WHITE;
@@ -20853,6 +20941,7 @@ block_definitions[ 1376 ].textures[ FACE_LEFT ] = TEX_SHULKER_TOP_WHITE;
 block_definitions[ 1376 ].textures[ FACE_BACK ] = TEX_SHULKER_TOP_WHITE;
 block_definitions[ 1376 ].icon_texture = TEX_SHULKER_TOP_WHITE;
 block_definitions[ 1376 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 1376 ].piston_immovable = true;
 
 // WHITE_STAINED_GLASS_PANE (1377)
 block_definitions[ 1377 ].textures[ FACE_TOP ] = TEX_GLASS_PANE_TOP_WHITE;
@@ -21134,6 +21223,7 @@ block_definitions[ 1396 ].textures[ FACE_LEFT ] = TEX_GLAZED_TERRACOTTA_YELLOW;
 block_definitions[ 1396 ].textures[ FACE_BACK ] = TEX_GLAZED_TERRACOTTA_YELLOW;
 block_definitions[ 1396 ].icon_texture = TEX_GLAZED_TERRACOTTA_YELLOW;
 block_definitions[ 1396 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 1396 ].piston_push_only = true;
 
 // YELLOW_POPLAR_LEAVES (1397)
 block_definitions[ 1397 ].textures[ FACE_TOP ] = TEX_YELLOW_POPLAR_LEAVES;
@@ -21159,6 +21249,7 @@ block_definitions[ 1398 ].textures[ FACE_LEFT ] = TEX_SHULKER_TOP_YELLOW;
 block_definitions[ 1398 ].textures[ FACE_BACK ] = TEX_SHULKER_TOP_YELLOW;
 block_definitions[ 1398 ].icon_texture = TEX_SHULKER_TOP_YELLOW;
 block_definitions[ 1398 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 1398 ].piston_immovable = true;
 
 // YELLOW_STAINED_GLASS (1399)
 block_definitions[ 1399 ].textures[ FACE_TOP ] = TEX_GLASS_YELLOW;

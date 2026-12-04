@@ -1,6 +1,7 @@
 {
  "id": 328,
  "name": "COMMAND_BLOCK",
+ "piston_immovable": true,
  "textures": {
   "back": "command_block_front_mipmap",
   "bottom": "command_block_conditional_mipmap",

@@ -1,6 +1,7 @@
 {
  "id": 471,
  "name": "DAYLIGHT_DETECTOR_INVERTED",
+ "piston_immovable": true,
  "textures": {
   "bottom": "daylight_detector_side",
   "side": "daylight_detector_side",

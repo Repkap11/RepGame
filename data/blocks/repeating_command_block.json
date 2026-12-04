@@ -1,6 +1,7 @@
 {
  "id": 1088,
  "name": "REPEATING_COMMAND_BLOCK",
+ "piston_immovable": true,
  "textures": {
   "back": "repeating_command_block_front_mipmap",
   "bottom": "repeating_command_block_conditional_mipmap",

@@ -6,6 +6,7 @@
  "is_seethrough": true,
  "name": "BREWING_STAND",
  "no_light": 6815743,
+ "piston_immovable": true,
  "textures": {
   "bottom": "brewing_stand_base",
   "side": "brewing_stand",

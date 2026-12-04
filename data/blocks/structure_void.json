@@ -5,6 +5,7 @@
  "id": 1200,
  "is_seethrough": true,
  "name": "STRUCTURE_VOID",
+ "piston_immovable": true,
  "render_order": "Translucent",
  "textures": {
   "all": "structure_void"

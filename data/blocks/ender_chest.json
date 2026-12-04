@@ -1,6 +1,7 @@
 {
  "id": 557,
  "name": "ENDER_CHEST",
+ "piston_immovable": true,
  "textures": {
   "back": "ender_chest_side",
   "bottom": "ender_chest_top",

@@ -2,6 +2,7 @@
  "emits_light": 10,
  "id": 417,
  "name": "CRYING_OBSIDIAN",
+ "piston_immovable": true,
  "textures": {
   "all": "crying_obsidian"
  }

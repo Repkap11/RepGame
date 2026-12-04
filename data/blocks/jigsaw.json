@@ -1,6 +1,7 @@
 {
  "id": 655,
  "name": "JIGSAW",
+ "piston_immovable": true,
  "textures": {
   "back": "jigsaw_front",
   "bottom": "jigsaw_side",

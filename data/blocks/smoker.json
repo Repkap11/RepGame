@@ -1,6 +1,7 @@
 {
  "id": 1119,
  "name": "SMOKER",
+ "piston_immovable": true,
  "textures": {
   "back": "smoker_side",
   "bottom": "smoker_bottom",

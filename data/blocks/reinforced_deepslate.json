@@ -1,6 +1,7 @@
 {
  "id": 1087,
  "name": "REINFORCED_DEEPSLATE",
+ "piston_immovable": true,
  "textures": {
   "bottom": "reinforced_deepslate_bottom",
   "side": "reinforced_deepslate_side",

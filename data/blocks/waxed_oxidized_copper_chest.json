@@ -1,6 +1,7 @@
 {
  "id": 1322,
  "name": "WAXED_OXIDIZED_COPPER_CHEST",
+ "piston_immovable": true,
  "textures": {
   "back": "oxidized_copper_chest_inventory_side",
   "bottom": "oxidized_copper_chest_inventory_top",

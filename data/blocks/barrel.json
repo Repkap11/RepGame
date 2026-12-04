@@ -1,6 +1,7 @@
 {
  "id": 108,
  "name": "BARREL",
+ "piston_immovable": true,
  "textures": {
   "back": "barrel_top",
   "bottom": "barrel_side",
