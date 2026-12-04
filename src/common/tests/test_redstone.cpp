@@ -1799,6 +1799,54 @@ int test_dust_instant( ) {
     check_bool( "instant: plane powered 9 hops in after 1 drain", power_at( glm::ivec3( 9, 11, 16 ) ) == 5 );
     check_bool( "instant: plane corner lit after 1 drain", power_at( glm::ivec3( 4, 11, 12 ) ) == 14 );
 
+    // Slime conducts like a solid block (JSON is_solid overrides the
+    // seethrough exclusion): it holds hard power that dust reads, weak
+    // power that kills an attached torch and activates mechanisms — and
+    // still feeds nothing onward when only weakly powered.
+    const BlockState slime = { SLIME, 0, 0, SLIME, 0 };
+    check_bool( "def: slime is solid for redstone",
+                block_definition_get_definition( SLIME )->is_solid &&
+                    block_definition_get_definition( SLIME )->affected_by_redstone_power );
+
+    // Hard rig at z=2: torch under the slime gives it 15, feeding the dust
+    // beside and on top; the wall torch mounted on the slime dies. The
+    // slime goes in directly (support for the queued placements): same-tick
+    // events don't fire in insertion order, so a queued slime could land
+    // after the blocks resting on it.
+    world.set_loaded_block( glm::ivec3( 11, 11, 2 ), stone ); // dust support
+    world.set_loaded_block( glm::ivec3( 10, 12, 2 ), slime );
+    place( glm::ivec3( 10, 11, 2 ), { REDSTONE_TORCH, 0, 0, REDSTONE_TORCH, 0 } );
+    place( glm::ivec3( 9, 12, 2 ), { REDSTONE_TORCH, 6, 0, REDSTONE_TORCH, 0 } ); // attached to slime's -x face
+    place( glm::ivec3( 11, 12, 2 ), dust );
+    place( glm::ivec3( 10, 13, 2 ), dust );
+    test_run_redstone_ticks( gs, 6 );
+    failures += check_power( world, "slime: hard powered by torch below", glm::ivec3( 10, 12, 2 ), 15 );
+    failures += check_power( world, "slime: dust beside powered slime", glm::ivec3( 11, 12, 2 ), 14 );
+    failures += check_id( world, "slime: dust placed on slime", glm::ivec3( 10, 13, 2 ), REDSTONE_WIRE_CROSS );
+    failures += check_power( world, "slime: dust on powered slime", glm::ivec3( 10, 13, 2 ), 14 );
+    failures += check_id( world, "slime: mounted torch placed", glm::ivec3( 9, 12, 2 ), REDSTONE_TORCH );
+    failures += check_power( world, "slime: attached torch off", glm::ivec3( 9, 12, 2 ), 0 );
+
+    // Weak rig at z=6: source -> 3 dust -> slime -> lamp. The slime holds
+    // weak power (1): the lamp lights, the mounted torch dies, but the dust
+    // past the slime reads nothing.
+    world.set_loaded_block( glm::ivec3( 9, 11, 6 ), slime );
+    place( glm::ivec3( 6, 11, 6 ), dust );
+    place( glm::ivec3( 7, 11, 6 ), dust );
+    place( glm::ivec3( 8, 11, 6 ), dust );
+    place( glm::ivec3( 9, 12, 6 ), { REDSTONE_LAMP, 0, 0, REDSTONE_LAMP, 0 } );
+    place( glm::ivec3( 9, 11, 7 ), { REDSTONE_TORCH, 5, 0, REDSTONE_TORCH, 0 } ); // attached to slime's +z face
+    place( glm::ivec3( 10, 11, 6 ), dust );
+    test_run_game_ticks( gs, 10 );
+    place( glm::ivec3( 5, 11, 6 ), source );
+    test_run_redstone_ticks( gs, 4 );
+    failures += check_power( world, "slime: dust chain lit", glm::ivec3( 8, 11, 6 ), 12 );
+    failures += check_power( world, "slime: weakly powered by pointing dust", glm::ivec3( 9, 11, 6 ), 1 );
+    failures += check_power( world, "slime: lamp activated off weak power", glm::ivec3( 9, 12, 6 ), 1 );
+    failures += check_id( world, "slime: side-mounted torch placed", glm::ivec3( 9, 11, 7 ), REDSTONE_TORCH );
+    failures += check_power( world, "slime: mounted torch off on weak power", glm::ivec3( 9, 11, 7 ), 0 );
+    failures += check_power( world, "slime: weak power not read by dust", glm::ivec3( 10, 11, 6 ), 0 );
+
     return failures;
 }
 

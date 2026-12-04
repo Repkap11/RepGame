@@ -16960,11 +16960,11 @@ block_definitions[ 1115 ].textures[ FACE_FRONT ] = TEX_SLIME;
 block_definitions[ 1115 ].textures[ FACE_LEFT ] = TEX_SLIME;
 block_definitions[ 1115 ].textures[ FACE_BACK ] = TEX_SLIME;
 block_definitions[ 1115 ].icon_texture = TEX_SLIME;
-block_definitions[ 1115 ].affected_by_redstone_power = false;
 block_definitions[ 1115 ].bounciness = 0.8f;
 block_definitions[ 1115 ].casts_shadow = false;
 block_definitions[ 1115 ].hardness = 0.449999988f;
 block_definitions[ 1115 ].is_seethrough = true;
+block_definitions[ 1115 ].is_solid = true;
 block_definitions[ 1115 ].piston_sticky_group = 1;
 block_definitions[ 1115 ].renderOrder = RenderOrder_Translucent;
 

@@ -165,7 +165,8 @@ typedef struct {
     // blocks can hold power (strong or weak), and dust can connect up over
     // them. Glass, leaves, slabs, and other transparent or non-full blocks —
     // plus pistons, which are opaque but must never transmit power — are
-    // non-solid. Defaults to true, finalized in the render-order pass.
+    // non-solid. Derived in the render-order pass; a JSON "is_solid": true
+    // forces it on for a transparent full cube (slime).
     bool is_solid;
     bool breaks_in_liquid;
     // Block type can exist inside a water cell (corals, seaweed, etc.). The

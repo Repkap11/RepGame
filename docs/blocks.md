@@ -221,6 +221,12 @@ any slime face and stick/land once slow. MC rules apply to the player:
 no fall damage on slime, and sneaking lands without bouncing
 (docs/player.md). 0 (default) means no bounce.
 
+`"is_solid": true` (slime) forces redstone solidity on for a block the
+derive would call non-solid — `is_solid` normally requires a colliding,
+opaque, full cube (docs/redstone.md), but slime stays `is_seethrough`
+translucent while still holding strong and weak power, gating dust's
+diagonal edges like an opaque block, and feeding repeaters.
+
 `"is_scaffolding": true` (scaffolding) bundles the scaffold mechanics.
 Rendering emits the frame model per cell — `scaffolding_boxes`: a 16x2x16
 platform plate at the cell top (its underside samples the woven top tile

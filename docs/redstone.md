@@ -183,8 +183,11 @@ Which blocks participate is data-driven by `Block` fields
 `transmits_redstone_power` (dust), `connects_to_redstone_dust` (blocks
 dust visually connects to), `initial_redstone_power`,
 `affected_by_redstone_power` (solids that can hold weak power),
-`is_solid` (can hold hard power — note pistons are opaque but non-solid
-so they never transmit), `is_torch`, `is_button`, `is_pressure_plate`,
+`is_solid` (can hold hard power — derived from a colliding, opaque,
+full cube minus pistons/heads/observers, or forced on by a
+`"is_solid": true` JSON key; slime opts in and conducts while staying
+translucent. Pistons are opaque but non-solid so they never transmit),
+`is_torch`, `is_button`, `is_pressure_plate`,
 `is_lever`,
 `is_redstone_mechanism`, `is_piston`, `is_sticky_piston`,
 `is_piston_head`, `piston_immovable`, `piston_sticky_group`, `is_tnt`,

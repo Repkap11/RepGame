@@ -87,7 +87,7 @@ void block_definitions_initilize_definitions( Texture *texture ) {
         block->is_redstone_mechanism = false;
         block->is_tnt = false;
         block->is_inverse_tnt = false;
-        block->is_solid = true;
+        block->is_solid = false;
         block->blocks_light_down = false;
         block->falls_with_gravity = false;
         block->fall_mass = 1.0f;
@@ -148,8 +148,10 @@ void block_definitions_initilize_definitions( Texture *texture ) {
         // never powered. Pistons and observers are opaque but are excluded
         // too — a powered piston must not transmit power to anything, and an
         // observer's stored power emits only through its back, which the
-        // generic power reads can't express.
-        block->is_solid = block->collides_with_player && !block->is_seethrough && !block->non_full_size && !block->is_piston && !block->is_piston_head && !block->is_observer;
+        // generic power reads can't express. A JSON "is_solid": true opts a
+        // transparent full cube back in — slime conducts like a solid block
+        // while staying translucent.
+        block->is_solid = block->is_solid || ( block->collides_with_player && !block->is_seethrough && !block->non_full_size && !block->is_piston && !block->is_piston_head && !block->is_observer );
         // if ( block->id == OAK_LEAVES ) {
         //     pr_debug( "Got" );
         // }
