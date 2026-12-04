@@ -108,6 +108,7 @@ Which events wait on which clock:
 | `ObserverEvent` schedule/re-arm | redstone | `OBSERVER_DELAY_GT` (2) |
 | `ObserverEvent` on/off write | redstone | 0 |
 | `piston_update` on a power edge | inline | same drain |
+| `piston_update` on a neighbour wake (`perform_checks`) | inline | same drain |
 | `PistonEvent` landing re-check | redstone | 0 |
 | `PistonLandEvent` per moved cell | redstone | `PISTON_MOVE_GT` (2) |
 | `DoorEvent(SYNC_POWER)` | redstone | `DOOR_DELAY_GT` (1) |
@@ -190,7 +191,8 @@ translucent. Pistons are opaque but non-solid so they never transmit),
 `is_torch`, `is_button`, `is_pressure_plate`,
 `is_lever`,
 `is_redstone_mechanism`, `is_piston`, `is_sticky_piston`,
-`is_piston_head`, `piston_immovable`, `piston_sticky_group`, `is_tnt`,
+`is_piston_head`, `piston_immovable`, `piston_sticky_group`,
+`piston_push_only`, `is_tnt`,
 `is_inverse_tnt`.
 
 ## Dust
@@ -258,20 +260,39 @@ back cell. Mounting: rotations 0-3 are wall yaws riding the same
 (`lever_vertical_support_dir`), so support loss pops the lever through
 the usual neighbor-update kill path.
 
-**Pistons** (`is_piston`/`is_sticky_piston`) move on a power edge:
+**Pistons** (`is_piston`/`is_sticky_piston`) read activation power through
+`piston_activation_power` — MC's `getNeighborSignal`: the face neighbours
+*except the cell the piston points into* (a powered block in front never
+activates it), the cell below, **and quasi-connectivity** — the neighbours
+of the cell above count too, so power two cells above the base activates it.
+QC power lands latched, Java's BUD for free: a change at `pos+2up`
+recomputes `pos+up` (unchanged — the QC cell never stores power) and the
+settle's change-driven reachability never touches the piston, so it only
+discharges when a real face-neighbour update recomputes the piston's own
+cell. `piston_update` also runs on every neighbour wake in `perform_checks`
+(MC's `neighborChanged → checkIfExtend`), which is what discharges a latched
+BUD and re-fires a powered piston whose push was refused once the way
+clears; the edge and wake paths are both idempotent.
+
+Moves happen on a power edge:
 `repgame_redstone_edge_triggers` runs `piston_update` inline in the same
 drain the power write lands (a delay-0 schedule would leave
 the base showing its unpowered model for a drain before the retraction's
-`MOVING_PISTON` swap). The event first lands every in-flight
+`MOVING_PISTON` swap). A call already consistent with the stored power
+returns before touching anything, so a spurious wake can't land an
+in-flight slide early; a genuine power flip first lands every in-flight
 move of that base (`piston_finish_moves` — MC's finish-on-reverse), then
-starts the slide. Powered extends: `piston_resolve` (a port of MC's
+starts the new slide. Powered extends: `piston_resolve` (a port of MC's
 `PistonStructureResolver`) gathers the whole stuck-together structure —
 slime/honey blocks (`piston_sticky_group` 1/2) stick to any movable block
 they touch and to same-group sticky blocks, but never to each other — up to
 `PISTON_PUSH_LIMIT` (12) moved+destroyed cells. Lines end at a free cell
 (air or `can_be_placed_in`) or a destroyable non-solid (broken into debris);
-unloaded cells and `piston_immovable`/powered-piston/head/`MOVING_PISTON`
-cells in a pushed line refuse the whole move, while a sticky neighbour that
+unloaded cells and `piston_immovable`/extended-piston/head/`MOVING_PISTON`
+cells in a pushed line refuse the whole move (movability keys on
+`piston_extended`, not power — a powered-but-blocked piston is still
+pushable and pullable, like MC's `EXTENDED` blockstate check), while a
+sticky neighbour that
 can't move (bedrock stuck to slime) is simply ignored. Branching sideways
 lines colliding with the already-collected push list trigger MC's
 `reorderListAtCollision` rotation so write order stays correct. The resolved
@@ -330,10 +351,19 @@ removes the base; without that ordering a retracting base's landing write
 would resurrect the piston after the break.
 
 Unpowered retracts: the head slides back into the base and is discarded at
-arrival; sticky pistons resolve the structure in front of the head (the
+arrival — unless the extension was still in flight (or landed earlier in
+the same drain, since the retract edge only fires in the drain-end settle
+after the batched land events ran; `RepGameState::piston_landed` tombstones
+each landing's dst→base for exactly that check). Power removed
+mid-extension is MC's block-drop: the pushed cells keep sliding and land on
+their scheduled `PistonLandEvent`s while only the arm retracts — the
+short-pulse "block spit" every slimestone engine depends on. Otherwise
+sticky pistons resolve the structure in front of the head (the
 retracting head cell reads as air) and pull the whole stuck group one cell
 back as `MOVING_PISTON` moves — a pull that fails resolution (push limit,
-immovable) retracts just the head, matching MC. The pull cells relay AIR. The base
+immovable, or a `piston_push_only` block like glazed terracotta, which is
+pushable but never sticks and is never pulled) retracts just the head,
+matching MC. The pull cells relay AIR. The base
 cell itself becomes a `MOVING_PISTON` move for the slide (its destination is
 its own cell, carried = the real power-0 base, drawn by a stationary mover
 holding the *extended* state) so the model doesn't snap to the unpowered
