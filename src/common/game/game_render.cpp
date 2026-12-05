@@ -164,10 +164,12 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
     glm::ivec3 round_block = glm::ivec3( glm::round( render_pos - 0.5 ) );
     BlockState blockInHead = globalGameState.world.get_loaded_block( round_block );
     // Waterlogged cells hold water too (fluid_in_cell maps them to WATER).
-    bool headInWater = fluid_in_cell( blockInHead ) == WATER;
+    const BlockID head_fluid = fluid_in_cell( blockInHead );
+    const bool headInWater = head_fluid == WATER;
+    const bool headInLava = head_fluid == LAVA;
     // Height of the fluid surface inside the head block (0..1 in the cell);
     // WATER_HEIGHT is the fallback for non-fluid cells.
-    const float head_surface_height = headInWater ? fluid_surface_height( globalGameState.world, round_block ) : WATER_HEIGHT;
+    const float head_surface_height = ( headInWater || headInLava ) ? fluid_surface_height( globalGameState.world, round_block ) : WATER_HEIGHT;
     // The planar reflection mirrors the camera across the dimension's sea
     // surface: the overworld's y = WATER_HEIGHT - 1, repheim's at its wrapped
     // band seam. head_surface_height shifts the plane the same way it does at
@@ -232,7 +234,7 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
             // inv_mvp lets the fullscreen water shader unproject pixels to the
             // rebased world frame for screen-space reflections.
             const glm::mat4 inv_mvp = glm::inverse( mvp );
-            globalGameState.world.draw( globalGameState.blocksTexture, mvp, inv_mvp, render_view_look, mvp_reflect, mvp_sky, mvp_sky_reflect, globalGameState.input.debug_mode, !globalGameState.input.inventory_open && !globalGameState.input.menu_open, render_pos.y, headInWater,
+            globalGameState.world.draw( globalGameState.blocksTexture, mvp, inv_mvp, render_view_look, mvp_reflect, mvp_sky, mvp_sky_reflect, globalGameState.input.debug_mode, !globalGameState.input.inventory_open && !globalGameState.input.menu_open, render_pos.y, head_fluid,
                                         globalGameState.input.worldDrawQuality, render_pos, renderOrigin, time_s, daylight, debugVars.min_ambient, alpha );
         } else {
             // Stereo: per-eye view = body yaw ∘ tracked eye pose, eye position
@@ -261,7 +263,7 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
                 glViewport( 0, 0, view.width, view.height );
                 glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT );
                 globalGameState.world.chunkLoader.set_occlusion_probe_pass( i == 0 );
-                globalGameState.world.draw( globalGameState.blocksTexture, mvp, inv_mvp, view_look, mvp_reflect, mvp_sky, mvp_sky_reflect, globalGameState.input.debug_mode, !globalGameState.input.inventory_open && !globalGameState.input.menu_open, static_cast<float>( eye_pos.y ), headInWater,
+                globalGameState.world.draw( globalGameState.blocksTexture, mvp, inv_mvp, view_look, mvp_reflect, mvp_sky, mvp_sky_reflect, globalGameState.input.debug_mode, !globalGameState.input.inventory_open && !globalGameState.input.menu_open, static_cast<float>( eye_pos.y ), head_fluid,
                                             globalGameState.input.worldDrawQuality, eye_pos, renderOrigin, time_s, daylight, debugVars.min_ambient, alpha );
             }
             globalGameState.world.chunkLoader.set_occlusion_probe_pass( true );

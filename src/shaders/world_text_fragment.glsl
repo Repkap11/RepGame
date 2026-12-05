@@ -1,4 +1,5 @@
 #version 300 es
+#include "common/fluid_render.hpp"
 
 // World-space sign text: font-atlas alpha test + the same distance-fog and
 // underwater tint object_fragment applies, so sign ink fades out like the
@@ -19,6 +20,10 @@ uniform vec3 u_WaterFogColor;
 uniform vec3 u_Origin;
 uniform int u_OpaqueFog;
 uniform int u_Underwater;
+// FLUID_MEDIUM_*: which fluid the camera eye is in, independent of quality tier.
+uniform int u_FluidMedium;
+// Camera-fluid tint: blue for water, orange-red for lava.
+uniform vec3 u_FluidTintColor;
 // TINT_UNDER_WATER_OBJECT_* values from object_fragment.glsl.
 uniform int u_TintUnderWater;
 // Camera dimension's sea surface in absolute world y (same as
@@ -40,6 +45,9 @@ void main() {
         discard;
     }
     vec4 finalColor = vec4(v_Tint.rgb, v_Tint.a * alpha);
+    if(u_FluidMedium == FLUID_MEDIUM_LAVA && u_TintUnderWater == 2) {
+        finalColor.rgb = mix(finalColor.rgb, u_FluidTintColor, 0.45f);
+    }
 
     // Same fog math as object_fragment (non-sky, forward path): color
     // blends toward the sky average over the first half of the fog range,
@@ -51,6 +59,11 @@ void main() {
     float loY = min(u_CameraPos.y, v_world_coords.y);
     float hiY = max(u_CameraPos.y, v_world_coords.y);
     float waterPath = dist * clamp((clamp(surfY, loY, hiY) - loY) / max(hiY - loY, 0.00001f), 0.0f, 1.0f);
+    // Lava pools have no dimension-wide surface plane; once the eye is
+    // fully submerged, treat the whole view ray as inside the fluid.
+    if(u_FluidMedium == FLUID_MEDIUM_LAVA && u_TintUnderWater == 2) {
+        waterPath = dist;
+    }
     // Same gate as chunk_fragment: a camera below the sea plane in air
     // (dry caves, the nether) isn't looking through water.
     bool cameraUnderWater = u_TintUnderWater != 0;
@@ -103,8 +116,10 @@ void main() {
     reflection = vec4(0.0);
     skyColor = vec4(0.0);
 
-    if (u_Underwater != 0) {
+    if (u_Underwater == FLUID_MEDIUM_WATER) {
         finalColor.rgb = mix(finalColor.rgb, vec3(0.04f, 0.16f, 0.55f), 0.45f);
+    } else if (u_Underwater == FLUID_MEDIUM_LAVA) {
+        finalColor.rgb = mix(finalColor.rgb, u_WaterFogColor, 0.65f);
     }
     color = finalColor;
 }

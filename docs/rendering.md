@@ -95,6 +95,14 @@ is `docs/chunks.md`; the light model these tunables feed is
   legacy dry-camera fog is off by default; `REPGAME_WATER_FOG=1` restores
   it. The normal water fog remains while the player's head is underwater,
   as does the underwater screen wash/tint.
+
+  Lava uses the same submerged-camera pipeline with its own medium: once the
+  eye is fully in lava, the whole camera→fragment ray fogs over a much
+  shorter range toward a bright orange-red murk, objects and terrain take a
+  lava-colored tint instead of water's blue tint, and the full-screen wash
+  matches. Lava pools have no dimension-wide surface plane, so the submerged
+  lava path does not use the sea-plane split; its fog is intentionally dense
+  enough that only very close geometry remains visible.
 - `REPGAME_WATER_FOG` — initial geometric water-fog state. The default `0`
   disables only the dry-camera submerged-leg fog; `1` restores the legacy
   effect, including its false murk in dry shafts.
