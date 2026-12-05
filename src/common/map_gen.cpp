@@ -137,6 +137,35 @@ BlockCell MapGen::block_world_cell( const int x, const int y, const int z ) {
     if ( z == -34 && y == 1 ) {
         return block_cell_pack( x == 0 ? SCAFFOLDING : AIR, 0 );
     }
+    // Flying-machine showcase: the canonical 6-block slimestone engine —
+    // 2 sticky pistons + 2 slime + 2 observers both watching up — hovering
+    // at y=3-4 so the slime can't stick to the floor (on the ground it
+    // binds to it and never fires, same as building one on dirt in MC).
+    // Dormant until an observer is poked: place+remove a block in the cell
+    // the back observer watches (y=5 above it) to launch it along +x.
+    if ( ( z == -62 || z == -63 ) && ( y == 3 || y == 4 ) ) {
+        if ( y == 3 ) {
+            static const struct {
+                int x, z;
+                BlockID id;
+                unsigned char rot;
+            } fm_lower[] = {
+                { -8, -63, STICKY_PISTON, 3 }, // SP1, faces +x
+                { -8, -62, SLIME, 0 },         // back slime
+                { -7, -63, SLIME, 0 },         // front slime
+                { -7, -62, STICKY_PISTON, 1 }, // SP2, faces -x
+            };
+            for ( const auto &b : fm_lower ) {
+                if ( b.x == x && b.z == z ) {
+                    return block_cell_pack( b.id, 0, b.rot );
+                }
+            }
+            return block_cell_pack( AIR, 0 );
+        }
+        // rot 5 (PISTON_ROTATE_DOWN): output down into the slime, watches +y.
+        const bool observer_cell = ( x == -8 && z == -62 ) || ( x == -7 && z == -63 );
+        return block_cell_pack( observer_cell ? OBSERVER : AIR, 0, 5 );
+    }
     if ( y != 1 ) {
         return block_cell_pack( AIR, 0 );
     }

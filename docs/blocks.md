@@ -846,7 +846,11 @@ a `rot` field — rotation 0 mounts the plate facing +z, 2 faces -z,
 z=-44 dead; live pillars z=-40, dead z=-46), then standing plants
 (z=-50/-52) and solid coral blocks (z=-56/-58). `CORAL_FAN`'s wall form
 is `CORAL_FAN_HANG`; `HANG2`/`HANG3` are shown as unpaired wall plates.
-The ImGui debug overlay
+A flying-machine showcase hovers at z=-62/-63, y=3-4: the canonical
+6-block slimestone engine (2 sticky pistons, 2 slime blocks, 2 observers
+both watching up). It's dormant until an observer is poked — place+remove
+a block in the cell the back observer watches (y=5 above it) to launch it
+along +x. The ImGui debug overlay
 shows the targeted block's `NAME (id)` ("Looking At"); spawn is
 (0.5, y=2, 0.5) facing +x/+z in creative mode.
 

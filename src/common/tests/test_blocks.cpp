@@ -1451,6 +1451,15 @@ int test_block_world( ) {
                 MapGen::block_world_id( -9, 1, -56 ) == TUBE_CORAL_BLOCK && MapGen::block_world_id( 11, 1, -56 ) == CORAL_BLOCK &&
                     MapGen::block_world_id( -9, 1, -58 ) == DEAD_TUBE_CORAL_BLOCK );
 
+    // Flying machine showcase at z=-62/-63, hovering at y=3-4.
+    check_bool( "bw: flying machine pistons",
+                MapGen::block_world_id( -8, 3, -63 ) == STICKY_PISTON && MapGen::block_world_id( -7, 3, -62 ) == STICKY_PISTON );
+    check_bool( "bw: flying machine slimes",
+                MapGen::block_world_id( -8, 3, -62 ) == SLIME && MapGen::block_world_id( -7, 3, -63 ) == SLIME );
+    check_bool( "bw: flying machine observers",
+                MapGen::block_world_id( -8, 4, -62 ) == OBSERVER && MapGen::block_world_id( -7, 4, -63 ) == OBSERVER );
+    check_bool( "bw: flying machine floor gap", MapGen::block_world_id( -8, 2, -63 ) == AIR && MapGen::block_world_id( -8, 1, -63 ) == AIR );
+
     // Flat world (world_type `flat`): sandstone floor at y=0, air above —
     // same ground as block world without the grid.
     check_bool( "flat: floor is sandstone at y=0", MapGen::flat_world_id( 0, 0, 0 ) == SANDSTONE );
