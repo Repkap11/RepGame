@@ -55,6 +55,11 @@ void send_reply( RepGameState &state, int gen, long long sock_id, const std::str
 // (next_request) — the reply comes later via send_reply.
 bool request_tool( RepGameState &state, const std::string &tool, const std::string &args_json, int gen, long long sock_id );
 
+// mcp_server.cpp — dispatch one inbox line (the {"id","tool","args"}
+// tool-call shape plus hello/closed/cancel). mcp::tick feeds the real
+// socket; unit tests feed lines directly.
+void handle_line( RepGameState &state, int gen, const std::string &line );
+
 // mcp_build.cpp — shared by the server file's request tools.
 // The get_player result object, as JSON text.
 std::string player_json( RepGameState &state );

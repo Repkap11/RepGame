@@ -88,6 +88,7 @@ Unloaded cells report `unloaded`.
 | `teleport` | moves the player's feet (display y); creative only |
 | `next_request` | parks ≤`timeout_s` (≤55, default 25) for the next `/ai` prompt → `{request_id,prompt,player}` or `{request:null}` |
 | `finish_request` | `{request_id,summary}` seals the undo group and says the summary |
+| `status` | `{text}` — the agent's own progress line on HUD badge line 2 (wraps in the HUD, capped at 200 chars); cleared when the request finishes |
 | `say` | `{text}` to the player: `[AI] ...` chat lines (multiplayer sends real chat; SP is a local `CHAT_KIND_AI` line) |
 
 Write replies return counts plus at most 50 non-placed cells
@@ -104,9 +105,13 @@ Write replies return counts plus at most 50 non-placed cells
 - One parked `next_request` at a time — a second waiter answers the
   first with `{request:null}`. Calling `next_request` while a request is
   active implicitly finishes it. `finish_request` closes the group and
-  drops the HUD back to idle. The undo group's id is the `request_id`;
-  edits outside a request land in the implicit direct group, which
-  closes when a request starts.
+  flips the HUD to its ~10s green `AI done: <summary>` state (an
+  implicit finish shows a bare `AI done`). While a request runs the
+  agent should
+  call `status` at each step — it renders on badge line 2 and errors
+  with "no active request" outside one. The undo group's id is the
+  `request_id`; edits outside a request land in the implicit direct
+  group, which closes when a request starts.
 - `say` word-wraps to ≤240-char chunks and caps at 20 chat lines per
   group (extras are dropped). Multiplayer sends each chunk via
   `send_chat(CHAT_KIND_PLAYER,"","[AI] "+chunk)` — the server broadcasts
@@ -129,13 +134,36 @@ player. `teleport` stays creative-only.
 
 ## HUD badge
 
-While MCP is on (and no menu is open) a one-line badge sits under the
-top-left screen edge: `MCP: waiting for agent` / `AI: <client> - ready`
-/ `AI: <client> - working: <prompt>` (40 chars) /
-`AI: <client> - not listening (N queued)` — the last when the queue is
-non-empty but no `next_request` is parked. Layout is the `ai_status`
-rect in `UiLayout::compute`; the line is drawn in `game_render.cpp`
-under `draw_hud`, and exposed in the `uistate` script dump.
+While MCP is on (and no menu is open) a badge sits under the top-left
+screen edge. Line 1 states, in precedence order (`HudTone` → colour):
+
+| State | Line 1 | Tone |
+|---|---|---|
+| no agent attached | `AI: not connected - set up an agent with /mcp config` | Off (grey) |
+| request active | `AI working (m:ss): <prompt>` — `m:ss` is the elapsed request clock | Working (amber) |
+| queue non-empty, not listening | `AI not listening - N request(s) queued` | Warn (orange-red) |
+| done window (~10s after a request) | `AI done[: <summary>]` / `AI stopped by player` | Done (green) / Warn |
+| agent listening | `AI: waiting for /ai` | Ready (sky blue) |
+| agent attached, not listening | `AI connected - not listening for /ai` | Warn |
+
+"Listening" means a `next_request` is parked or one was released within
+the last ~3s (`waiter_last_tick`) — agents re-poll after each timeout,
+so the gap must not flicker to Warn. Line 2 appears only while a
+request runs: `> <status> (<activity>)` — `status` comes from the
+agent's `status` tool calls, `activity` is derived automatically from
+each tool the agent calls (`describe_call` in mcp_server.cpp: "reading
+blocks WxHxD", "placing N blocks", "filling WxHxD <BLOCK>", "talking",
+…). Line-2 rows always draw in a soft near-white regardless of tone.
+
+Both lines word-wrap to the badge width and stack downward from the
+anchor (`mcp::hud_badge_rows`, capped at 8 rows with an ellipsized tail)
+— nothing is truncated for display; `status_text` and the done summary
+are only capped at 200 chars against a runaway agent. Layout is the
+`ai_status` rect in `UiLayout::compute` — one badge row of
+`1.6 * label_h` (cap height plus leading); the draw pass
+(`game_render.cpp` under `draw_hud`, `mcp::hud_badge`) repeats that
+pitch per wrapped row, and the rect is exposed in the `uistate` script
+dump.
 
 ## Undo
 

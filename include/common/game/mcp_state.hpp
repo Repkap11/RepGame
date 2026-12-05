@@ -125,10 +125,27 @@ struct McpState {
     // undo_groups' open entry with id == active_request_id.
     int active_request_id = 0;
     std::string active_prompt;
+    // Tick the active request started (HUD elapsed clock).
+    long active_start_tick = 0;
+    // HUD line 2 while a request runs: `activity` is derived from the
+    // agent's own tool calls (mcp_server.cpp), `status_text` from the
+    // `status` tool. Both clear on request start/finish.
+    std::string activity;
+    std::string status_text;
+    // Post-request badge state: the full badge line ("AI done[: x]" or
+    // "AI stopped by player"), shown until done_until_tick; done_warn
+    // picks the Warn tone (the stop case). Cleared on request start.
+    std::string done_text;
+    bool done_warn = false;
+    long done_until_tick = 0;
     // After /ai stop: edit tools refuse with "cancelled by player" until
     // the agent calls next_request again.
     bool edits_cancelled = false;
     McpWaiter waiter;
+    // Tick the parked next_request was last seen alive (parked or
+    // released) — the badge's "listening" grace covers the re-poll gap
+    // between next_request timeouts (-1: no waiter has ever parked).
+    long waiter_last_tick = -1;
     // Reply lines that had nowhere to go (no transport — unit tests read
     // them here; never populated on a real socket).
     std::deque<std::string> test_outbox;

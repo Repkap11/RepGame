@@ -16,6 +16,11 @@
 #include "common/dimension.hpp"
 #include "common/chat.hpp"
 
+// For McpTransport — the HUD badge only draws while the socket is up, so
+// the badge tests point state.mcp.transport at a real (fd-less) one and
+// read its outbox.
+#include "../mcp/mcp_internal.hpp"
+
 #include <nlohmann/json.hpp>
 using nlohmann::json;
 
@@ -390,6 +395,212 @@ int test_mcp( ) {
                     chat_format( gs.chat.entries( ).back( ) ).substr( 0, 5 ) == "[AI] " );
         const json say2 = mcp_call( gs, "say", "{\"text\":\"hello there\"}" );
         check_bool( "say: cap exhausted -> all dropped", say2[ "lines" ] == 0 && say2[ "dropped" ] == 1 );
+    }
+
+    // --- the HUD badge -----------------------------------------------------
+    {
+        RepGameState &gs = *new RepGameState( );
+        gs.tick_number = 0;
+        gs.camera.pos = glm::dvec3( 5.5, 12.0, 5.5 );
+        gs.camera.eye_height = 1.5;
+        gs.game_mode = GameMode_Creative;
+        test_setup_world( gs.world );
+        test_setup_inventories( gs );
+        // hud_badge draws nothing while the socket is off; a stack
+        // transport flips the gate (replies queue on its outbox — the
+        // dead wake pipe just fails its write).
+        McpTransport fake;
+        gs.mcp.transport = &fake;
+        gs.mcp.gen = 1; // match the generation handle_line is fed with
+        long long sid = 200;
+        auto sock_reply = [ & ]( long long id ) {
+            for ( auto it = fake.outbox.rbegin( ); it != fake.outbox.rend( ); ++it ) {
+                const json line = json::parse( it->second );
+                if ( line.value( "id", -1LL ) == id ) {
+                    return line;
+                }
+            }
+            return json( );
+        };
+        auto feed = [ & ]( const char *tool, const char *args_json ) {
+            mcp::handle_line( gs, 1, std::string( "{\"id\":" ) + std::to_string( ++sid ) + ",\"tool\":\"" + tool +
+                                         "\",\"args\":" + args_json + "}" );
+        };
+
+        // No agent attached -> the not-connected line in the Off tone.
+        mcp::HudBadge b = mcp::hud_badge( gs );
+        check_bool( "hud: not connected -> Off",
+                    b.line1 == "AI: not connected - set up an agent with /mcp config" && b.tone == mcp::HudTone::Off );
+        gs.mcp.client_name = "test-agent";
+        // Attached but never polled -> the not-listening warn.
+        b = mcp::hud_badge( gs );
+        check_bool( "hud: never listened -> warn",
+                    b.line1 == "AI connected - not listening for /ai" && b.tone == mcp::HudTone::Warn );
+
+        // A parked next_request -> Ready.
+        mcp::request_tool( gs, "next_request", "{\"timeout_s\":20}", 1, sid );
+        b = mcp::hud_badge( gs );
+        check_bool( "hud: parked waiter -> waiting for /ai",
+                    b.line1 == "AI: waiting for /ai" && b.tone == mcp::HudTone::Ready );
+        // The waiter times out: Ready survives the re-poll gap (3s
+        // grace), then flips to Warn.
+        gs.tick_number = 20 * UPS_RATE;
+        mcp::tick( gs ); // releases the deadline waiter
+        b = mcp::hud_badge( gs );
+        check_bool( "hud: released waiter still Ready in grace", b.tone == mcp::HudTone::Ready );
+        gs.tick_number += 3 * UPS_RATE - 1;
+        b = mcp::hud_badge( gs );
+        check_bool( "hud: still Ready inside 3s grace", b.tone == mcp::HudTone::Ready );
+        gs.tick_number += 1;
+        b = mcp::hud_badge( gs );
+        check_bool( "hud: warn after 3s grace",
+                    b.line1 == "AI connected - not listening for /ai" && b.tone == mcp::HudTone::Warn );
+
+        // Park a waiter, queue a prompt -> request goes active.
+        mcp::request_tool( gs, "next_request", "{\"timeout_s\":20}", 1, ++sid );
+        std::string err;
+        const std::string prompt = "build me a very long descriptive prompt that exceeds forty characters";
+        mcp::queue_prompt( gs, prompt, &err );
+        check_bool( "hud: request active", gs.mcp.active_request_id == 1 );
+
+        // Elapsed clock: 90.5s in -> "AI working (1:30): ..."; the prompt
+        // shows in full (the draw pass wraps it, no truncation).
+        gs.tick_number += 90 * UPS_RATE + UPS_RATE / 2;
+        b = mcp::hud_badge( gs );
+        check_bool( "hud: elapsed m:ss + full prompt",
+                    b.line1 == "AI working (1:30): " + prompt && b.line2.empty( ) && b.tone == mcp::HudTone::Working );
+
+        // Automatic activity line from the agent's own tool calls.
+        feed( "get_blocks", "{\"x1\":0,\"y1\":0,\"z1\":0,\"x2\":4,\"y2\":2,\"z2\":9}" );
+        b = mcp::hud_badge( gs );
+        check_bool( "hud: get_blocks activity", b.line2 == "> reading blocks 5x3x10" );
+        feed( "place_blocks", "{\"blocks\":[{\"x\":1,\"y\":1,\"z\":1,\"block\":\"stone\"},{\"x\":2,\"y\":1,\"z\":1,\"block\":\"dirt\"}]}" );
+        b = mcp::hud_badge( gs );
+        check_bool( "hud: place_blocks activity", b.line2 == "> placing 2 blocks" );
+        feed( "fill", "{\"x1\":0,\"y1\":0,\"z1\":0,\"x2\":2,\"y2\":1,\"z2\":2,\"block\":\"Stone\",\"hollow\":true}" );
+        b = mcp::hud_badge( gs );
+        check_bool( "hud: fill activity hollow", b.line2 == "> filling 3x2x3 stone (hollow)" );
+        feed( "fill", "{\"x1\":0,\"y1\":0,\"z1\":0,\"x2\":1,\"y2\":0,\"z2\":1,\"block\":\"AIR\"}" );
+        b = mcp::hud_badge( gs );
+        check_bool( "hud: fill air -> clearing", b.line2 == "> clearing 2x1x2" );
+        feed( "say", "{\"text\":\"hi\"}" );
+        b = mcp::hud_badge( gs );
+        check_bool( "hud: say activity", b.line2 == "> talking" );
+
+        // The status tool sets the label half of line 2; combined form
+        // joins it with the live activity.
+        check_bool( "hud: status ok", mcp::request_tool( gs, "status", "{\"text\":\"walls (2/4)\"}", 1, ++sid ) );
+        b = mcp::hud_badge( gs );
+        check_bool( "hud: status + activity combined", b.line2 == "> walls (2/4) (talking)" );
+        // status caps at 200 chars (a runaway-agent bound, not a display
+        // cut); line 2 otherwise shows status + activity in full.
+        std::string long_status( 300, 's' );
+        mcp::request_tool( gs, "status", json{ { "text", long_status } }.dump( ), 1, ++sid );
+        check_bool( "hud: status text capped at 200", gs.mcp.status_text.size( ) == 200 );
+        feed( "get_blocks", "{\"x1\":0,\"y1\":0,\"z1\":0,\"x2\":32767,\"y2\":32767,\"z2\":32767}" ); // long activity
+        b = mcp::hud_badge( gs );
+        check_bool( "hud: line2 shows full status + activity",
+                    b.line2 == "> " + std::string( 200, 's' ) + " (reading blocks 32768x32768x32768)" );
+        mcp::request_tool( gs, "status", "{\"text\":\"\"}", 1, ++sid ); // clear it back off
+
+        // finish_request -> green "AI done: <summary>" for ~10s of ticks.
+        mcp::request_tool( gs, "finish_request", "{\"request_id\":1,\"summary\":\"platform done\"}", 1, ++sid );
+        b = mcp::hud_badge( gs );
+        check_bool( "hud: done line + flag",
+                    b.line1 == "AI done: platform done" && b.tone == mcp::HudTone::Done && b.line2.empty( ) );
+        check_bool( "hud: status/activity cleared on finish", gs.mcp.status_text.empty( ) && gs.mcp.activity.empty( ) );
+        // "not listening" wins over done while prompts sit unclaimed —
+        // and it singularizes/pluralizes.
+        mcp::queue_prompt( gs, "next job", &err );
+        b = mcp::hud_badge( gs );
+        check_bool( "hud: 1 request queued",
+                    b.line1 == "AI not listening - 1 request queued" && b.tone == mcp::HudTone::Warn );
+        mcp::queue_prompt( gs, "another job", &err );
+        b = mcp::hud_badge( gs );
+        check_bool( "hud: 2 requests queued", b.line1 == "AI not listening - 2 requests queued" );
+        // Picking one up clears the done state entirely.
+        mcp::request_tool( gs, "next_request", "{\"timeout_s\":0}", 1, ++sid );
+        b = mcp::hud_badge( gs );
+        check_bool( "hud: new request clears done",
+                    b.line1.find( "AI working (" ) == 0 && b.tone == mcp::HudTone::Working );
+
+        // Implicit finishes while the queue drains: next_request during
+        // an active request hands over the second queued prompt, then —
+        // with the queue empty — leaves a bare "AI done".
+        mcp::request_tool( gs, "next_request", "{\"timeout_s\":0}", 1, ++sid );
+        check_bool( "hud: queued prompt delivered on implicit finish", gs.mcp.active_request_id == 3 );
+        mcp::request_tool( gs, "next_request", "{\"timeout_s\":0}", 1, ++sid );
+        b = mcp::hud_badge( gs );
+        check_bool( "hud: implicit finish -> bare done", b.line1 == "AI done" && b.tone == mcp::HudTone::Done );
+        // And it expires — no waiter has polled for ages, so the badge
+        // settles into the not-listening warn, not Ready.
+        gs.tick_number += 10 * UPS_RATE;
+        b = mcp::hud_badge( gs );
+        check_bool( "hud: done expires to not-listening warn",
+                    b.line1 == "AI connected - not listening for /ai" && b.tone == mcp::HudTone::Warn );
+        // status with no active request errors.
+        mcp::request_tool( gs, "status", "{\"text\":\"hi\"}", 1, ++sid );
+        const json st = sock_reply( sid );
+        check_bool( "hud: status needs active request", st.value( "error", "" ) == "no active request" );
+
+        // /ai stop -> "stopped by player" in the Warn tone.
+        mcp::stop_request( gs );
+        b = mcp::hud_badge( gs );
+        check_bool( "hud: stop -> stopped by player",
+                    b.line1 == "AI stopped by player" && b.tone == mcp::HudTone::Warn );
+
+        // A 300-char summary caps at 200 in the done line (runaway-agent
+        // bound; the draw pass wraps it, no "..." cut).
+        mcp::queue_prompt( gs, "cap check", &err );
+        mcp::request_tool( gs, "next_request", "{\"timeout_s\":0}", 1, ++sid );
+        const std::string big_summary( 300, 'm' );
+        mcp::request_tool( gs, "finish_request",
+                           json{ { "request_id", gs.mcp.active_request_id }, { "summary", big_summary } }.dump( ), 1, ++sid );
+        b = mcp::hud_badge( gs );
+        check_bool( "hud: done summary capped at 200",
+                    b.line1 == "AI done: " + std::string( 200, 'm' ) && b.tone == mcp::HudTone::Done );
+    }
+
+    // --- hud_badge_rows -------------------------------------------------------
+    {
+        // Fixed-width measure (1 unit per char) so wrap points are exact.
+        const auto measure = []( const std::string &s ) { return static_cast<float>( s.size( ) ); };
+
+        // line1 wraps to its width; line2's rows follow line1's and are
+        // flagged detail (the renderer dims them per-tone).
+        const mcp::HudBadge two{ "aaaa bbbb cccc dddd", "> xx yy zz", mcp::HudTone::Working };
+        const std::vector<mcp::HudRow> rows = mcp::hud_badge_rows( two, 10.0f, measure );
+        check_bool( "rows: wrap both lines, line2 last",
+                    rows.size( ) == 3 && rows[ 0 ].text == "aaaa bbbb" && rows[ 1 ].text == "cccc dddd" &&
+                        rows[ 2 ].text == "> xx yy zz" );
+        check_bool( "rows: detail flags mark line2 rows",
+                    !rows[ 0 ].detail && !rows[ 1 ].detail && rows[ 2 ].detail );
+
+        // An empty line2 contributes nothing.
+        const mcp::HudBadge solo{ "aaaa bbbb", "", mcp::HudTone::Ready };
+        check_bool( "rows: empty line2 -> no extra rows", mcp::hud_badge_rows( solo, 10.0f, measure ).size( ) == 1 );
+
+        // More than 8 rows: keep 8, the last ends "..." and fits.
+        std::string many;
+        for ( int i = 0; i < 30; i++ ) {
+            many += "ww ";
+        }
+        const mcp::HudBadge big{ many, "", mcp::HudTone::Done };
+        const std::vector<mcp::HudRow> capped = mcp::hud_badge_rows( big, 10.0f, measure );
+        check_bool( "rows: capped at 8 with ellipsized tail",
+                    capped.size( ) == 8 && capped[ 7 ].text.size( ) >= 3 &&
+                        capped[ 7 ].text.substr( capped[ 7 ].text.size( ) - 3 ) == "..." &&
+                        measure( capped[ 7 ].text ) <= 10.0f );
+
+        // Wrapped rows draw within the cap even with both lines long;
+        // detail flags still track which line each row came from.
+        const mcp::HudBadge both{ "line one", many, mcp::HudTone::Working };
+        const std::vector<mcp::HudRow> mixed = mcp::hud_badge_rows( both, 10.0f, measure );
+        bool flags_ok = mixed.size( ) == 8 && !mixed[ 0 ].detail;
+        for ( size_t i = 1; i < mixed.size( ); i++ ) {
+            flags_ok &= mixed[ i ].detail;
+        }
+        check_bool( "rows: two long lines cap at 8, detail flags hold", flags_ok );
     }
 
     // --- survival --------------------------------------------------------------

@@ -10,6 +10,7 @@
 
 #include "common/mcp/mcp.hpp"
 #include "common/mcp/mcp_tools.hpp"
+#include "common/chat.hpp" // chat_wrap for hud_badge_rows (below the guard)
 
 #if defined( REPGAME_MCP )
 
@@ -18,6 +19,7 @@
 #include "common/utils/env_config.hpp"
 #include "common/Logging.hpp"
 
+#include <ctype.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -58,6 +60,21 @@ static void finish_active_request( RepGameState &state ) {
     mcp::close_group( state, state.mcp.active_request_id );
     state.mcp.active_request_id = 0;
     state.mcp.active_prompt.clear( );
+    state.mcp.activity.clear( );
+    state.mcp.status_text.clear( );
+}
+
+// The green "done" badge after a request closes: `summary` becomes
+// "AI done: <summary>" (or bare "AI done" when empty — the implicit
+// finish), held for ~10s.
+static void set_done( RepGameState &state, const std::string &summary ) {
+    std::string s = summary;
+    if ( s.size( ) > 200 ) {
+        s = s.substr( 0, 200 );
+    }
+    state.mcp.done_text = s.empty( ) ? "AI done" : "AI done: " + s;
+    state.mcp.done_warn = false;
+    state.mcp.done_until_tick = state.tick_number + 10 * UPS_RATE;
 }
 
 // Pop the next queued prompt into the active slot and answer `sock_id`.
@@ -71,6 +88,12 @@ static bool start_next_request( RepGameState &state, int gen, long long sock_id 
     mcp::open_request_group( state, req );
     state.mcp.active_request_id = req.id;
     state.mcp.active_prompt = req.prompt;
+    state.mcp.active_start_tick = state.tick_number;
+    state.mcp.activity.clear( );
+    state.mcp.status_text.clear( );
+    state.mcp.done_text.clear( );
+    state.mcp.done_warn = false;
+    state.mcp.done_until_tick = 0;
     const json player = json::parse( mcp::player_json( state ) );
     reply_result( state, gen, sock_id,
                   json{ { "request_id", req.id }, { "prompt", req.prompt }, { "player", player } } );
@@ -86,8 +109,15 @@ static bool tool_next_request( RepGameState &state, const json &args, int gen, l
     if ( state.mcp.waiter.sock_id != 0 ) {
         reply_result( state, state.mcp.waiter.gen, state.mcp.waiter.sock_id, json{ { "request", nullptr } } );
         state.mcp.waiter = McpWaiter{ };
+        state.mcp.waiter_last_tick = state.tick_number;
     }
+    // Calling next_request while a request is active implicitly finishes
+    // it — the badge drops to a bare "done".
+    const bool was_active = state.mcp.active_request_id != 0;
     finish_active_request( state );
+    if ( was_active ) {
+        set_done( state, "" );
+    }
     state.mcp.edits_cancelled = false;
     if ( start_next_request( state, gen, sock_id ) ) {
         return true;
@@ -104,6 +134,7 @@ static bool tool_next_request( RepGameState &state, const json &args, int gen, l
         return true;
     }
     state.mcp.waiter = McpWaiter{ sock_id, gen, state.tick_number + static_cast<long>( timeout * UPS_RATE ) };
+    state.mcp.waiter_last_tick = state.tick_number;
     return false; // parked — mcp::tick replies when a prompt lands or the deadline passes
 }
 
@@ -115,8 +146,27 @@ static bool tool_finish_request( RepGameState &state, const json &args, int gen,
         reply_error( state, gen, sock_id, "no active request with id " + std::to_string( req_id ) );
         return true;
     }
-    mcp::say_send( state, args.value( "summary", "" ) );
+    const std::string summary = args.value( "summary", "" );
+    mcp::say_send( state, summary );
     finish_active_request( state );
+    set_done( state, summary );
+    reply_result( state, gen, sock_id, json{ { "ok", true } } );
+    return true;
+}
+
+// status {text}: the agent's own progress line on HUD badge line 2 —
+// it wraps in the HUD; the 200-char cap only stops a runaway agent from
+// flooding it. Requires an active request.
+static bool tool_status( RepGameState &state, const json &args, int gen, long long sock_id ) {
+    if ( state.mcp.active_request_id == 0 ) {
+        reply_error( state, gen, sock_id, "no active request" );
+        return true;
+    }
+    std::string text = args.value( "text", "" );
+    if ( text.size( ) > 200 ) {
+        text = text.substr( 0, 200 );
+    }
+    state.mcp.status_text = text;
     reply_result( state, gen, sock_id, json{ { "ok", true } } );
     return true;
 }
@@ -137,6 +187,9 @@ bool mcp::request_tool( RepGameState &state, const std::string &tool, const std:
     if ( tool == "finish_request" ) {
         return tool_finish_request( state, args, gen, sock_id );
     }
+    if ( tool == "status" ) {
+        return tool_status( state, args, gen, sock_id );
+    }
     reply_error( state, gen, sock_id, "unknown tool " + tool );
     return true;
 }
@@ -151,12 +204,14 @@ static void waiter_progress( RepGameState &state ) {
         const long long sid = state.mcp.waiter.sock_id;
         const int gen = state.mcp.waiter.gen;
         state.mcp.waiter = McpWaiter{ };
+        state.mcp.waiter_last_tick = state.tick_number;
         start_next_request( state, gen, sid );
         return;
     }
     if ( state.tick_number >= state.mcp.waiter.deadline_tick ) {
         reply_result( state, state.mcp.waiter.gen, state.mcp.waiter.sock_id, json{ { "request", nullptr } } );
         state.mcp.waiter = McpWaiter{ };
+        state.mcp.waiter_last_tick = state.tick_number;
     }
 }
 
@@ -171,6 +226,7 @@ static void retire_generation( RepGameState &state, int gen ) {
     if ( state.mcp.waiter.sock_id != 0 && state.mcp.waiter.gen != gen ) {
         // The old waiter's reply never reaches the dead shim.
         state.mcp.waiter = McpWaiter{ };
+        state.mcp.waiter_last_tick = state.tick_number;
     }
     for ( McpPendingCall &call : state.mcp.pending_calls ) {
         if ( call.gen != gen ) {
@@ -179,7 +235,70 @@ static void retire_generation( RepGameState &state, int gen ) {
     }
 }
 
-static void handle_line( RepGameState &state, int gen, const std::string &line ) {
+// The HUD badge's automatic activity line: one phrase per tool so the
+// player sees what the agent is doing without the agent cooperating.
+static std::string describe_call( const std::string &tool, const json &args ) {
+    auto box_dims = []( const json &a, int &w, int &h, int &d ) {
+        w = abs( a.value( "x2", 0 ) - a.value( "x1", 0 ) ) + 1;
+        h = abs( a.value( "y2", 0 ) - a.value( "y1", 0 ) ) + 1;
+        d = abs( a.value( "z2", 0 ) - a.value( "z1", 0 ) ) + 1;
+    };
+    char buf[ 128 ];
+    if ( tool == "get_player" ) {
+        return "checking your position";
+    }
+    if ( tool == "get_blocks" ) {
+        int w, h, d;
+        box_dims( args, w, h, d );
+        snprintf( buf, sizeof( buf ), "reading blocks %dx%dx%d", w, h, d );
+        return buf;
+    }
+    if ( tool == "get_heights" ) {
+        int w = abs( args.value( "x2", 0 ) - args.value( "x1", 0 ) ) + 1;
+        int d = abs( args.value( "z2", 0 ) - args.value( "z1", 0 ) ) + 1;
+        snprintf( buf, sizeof( buf ), "checking terrain %dx%d", w, d );
+        return buf;
+    }
+    if ( tool == "list_blocks" ) {
+        const std::string filter = args.value( "filter", "" );
+        return "looking up blocks" + ( filter.empty( ) ? std::string( ) : ": " + filter );
+    }
+    if ( tool == "place_blocks" ) {
+        const size_t n = args.contains( "blocks" ) && args[ "blocks" ].is_array( ) ? args[ "blocks" ].size( ) : 0;
+        snprintf( buf, sizeof( buf ), "placing %zu blocks", n );
+        return buf;
+    }
+    if ( tool == "fill" ) {
+        int w, h, d;
+        box_dims( args, w, h, d );
+        std::string block = args.value( "block", "" );
+        for ( char &c : block ) {
+            c = static_cast<char>( tolower( c ) );
+        }
+        if ( block == "air" ) {
+            snprintf( buf, sizeof( buf ), "clearing %dx%dx%d", w, h, d );
+        } else {
+            snprintf( buf, sizeof( buf ), "filling %dx%dx%d %s", w, h, d, block.c_str( ) );
+        }
+        std::string s = buf;
+        if ( args.value( "hollow", false ) ) {
+            s += " (hollow)";
+        }
+        return s;
+    }
+    if ( tool == "undo" ) {
+        return "undoing";
+    }
+    if ( tool == "teleport" ) {
+        return "teleporting you";
+    }
+    if ( tool == "say" ) {
+        return "talking";
+    }
+    return "";
+}
+
+void mcp::handle_line( RepGameState &state, int gen, const std::string &line ) {
     if ( gen != state.mcp.gen ) {
         retire_generation( state, gen );
     }
@@ -211,6 +330,7 @@ static void handle_line( RepGameState &state, int gen, const std::string &line )
         if ( state.mcp.waiter.sock_id == cid && state.mcp.waiter.gen == gen ) {
             reply_result( state, gen, cid, json{ { "request", nullptr } } );
             state.mcp.waiter = McpWaiter{ };
+            state.mcp.waiter_last_tick = state.tick_number;
         }
         return;
     }
@@ -226,9 +346,14 @@ static void handle_line( RepGameState &state, int gen, const std::string &line )
     }
     // The attach loop lives here (it replies through send_reply); the
     // other tools go through mcp_build's dispatch.
-    if ( tool == "next_request" || tool == "finish_request" ) {
+    if ( tool == "next_request" || tool == "finish_request" || tool == "status" ) {
         mcp::request_tool( state, tool, args.dump( ), gen, sock_id );
         return;
+    }
+    // Every other call updates the badge's automatic activity line while
+    // a request is running.
+    if ( state.mcp.active_request_id != 0 ) {
+        state.mcp.activity = describe_call( tool, args );
     }
     std::string result_json, err;
     if ( mcp::call_tool( state, tool, args.dump( ), gen, sock_id, result_json, err ) ) {
@@ -262,6 +387,9 @@ void mcp::stop_request( RepGameState &state ) {
     finish_active_request( state );
     state.mcp.edits_cancelled = true;
     state.mcp.request_queue.clear( );
+    state.mcp.done_text = "AI stopped by player";
+    state.mcp.done_warn = true;
+    state.mcp.done_until_tick = state.tick_number + 10 * UPS_RATE;
 }
 
 void mcp::undo_latest( RepGameState &state ) {
@@ -358,27 +486,65 @@ std::string mcp::status_text( const RepGameState &state ) {
     return s;
 }
 
-// The HUD badge line while the socket is on ("" = draw nothing):
-// waiting/ready/working/not-listening per docs/mcp.md.
-std::string mcp::hud_text( const RepGameState &state ) {
+// The HUD badge while the socket is on (line1 "" = draw nothing) —
+// not-connected/working/not-listening/done/waiting states per
+// docs/mcp.md. Line 2 is the live "> status (activity)" detail, only
+// while a request runs.
+mcp::HudBadge mcp::hud_badge( const RepGameState &state ) {
+    HudBadge b;
     if ( state.mcp.transport == nullptr ) {
-        return "";
+        return b;
     }
     if ( state.mcp.client_name.empty( ) ) {
-        return "MCP: waiting for agent";
+        b.line1 = "AI: not connected - set up an agent with /mcp config";
+        return b; // tone stays Off
     }
-    const std::string who = state.mcp.client_name;
     if ( state.mcp.active_request_id != 0 ) {
-        std::string prompt = state.mcp.active_prompt;
-        if ( prompt.size( ) > 40 ) {
-            prompt = prompt.substr( 0, 40 ) + "...";
+        const std::string prompt = state.mcp.active_prompt;
+        long elapsed = state.tick_number - state.mcp.active_start_tick;
+        if ( elapsed < 0 ) {
+            elapsed = 0;
         }
-        return "AI: " + who + " - working: " + prompt;
+        const long secs = elapsed / UPS_RATE;
+        char clock_buf[ 32 ];
+        snprintf( clock_buf, sizeof( clock_buf ), "%ld:%02ld", secs / 60, secs % 60 );
+        b.line1 = "AI working (" + std::string( clock_buf ) + "): " + prompt;
+        b.tone = HudTone::Working;
+        if ( !state.mcp.status_text.empty( ) && !state.mcp.activity.empty( ) ) {
+            b.line2 = "> " + state.mcp.status_text + " (" + state.mcp.activity + ")";
+        } else if ( !state.mcp.status_text.empty( ) ) {
+            b.line2 = "> " + state.mcp.status_text;
+        } else if ( !state.mcp.activity.empty( ) ) {
+            b.line2 = "> " + state.mcp.activity;
+        }
+        return b;
     }
-    if ( !state.mcp.request_queue.empty( ) && state.mcp.waiter.sock_id == 0 ) {
-        return "AI: " + who + " - not listening (" + std::to_string( state.mcp.request_queue.size( ) ) + " queued)";
+    // "Listening" = a next_request is parked, or one was released within
+    // the last ~3s — agents re-poll after each timeout, so the brief gap
+    // must not flicker to Warn.
+    const bool listening = state.mcp.waiter.sock_id != 0 ||
+                           ( state.mcp.waiter_last_tick >= 0 &&
+                             state.tick_number - state.mcp.waiter_last_tick < 3 * UPS_RATE );
+    if ( !state.mcp.request_queue.empty( ) && !listening ) {
+        const size_t n = state.mcp.request_queue.size( );
+        b.line1 = "AI not listening - " + ( n == 1 ? std::string( "1 request queued" )
+                                                 : std::to_string( n ) + " requests queued" );
+        b.tone = HudTone::Warn;
+        return b;
     }
-    return "AI: " + who + " - ready";
+    if ( state.tick_number < state.mcp.done_until_tick && !state.mcp.done_text.empty( ) ) {
+        b.line1 = state.mcp.done_text;
+        b.tone = state.mcp.done_warn ? HudTone::Warn : HudTone::Done;
+        return b;
+    }
+    if ( listening ) {
+        b.line1 = "AI: waiting for /ai";
+        b.tone = HudTone::Ready;
+    } else {
+        b.line1 = "AI connected - not listening for /ai";
+        b.tone = HudTone::Warn;
+    }
+    return b;
 }
 
 std::string mcp::config_snippet( ) {
@@ -423,11 +589,39 @@ void mcp::undo_latest( RepGameState & ) {
 std::string mcp::status_text( const RepGameState & ) {
     return "MCP is only available on the Linux client";
 }
-std::string mcp::hud_text( const RepGameState & ) {
-    return "";
+mcp::HudBadge mcp::hud_badge( const RepGameState & ) {
+    return HudBadge{ };
 }
 std::string mcp::config_snippet( ) {
     return "MCP is only available on the Linux client";
 }
 
 #endif // REPGAME_MCP
+
+// Wraps the badge's logical lines to the badge width and caps the row
+// count — line1's rows first, then line2's (marked detail); a dropped
+// tail ellipsizes the last kept row. Compiled on every platform: no
+// game state.
+std::vector<mcp::HudRow> mcp::hud_badge_rows( const HudBadge &badge, float max_w,
+                                            const std::function<float( const std::string & )> &measure, int max_rows ) {
+    std::vector<HudRow> rows;
+    if ( !badge.line1.empty( ) ) {
+        for ( std::string &w : chat_wrap( badge.line1, max_w, measure ) ) {
+            rows.push_back( HudRow{ std::move( w ), false } );
+        }
+    }
+    if ( !badge.line2.empty( ) ) {
+        for ( std::string &w : chat_wrap( badge.line2, max_w, measure ) ) {
+            rows.push_back( HudRow{ std::move( w ), true } );
+        }
+    }
+    if ( static_cast<int>( rows.size( ) ) > max_rows ) {
+        rows.resize( max_rows );
+        std::string &tail = rows.back( ).text;
+        while ( !tail.empty( ) && measure( tail + "..." ) > max_w ) {
+            tail.pop_back( );
+        }
+        tail += "...";
+    }
+    return rows;
+}

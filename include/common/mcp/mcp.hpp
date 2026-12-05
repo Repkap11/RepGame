@@ -7,7 +7,9 @@
 // script::tick). All functions are no-ops on non-REPGAME_MCP builds so
 // callers don't need their own guards.
 
+#include <functional>
 #include <string>
+#include <vector>
 
 struct RepGameState;
 
@@ -46,8 +48,34 @@ void stop_request( RepGameState &state );
 // the local chat log (no socket reply).
 void undo_latest( RepGameState &state );
 
-// The HUD badge line while the socket is on — "" means draw nothing.
-std::string hud_text( const RepGameState &state );
+// The badge's colour tone per state (docs/mcp.md): Off = the
+// not-connected grey, Ready = idle blue, Working = amber, Done = the
+// green post-request state, Warn = orange-red (not listening / stopped).
+enum class HudTone { Off, Ready, Working, Done, Warn };
+
+// The HUD badge while the socket is on. line1 "" means draw nothing;
+// line2 (the live status/activity detail) only fills while a request
+// runs. `tone` picks the line-1 colour (detail rows are always dim
+// white).
+struct HudBadge {
+    std::string line1, line2;
+    HudTone tone = HudTone::Off;
+};
+HudBadge hud_badge( const RepGameState &state );
+
+// One drawn badge row. `detail` marks rows that came from line2 — the
+// renderer colours them softer than the tone colour.
+struct HudRow {
+    std::string text;
+    bool detail;
+};
+
+// Word-wraps the badge's logical lines to `max_w` — line1's rows first,
+// then line2's (marked detail) — and caps at `max_rows`; when rows are
+// dropped the last kept row's tail is replaced with "...". Pure (no
+// game state), so it compiles on every platform.
+std::vector<HudRow> hud_badge_rows( const HudBadge &badge, float max_w,
+                                    const std::function<float( const std::string & )> &measure, int max_rows = 8 );
 
 // --- chat-command helpers -------------------------------------------------
 

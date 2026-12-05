@@ -44,9 +44,11 @@ one Clay pass declares the whole UI tree — the bottom HUD strip (item
 label reservation, vitals row, hotbar slab), the survival/creative
 inventory slabs, the container screens floating off the survival slab's
 top edge, the floating pause menu, and the `ai_status` MCP-agent badge
-(a one-line label tucked under the top-left edge — drawn only while MCP
-is on and no menu is open, listing `waiting for agent` / `ready` /
-`working: <prompt>` / `not listening (N queued)`; see docs/mcp.md) —
+(one badge-row pitch — `1.6 * label_h` — tucked under the top-left edge;
+drawn only while MCP is on and no menu is open, each logical line
+word-wraps and stacks downward at that pitch, max 8 rows: the state
+line in the state's tone colour on line 1, the agent's status/activity
+in soft white on line 2; see docs/mcp.md) —
 and emits named `UiRect`s in
 centered y-up coords (`ui_layout.cpp` owns the conversion from Clay's
 top-left y-down space). `RepGame::changeSize` runs it as:

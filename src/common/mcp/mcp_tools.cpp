@@ -30,8 +30,8 @@ const char *negotiate_version( const char *requested ) {
 const char *const INSTRUCTIONS =
     "RepGame build assistant. Loop: call next_request; when it returns a "
     "prompt, inspect with get_player/get_blocks/get_heights, build with "
-    "place_blocks/fill, talk to the player with say, then call "
-    "finish_request; repeat. "
+    "place_blocks/fill, report progress with status, talk to the player "
+    "with say, then call finish_request; repeat. "
     "Coordinates are integer world blocks. Y is the display frame the "
     "in-game chat commands use (overworld-like everywhere). Pass "
     "relative:true to make coordinates relative to the player's feet "
@@ -61,6 +61,11 @@ const McpTool TOOLS[] = {
       "Close the active request: seals its undo group and posts `summary` to the player via say.",
       "{\"type\":\"object\",\"properties\":{\"request_id\":{\"type\":\"integer\"},\"summary\":{\"type\":\"string\"}},"
       "\"required\":[\"request_id\",\"summary\"]}" },
+    { "status",
+      "Show a short progress line (wraps in the HUD; keep it short, capped at 200 chars) in the player's AI HUD badge, "
+      "e.g. 'building walls (2/4)'. "
+      "Call at each step of a multi-step build; cleared when the request finishes.",
+      "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"]}" },
     { "say",
       "Say something to the player. Multiplayer: sent as normal chat prefixed [AI]. Single-player: a local chat line.",
       "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"]}" },

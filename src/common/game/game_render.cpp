@@ -717,15 +717,34 @@ void RepGame::draw_ui_pass( const glm::dvec3 &render_pos, float daylight, bool d
                 globalGameState.ui.font.text_append_outlined( buf, tx, ty, text_size, white );
             }
         }
-        // The MCP agent badge: one status line while the agent socket is
-        // on — hidden under the pause menu like the item label.
+        // The MCP agent badge: the logical lines word-wrap to the badge
+        // width and stack downward from the top-left anchor at the
+        // ai_status row pitch (max 8 rows) — hidden under the pause menu
+        // like the item label. Line-1 rows take the state tone; line-2
+        // (detail) rows are always soft near-white.
         {
-            const std::string badge = mcp::hud_text( globalGameState );
-            if ( !badge.empty( ) && !globalGameState.input.menu_open ) {
+            const mcp::HudBadge badge = mcp::hud_badge( globalGameState );
+            if ( !badge.line1.empty( ) && !globalGameState.input.menu_open ) {
                 const UiLayoutRects &rects = globalGameState.ui.layout.rects( );
-                const float tint[ 4 ] = { 0.55f, 0.85f, 1.0f, 1.0f };
-                globalGameState.ui.font.text_append_outlined( badge.c_str( ), rects.ai_status.left, rects.ai_status.bottom,
-                                                              UI_ITEM_LABEL_SIZE, tint );
+                FontRenderer &font = globalGameState.ui.font;
+                static const float tone_tints[ 5 ][ 4 ] = {
+                    { 0.65f, 0.65f, 0.65f, 1.0f }, // Off: not connected
+                    { 0.55f, 0.85f, 1.0f, 1.0f },  // Ready: waiting for /ai
+                    { 1.0f, 0.82f, 0.35f, 1.0f },  // Working
+                    { 0.55f, 1.0f, 0.55f, 1.0f },  // Done
+                    { 1.0f, 0.5f, 0.35f, 1.0f },   // Warn
+                };
+                static const float detail_tint[ 4 ] = { 0.85f, 0.85f, 0.85f, 1.0f };
+                const float *tone_tint = tone_tints[ static_cast<int>( badge.tone ) ];
+                const std::vector<mcp::HudRow> rows =
+                    mcp::hud_badge_rows( badge, rects.ai_status.width,
+                                         [ & ]( const std::string &s ) { return font.getTextWidth( s.c_str( ), UI_ITEM_LABEL_SIZE ); } );
+                const float cap_h = font.getCapHeight( UI_ITEM_LABEL_SIZE );
+                for ( size_t i = 0; i < rows.size( ); i++ ) {
+                    font.text_append_outlined( rows[ i ].text.c_str( ), rects.ai_status.left,
+                                               rects.ai_status.top( ) - cap_h - i * rects.ai_status.height,
+                                               UI_ITEM_LABEL_SIZE, rows[ i ].detail ? detail_tint : tone_tint );
+                }
             }
         }
         // The chat console: scrollback + input bar in the HUD layer —
