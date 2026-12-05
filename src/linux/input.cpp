@@ -141,6 +141,16 @@ void Input::keysInput( const SDL_Keycode key, const bool pressed ) {
             this->text_ups++;
         } else if ( key == SDLK_DOWN ) {
             this->text_downs++;
+        } else if ( key == SDLK_LEFT ) {
+            this->text_lefts++;
+        } else if ( key == SDLK_RIGHT ) {
+            this->text_rights++;
+        } else if ( key == SDLK_HOME ) {
+            this->text_homes++;
+        } else if ( key == SDLK_END ) {
+            this->text_ends++;
+        } else if ( key == SDLK_DELETE ) {
+            this->text_deletes++;
         } else if ( key == SDLK_TAB ) {
             this->text_tabs++;
         } else if ( key == SDLK_ESCAPE ) {
@@ -387,6 +397,11 @@ void Input::text_input_begin( ) {
     this->text_enters = 0;
     this->text_ups = 0;
     this->text_downs = 0;
+    this->text_lefts = 0;
+    this->text_rights = 0;
+    this->text_homes = 0;
+    this->text_ends = 0;
+    this->text_deletes = 0;
     this->text_tabs = 0;
     this->text_escape = false;
     // Drop held keys so a key held across the open doesn't keep the player

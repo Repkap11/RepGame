@@ -24,6 +24,7 @@ void chat_tab_complete( ChatUi &chat ) {
     if ( chat.complete_idx >= 0 && !chat.complete_matches.empty( ) ) {
         chat.complete_idx = ( chat.complete_idx + 1 ) % static_cast<int>( chat.complete_matches.size( ) );
         chat.line = chat.line.substr( 0, chat.complete_at ) + chat.complete_matches[ chat.complete_idx ];
+        chat.cursor = chat.line.size( );
         return;
     }
     if ( chat.line.empty( ) || chat.line[ 0 ] != '/' ) {
@@ -57,6 +58,7 @@ void chat_tab_complete( ChatUi &chat ) {
     const std::string head = chat.line.substr( 0, at );
     if ( matches.size( ) == 1 ) {
         chat.line = head + matches[ 0 ] + ' ';
+        chat.cursor = chat.line.size( );
         return;
     }
     size_t lcp = matches[ 0 ].size( );
@@ -69,12 +71,14 @@ void chat_tab_complete( ChatUi &chat ) {
     }
     if ( lcp > stem.size( ) ) {
         chat.line = head + matches[ 0 ].substr( 0, lcp );
+        chat.cursor = chat.line.size( );
         return;
     }
     chat.complete_matches = std::move( matches );
     chat.complete_at = at;
     chat.complete_idx = 0;
     chat.line = head + chat.complete_matches[ 0 ];
+    chat.cursor = chat.line.size( );
 }
 
 // Apply one tick of queued text input to the chat box. Pure (test-driven):
@@ -82,19 +86,42 @@ void chat_tab_complete( ChatUi &chat ) {
 // the line when Enter ends the edit (empty included); the return value
 // says the box should close (Enter or Escape).
 bool chat_edit_apply_input( ChatUi &chat, const Input &in, std::string *submitted ) {
-    if ( in.text_chars_len > 0 || in.text_backspaces > 0 || in.text_ups > 0 || in.text_downs > 0 ) {
+    if ( chat.cursor > chat.line.size( ) ) {
+        chat.cursor = chat.line.size( );
+    }
+    if ( in.text_chars_len > 0 || in.text_backspaces > 0 || in.text_ups > 0 || in.text_downs > 0 || in.text_lefts > 0 ||
+         in.text_rights > 0 || in.text_homes > 0 || in.text_ends > 0 || in.text_deletes > 0 ) {
         chat_complete_reset( chat );
     }
     for ( int i = 0; i < in.text_chars_len; i++ ) {
         const unsigned char c = static_cast<unsigned char>( in.text_chars[ i ] );
         if ( c >= 32 && c <= 126 && chat.line.size( ) < CHAT_TEXT_MAX ) {
-            chat.line += static_cast<char>( c );
+            chat.line.insert( chat.line.begin( ) + static_cast<long>( chat.cursor ), static_cast<char>( c ) );
+            chat.cursor++;
         }
     }
     for ( int i = 0; i < in.text_backspaces; i++ ) {
-        if ( !chat.line.empty( ) ) {
-            chat.line.pop_back( );
+        if ( chat.cursor > 0 ) {
+            chat.line.erase( chat.line.begin( ) + static_cast<long>( chat.cursor ) - 1 );
+            chat.cursor--;
         }
+    }
+    for ( int i = 0; i < in.text_deletes; i++ ) {
+        if ( chat.cursor < chat.line.size( ) ) {
+            chat.line.erase( chat.line.begin( ) + static_cast<long>( chat.cursor ) );
+        }
+    }
+    for ( int i = 0; i < in.text_lefts && chat.cursor > 0; i++ ) {
+        chat.cursor--;
+    }
+    for ( int i = 0; i < in.text_rights && chat.cursor < chat.line.size( ); i++ ) {
+        chat.cursor++;
+    }
+    if ( in.text_homes > 0 ) {
+        chat.cursor = 0;
+    }
+    if ( in.text_ends > 0 ) {
+        chat.cursor = chat.line.size( );
     }
     for ( int i = 0; i < in.text_ups; i++ ) {
         // The first Up stashes the in-progress draft and steps into the
@@ -107,6 +134,7 @@ bool chat_edit_apply_input( ChatUi &chat, const Input &in, std::string *submitte
         }
         if ( chat.history_pos >= 0 && chat.history_pos < static_cast<int>( chat.sent.size( ) ) ) {
             chat.line = chat.sent[ chat.history_pos ];
+            chat.cursor = chat.line.size( );
         }
     }
     for ( int i = 0; i < in.text_downs; i++ ) {
@@ -121,6 +149,7 @@ bool chat_edit_apply_input( ChatUi &chat, const Input &in, std::string *submitte
             chat.history_pos = -1;
             chat.line = chat.draft;
         }
+        chat.cursor = chat.line.size( );
     }
     for ( int i = 0; i < in.text_tabs; i++ ) {
         chat_tab_complete( chat );
@@ -150,6 +179,7 @@ void repgame_open_chat( RepGameState &state, const std::string &prefix ) {
         return;
     }
     chat.line = prefix;
+    chat.cursor = chat.line.size( );
     chat.history_pos = -1;
     chat_complete_reset( chat );
     chat.opened_tick = state.tick_number;
@@ -172,6 +202,7 @@ void repgame_close_chat( RepGameState &state ) {
     }
     chat.open = false;
     chat.line.clear( );
+    chat.cursor = 0;
     chat.history_pos = -1;
 #if defined( REPGAME_LINUX ) || defined( REPGAME_WINDOWS ) || defined( REPGAME_WASM ) || defined( REPGAME_ANDROID )
     state.input.text_input_end( );
@@ -197,6 +228,11 @@ void repgame_tick_chat( RepGameState &state ) {
     in.text_enters = 0;
     in.text_ups = 0;
     in.text_downs = 0;
+    in.text_lefts = 0;
+    in.text_rights = 0;
+    in.text_homes = 0;
+    in.text_ends = 0;
+    in.text_deletes = 0;
     in.text_tabs = 0;
     in.text_escape = false;
     if ( wants_close ) {
@@ -316,14 +352,23 @@ void repgame_draw_chat( RepGameState &state, const Renderer &renderer, FontRende
         font.text_append_outlined( rows[ i ].text.c_str( ), text_x, baseline, text_size, rows[ i ].tint );
     }
 
-    // The input bar: the line + a cursor, tail-scrolled to the box.
+    // The input bar: the line + a caret at `cursor`, scrolled so the
+    // caret stays inside the box.
     if ( chat_ui.open ) {
-        std::string shown = chat_ui.line + '_';
-        while ( !shown.empty( ) && measure( shown ) > max_w ) {
-            shown.erase( shown.begin( ) );
+        const std::string &line = chat_ui.line;
+        const size_t cursor = chat_ui.cursor <= line.size( ) ? chat_ui.cursor : line.size( );
+        size_t start = 0;
+        while ( start < cursor && measure( line.substr( start, cursor - start ) + "_" ) > max_w ) {
+            start++;
         }
+        std::string shown = line.substr( start );
+        while ( !shown.empty( ) && measure( shown ) > max_w ) {
+            shown.pop_back( );
+        }
+        const float x = rects.chat_input.left + 4.0f;
         const float white[ 4 ] = { 1.0f, 1.0f, 1.0f, 1.0f };
         const float baseline = rects.chat_input.center_y( ) - cap_h * 0.5f;
-        font.text_append( shown.c_str( ), rects.chat_input.left + 4.0f, baseline, text_size, white );
+        font.text_append( shown.c_str( ), x, baseline, text_size, white );
+        font.text_append( "_", x + measure( line.substr( start, cursor - start ) ), baseline, text_size, white );
     }
 }

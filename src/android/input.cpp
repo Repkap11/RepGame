@@ -16,6 +16,11 @@ void Input::text_input_begin( ) {
     this->text_enters = 0;
     this->text_ups = 0;
     this->text_downs = 0;
+    this->text_lefts = 0;
+    this->text_rights = 0;
+    this->text_homes = 0;
+    this->text_ends = 0;
+    this->text_deletes = 0;
     this->text_tabs = 0;
     this->text_escape = false;
     // Drop held touch controls (joystick, jump, mouse buttons) so they

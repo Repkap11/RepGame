@@ -178,6 +178,7 @@ int test_chat( ) {
         RepGameState &gs = *new RepGameState( );
         ChatUi &chat = gs.ui.chat;
         Input in{ };
+        std::string submitted;
         auto type = [ &in ]( const char *s ) {
             for ( const char *p = s; *p && in.text_chars_len < ( int )sizeof( in.text_chars ); p++ ) {
                 in.text_chars[ in.text_chars_len++ ] = *p;
@@ -190,6 +191,11 @@ int test_chat( ) {
             in.text_enters = 0;
             in.text_ups = 0;
             in.text_downs = 0;
+            in.text_lefts = 0;
+            in.text_rights = 0;
+            in.text_homes = 0;
+            in.text_ends = 0;
+            in.text_deletes = 0;
             in.text_tabs = 0;
             in.text_escape = false;
             return close;
@@ -212,6 +218,36 @@ int test_chat( ) {
         drain( );
         check_bool( "chat edit: backspace pops", chat.line == "ab" );
 
+        // Cursor editing: Home + insert lands at the front, End + Left +
+        // Backspace/Delete edit mid-line, arrows clamp at the edges.
+        chat.line.clear( );
+        chat.cursor = 0;
+        type( "hello" );
+        drain( );
+        in.text_homes = 1;
+        drain( );
+        type( "X" );
+        drain( );
+        check_bool( "chat edit: Home + type inserts at the front", chat.line == "Xhello" && chat.cursor == 1 );
+        in.text_ends = 1;
+        drain( );
+        in.text_lefts = 2;
+        drain( );
+        in.text_backspaces = 1;
+        drain( );
+        check_bool( "chat edit: End/Left + backspace edits mid-line", chat.line == "Xhelo" && chat.cursor == 3 );
+        in.text_deletes = 1;
+        drain( );
+        check_bool( "chat edit: delete erases the char at the cursor", chat.line == "Xheo" && chat.cursor == 3 );
+        in.text_homes = 1;
+        in.text_lefts = 3;
+        drain( );
+        check_bool( "chat edit: Left clamps at 0", chat.cursor == 0 );
+        in.text_ends = 1;
+        in.text_rights = 3;
+        drain( );
+        check_bool( "chat edit: Right clamps at line end", chat.cursor == chat.line.size( ) );
+
         // History: two submitted lines, Up recalls the newest first.
         chat.sent.push_back( "first" );
         chat.sent.push_back( "second" );
@@ -225,6 +261,23 @@ int test_chat( ) {
         in.text_downs = 2;
         drain( );
         check_bool( "chat edit: Down past newest restores the draft", chat.line == "draft" && chat.history_pos < 0 );
+
+        // A recalled line lands with the cursor at the end, ready for
+        // mid-line edits; Enter submits the edited line.
+        in.text_ups = 1;
+        drain( );
+        check_bool( "chat edit: Up recalls with the cursor at the end", chat.line == "second" && chat.cursor == chat.line.size( ) );
+        in.text_lefts = 3;
+        drain( );
+        type( "!" );
+        drain( );
+        check_bool( "chat edit: Left + type edits a recalled line", chat.line == "sec!ond" && chat.cursor == 4 );
+        in.text_enters = 1;
+        check_bool( "chat edit: Enter submits the edited recall",
+                    drain( &submitted ) && submitted == "sec!ond" && chat.sent.back( ) == "sec!ond" );
+        chat.line.clear( );
+        chat.cursor = 0;
+        chat.history_pos = -1;
 
         // Tab completion over command names + aliases.
         chat.line = "/gam";
@@ -265,10 +318,10 @@ int test_chat( ) {
         in.text_tabs = 1;
         drain( );
         check_bool( "chat tab: no match untouched", chat.line == "/zzz" );
+        check_bool( "chat tab: completion leaves the cursor at the end", chat.cursor == chat.line.size( ) );
 
         chat.line = "send me";
         in.text_enters = 1;
-        std::string submitted;
         check_bool( "chat edit: Enter submits + closes", drain( &submitted ) && submitted == "send me" );
         check_bool( "chat edit: submitted line joins history", !chat.sent.empty( ) && chat.sent.back( ) == "send me" );
         chat.line = "";

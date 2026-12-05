@@ -107,6 +107,9 @@ struct ChatUi {
     bool open = false;
     // The live edit buffer (capped at CHAT_TEXT_MAX).
     std::string line;
+    // Caret position as a byte offset into `line` (0..line.size());
+    // Left/Right/Home/End move it, chars insert at it.
+    size_t cursor = 0;
     std::deque<std::string> sent;
     int history_pos = -1;
     // The draft `line` stashed when history recall begins.

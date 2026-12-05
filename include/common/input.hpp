@@ -133,9 +133,14 @@ class Input {
     int text_chars_len = 0;
     int text_backspaces = 0;
     int text_enters = 0;
-    int text_ups = 0;   // Up arrow: move to the previous line
-    int text_downs = 0; // Down arrow: move to the next line
-    int text_tabs = 0;  // Tab: chat command completion (sign editor ignores it)
+    int text_ups = 0;     // Up arrow: move to the previous line
+    int text_downs = 0;   // Down arrow: move to the next line
+    int text_lefts = 0;   // Left arrow: move the cursor left (chat only)
+    int text_rights = 0;  // Right arrow: move the cursor right (chat only)
+    int text_homes = 0;   // Home: cursor to line start (chat only)
+    int text_ends = 0;    // End: cursor to line end (chat only)
+    int text_deletes = 0; // Delete: erase the char at the cursor (chat only)
+    int text_tabs = 0;    // Tab: chat command completion (sign editor ignores it)
     bool text_escape = false;
     // Armed on the chat-open key down edge ('t'/Tab = 1, '/' = 2 for a
     // slash-prefilled box); the chat tick consumes it. Down edge only so

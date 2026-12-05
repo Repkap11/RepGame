@@ -2,7 +2,9 @@
 
 The chat box is a one-line editor over the message scrollback, opened by
 `t` or `Tab` (or `/`, which pre-fills a command slash). Enter submits, Escape
-closes, Up/Down recalls previously sent lines
+closes, Left/Right/Home/End move the caret (`ChatUi::cursor`, a byte offset
+into `line`) and Delete erases the char at it, Up/Down recalls previously
+sent lines
 (`ChatUi::sent`, capped at `CHAT_HISTORY_MAX`, deduped, with the
 in-progress line stashed in `draft`), and Tab completes command names
 (`chat_tab_complete`: a `/` line's first token, or the argument of
