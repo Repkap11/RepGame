@@ -110,6 +110,8 @@ class Client:
             "REPGAME_MP_DUMP": self.dump.path,
             "REPGAME_MP_DUMP_EVERY": "6",
             "REPGAME_RENDER_DISTANCE": "6",
+            # Crash backtraces land in the client's captured log on failure.
+            "REPGAME_CRASH_BACKTRACE": "1",
         })
         if self.fly:
             # speed 0 pins the camera; goto commands move the pin.

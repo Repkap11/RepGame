@@ -67,6 +67,25 @@ static void repgame_apply_vsync( ) {
 
 #ifdef REPGAME_LINUX
 #include <signal.h>
+#include <execinfo.h>
+// Opt-in crash aid (REPGAME_CRASH_BACKTRACE): dump faulting address and a
+// native backtrace to stderr, then re-raise for the default disposition.
+// backtrace_symbols_fd may malloc once — the trade is worth it for a
+// debug-only handler that keeps release timing untouched until the fault.
+static void repgame_linux_crash_handler( int sig, siginfo_t *info, void * ) {
+    char header[160];
+    const int n = snprintf( header, sizeof( header ),
+                            "\n*** fatal signal %d at %p — backtrace:\n", sig, info->si_addr );
+    if ( n > 0 ) {
+        write( STDERR_FILENO, header, static_cast<size_t>( n ) );
+    }
+    void *frames[64];
+    const int count = backtrace( frames, 64 );
+    backtrace_symbols_fd( frames, count, STDERR_FILENO );
+    signal( sig, SIG_DFL );
+    raise( sig );
+}
+
 static void repgame_linux_signal_handler( int sig ) {
     if ( exit_signal_received ) {
         // Second signal during cleanup: restore the default disposition and
@@ -89,6 +108,15 @@ void repgame_linux_install_signal_handlers( ) {
     action.sa_flags = SA_RESTART;
     sigaction( SIGINT, &action, nullptr );
     sigaction( SIGTERM, &action, nullptr );
+    if ( env_is_set( "REPGAME_CRASH_BACKTRACE" ) ) {
+        struct sigaction crash = {};
+        crash.sa_sigaction = repgame_linux_crash_handler;
+        sigemptyset( &crash.sa_mask );
+        crash.sa_flags = SA_SIGINFO;
+        sigaction( SIGSEGV, &crash, nullptr );
+        sigaction( SIGBUS, &crash, nullptr );
+        sigaction( SIGABRT, &crash, nullptr );
+    }
 }
 #endif
 
