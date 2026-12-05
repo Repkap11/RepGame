@@ -84,6 +84,7 @@ class ChunkLoader {
     friend void light_fill_chunk( Chunk &chunk );
     friend int test_async_remesh( );
     friend int test_chunk_diff_gate( );
+    friend int test_chunk_diff_stale( );
     friend int test_mobs( );
     friend int test_furnace( );
 
@@ -320,8 +321,11 @@ class ChunkLoader {
     int reload_if_out_of_bounds( Chunk &chunk, const glm::ivec3 &chunk_pos, glm::ivec3 *out_new_pos = nullptr );
     // force_reveal skips the settle gate — the stall-fallback path in
     // settle_scan reveals a chunk whose answer never arrived rather than
-    // leaving a permanent hole.
-    void finalize_loaded_chunk( Chunk &chunk, Multiplayer &multiplayer, const glm::ivec3 &center_next, bool force_reveal = false );
+    // leaving a permanent hole. accept_late_diff is stored on the chunk:
+    // only the settle timeout passes true, marking that a CHUNK_DIFF_RESULT
+    // arriving after the reveal still carries owed data (all other reveals
+    // drop late results — the covering request already answered fully).
+    void finalize_loaded_chunk( Chunk &chunk, Multiplayer &multiplayer, const glm::ivec3 &center_next, bool force_reveal = false, bool accept_late_diff = false );
     inline int process_chunk_position( Chunk &chunk, const glm::ivec3 &center_next, int force_reload );
     void process_random_ticks( );
     void rebuild_drawable_list( );

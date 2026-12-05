@@ -240,3 +240,129 @@ int test_chunk_diff_gate( ) {
 
     return failures;
 }
+
+// Stale-diff clobber (docs/multiplayer.md): a halo cell in a chunk's diff is
+// the server's copy of a NEIGHBOUR chunk's interior border cell — once that
+// neighbour is live, its own interior is authoritative and the diff's copy
+// must not overwrite it. And a CHUNK_DIFF_RESULT landing on a normally
+// revealed live chunk is a duplicate/stale answer — only a settle-timeout
+// reveal still owes it data.
+int test_chunk_diff_stale( ) {
+    if ( block_definitions == nullptr ) {
+        block_definitions_initilize_definitions( nullptr );
+    }
+    int failures = 0;
+    auto check_bool = [ & ]( const char *name, bool cond ) {
+        pr_test( "  %-55s %s", name, cond ? "PASS" : "FAIL" );
+        if ( !cond ) {
+            failures++;
+        }
+    };
+    const BlockState slime{ SLIME, 0, 0, SLIME, 0 };
+    const BlockState stone{ STONE, 0, 0, STONE, 0 };
+    const BlockState observer{ OBSERVER, 0, 0, OBSERVER, 0 };
+
+    // Give a chunkArray slot a consistent LIVE identity at `pos` with real cells.
+    auto live_chunk = []( ChunkLoader &cl, const glm::ivec3 &pos ) -> Chunk * {
+        const int sx = 2 * CHUNK_RADIUS_XZ + 1;
+        const int sy = 2 * CHUNK_RADIUS_Y + 1;
+        Chunk &c = cl.chunkArray[ chunk_slot_from_pos( pos ) ];
+        c.chunk_mod = glm::ivec3( ( ( pos.x % sx ) + sx ) % sx, ( ( pos.y % sy ) + sy ) % sy,
+                                  ( ( pos.z % sx ) + sx ) % sx );
+        c.chunk_pos = pos;
+        c.load_state = CHUNK_LIVE;
+        if ( c.cells == nullptr ) {
+            c.cells = chunk_alloc_cells( );
+        }
+        return &c;
+    };
+    // Wrap a CHUNK_DIFF_RESULT payload in the fixed frame header
+    // handle_frame expects: version(1) type(1) player_id(4).
+    auto make_diff_frame = []( const glm::ivec3 &cp, int index, const BlockState &s ) {
+        NetChunkDiffResultPayload p;
+        p.chunk_x = cp.x;
+        p.chunk_y = cp.y;
+        p.chunk_z = cp.z;
+        NetChunkDiffEntry e;
+        e.blocks_index = static_cast<uint32_t>( index );
+        e.blockState = s;
+        p.diffs.push_back( e );
+        p.num_diffs = 1;
+        PacketWriter w;
+        net_serialize_chunk_diff_result( w, p );
+        std::vector<uint8_t> f;
+        f.push_back( NET_PROTOCOL_VERSION );
+        f.push_back( static_cast<uint8_t>( NetMsgType::CHUNK_DIFF_RESULT ) );
+        f.insert( f.end(), 4, 0 );
+        f.insert( f.end(), w.buf( ).begin( ), w.buf( ).end( ) );
+        return f;
+    };
+
+    // ---- Halo diff vs live owner: the owner's interior wins ----------------
+    // A's interior border cell world x=61 already holds the resumed sim's
+    // SLIME; B's diff answer still carries the older AIR for the same cell.
+    {
+        RepGameState &gs = *new RepGameState( );
+        test_setup_world( gs.world );
+        ChunkLoader &cl = gs.world.chunkLoader;
+        Chunk *a = live_chunk( cl, glm::ivec3( 0, 0, 0 ) );
+        Chunk *b = live_chunk( cl, glm::ivec3( 1, 0, 0 ) );
+        a->store_state( Chunk::get_index_from_coords( CHUNK_SIZE_X - 1, 5, 5 ), slime );
+        cl.apply_diff_block( *b, Chunk::get_index_from_coords( -1, 5, 5 ), &BLOCK_STATE_AIR );
+        check_bool( "halo stale: owner interior keeps live value",
+                    a->state_at( Chunk::get_index_from_coords( CHUNK_SIZE_X - 1, 5, 5 ) ).id == SLIME );
+        check_bool( "halo stale: halo copy mirrors live value",
+                    b->state_at( Chunk::get_index_from_coords( -1, 5, 5 ) ).id == SLIME );
+    }
+
+    // ---- Interior border diff still mirrors into the neighbour's halo ------
+    {
+        RepGameState &gs = *new RepGameState( );
+        test_setup_world( gs.world );
+        ChunkLoader &cl = gs.world.chunkLoader;
+        Chunk *a = live_chunk( cl, glm::ivec3( 0, 0, 0 ) );
+        Chunk *b = live_chunk( cl, glm::ivec3( 1, 0, 0 ) );
+        cl.apply_diff_block( *b, Chunk::get_index_from_coords( 0, 5, 5 ), &stone );
+        check_bool( "halo mirror: interior border diff reaches halo",
+                    a->state_at( Chunk::get_index_from_coords( CHUNK_SIZE_X, 5, 5 ) ).id == STONE );
+    }
+
+    // ---- Halo diff with no live owner keeps the payload value --------------
+    // Chunk (2,0,0) — the owner of B's +x halo cell — was never loaded.
+    {
+        RepGameState &gs = *new RepGameState( );
+        test_setup_world( gs.world );
+        ChunkLoader &cl = gs.world.chunkLoader;
+        live_chunk( cl, glm::ivec3( 0, 0, 0 ) );
+        Chunk *b = live_chunk( cl, glm::ivec3( 1, 0, 0 ) );
+        cl.apply_diff_block( *b, Chunk::get_index_from_coords( CHUNK_SIZE_X, 5, 5 ), &observer );
+        check_bool( "halo no-owner: diff value lands",
+                    b->state_at( Chunk::get_index_from_coords( CHUNK_SIZE_X, 5, 5 ) ).id == OBSERVER );
+    }
+
+    // ---- Late CHUNK_DIFF_RESULT on a live chunk ----------------------------
+    {
+        RepGameState &gs = *new RepGameState( );
+        test_setup_world( gs.world );
+        ChunkLoader &cl = gs.world.chunkLoader;
+        Chunk *c = live_chunk( cl, glm::ivec3( 0, 0, 0 ) );
+        const int idx = Chunk::get_index_from_coords( 1, 2, 3 );
+        c->store_state( idx, slime );
+        std::vector<uint8_t> f_stone = make_diff_frame( glm::ivec3( 0, 0, 0 ), idx, stone );
+        gs.multiplayer.handle_frame( gs, f_stone );
+        check_bool( "late diff: normally revealed live chunk drops it",
+                    c->state_at( idx ).id == SLIME && !c->accept_late_diff );
+        // The settle-timeout reveal marks the chunk as still owed diff data:
+        // one result applies and consumes the flag.
+        c->accept_late_diff = true;
+        gs.multiplayer.handle_frame( gs, f_stone );
+        check_bool( "late diff: timeout reveal accepts once + clears",
+                    c->state_at( idx ).id == STONE && !c->accept_late_diff );
+        std::vector<uint8_t> f_obs = make_diff_frame( glm::ivec3( 0, 0, 0 ), idx, observer );
+        gs.multiplayer.handle_frame( gs, f_obs );
+        check_bool( "late diff: flag consumed, next result dropped",
+                    c->state_at( idx ).id == STONE );
+    }
+
+    return failures;
+}

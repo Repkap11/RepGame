@@ -79,6 +79,21 @@ void Multiplayer::handle_frame( RepGameState &state, const std::vector<uint8_t> 
                                chunk_pos.x, chunk_pos.y, chunk_pos.z, diff.num_diffs, payload.size( ) );
             }
             Chunk &chunk = *chunk_prt;
+            if ( !chunk.accept_late_diff ) {
+                // Already live via a normal reveal: its covering request's
+                // DONE was awaited, so every diff of that request already
+                // applied — a later result is a reask duplicate or a box
+                // overlap, redundant at best and stale at worst (it would
+                // clobber state the resumed sim already advanced). Only a
+                // settle-timeout reveal (Chunk::accept_late_diff) still owes
+                // this chunk diff data.
+                if ( mpload_trace_enabled( ) ) {
+                    mpload_tracef( "recv chunk=%d,%d,%d n=%u bytes=%zu state=live-dropped",
+                                   chunk_pos.x, chunk_pos.y, chunk_pos.z, diff.num_diffs, payload.size( ) );
+                }
+                break;
+            }
+            chunk.accept_late_diff = false;
             for ( uint32_t i = 0; i < diff.num_diffs; i++ ) {
                 const NetChunkDiffEntry &entry = diff.diffs[ i ];
                 if ( entry.blocks_index >= static_cast<uint32_t>( NET_CHUNK_BLOCK_SIZE ) ) {

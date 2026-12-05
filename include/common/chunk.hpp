@@ -375,6 +375,7 @@ class Chunk {
     friend int test_chunk_edits( );
     friend int test_async_remesh( );
     friend int test_chunk_diff_gate( );
+    friend int test_chunk_diff_stale( );
     friend int test_furnace( );
     friend int test_terrain_queue( );
     friend int test_dimension( );
@@ -382,6 +383,13 @@ class Chunk {
 
     int load_state;
     int gl_initialized;
+    // One-shot: the settle-wait TIMEOUT reveal went live before its covering
+    // request's diffs all arrived, so the next CHUNK_DIFF_RESULT for this
+    // chunk is still owed data rather than a duplicate/stale box answer.
+    // Every other reveal leaves it false — a normally revealed live chunk
+    // drops late results (Multiplayer::handle_frame CHUNK_DIFF_RESULT).
+    // Consumed (cleared) by the first accepted late diff.
+    bool accept_late_diff = false;
     bool is_empty_chunk;
     // Per-layer draw state (chunk_render.hpp) — calloc'd on first use
     // (Chunk::init on real slots, the meshing entry points on hand-built

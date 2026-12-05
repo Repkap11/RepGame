@@ -231,7 +231,7 @@ void ChunkLoader::defer_release( Chunk &chunk ) {
 
 // The post-terrain-load steps shared by the dequeue path and parked-slot
 // reactivation: GL init, mesh, pending diffs, light finalize, GPU upload.
-void ChunkLoader::finalize_loaded_chunk( Chunk &chunk, Multiplayer &multiplayer, const glm::ivec3 &center_next, bool force_reveal ) {
+void ChunkLoader::finalize_loaded_chunk( Chunk &chunk, Multiplayer &multiplayer, const glm::ivec3 &center_next, bool force_reveal, bool accept_late_diff ) {
     // Backstop for diff-request coverage: in-flight loads retarget to the
     // slot's current position at pick-up (terrain_slot_pos), so a chunk can
     // land on a position no request box ever covered. Without this it would
@@ -272,6 +272,8 @@ void ChunkLoader::finalize_loaded_chunk( Chunk &chunk, Multiplayer &multiplayer,
     // is_loading first): light jobs and seeds popped mid-finalize see the
     // chunk as loaded rather than missing.
     chunk.set_load_state( CHUNK_LIVE );
+    // See Chunk::accept_late_diff — true only on the settle timeout reveal.
+    chunk.accept_late_diff = accept_late_diff;
     // The worker filled the container maps during load — flag the slot for
     // the per-tick tickables scan.
     if ( !chunk.containers.furnaces.empty( ) ) {
@@ -543,7 +545,7 @@ void ChunkLoader::settle_scan( Multiplayer &multiplayer, const glm::ivec3 &cente
             mpload_tracef( "settle-reveal chunk=%d,%d,%d forced=%d",
                            chunk.chunk_pos.x, chunk.chunk_pos.y, chunk.chunk_pos.z, forced ? 1 : 0 );
         }
-        this->finalize_loaded_chunk( chunk, multiplayer, center_next, true );
+        this->finalize_loaded_chunk( chunk, multiplayer, center_next, true, forced );
         if ( now_us( ) - t0 >= budget_us ) {
             break;
         }
@@ -751,9 +753,11 @@ void ChunkLoader::render_chunks( Multiplayer &multiplayer, const glm::dvec3 &cam
                 new_positions.push_back( new_pos );
             }
         }
-        // Fire one box request covering all newly loaded chunks. The box may
-        // include chunks that don't need loading; the server just returns no
-        // diffs for those, so it's harmless.
+        // Fire one box request covering all newly loaded chunks. The box can
+        // also cover already-live chunks (the bounding box of an L-shaped
+        // set); the server DOES return diffs for those when they're edited,
+        // but the live path drops late results on a normally revealed chunk
+        // (Chunk::accept_late_diff), so it's harmless.
         if ( !new_positions.empty( ) ) {
             glm::ivec3 box_min = new_positions[ 0 ];
             glm::ivec3 box_max = new_positions[ 0 ];
@@ -1309,6 +1313,30 @@ void ChunkLoader::finalize_defer_mesh( Chunk &chunk ) {
 }
 
 void ChunkLoader::apply_diff_block( Chunk &chunk, int index, const BlockState *blockState ) {
+    int x, y, z;
+    Chunk::get_coords_from_index( index, x, y, z );
+    const glm::ivec3 pos( x, y, z );
+    const glm::ivec3 sizes( CHUNK_SIZE_X, CHUNK_SIZE_Y, CHUNK_SIZE_Z );
+    // A halo diff cell is the server's copy of a neighbour chunk's interior
+    // border cell (record_block stores boundary writes into every affected
+    // chunk's record). When that owner chunk is already live its interior
+    // value is authoritative — its own diff plus every live update since,
+    // never older than this diff's snapshot — so prefer it over the payload
+    // (the diff answer can predate a resumed sim's write to that border).
+    glm::ivec3 owner_off( 0 );
+    owner_off.x = x < 0 ? -1 : ( x >= CHUNK_SIZE_X ? 1 : 0 );
+    owner_off.y = y < 0 ? -1 : ( y >= CHUNK_SIZE_Y ? 1 : 0 );
+    owner_off.z = z < 0 ? -1 : ( z >= CHUNK_SIZE_Z ? 1 : 0 );
+    BlockState live_state = BLOCK_STATE_AIR;
+    if ( owner_off != glm::ivec3( 0 ) ) {
+        Chunk *owner = this->get_chunk( chunk.chunk_pos + owner_off );
+        if ( owner != nullptr && owner->load_state == CHUNK_LIVE ) {
+            if ( owner->has_cells( ) ) {
+                live_state = owner->state_at( Chunk::get_index_from_coords( pos - owner_off * sizes ) );
+            }
+            blockState = &live_state;
+        }
+    }
     const bool async = this->async_remesh_enabled( );
     if ( !chunk.set_block_by_index_if_different( index, blockState ) ) {
         return;
@@ -1334,9 +1362,6 @@ void ChunkLoader::apply_diff_block( Chunk &chunk, int index, const BlockState *b
     // remeshed whenever its own diff landed under the remesh budget — the
     // stale side showed a see-through gap for those frames (the load-in
     // version of the boundary-edit artifact).
-    int x, y, z;
-    Chunk::get_coords_from_index( index, x, y, z );
-    const glm::ivec3 pos( x, y, z );
     glm::ivec3 lo( 0 ), hi( 0 );
     lo.x = ( x <= 0 ) ? -1 : 0;
     hi.x = ( x >= CHUNK_SIZE_X - 1 ) ? 1 : 0;
@@ -1347,7 +1372,6 @@ void ChunkLoader::apply_diff_block( Chunk &chunk, int index, const BlockState *b
     if ( lo == glm::ivec3( 0 ) && hi == glm::ivec3( 0 ) ) {
         return; // Fully interior — only this chunk's own mesh cares.
     }
-    const glm::ivec3 sizes( CHUNK_SIZE_X, CHUNK_SIZE_Y, CHUNK_SIZE_Z );
     int enqueued_neighbor = 0;
     for ( int i = lo.x; i <= hi.x; i++ ) {
         for ( int j = lo.y; j <= hi.y; j++ ) {

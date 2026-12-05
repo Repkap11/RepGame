@@ -192,9 +192,12 @@ why an edit into an empty chunk sets it manually
 Diffs that arrive before a chunk is live queue in
 `Multiplayer::pending_diffs` and apply at finalize (before light, so
 lighting sees final blocks); `apply_diff_block` mirrors boundary cells
-into loaded neighbours so both sides of a seam remesh together. A local
-write to a non-live slot queues a synthetic diff the same way. Details:
-`docs/multiplayer.md`.
+into loaded neighbours so both sides of a seam remesh together. For a
+halo cell the live neighbour's interior is authoritative — the diff's
+copy is ignored — and a result arriving on an already-live chunk is
+dropped unless the settle-timeout reveal flagged `accept_late_diff`.
+A local write to a non-live slot queues a synthetic diff the same way.
+Details: `docs/multiplayer.md`.
 
 ## Async server-diff remesh
 

@@ -188,7 +188,14 @@ travels is the per-chunk edit set:
   `(blocks_index, BlockState)` pairs covering the chunk's *internal*
   (halo-inclusive) index space. `apply_diff_block` writes each cell and
   mirrors boundary cells into loaded neighbours so seams remesh
-  together. The remesh itself runs asynchronously on the terrain
+  together. A halo diff cell is only a *copy* of a neighbour's interior
+  border cell: when that owner chunk is already live, `apply_diff_block`
+  substitutes the owner's current interior value for the payload's —
+  the owner carries its own diff plus every live update since, so its
+  value is never older than this diff's snapshot (without this, a
+  late-arriving diff could rewind a resumed sim's border write —
+  e.g. a flying machine's slime — to AIR on this client only).
+  The remesh itself runs asynchronously on the terrain
   workers with all-or-nothing per-component publish — see "Async
   server-diff remesh" in docs/chunks.md (`REPGAME_ASYNC_REMESH=0`
   restores the synchronous path).
@@ -227,6 +234,17 @@ flash when the connect box lands. Those entries' reask/force clocks only
 start once the connect resolves, and any not covered by the connect box
 get their own request in `settle_scan`. A failed connect or a disconnect
 settles everything immediately (neither active nor connecting).
+
+**Late results on live chunks.** A `CHUNK_DIFF_RESULT` can also arrive
+for a chunk that is already live — a reask answered twice, or a
+grid-shift request box whose bounding box covers still-live chunks
+between the new positions. A normally revealed chunk already applied
+every diff of its covering request (the settle gate waited for the
+DONE), so a later result is at best a duplicate and at worst a stale
+snapshot that would rewind live state — `handle_frame` drops it unless
+the chunk's `accept_late_diff` flag is set. Only the settle-wait
+timeout reveal sets that flag (its answer may genuinely still be in
+flight); the first accepted result consumes it and later ones drop.
 
 Diffs routinely beat terrain gen to the client, so a result for a
 non-live chunk goes into `Multiplayer::pending_diffs` and lands during
