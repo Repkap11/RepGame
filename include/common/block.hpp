@@ -400,10 +400,10 @@ int piston_base_boxes( unsigned char rotation, BlockBox out[ PISTON_MAX_BOXES ] 
 // the cell above is loaded and not AIR, bit 5 = the cell above is a wall.
 #define WALL_ABOVE_OCCUPIED 16u
 #define WALL_ABOVE_WALL 32u
-// The largest multi-box item icon (the split fence-gate leaf's 7 boxes).
+// The largest multi-box item icon (the dragon egg's 8 slices).
 // Every per-box icon path — inventory slots, the dragged item, held and
 // dropped item entities — sizes its instance array by this.
-#define ICON_MAX_BOXES 7
+#define ICON_MAX_BOXES 8
 // Fence gates store open/closed in rotation bit 2; the facing is rotation & 3
 // and a gate spans world x when ( rotation & 1 ) == 0.
 #define BLOCK_ROTATE_GATE_OPEN 4
@@ -683,6 +683,16 @@ int lightning_rod_boxes( BlockBox out[ ROD_MAX_BOXES ] );
 // isometric item icon.
 int end_rod_boxes( BlockBox out[ ROD_MAX_BOXES ] );
 
+// ---- Dragon eggs -------------------------------------------------------------
+// The stepped egg model: eight centred horizontal slices growing from a 6px
+// foot to a 14px lower equator and tapering back to a 4px tip, the silhouette
+// of Minecraft's classic eight-tier dragon egg renderer. Adjacent slices
+// share exact planes and their horizontal caps form the stepped exterior,
+// so no faces are skipped; the same boxes are the ray pick model and the
+// isometric item icon.
+#define DRAGON_EGG_MAX_BOXES 8
+int dragon_egg_boxes( BlockBox out[ DRAGON_EGG_MAX_BOXES ] );
+
 // ---- End portal frames -------------------------------------------------------
 // The frame model (MC's end_portal_frame): box 0 is the full-footprint
 // 16x13x16 base. With an eye seated (the END_PORTAL_FRAME_EYE display
@@ -870,7 +880,8 @@ static inline void block_icon_box_faces( const Block *block, int box_index, unsi
 // The model-space boxes a block's item icon draws: stairs their
 // stairs_icon_boxes, fences a connected z segment (fence_icon_boxes),
 // gates the closed leaf spanning z (fence_gate_icon_boxes), buttons the
-// centered button_inventory box (button_icon_boxes), panes the def plate
+// centered button_inventory box (button_icon_boxes), dragon eggs the
+// stepped egg slices (dragon_egg_boxes), panes the def plate
 // yawed 90 (block_icon_yaw), scaffolding the frame without the base
 // plate (scaffolding_boxes with the covered-below nmask bit, plate
 // ordered last since icons draw in box order). Returns the

@@ -51,7 +51,7 @@ constexpr static CubeFace vd_data_selection[] = {
 
 void MouseSelection::init( const VertexBufferLayout &vbl_block, const VertexBufferLayout &vbl_coords ) {
     this->render_chain_mouse_selection.init( vbl_block, vbl_coords, vd_data_selection, VB_DATA_SIZE_SELECTION, ib_data_solid, IB_SOLID_SIZE );
-    for ( int i = 0; i < FENCE_MAX_BOXES; i++ ) {
+    for ( int i = 0; i < FENCE_GATE_MAX_BOXES; i++ ) {
         const auto pair = this->render_chain_mouse_selection.create_instance( );
         this->entity[ i ] = pair.first;
         BlockCoords &blockCoords = pair.second;
@@ -97,7 +97,7 @@ void MouseSelection::set_block( const World &world, const glm::ivec3 &pos, const
     // Multi-box models (stairs, fences) outline every sub-box; the neighbor
     // gathers below are the same reads collision.cpp/ray_traversal make, so
     // a neighbor change re-shapes the outline too.
-    BlockBox boxes[ FENCE_MAX_BOXES ];
+    BlockBox boxes[ FENCE_GATE_MAX_BOXES ];
     int num_boxes = 0;
     if ( block->is_stairs ) {
         // The real stair boxes (slab + step + corner octet), already yawed
@@ -161,6 +161,10 @@ void MouseSelection::set_block( const World &world, const glm::ivec3 &pos, const
         // Lantern: body + lid/bail union; rods: rendered pair — the pick
         // model; axisymmetric, so no yaw remap.
         num_boxes = block->is_lantern ? lantern_pick_boxes( boxes ) : block->is_lightning_rod ? lightning_rod_boxes( boxes ) : end_rod_boxes( boxes );
+    } else if ( block->is_dragon_egg ) {
+        // The rendered stepped egg — the same boxes the raycast hits;
+        // axisymmetric, so no yaw remap.
+        num_boxes = dragon_egg_boxes( boxes );
     } else if ( block->is_end_portal_frame ) {
         // Base box plus the protruding eye when seated — the same boxes
         // the raycast hits; axisymmetric, so no yaw remap.
@@ -181,7 +185,7 @@ void MouseSelection::set_block( const World &world, const glm::ivec3 &pos, const
         num_boxes = fire_pick_boxes( block, boxes );
     }
     if ( num_boxes > 0 ) {
-        for ( int i = 0; i < FENCE_MAX_BOXES; i++ ) {
+        for ( int i = 0; i < FENCE_GATE_MAX_BOXES; i++ ) {
             BlockCoords &bc = this->render_chain_mouse_selection.get_instance( this->entity[ i ] );
             bc.x = pos.x;
             bc.y = pos.y;
@@ -205,7 +209,7 @@ void MouseSelection::set_block( const World &world, const glm::ivec3 &pos, const
         return;
     }
     // Single-box model: instance 0 is the whole outline, the rest collapse.
-    for ( int i = 1; i < FENCE_MAX_BOXES; i++ ) {
+    for ( int i = 1; i < FENCE_GATE_MAX_BOXES; i++ ) {
         BlockCoords &bc = this->render_chain_mouse_selection.get_instance( this->entity[ i ] );
         bc.scale_x = 0;
         bc.scale_y = 0;

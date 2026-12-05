@@ -270,6 +270,10 @@ typedef struct {
     // box stays the pick/collision column and the boxes are also the
     // isometric icon.
     bool is_end_rod;
+    // Dragon eggs draw as an eight-box stepped egg (dragon_egg_boxes in
+    // block.cpp). The def box stays the coarse fallback shape; the same boxes
+    // are the ray pick model and isometric item icon.
+    bool is_dragon_egg;
     // End portal frames draw as the 13px base box plus, on the
     // END_PORTAL_FRAME_EYE display variant, the 8x3x8 seated eye that
     // rises to the cell top (end_portal_frame_boxes in block.cpp).

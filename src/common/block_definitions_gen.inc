@@ -3934,8 +3934,8 @@ block_definitions[ 247 ].icon_texture = TEX_PUMPKIN_TOP;
 block_definitions[ 247 ].mineable = MINEABLE_AXE;
 
 // DRAGON_EGG (248)
-block_definitions[ 248 ].textures[ FACE_TOP ] = TEX_AIR;
-block_definitions[ 248 ].textures[ FACE_BOTTOM ] = TEX_AIR;
+block_definitions[ 248 ].textures[ FACE_TOP ] = TEX_DRAGON_EGG;
+block_definitions[ 248 ].textures[ FACE_BOTTOM ] = TEX_DRAGON_EGG;
 block_definitions[ 248 ].textures[ FACE_RIGHT ] = TEX_DRAGON_EGG;
 block_definitions[ 248 ].textures[ FACE_FRONT ] = TEX_DRAGON_EGG;
 block_definitions[ 248 ].textures[ FACE_LEFT ] = TEX_DRAGON_EGG;
@@ -3946,11 +3946,13 @@ block_definitions[ 248 ].breaks_in_liquid = true;
 block_definitions[ 248 ].casts_shadow = false;
 block_definitions[ 248 ].collides_with_player = false;
 block_definitions[ 248 ].hardness = 0.0f;
-block_definitions[ 248 ].icon_is_isometric = false;
+block_definitions[ 248 ].is_dragon_egg = true;
 block_definitions[ 248 ].is_seethrough = true;
 block_definitions[ 248 ].needs_place_on_any_solid[ FACE_TOP ] = true;
 block_definitions[ 248 ].no_light = 0;
-block_definitions[ 248 ].renderOrder = RenderOrder_Flowers;
+block_definitions[ 248 ].offset = { 1, 0, 1 };
+block_definitions[ 248 ].scale = { 14, 16, 14 };
+block_definitions[ 248 ].tex_offset = { -1, 0, -1 };
 
 // REDSTONE_WIRE_T_L_POWERED (249)
 block_definitions[ 249 ].textures[ FACE_TOP ] = TEX_REDSTONE_WIRE_T_L_POWERED;
