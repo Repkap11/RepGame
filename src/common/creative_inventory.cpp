@@ -10,8 +10,9 @@
 // Page 0 is a curated "common" section: everyday terrain/building blocks
 // plus the blocks RepGame adds mechanics for (redstone sources/dust,
 // buttons, pressure plates, pistons, TNT/inverse TNT, gravity blocks,
-// chests, fence gates, the oak door). The generated CREATIVE_BLOCKS list starts on
-// page 1, so the common entries appear there too.
+// chests, fence gates, the oak door, rails, fluid buckets, bow, ender
+// pearl). The generated CREATIVE_BLOCKS list starts on page 1, so the
+// common entries appear there too.
 static const ItemID CREATIVE_COMMON_BLOCKS[] = {
     GRASS,
     DIRT,
@@ -25,6 +26,12 @@ static const ItemID CREATIVE_COMMON_BLOCKS[] = {
     GRAVEL,
     BEDROCK,
     OBSIDIAN,
+    STONE_BRICKS,
+    BRICK_BLOCK,
+    SANDSTONE,
+    WHITE_WOOL,
+    GLOWSTONE,
+    BOOKSHELF,
 
     TORCH,
     REDSTONE_TORCH,
@@ -39,6 +46,12 @@ static const ItemID CREATIVE_COMMON_BLOCKS[] = {
     FENCE_GATE,
     WOODEN_DOOR_LOWER,
     CHEST,
+    LEVER,
+    REPEATER,
+    OBSERVER,
+    HOPPER,
+    RAIL,
+    POWERED_RAIL,
 
     PISTON,
     STICKY_PISTON,
@@ -52,6 +65,10 @@ static const ItemID CREATIVE_COMMON_BLOCKS[] = {
     OAK_STAIRS,
     OAK_SAPLING,
     SLIME,
+    WATER_BUCKET,
+    LAVA_BUCKET,
+    BOW,
+    ENDER_PEARL,
 };
 #define CREATIVE_COMMON_COUNT ( sizeof( CREATIVE_COMMON_BLOCKS ) / sizeof( CREATIVE_COMMON_BLOCKS[ 0 ] ) )
 
