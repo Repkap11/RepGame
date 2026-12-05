@@ -61,6 +61,7 @@ const CraftRecipe CRAFT_RECIPES[] = {
     { 1, 3, 3, { { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { RECIPE_OPTS_10, 1 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { RECIPE_OPTS_10, 1 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { RECIPE_OPTS_10, 1 } }, BOW, 1 },
     { 1, 3, 1, { { RECIPE_OPTS_11, 1 }, { RECIPE_OPTS_11, 1 }, { RECIPE_OPTS_11, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, BREAD, 1 },
     { 1, 3, 2, { { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, BUCKET, 1 },
+    { 1, 3, 3, { { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 } }, CAULDRON, 1 },
     { 1, 3, 2, { { RECIPE_OPTS_13, 1 }, { nullptr, 0 }, { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, CHERRY_BOAT, 1 },
     { 0, 0, 0, { { RECIPE_OPTS_14, 4 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, CHERRY_PLANKS, 4 },
     { 1, 3, 1, { { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, CHERRY_SLAB, 6 },

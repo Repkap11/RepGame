@@ -3,16 +3,15 @@
  "casts_shadow": false,
  "hardness": 0.449999988,
  "id": 250,
+ "is_cauldron": true,
  "is_seethrough": true,
  "name": "CAULDRON",
+ "no_light": 6815743,
  "piston_immovable": true,
- "render_order": "Translucent",
+ "render_order": "Opaque",
  "textures": {
-  "back": "cauldron_side",
   "bottom": "cauldron_bottom",
-  "front": "cauldron_inner",
-  "left": "cauldron_water",
-  "right": "water_still_grey",
+  "side": "cauldron_side",
   "top": "cauldron_top"
  }
 }

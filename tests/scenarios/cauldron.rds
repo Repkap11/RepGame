@@ -1,0 +1,17 @@
+# Hollow cauldron geometry and both fluid contents on a flat world.
+wait_idle 20 6000
+debug 0
+imgui 0
+setblock 4 1 8 CAULDRON
+setblock 6 1 8 WATER_CAULDRON
+setblock 8 1 8 LAVA_CAULDRON
+wait 30
+assert_block 4 1 8 CAULDRON
+assert_block 6 1 8 WATER_CAULDRON
+assert_block 8 1 8 LAVA_CAULDRON
+camera 6.0 3.2 12.5 0 28
+wait 30
+screenshot cauldrons_front
+camera 6.0 4.5 8.5 0 72
+wait 20
+screenshot cauldrons_top

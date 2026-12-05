@@ -91,6 +91,10 @@ static int emit_shape_boxes( const BlockEmitParams &p, BlockBox boxes[ FENCE_GAT
         // Base/foot/waist/top — def space, yawed by the shader like signs.
         return anvil_boxes( boxes );
     }
+    if ( block->is_cauldron ) {
+        // Floor plate + walls, plus the fluid plate in a filled cauldron.
+        return cauldron_boxes( blockState.id, boxes );
+    }
     if ( block->is_lever ) {
         // Base + stick per mount; powered throws the stick.
         return lever_boxes( blockState.rotation, blockState.current_redstone_power != 0, boxes );
@@ -775,6 +779,10 @@ int block_emit_cell( const BlockEmitParams &p, const BlockEmitSink &sink ) {
             // stripe never leaks onto the lower boxes.
             if ( block->is_anvil && i < 3 ) {
                 boxCoord->face[ FACE_TOP ] = block->textures[ FACE_BOTTOM ];
+            }
+            if ( block->is_cauldron ) {
+                boxCoord->face_shift |= BLOCK_COORDS_WORLD_TEXOFFSET;
+                cauldron_box_faces( block, i, boxCoord->face );
             }
             // The lever's base (box 0) takes the def's cobblestone faces;
             // the stick (box 1) is spruce wood on every face — its narrow

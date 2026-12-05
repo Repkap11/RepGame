@@ -443,6 +443,7 @@
     "source": "textures/blocks/cauldron_bottom"
   },
   "cauldron_inner": {
+    "keep": true,
     "source": "textures/blocks/cauldron_inner"
   },
   "cauldron_side": {
@@ -452,8 +453,11 @@
     "source": "textures/blocks/cauldron_top"
   },
   "cauldron_water": {
+    "alpha": 255,
     "animated": true,
-    "source": "textures/blocks/cauldron_water"
+    "keep": true,
+    "source": "textures/blocks/cauldron_water",
+    "tint": "#3F76E4"
   },
   "cave_vines_body": {
     "source": "textures/blocks/cave_vines_body"

@@ -3966,18 +3966,20 @@ block_definitions[ 249 ].mineable = MINEABLE_PICKAXE;
 // CAULDRON (250)
 block_definitions[ 250 ].textures[ FACE_TOP ] = TEX_CAULDRON_TOP;
 block_definitions[ 250 ].textures[ FACE_BOTTOM ] = TEX_CAULDRON_BOTTOM;
-block_definitions[ 250 ].textures[ FACE_RIGHT ] = TEX_WATER_STILL_GREY;
-block_definitions[ 250 ].textures[ FACE_FRONT ] = TEX_CAULDRON_INNER;
-block_definitions[ 250 ].textures[ FACE_LEFT ] = TEX_CAULDRON_WATER;
+block_definitions[ 250 ].textures[ FACE_RIGHT ] = TEX_CAULDRON_SIDE;
+block_definitions[ 250 ].textures[ FACE_FRONT ] = TEX_CAULDRON_SIDE;
+block_definitions[ 250 ].textures[ FACE_LEFT ] = TEX_CAULDRON_SIDE;
 block_definitions[ 250 ].textures[ FACE_BACK ] = TEX_CAULDRON_SIDE;
 block_definitions[ 250 ].icon_texture = TEX_CAULDRON_TOP;
 block_definitions[ 250 ].affected_by_redstone_power = false;
 block_definitions[ 250 ].casts_shadow = false;
 block_definitions[ 250 ].hardness = 0.449999988f;
+block_definitions[ 250 ].is_cauldron = true;
 block_definitions[ 250 ].is_seethrough = true;
 block_definitions[ 250 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 250 ].no_light = 6815743;
 block_definitions[ 250 ].piston_immovable = true;
-block_definitions[ 250 ].renderOrder = RenderOrder_Translucent;
+block_definitions[ 250 ].renderOrder = RenderOrder_Opaque;
 
 // CAVE_VINES (251)
 block_definitions[ 251 ].textures[ FACE_TOP ] = TEX_AIR;
@@ -9452,15 +9454,23 @@ block_definitions[ 602 ].renderOrder = RenderOrder_Flowers;
 block_definitions[ 602 ].scale = { 7, 15, 7 };
 block_definitions[ 602 ].tex_offset = { -4, 0, -4 };
 
-// undefined (603)
-block_definitions[ 603 ].textures[ FACE_TOP ] = TEX_AIR;
-block_definitions[ 603 ].textures[ FACE_BOTTOM ] = TEX_AIR;
-block_definitions[ 603 ].textures[ FACE_RIGHT ] = TEX_AIR;
-block_definitions[ 603 ].textures[ FACE_FRONT ] = TEX_AIR;
-block_definitions[ 603 ].textures[ FACE_LEFT ] = TEX_AIR;
-block_definitions[ 603 ].textures[ FACE_BACK ] = TEX_AIR;
-block_definitions[ 603 ].icon_texture = TEX_AIR;
-block_definitions[ 603 ].is_pickable = false;
+// WATER_CAULDRON (603)
+block_definitions[ 603 ].textures[ FACE_TOP ] = TEX_CAULDRON_TOP;
+block_definitions[ 603 ].textures[ FACE_BOTTOM ] = TEX_CAULDRON_BOTTOM;
+block_definitions[ 603 ].textures[ FACE_RIGHT ] = TEX_CAULDRON_SIDE;
+block_definitions[ 603 ].textures[ FACE_FRONT ] = TEX_CAULDRON_SIDE;
+block_definitions[ 603 ].textures[ FACE_LEFT ] = TEX_CAULDRON_SIDE;
+block_definitions[ 603 ].textures[ FACE_BACK ] = TEX_CAULDRON_SIDE;
+block_definitions[ 603 ].icon_texture = TEX_CAULDRON_TOP;
+block_definitions[ 603 ].affected_by_redstone_power = false;
+block_definitions[ 603 ].casts_shadow = false;
+block_definitions[ 603 ].hardness = 0.449999988f;
+block_definitions[ 603 ].is_cauldron = true;
+block_definitions[ 603 ].is_seethrough = true;
+block_definitions[ 603 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 603 ].no_light = 6815743;
+block_definitions[ 603 ].piston_immovable = true;
+block_definitions[ 603 ].renderOrder = RenderOrder_Opaque;
 
 // GRAY_CARPET (604)
 block_definitions[ 604 ].textures[ FACE_TOP ] = TEX_WOOL_COLORED_GRAY;
@@ -10430,18 +10440,21 @@ block_definitions[ 671 ].tex_offset = { -5, 0, -5 };
 // LAVA_CAULDRON (672)
 block_definitions[ 672 ].textures[ FACE_TOP ] = TEX_CAULDRON_TOP;
 block_definitions[ 672 ].textures[ FACE_BOTTOM ] = TEX_CAULDRON_BOTTOM;
-block_definitions[ 672 ].textures[ FACE_RIGHT ] = TEX_LAVA_STILL;
-block_definitions[ 672 ].textures[ FACE_FRONT ] = TEX_CAULDRON_INNER;
-block_definitions[ 672 ].textures[ FACE_LEFT ] = TEX_CAULDRON_WATER;
+block_definitions[ 672 ].textures[ FACE_RIGHT ] = TEX_CAULDRON_SIDE;
+block_definitions[ 672 ].textures[ FACE_FRONT ] = TEX_CAULDRON_SIDE;
+block_definitions[ 672 ].textures[ FACE_LEFT ] = TEX_CAULDRON_SIDE;
 block_definitions[ 672 ].textures[ FACE_BACK ] = TEX_CAULDRON_SIDE;
 block_definitions[ 672 ].icon_texture = TEX_CAULDRON_TOP;
 block_definitions[ 672 ].affected_by_redstone_power = false;
 block_definitions[ 672 ].casts_shadow = false;
+block_definitions[ 672 ].emits_light = 15;
 block_definitions[ 672 ].hardness = 0.449999988f;
+block_definitions[ 672 ].is_cauldron = true;
 block_definitions[ 672 ].is_seethrough = true;
 block_definitions[ 672 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 672 ].no_light = 6815743;
 block_definitions[ 672 ].piston_immovable = true;
-block_definitions[ 672 ].renderOrder = RenderOrder_Translucent;
+block_definitions[ 672 ].renderOrder = RenderOrder_Opaque;
 
 // LEAF_LITTER (673)
 block_definitions[ 673 ].textures[ FACE_TOP ] = TEX_AIR;
