@@ -249,7 +249,7 @@ static int contains_block( World &world, const glm::dvec3 &dir, const glm::dvec3
                                              : false;
     const bool result = block->is_pickable || block->is_door || block_is_tall_plant( block ) || block->is_piston_head || block->is_bed || fluid_pick;
     const bool piston_extended = block->is_piston && blockState.piston_extended != 0;
-    if ( result && ( block->is_stairs || block->is_fence || block->is_wall || block->is_bars || block->is_piston_head || piston_extended || block->is_standing_sign || block->is_hanging_sign || block->is_lantern || block->is_lightning_rod || block->is_end_rod || block->is_end_portal_frame || block->is_anvil || block->is_lever || block->is_scaffolding || block_is_fire( blockID ) ) ) {
+    if ( result && ( block->is_stairs || block->is_fence || block->is_wall || block->is_bars || block->is_piston_head || piston_extended || block->is_standing_sign || block->is_hanging_sign || block->is_lantern || block->is_lightning_rod || block->is_end_rod || block->is_end_portal_frame || block->is_anvil || block->is_cauldron || block->is_lever || block->is_scaffolding || block_is_fire( blockID ) ) ) {
         // Pick against the block's real boxes — stairs use their collision
         // boxes (slab + step, with the neighbor-derived corner shape),
         // fences the post + merged rail bars (the two rendered rails merged
@@ -283,6 +283,10 @@ static int contains_block( World &world, const glm::dvec3 &dir, const glm::dvec3
             // Base/foot/waist/top — the rendered boxes, yawed to world
             // space so aiming off the waist's narrow sides still picks.
             num_boxes = anvil_world_boxes( block_yaw( block, blockState.rotation ), boxes );
+        } else if ( block->is_cauldron ) {
+            // Floor plate + walls — the hollow interior picks through to
+            // the inner floor rather than acting as a full cube.
+            num_boxes = cauldron_collision_boxes( boxes );
         } else if ( block->is_lever ) {
             // Base + stick, world-baked by lever_pick_boxes — aiming at the
             // thrown stick selects the lever.

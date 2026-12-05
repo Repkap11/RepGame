@@ -508,6 +508,81 @@ int test_fluids( ) {
         check_drained( "bucket: full-inventory pending drained", gs );
     }
 
+    // --- Cauldron buckets: filled buckets convert an empty cauldron in
+    // place, and an empty bucket drains the filled variants. These are vessel
+    // interactions, not fluid writes — no source appears beside the cauldron.
+    {
+        RepGameState &gs = new_fluid_state( );
+        gs.game_mode = GameMode_Survival;
+        test_setup_inventories( gs );
+        World &world = gs.world;
+        fill_floor( world, 10, 28, 48, 28, 48, fluid_stone );
+        world.set_loaded_block( glm::ivec3( 38, 11, 38 ), { CAULDRON, 0, 0, CAULDRON, 0 } );
+        gs.hotbar.addItemWithQuantity( WATER_BUCKET, 1 );
+        gs.block_selection.selectionInBounds = 1;
+        gs.block_selection.pos_destroy = glm::ivec3( 38, 11, 38 );
+        check_bool( "cauldron: water bucket fill returns true", repgame_use_bucket( gs ) );
+        failures += check_id( world, "cauldron: water bucket fills the cauldron", glm::ivec3( 38, 11, 38 ), WATER_CAULDRON );
+        check_bool( "cauldron: water fill swaps to BUCKET", gs.hotbar.getSelectedItem( ) == BUCKET );
+    }
+    {
+        RepGameState &gs = new_fluid_state( );
+        gs.game_mode = GameMode_Survival;
+        test_setup_inventories( gs );
+        World &world = gs.world;
+        fill_floor( world, 10, 28, 48, 28, 48, fluid_stone );
+        world.set_loaded_block( glm::ivec3( 38, 11, 38 ), { CAULDRON, 0, 0, CAULDRON, 0 } );
+        gs.hotbar.addItemWithQuantity( LAVA_BUCKET, 1 );
+        gs.block_selection.selectionInBounds = 1;
+        gs.block_selection.pos_destroy = glm::ivec3( 38, 11, 38 );
+        check_bool( "cauldron: lava bucket fill returns true", repgame_use_bucket( gs ) );
+        failures += check_id( world, "cauldron: lava bucket fills the cauldron", glm::ivec3( 38, 11, 38 ), LAVA_CAULDRON );
+        check_bool( "cauldron: lava fill swaps to BUCKET", gs.hotbar.getSelectedItem( ) == BUCKET );
+    }
+    {
+        RepGameState &gs = new_fluid_state( );
+        gs.game_mode = GameMode_Survival;
+        test_setup_inventories( gs );
+        World &world = gs.world;
+        fill_floor( world, 10, 28, 48, 28, 48, fluid_stone );
+        world.set_loaded_block( glm::ivec3( 38, 11, 38 ), { WATER_CAULDRON, 0, 0, WATER_CAULDRON, 0 } );
+        gs.hotbar.addItemWithQuantity( BUCKET, 1 );
+        gs.block_selection.selectionInBounds = 1;
+        gs.block_selection.pos_destroy = glm::ivec3( 38, 11, 38 );
+        check_bool( "cauldron: empty bucket scoop returns true", repgame_use_bucket( gs ) );
+        failures += check_id( world, "cauldron: scoop empties the cauldron", glm::ivec3( 38, 11, 38 ), CAULDRON );
+        check_bool( "cauldron: scoop swaps to WATER_BUCKET", gs.hotbar.getSelectedItem( ) == WATER_BUCKET );
+    }
+    {
+        RepGameState &gs = new_fluid_state( );
+        test_setup_inventories( gs );
+        World &world = gs.world;
+        fill_floor( world, 10, 28, 48, 28, 48, fluid_stone );
+        world.set_loaded_block( glm::ivec3( 38, 11, 38 ), { CAULDRON, 0, 0, CAULDRON, 0 } );
+        gs.hotbar.addItemWithQuantity( WATER_BUCKET, 1 );
+        gs.block_selection.selectionInBounds = 1;
+        gs.block_selection.pos_destroy = glm::ivec3( 38, 11, 38 );
+        check_bool( "cauldron: creative fill returns true", repgame_use_bucket( gs ) );
+        failures += check_id( world, "cauldron: creative fill still fills", glm::ivec3( 38, 11, 38 ), WATER_CAULDRON );
+        check_bool( "cauldron: creative keeps WATER_BUCKET", gs.hotbar.getSelectedItem( ) == WATER_BUCKET );
+    }
+    {
+        RepGameState &gs = new_fluid_state( );
+        gs.game_mode = GameMode_Survival;
+        test_setup_inventories( gs );
+        World &world = gs.world;
+        fill_floor( world, 10, 28, 48, 28, 48, fluid_stone );
+        world.set_loaded_block( glm::ivec3( 38, 11, 38 ), { LAVA_CAULDRON, 0, 0, LAVA_CAULDRON, 0 } );
+        gs.hotbar.addItemWithQuantity( WATER_BUCKET, 1 );
+        gs.block_selection.selectionInBounds = 1;
+        gs.block_selection.pos_destroy = glm::ivec3( 38, 11, 38 );
+        gs.block_selection.pos_create = glm::ivec3( 38, 11, 39 );
+        check_bool( "cauldron: wrong bucket is handled without pouring", repgame_use_bucket( gs ) );
+        failures += check_id( world, "cauldron: wrong bucket leaves lava cauldron", glm::ivec3( 38, 11, 38 ), LAVA_CAULDRON );
+        failures += check_id( world, "cauldron: wrong bucket writes no adjacent water", glm::ivec3( 38, 11, 39 ), AIR );
+        check_bool( "cauldron: wrong bucket keeps WATER_BUCKET", gs.hotbar.getSelectedItem( ) == WATER_BUCKET );
+    }
+
     // --- Fluid pick raycast: both bucket modes ride the same traversal.
     // Mode 2 (a filled bucket's pour aim) stops at the first fluid cell so
     // the flowing cell itself can be the pour target; mode 3 (the empty

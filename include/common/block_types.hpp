@@ -279,6 +279,12 @@ typedef struct {
     // shader like signs. The def scale stays the full cube — the pick
     // fallback and window check's notion of the shape.
     bool is_anvil;
+    // Cauldrons draw as a hollow five-box vessel (cauldron_boxes in
+    // block.cpp): a floor plate plus four walls. WATER_CAULDRON and
+    // LAVA_CAULDRON add a thin fluid surface box inside the walls. The def
+    // scale stays the full cube — only a fallback for consumers without the
+    // shaped model.
+    bool is_cauldron;
     // Bamboo draws its def box (a thin stalk) into its own render order
     // plus, when BlockState::rotation is a leaf tier (0 none, 1 small,
     // 2 large — MC's leaves property, kept by bamboo_grow_try), a leaf

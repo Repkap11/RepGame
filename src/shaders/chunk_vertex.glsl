@@ -82,6 +82,7 @@ flat out int v_block_auto_rotates;
 #define BLOCK_COORDS_FLUID 0x40u
 #define BLOCK_COORDS_SLOPE 0x80u
 #define BLOCK_COORDS_ENTITY 0x100u
+#define BLOCK_COORDS_WORLD_TEXOFFSET 0x200u
 
 #define NO_LIGHT_NO_DRAW 0x6fffffu
 
@@ -263,7 +264,9 @@ void main() {
         face_scale.xy = mesh_size.zy;
         face_scale.x *= blockCoords_scale_adjust.z;
         face_scale.y *= blockCoords_scale_adjust.y;
-        if(rotation == BLOCK_ROTATE_90 || rotation == BLOCK_ROTATE_270) {
+        if((rotation_packed & BLOCK_COORDS_WORLD_TEXOFFSET) != 0u) {
+            face_shift = texCoords_offset_f.zy;
+        } else if(rotation == BLOCK_ROTATE_90 || rotation == BLOCK_ROTATE_270) {
             face_shift = texCoords_offset_f.zy;
         } else {
             face_shift = texCoords_offset_f.xy;
@@ -275,7 +278,9 @@ void main() {
         face_scale.x *= blockCoords_scale_adjust.x;
         face_scale.y *= blockCoords_scale_adjust.y;
 
-        if(rotation == BLOCK_ROTATE_90 || rotation == BLOCK_ROTATE_270) {
+        if((rotation_packed & BLOCK_COORDS_WORLD_TEXOFFSET) != 0u) {
+            face_shift = texCoords_offset_f.xy;
+        } else if(rotation == BLOCK_ROTATE_90 || rotation == BLOCK_ROTATE_270) {
             face_shift = texCoords_offset_f.xy;
         } else {
             face_shift = texCoords_offset_f.zy;
@@ -314,7 +319,8 @@ void main() {
     uint shift_early = (faceType_rotated % 2u) * 16u;
     uint face_tex = (blockTexture[faceType_rotated / 2u] & (0xffffu << shift_early)) >> shift_early;
     bool is_fluid_face = face_tex == uint(TEX_WATER_STILL) || face_tex == uint(TEX_WATER_FLOW) ||
-                         face_tex == uint(TEX_LAVA_STILL) || face_tex == uint(TEX_LAVA_FLOW);
+                         face_tex == uint(TEX_LAVA_STILL) || face_tex == uint(TEX_LAVA_FLOW) ||
+                         face_tex == uint(TEX_CAULDRON_WATER);
     float face_light;
     if(is_fluid_face) {
         face_light = 1.0f;

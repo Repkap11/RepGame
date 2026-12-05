@@ -3438,3 +3438,91 @@ int test_anvil( ) {
 
     return failures;
 }
+
+// Cauldrons are hollow five-box vessels; filled variants add a sixth fluid
+// plate. The vessel boxes drive rendering, picking, selection and collision.
+int test_cauldron( ) {
+    if ( block_definitions == nullptr ) {
+        block_definitions_initilize_definitions( nullptr );
+    }
+    RepGameState &gs = *new RepGameState( );
+    gs.tick_number = 0;
+    gs.camera.pos = glm::dvec3( 0, 0, 0 );
+    test_setup_world( gs.world );
+    World &world = gs.world;
+
+    int failures = 0;
+    auto check_bool = [ & ]( const char *name, bool cond ) {
+        if ( !cond ) {
+            failures++;
+        }
+        pr_test( "  %-58s %s", name, cond ? "PASS" : "FAIL" );
+    };
+
+    const Block *empty_def = block_definition_get_definition( CAULDRON );
+    const Block *water_def = block_definition_get_definition( WATER_CAULDRON );
+    const Block *lava_def = block_definition_get_definition( LAVA_CAULDRON );
+    check_bool( "cauldron def: all three variants use the cauldron shape", empty_def->is_cauldron && water_def->is_cauldron && lava_def->is_cauldron );
+    check_bool( "cauldron def: lava contents emit light", lava_def->emits_light == 15 && empty_def->emits_light == 0 && water_def->emits_light == 0 );
+    check_bool( "cauldron item: filled variants map to the empty item", block_item_id( WATER_CAULDRON ) == CAULDRON && block_item_id( LAVA_CAULDRON ) == CAULDRON );
+
+    BlockBox boxes[ CAULDRON_MAX_BOXES ];
+    check_bool( "cauldron boxes: empty vessel is floor plus four walls",
+                cauldron_boxes( CAULDRON, boxes ) == CAULDRON_COLLISION_BOXES && boxes[ 0 ].scale[ 1 ] == 4 &&
+                    boxes[ 1 ].scale[ 0 ] == 2 && boxes[ 2 ].offset[ 0 ] == 14 && boxes[ 3 ].scale[ 2 ] == 2 && boxes[ 4 ].offset[ 2 ] == 14 );
+    check_bool( "cauldron boxes: filled vessel adds the interior fluid plate",
+                cauldron_boxes( WATER_CAULDRON, boxes ) == CAULDRON_MAX_BOXES && boxes[ 5 ].scale[ 0 ] == 12 && boxes[ 5 ].scale[ 1 ] == 1 &&
+                    boxes[ 5 ].scale[ 2 ] == 12 && boxes[ 5 ].offset[ 0 ] == 2 && boxes[ 5 ].offset[ 1 ] == 12 && boxes[ 5 ].offset[ 2 ] == 2 );
+    unsigned short faces[ NUM_FACES_IN_CUBE ];
+    cauldron_box_faces( empty_def, 1, faces );
+    check_bool( "cauldron faces: west wall separates outside and inside", faces[ FACE_LEFT ] == TEX_CAULDRON_SIDE && faces[ FACE_RIGHT ] == TEX_CAULDRON_INNER );
+    cauldron_box_faces( water_def, 5, faces );
+    check_bool( "cauldron faces: water plate uses opaque cauldron water", faces[ FACE_TOP ] == TEX_CAULDRON_WATER );
+    cauldron_box_faces( lava_def, 5, faces );
+    check_bool( "cauldron faces: lava plate uses still lava", faces[ FACE_TOP ] == TEX_LAVA_STILL );
+
+    {
+        const BlockState water_state = { WATER_CAULDRON, 0, 0, WATER_CAULDRON, 0 };
+        BlockEmitParams emit = {};
+        emit.block = water_def;
+        emit.state = &water_state;
+        emit.mesh_x = emit.mesh_y = emit.mesh_z = 1;
+        for ( int f = 0; f < NUM_FACES_IN_CUBE; f++ ) {
+            emit.packed_lighting[ f ] = NO_LIGHT_BRIGHT;
+        }
+        emit.cull_against_neighbors = false;
+        struct EmitBuf {
+            BlockCoords buf[ CAULDRON_MAX_BOXES ];
+            int n = 0;
+        } own_out, cross_out;
+        auto buf_alloc = []( void *ctx ) -> BlockCoords * {
+            EmitBuf &b = *static_cast<EmitBuf *>( ctx );
+            return b.n < CAULDRON_MAX_BOXES ? &b.buf[ b.n++ ] : nullptr;
+        };
+        const BlockEmitSink sink = { &own_out, buf_alloc, &cross_out, buf_alloc };
+        int extra = -1;
+        check_bool( "cauldron emit: filled vessel has six boxes", block_emit_count( emit, &extra ) == CAULDRON_MAX_BOXES && extra == 0 );
+        block_emit_cell( emit, sink );
+        check_bool( "cauldron emit: wall and fluid faces are specialized",
+                    own_out.n == CAULDRON_MAX_BOXES && own_out.buf[ 1 ].face[ FACE_RIGHT ] == TEX_CAULDRON_INNER &&
+                        own_out.buf[ 1 ].face[ FACE_LEFT ] == TEX_CAULDRON_SIDE && own_out.buf[ 5 ].face[ FACE_TOP ] == TEX_CAULDRON_WATER );
+        check_bool( "cauldron emit: coplanar floor and wall faces are culled",
+                    own_out.n == CAULDRON_MAX_BOXES && own_out.buf[ 0 ].packed_lighting[ FACE_RIGHT ] == NO_LIGHT_NO_DRAW &&
+                        own_out.buf[ 1 ].packed_lighting[ FACE_BOTTOM ] == NO_LIGHT_NO_DRAW );
+    }
+
+    const glm::ivec3 pos( 30, 11, 40 );
+    glm::ivec3 out( -1, -1, -1 );
+    int which_face = -1;
+    double hit_t = -1.0;
+    world.set_loaded_block( pos, { CAULDRON, 0, 0, CAULDRON, 0 } );
+    check_bool( "cauldron ray: centre ray reaches the inner floor",
+                RayTraversal::find_block_from_to( world, glm::dvec3( 30.5, 12.5, 40.5 ), glm::dvec3( 30.5, 10.5, 40.5 ), out, &which_face, 0,
+                                                  &hit_t ) &&
+                    out == pos && which_face == FACE_TOP && fabs( hit_t - 1.25 ) < 0.001 );
+    check_bool( "cauldron ray: wall ray stops on the rim",
+                RayTraversal::find_block_from_to( world, glm::dvec3( 30.0 + 1.0 / 16.0, 12.5, 40.5 ), glm::dvec3( 30.0 + 1.0 / 16.0, 10.5, 40.5 ),
+                                                  out, &which_face, 0, &hit_t ) &&
+                    out == pos && which_face == FACE_TOP && fabs( hit_t - 0.5 ) < 0.001 );
+    return failures;
+}

@@ -169,6 +169,9 @@ void MouseSelection::set_block( const World &world, const glm::ivec3 &pos, const
         // Base/foot/waist/top — the same boxes the raycast hits, yawed to
         // world space like the sign boxes.
         num_boxes = anvil_world_boxes( block_yaw( block, blockState.rotation ), boxes );
+    } else if ( block->is_cauldron ) {
+        // Floor plate + walls — the same hollow pick model the raycast hits.
+        num_boxes = cauldron_collision_boxes( boxes );
     } else if ( block->is_lever ) {
         // Base + stick — the same boxes the raycast hits, world-baked by
         // lever_pick_boxes for the mount.

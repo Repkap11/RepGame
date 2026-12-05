@@ -871,6 +871,53 @@ int anvil_world_boxes( unsigned char yaw, BlockBox out[ ANVIL_MAX_BOXES ] ) {
     return n;
 }
 
+int cauldron_boxes( BlockID id, BlockBox out[ CAULDRON_MAX_BOXES ] ) {
+    // Floor plate (y 0..4). Its four vertical faces are coplanar with the
+    // lower wall faces, so only the underside and inner floor draw.
+    out[ 0 ].scale[ 0 ] = 16;
+    out[ 0 ].scale[ 1 ] = 4;
+    out[ 0 ].scale[ 2 ] = 16;
+    out[ 0 ].offset[ 0 ] = 0;
+    out[ 0 ].offset[ 1 ] = 0;
+    out[ 0 ].offset[ 2 ] = 0;
+    out[ 0 ].skip_faces = ( 1u << FACE_RIGHT ) | ( 1u << FACE_FRONT ) | ( 1u << FACE_LEFT ) | ( 1u << FACE_BACK );
+    // West and east walls span the full z extent; the back/front walls fill
+    // the 12px between them, so no wall volumes overlap. Wall bottom caps
+    // are coplanar with the floor plate's underside.
+    const signed char wall_scale[ 4 ][ 3 ] = {
+        { 2, 16, 16 },
+        { 2, 16, 16 },
+        { 12, 16, 2 },
+        { 12, 16, 2 },
+    };
+    const signed char wall_offset[ 4 ][ 3 ] = {
+        { 0, 0, 0 },
+        { 14, 0, 0 },
+        { 2, 0, 0 },
+        { 2, 0, 14 },
+    };
+    for ( int i = 0; i < 4; i++ ) {
+        for ( int a = 0; a < 3; a++ ) {
+            out[ i + 1 ].scale[ a ] = wall_scale[ i ][ a ];
+            out[ i + 1 ].offset[ a ] = wall_offset[ i ][ a ];
+        }
+        out[ i + 1 ].skip_faces = 1u << FACE_BOTTOM;
+    }
+    if ( id != WATER_CAULDRON && id != LAVA_CAULDRON ) {
+        return CAULDRON_COLLISION_BOXES;
+    }
+    // One bucket fills the cauldron: a thin fluid plate whose top surface
+    // sits at y=13, three pixels below the rim.
+    out[ 5 ].scale[ 0 ] = 12;
+    out[ 5 ].scale[ 1 ] = 1;
+    out[ 5 ].scale[ 2 ] = 12;
+    out[ 5 ].offset[ 0 ] = 2;
+    out[ 5 ].offset[ 1 ] = 12;
+    out[ 5 ].offset[ 2 ] = 2;
+    out[ 5 ].skip_faces = 0;
+    return CAULDRON_MAX_BOXES;
+}
+
 // Lever model, in the mount's own pixel space. rotation 0-3 return the
 // canonical wall model — the base plate against the -z wall, the stick
 // poking out +z — for the mesher's face_shift / pick-time block_rotate_box
@@ -1084,6 +1131,10 @@ int block_icon_boxes( const Block *block, BlockBox out[ ICON_MAX_BOXES ] ) {
         // The real four-box model, un-yawed — yawing the icon would desync
         // the top tile's stripe from the slab's long axis.
         return anvil_boxes( out );
+    }
+    if ( block->is_cauldron ) {
+        // The hollow vessel model — the empty cauldron is the inventory item.
+        return cauldron_boxes( block->id, out );
     }
     if ( block->is_scaffolding ) {
         // Plate + legs — the item is the bare frame; the bottom lattice

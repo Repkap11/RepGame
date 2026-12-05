@@ -707,6 +707,7 @@ int anvil_boxes( BlockBox out[ ANVIL_MAX_BOXES ] );
 // World-space anvil boxes: the def-space model yawed by `yaw`
 // (block_yaw( block, rotation )).
 int anvil_world_boxes( unsigned char yaw, BlockBox out[ ANVIL_MAX_BOXES ] );
+
 // Placement yaw for anvils: MC's anvil facing is the player's facing turned
 // clockwise, so the long axis lies perpendicular to the view — the yaw bucket
 // getPlacedRotation computes, turned one quarter (angle_H 0 looks along -z;
@@ -715,6 +716,43 @@ static inline unsigned char anvil_placed_yaw( unsigned char yaw_bucket ) {
     return static_cast<unsigned char>( ( yaw_bucket + 1 ) & 3 );
 }
 
+// ---- Cauldrons ---------------------------------------------------------------
+// The vessel model, axisymmetric in definition/world space: box 0 is the
+// 16x4x16 floor plate, boxes 1-4 the west/east/back/front walls (2px thick,
+// full height). WATER_CAULDRON and LAVA_CAULDRON add box 5, a thin fluid
+// plate inside the walls with its surface at y=13. The first five boxes are
+// also the collision/pick/outline model — the interior is enterable and rays
+// can hit the inner floor. Position-based texture sampling reassembles the
+// full-width side/rim tiles across the separate wall boxes.
+#define CAULDRON_COLLISION_BOXES 5
+#define CAULDRON_MAX_BOXES 6
+int cauldron_boxes( BlockID id, BlockBox out[ CAULDRON_MAX_BOXES ] );
+static inline int cauldron_collision_boxes( BlockBox out[ CAULDRON_COLLISION_BOXES ] ) {
+    return cauldron_boxes( CAULDRON, out );
+}
+// Per-box faces for the cauldron model. `face` starts from the def's ordinary
+// side/top/bottom textures; interior vertical faces and the inner floor use
+// cauldron_inner, and a filled cauldron's box 5 uses the fluid's still tile.
+static inline void cauldron_box_faces( const Block *block, int box_index, unsigned short face[ NUM_FACES_IN_CUBE ] ) {
+    for ( int f = 0; f < NUM_FACES_IN_CUBE; f++ ) {
+        face[ f ] = block->textures[ FACE_BACK ];
+    }
+    face[ FACE_TOP ] = block->textures[ FACE_TOP ];
+    face[ FACE_BOTTOM ] = block->textures[ FACE_BOTTOM ];
+    if ( box_index == 0 ) {
+        face[ FACE_TOP ] = TEX_CAULDRON_INNER;
+        return;
+    }
+    if ( box_index >= 1 && box_index <= 4 ) {
+        static const int inner_face[ 5 ] = { 0, FACE_RIGHT, FACE_LEFT, FACE_FRONT, FACE_BACK };
+        face[ inner_face[ box_index ] ] = TEX_CAULDRON_INNER;
+        return;
+    }
+    const TextureID fluid = block->id == LAVA_CAULDRON ? TEX_LAVA_STILL : TEX_CAULDRON_WATER;
+    for ( int f = 0; f < NUM_FACES_IN_CUBE; f++ ) {
+        face[ f ] = fluid;
+    }
+}
 // ---- Levers -----------------------------------------------------------------
 // The two-box lever model (cobblestone base + wood stick). rotation encodes
 // the mount, not a plain yaw: 0-3 are wall yaws on the canonical -z-wall
@@ -824,6 +862,9 @@ static inline void block_icon_box_faces( const Block *block, int box_index, unsi
     // shows the damaged top tile (the placed model's rule).
     if ( block->is_anvil && box_index < 3 ) {
         face[ FACE_TOP ] = block->textures[ FACE_BOTTOM ];
+    }
+    if ( block->is_cauldron ) {
+        cauldron_box_faces( block, box_index, face );
     }
 }
 // The model-space boxes a block's item icon draws: stairs their
@@ -943,6 +984,11 @@ static inline BlockID block_item_id( BlockID id ) {
     if ( block_is_chest_half( id ) ) {
         return CHEST;
     }
+    // Filled cauldrons have no item form of their own: breaking or
+    // pick-blocking one gives the empty cauldron item.
+    if ( id == WATER_CAULDRON || id == LAVA_CAULDRON ) {
+        return CAULDRON;
+    }
     return id;
 }
 
@@ -1000,6 +1046,11 @@ static inline unsigned char block_yaw( const Block *b, unsigned char rot ) {
 // position: lit like terrain, but no per-cell random texture rotation (the
 // cell changes mid-move, so the texture would pop).
 #define BLOCK_COORDS_ENTITY 0x100u
+// tex_offset is world-axis aligned on lateral faces: right/left u follows z
+// and front/back u follows x. Legacy multi-box models use the historical
+// swapped axes; new hollow models opt into the physical mapping so boxes
+// reassemble one continuous texture across their seams.
+#define BLOCK_COORDS_WORLD_TEXOFFSET 0x200u
 
 // See world.cpp for vbl
 typedef struct {

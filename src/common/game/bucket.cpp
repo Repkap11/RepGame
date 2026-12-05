@@ -40,6 +40,45 @@ bool repgame_use_bucket( RepGameState &state ) {
         return false;
     }
     const BlockSelection &sel = state.block_selection;
+    if ( sel.selectionInBounds ) {
+        // Cauldrons are a block interaction before the ordinary fluid
+        // raycast pour/scoop. One filled bucket converts an empty cauldron;
+        // an empty bucket drains a filled one back out. Filled cauldrons
+        // don't count as fluid cells themselves — their contents stay in
+        // the vessel (including water in the nether) and never flow.
+        const glm::ivec3 &pos = sel.pos_destroy;
+        const BlockState target = state.world.get_loaded_block( pos );
+        const Block *target_def = target.id < LAST_BLOCK_ID ? block_definition_get_definition( target.id ) : nullptr;
+        if ( target_def != nullptr && target_def->is_cauldron ) {
+            if ( held == BUCKET ) {
+                const bool water = target.id == WATER_CAULDRON;
+                const bool lava = target.id == LAVA_CAULDRON;
+                if ( !water && !lava ) {
+                    state.input.click_delay_right = 30;
+                    return true;
+                }
+                repgame_convert_block( state, pos, CAULDRON );
+                if ( state.game_mode == GameMode_Survival ) {
+                    bucket_swap_item( state, lava ? LAVA_BUCKET : WATER_BUCKET );
+                }
+                bucket_finish( state, lava ? LAVA : WATER, true );
+                return true;
+            }
+            const BlockID fluid = item_bucket_fluid( held );
+            if ( target.id == CAULDRON ) {
+                repgame_convert_block( state, pos, fluid == LAVA ? LAVA_CAULDRON : WATER_CAULDRON );
+                if ( state.game_mode == GameMode_Survival ) {
+                    bucket_swap_item( state, BUCKET );
+                }
+                bucket_finish( state, fluid, false );
+            } else {
+                // A filled cauldron rejects every bucket — including more of
+                // the same fluid — without pouring accidentally beside it.
+                state.input.click_delay_right = 30;
+            }
+            return true;
+        }
+    }
     if ( held == BUCKET ) {
         // Scoop: only a plain fluid source — flowing cells aren't a source,
         // and a waterlogged cell (fluid_in_cell reports WATER for it) can't
