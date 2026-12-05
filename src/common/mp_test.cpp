@@ -457,6 +457,48 @@ static void run_cmd( RepGameState &state, char *line ) {
                         bs.current_redstone_power );
         return;
     }
+    // boxprobe x0 y0 z0 x1 y1 z1 — one "boxprobe" event listing every
+    // non-AIR cell in the box (unloaded cells report as "unloaded") — a
+    // cheap bulk scan for a region too big to probe cell-by-cell.
+    if ( strcmp( cmd, "boxprobe" ) == 0 && argc == 7 ) {
+        const glm::ivec3 a( atoi( argv[ 1 ] ), atoi( argv[ 2 ] ), atoi( argv[ 3 ] ) );
+        const glm::ivec3 b( atoi( argv[ 4 ] ), atoi( argv[ 5 ] ), atoi( argv[ 6 ] ) );
+        const glm::ivec3 mn = glm::min( a, b );
+        const glm::ivec3 mx = glm::max( a, b );
+        const glm::ivec3 sz = mx - mn + glm::ivec3( 1 );
+        if ( sz.x * sz.y * sz.z > 200000 ) {
+            cmd_error( state, line );
+            return;
+        }
+        std::string cells;
+        int unloaded = 0;
+        for ( int y = mn.y; y <= mx.y; y++ ) {
+            for ( int z = mn.z; z <= mx.z; z++ ) {
+                for ( int x = mn.x; x <= mx.x; x++ ) {
+                    const BlockState bs = state.world.get_loaded_block( glm::ivec3( x, y, z ) );
+                    if ( bs.id == AIR ) {
+                        continue;
+                    }
+                    char one[ 160 ];
+                    if ( bs.id == LAST_BLOCK_ID ) {
+                        unloaded++;
+                        snprintf( one, sizeof( one ), "%s{\"pos\":[%d,%d,%d],\"name\":\"unloaded\"}",
+                                  cells.empty( ) ? "" : ",", x, y, z );
+                    } else {
+                        const char *n = block_definition_get_name( bs.id );
+                        snprintf( one, sizeof( one ), "%s{\"pos\":[%d,%d,%d],\"id\":%d,\"name\":\"%s\",\"rot\":%d,\"power\":%d,\"disp\":%d}",
+                                  cells.empty( ) ? "" : ",", x, y, z, static_cast<int>( bs.id ), n != nullptr ? n : "?",
+                                  bs.rotation, bs.current_redstone_power, static_cast<int>( bs.display_id ) );
+                    }
+                    cells += one;
+                }
+            }
+        }
+        mp_test::event( &state, "boxprobe",
+                        "\"box\":[%d,%d,%d,%d,%d,%d],\"unloaded\":%d,\"cells\":[%s]",
+                        mn.x, mn.y, mn.z, mx.x, mx.y, mx.z, unloaded, cells.c_str( ) );
+        return;
+    }
     if ( strcmp( cmd, "role" ) == 0 && argc == 4 ) {
         const glm::ivec3 chunk( atoi( argv[ 1 ] ), atoi( argv[ 2 ] ), atoi( argv[ 3 ] ) );
         mp_test::event( &state, "role", "\"chunk\":[%d,%d,%d],\"role\":%d",

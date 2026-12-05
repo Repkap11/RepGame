@@ -51,6 +51,9 @@
 //                                  (instant press write + queued release)
 //   probe x y z                    emit a "probe" event with the block there
 //                                  (id, name, rotation, redstone power)
+//   boxprobe x0 y0 z0 x1 y1 z1     emit one "boxprobe" event with every
+//                                  non-AIR cell in the box (unloaded cells
+//                                  as "unloaded") — bulk region scan
 //   role x y z                     emit a "role" event with this client's
 //                                  role for that chunk
 //   copen kind x y z               subscribe to the container (CONTAINER_OPEN)
@@ -82,7 +85,7 @@
 // Events on the dump stream: welcome, ready (connected + WELCOME + the
 // camera's chunk is CHUNK_LIVE + at least one CHUNK_ROLE grant applied),
 // cmd_error, explosion_received, pickup_result, player_hit_received,
-// entity_transfer, probe, role, cprobe, signprobe, damage_result,
+// entity_transfer, probe, boxprobe, role, cprobe, signprobe, damage_result,
 // eat_result, respawn_result, chat_received {kind,from,target,text},
 // carthit, ride, dismount, vehicle_mount_sent, vehicle_mounted,
 // vehicle_mount_timeout, vehicle_dismount_sent, cart_action_hit, quit,

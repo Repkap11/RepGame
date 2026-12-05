@@ -2180,6 +2180,416 @@ def sc_timer_crash_fallback(run, A, B):
         raise Fail("clock stayed dead on B after A crashed (powers %s)" % sorted(seen))
 
 
+# --- flying-machine persistence (sc_flying_machine_persist) -----------------
+
+# The 6-block slimestone engine from test_flying_machine, relative to the
+# rot-3 sticky piston's cell: SP3 (0,0,0); SLIME (0,0,1)+(1,0,0); SP1
+# (1,0,1); OBSERVER rot5 (0,1,1)+(1,1,0). It leapfrogs +x.
+FM_EXPECT = [
+    ((0, 0, 0), "STICKY_PISTON", 3),
+    ((0, 0, 1), "SLIME", 0),
+    ((1, 0, 0), "SLIME", 0),
+    ((1, 0, 1), "STICKY_PISTON", 1),
+    ((0, 1, 1), "OBSERVER", 5),
+    ((1, 1, 0), "OBSERVER", 5),
+]
+FM_NAMES = {"SLIME", "STICKY_PISTON", "OBSERVER", "MOVING_PISTON",
+            "STICKY_PISTON_ARM_COLLISION", "PISTON_ARM_COLLISION"}
+
+
+def _boxprobe(c, x0, y0, z0, x1, y1, z1, timeout=10):
+    """One boxprobe command; returns the newest matching detail or None."""
+    base = len(c.dump.events)
+    c.cmd("boxprobe %d %d %d %d %d %d" % (x0, y0, z0, x1, y1, z1))
+    end = time.time() + timeout
+    while time.time() < end:
+        c.dump.poll()
+        hits = [e for e in c.dump.events[base:]
+                if e.get("name") == "boxprobe" and e.get("detail", {}).get("box") == [x0, y0, z0, x1, y1, z1]]
+        if hits:
+            return hits[-1]["detail"]
+        time.sleep(0.05)
+    return None
+
+
+_BLOCK_NAMES = {}
+
+
+def _fm_cells(detail):
+    """boxprobe detail -> {pos: (name, rot, disp)}; also grows the id->name
+    table used to resolve a MOVING_PISTON's carried display_id."""
+    out = {}
+    for cell in (detail or {}).get("cells", []):
+        if cell.get("name") != "unloaded" and cell.get("id") is not None:
+            _BLOCK_NAMES[cell["id"]] = cell["name"]
+        out[tuple(cell["pos"])] = (cell["name"], cell.get("rot"), cell.get("disp"))
+    return out
+
+
+def _fm_locate(cells, z_lo, z_hi):
+    """Machine cells (any of the interesting names) inside the z band."""
+    return {p: v for p, v in cells.items()
+            if v[0] in FM_NAMES and z_lo <= p[2] <= z_hi}
+
+
+def _fm_verify(machine):
+    """Check the machine cells form the intact, fully-landed engine.
+    Returns (ok, anchor-or-None)."""
+    for pos, (name, rot, _d) in machine.items():
+        if name != "STICKY_PISTON" or rot != 3:
+            continue
+        ax, ay, az = pos
+        good = True
+        for (dx, dy, dz), n, r in FM_EXPECT:
+            c = machine.get((ax + dx, ay + dy, az + dz))
+            if c is None or c[0] != n or c[1] != r:
+                good = False
+                break
+        if good and len(machine) == 6:
+            return True, pos
+    return False, None
+
+
+def _fm_logical(machine):
+    """Resolve each cell to its logical block: MOVING_PISTON -> its carried
+    display_id's name via a name lookup table we keep minimal — the engine's
+    ids are fixed, so map by the disp name through the cell's own entry."""
+    counts = {}
+    for pos, (name, rot, disp) in machine.items():
+        logical = name
+        if name == "MOVING_PISTON":
+            logical = _BLOCK_NAMES.get(disp, "disp:%s" % disp)
+        counts[logical] = counts.get(logical, 0) + 1
+    return counts
+
+
+def _fm_alive(machine):
+    """In-flight health: resolving MOVING_PISTON to its carried block, the
+    engine must still hold 2 slime + 2 sticky pistons + 2 observers, with no
+    foreign blocks; landed/moving arm heads are legal extras transiently."""
+    counts = _fm_logical(machine)
+    core = {k: counts.get(k, 0) for k in ("SLIME", "STICKY_PISTON", "OBSERVER")}
+    if core != {"SLIME": 2, "STICKY_PISTON": 2, "OBSERVER": 2}:
+        return False, "core counts %s (cells %s)" % (core, machine)
+    allowed = {"SLIME", "STICKY_PISTON", "OBSERVER", "MOVING_PISTON",
+               "STICKY_PISTON_ARM_COLLISION", "PISTON_ARM_COLLISION"}
+    bad = {p: v for p, v in machine.items() if v[0] not in allowed}
+    if bad:
+        return False, "foreign cells %s" % bad
+    xs = [p[0] for p in machine]
+    if xs and max(xs) - min(xs) > 6:
+        return False, "machine smeared over x %d..%d" % (min(xs), max(xs))
+    return True, None
+
+
+def _fm_min_x(machine):
+    xs = [p[0] for p in machine]
+    return min(xs) if xs else None
+
+
+def sc_flying_machine_persist(run, A, B):
+    """The user's bug: a flying machine loses a block across a multiplayer
+    quit/rejoin (or server restart). Part 1 flies it ~200+ blocks with no
+    save/load across chunk borders and the A|B ownership split. Part 2 is a
+    matrix of quit delays after launch (different phases of the 2-gt move
+    cycle) plus server-restart and stalled-at-frontier variants; every cycle
+    builds a fresh engine in its own z lane, quits every client, rejoins a
+    fresh one near the last known position and scans the lane's box for the
+    intact 6-block layout."""
+    gy = settle(run, A, B)
+    oy = gy + 20  # hovers: nothing adjacent for the slime to stick to
+
+    def fm_build(who, ox, oy, oz):
+        who.cmd("setblock %d %d %d STICKY_PISTON 3" % (ox, oy, oz))
+        who.cmd("setblock %d %d %d SLIME" % (ox, oy, oz + 1))
+        who.cmd("setblock %d %d %d SLIME" % (ox + 1, oy, oz))
+        who.cmd("setblock %d %d %d STICKY_PISTON 1" % (ox + 1, oy, oz + 1))
+        who.cmd("setblock %d %d %d OBSERVER 5" % (ox, oy + 1, oz + 1))
+        who.cmd("setblock %d %d %d OBSERVER 5" % (ox + 1, oy + 1, oz))
+
+    def fm_launch(who, ox, oy, oz):
+        who.cmd("setblock %d %d %d STONE" % (ox, oy + 2, oz + 1))
+        run.sleep_ticks(4)
+        who.cmd("setblock %d %d %d AIR" % (ox, oy + 2, oz + 1))
+
+    def scan(c, ox, oy, oz, reach):
+        return _fm_cells(_boxprobe(c, ox - 4, oy - 1, oz - 3,
+                                   ox + reach, oy + 3, oz + 3))
+
+    results = []
+
+    # --- Part 1: no save/load — long flight over chunk borders ---------------
+    # B stays on its pad at x=260: the machine crosses the A|B ownership
+    # boundary mid-flight while both clients stay connected.
+    ox, oz = 14, 20
+    fm_build(A, ox, oy, oz)
+    run.sleep_ticks(6)
+    fm_launch(A, ox, oy, oz)
+    # Confirm it's actually flying before trusting the chase.
+    fly0 = None
+    for _ in range(6):
+        run.sleep_ticks(15)
+        m = _fm_locate(scan(A, ox, oy, oz, 60), oz - 3, oz + 3)
+        if m:
+            fly0 = _fm_min_x(m)
+            break
+    if fly0 is None:
+        raise Fail("machine never existed after launch: %s" % (m,))
+    # Chase the engine eastward until it crosses the ownership boundary or
+    # stalls; the count must stay 6 at every poll.
+    moved = 0
+    last_x = fly0
+    boundary_hit = False
+    still = 0
+    roles_seen = {}
+    t_end = time.time() + 240
+    while time.time() < t_end:
+        m = _fm_locate(scan(A, last_x - 10, oy, oz, 160), oz - 3, oz + 3)
+        if not m:
+            run.sleep_ticks(20)
+            continue
+        x0 = _fm_min_x(m)
+        x1 = max(p[0] for p in m)
+        moved = max(moved, x0 - ox)
+        alive, why = _fm_alive(m)
+        if not alive:
+            # One rescan in case the poll caught a half-applied relay.
+            run.sleep_ticks(8)
+            m = _fm_locate(scan(A, last_x - 10, oy, oz, 160), oz - 3, oz + 3)
+            alive, why = _fm_alive(m)
+            if not alive:
+                raise Fail("machine broke mid-flight at x=%d: %s cells=%s" % (
+                    x0, why, sorted("%s@%s" % (v, p) for p, v in m.items())))
+        # Keep the loaded frontier ahead of the engine.
+        if x0 > A.pos[0] + 150:
+            A.goto(x0 + 60.0, oy + 6.0, float(oz))
+        cy = oy // 62
+        # Roles for the chunk the leading edge is entering.
+        cx = (x1 + 1) // 62
+        ra, rb = _role_now(A, cx, cy, 0, timeout=5), _role_now(B, cx, cy, 0, timeout=5)
+        roles_seen.setdefault(cx, set()).add((ra, rb))
+        if rb == 2:
+            boundary_hit = True
+        # The trailing piston's min_x legitimately pauses inside a leapfrog
+        # cycle — only call it stalled after several static polls.
+        if x0 - last_x < 1 and x0 > ox + 8:
+            still += 1
+            if still >= 4:
+                m = _fm_locate(scan(A, last_x - 10, oy, oz, 160), oz - 3, oz + 3)
+                results.append(("noflight_stall", "x=%d roles=%s cells=%s" % (
+                    x0, roles_seen, sorted("%s@%s" % (v, p) for p, v in m.items()))))
+                break
+        else:
+            still = 0
+        last_x = x0
+        if boundary_hit and x0 > ox + 130:
+            break
+        run.sleep_ticks(30)
+    if moved < 62:
+        print("  machine stalled before a border (moved %d, roles=%s)" % (moved, roles_seen), flush=True)
+    else:
+        results.append(("noflight", "moved %d, boundary_hit=%s roles=%s" % (moved, boundary_hit, roles_seen)))
+
+    # --- Part 2a: viewer takeover — B already watches the machine when A ---
+    # quits mid-move: the server re-elects B, whose OWNER-grant scan must
+    # land the orphaned MOVING_PISTON cells (the move's piston_moves side
+    # table died with A — B only ever had mirror movers).
+    failures = []
+    for i, (tag, v) in enumerate([("takeover_mid", dict(midmove=True)),
+                                  ("takeover_d4", dict(delay=4))]):
+        if i == 0:
+            builder = A
+        else:
+            builder = run.client("T%d" % i, POS_A)
+            run.wait_ready(builder)
+            run.sleep_ticks(40)
+        lane = 30 + i * 10
+        ox2, oy2, oz2 = 14, oy, lane
+        fm_build(builder, ox2, oy2, oz2)
+        run.sleep_ticks(6)
+        fm_launch(builder, ox2, oy2, oz2)
+        B.goto(ox2 + 8.0, oy2 + 2.0, float(oz2))
+        run.sleep_ticks(50)
+        if v.get("midmove"):
+            t0 = time.time() + 30
+            while time.time() < t0:
+                d = _boxprobe(builder, ox2 - 4, oy2 - 1, oz2 - 3, ox2 + 30, oy2 + 3, oz2 + 3, timeout=4)
+                if any(c[0] == "MOVING_PISTON" for c in _fm_cells(d).values()):
+                    break
+        else:
+            run.sleep_ticks(v["delay"])
+        pre_a = _fm_locate(scan(builder, ox2, oy2, oz2, 60), oz2 - 3, oz2 + 3)
+        pre_b = _fm_locate(scan(B, ox2, oy2, oz2, 60), oz2 - 3, oz2 + 3)
+        if not pre_b:
+            raise Fail("[%s] B never saw the machine" % tag)
+        builder.quit()
+        builder.stop()
+        del run.clients[builder.name]
+        # Ownership re-elect + grant scan on B, then flight resumes.
+        run.sleep_ticks(150)
+        post = _fm_locate(scan(B, ox2, oy2, oz2, 80), oz2 - 3, oz2 + 3)
+        strict_ok, _ = _fm_verify(post)
+        ok, why = _fm_alive(post)
+        entry = dict(tag=tag, pre_a=sorted("%s@%s" % (v2, p) for p, v2 in pre_a.items()),
+                     pre_b=sorted("%s@%s" % (v2, p) for p, v2 in pre_b.items()),
+                     post=sorted("%s@%s" % (v2, p) for p, v2 in post.items()),
+                     ok=ok, strict=strict_ok, why=why, sim=_sim(B))
+        results.append((tag, entry))
+        if not ok:
+            failures.append((tag, pre_b, post))
+            print("  [%s] BROKE(%s): post=%s" % (tag, why, entry["post"]), flush=True)
+
+    # --- Part 2b: sole-owner quit/rejoin matrix ------------------------------
+    # B leaves too; from here a single fresh client owns the machine lanes.
+    B.quit()
+    B.stop()
+    del run.clients["B"]
+    A = run.client("R0", POS_A)
+    run.wait_ready(A)
+    run.sleep_ticks(60)
+
+    variants = [
+        ("d0", dict(delay=0)),
+        ("d1", dict(delay=1)),
+        ("d2", dict(delay=2)),
+        ("d3", dict(delay=3)),
+        ("d5", dict(delay=5)),
+        ("d8", dict(delay=8)),
+        ("d13", dict(delay=13)),
+        ("d21", dict(delay=21)),
+        ("midmove", dict(midmove=True)),
+        ("midmove_restart", dict(midmove=True, restart=True)),
+        ("stalled", dict(stall=True)),
+    ]
+    for i, (tag, v) in enumerate(variants):
+        lane = 50 + i * 10
+        ox2, oy2, oz2 = 14, oy, lane
+        fm_build(A, ox2, oy2, oz2)
+        run.sleep_ticks(6)
+        fm_launch(A, ox2, oy2, oz2)
+        if v.get("stall"):
+            # Leave it until the engine reaches the unloaded frontier and
+            # stops moving, then quit — the "long flight then quit" case.
+            still = 0
+            prev = None
+            for _ in range(40):
+                run.sleep_ticks(30)
+                m = _fm_locate(scan(A, ox2, oy2, oz2, 160), oz2 - 3, oz2 + 3)
+                x0 = _fm_min_x(m)
+                if x0 is not None and prev is not None and x0 - prev < 1:
+                    still += 1
+                    if still >= 2:
+                        break
+                else:
+                    still = 0
+                if x0 is not None:
+                    prev = x0
+        elif v.get("midmove"):
+            # Poll until the engine is mid-slide, then quit immediately —
+            # the 2-gt MOVING_PISTON window is short, so this is racy by
+            # nature; the pre-quit scan records what was actually there.
+            t0 = time.time() + 30
+            while time.time() < t0:
+                d = _boxprobe(A, ox2 - 4, oy2 - 1, oz2 - 3, ox2 + 30, oy2 + 3, oz2 + 3, timeout=4)
+                m = _fm_locate(_fm_cells(d), oz2 - 3, oz2 + 3)
+                if any(v[0] == "MOVING_PISTON" for v in m.values()):
+                    break
+        else:
+            run.sleep_ticks(v["delay"])
+        # Record exactly what the quitting client saw.
+        pre = _fm_locate(scan(A, ox2, oy2, oz2, 60), oz2 - 3, oz2 + 3)
+        A.quit()
+        A.stop()
+        del run.clients[A.name]
+        run.sleep_ticks(15)
+        if v.get("restart"):
+            run.restart_server()
+        # Fresh client lands near the engine's last known position.
+        cx = (pre and _fm_min_x(pre) or ox2) + 20.0
+        C = run.client("C%d" % i, (cx, oy2 + 2.0, float(oz2)))
+        run.wait_ready(C)
+        run.sleep_ticks(90)  # chunk finalize + role grant + rescue scan
+        post = _fm_locate(scan(C, ox2, oy2, oz2, 80), oz2 - 3, oz2 + 3)
+        # The engine may have resumed moving after rejoin, so the strict
+        # landed-layout check is informational; a break is a lost/foreign
+        # block (alive check resolves MOVING_PISTON via its carried id).
+        strict_ok, _ = _fm_verify(post)
+        ok, why = _fm_alive(post)
+        sim = _sim(C)
+        entry = dict(tag=tag, pre=sorted("%s@%s" % (v2, p) for p, v2 in pre.items()),
+                     post=sorted("%s@%s" % (v2, p) for p, v2 in post.items()),
+                     ok=ok, strict=strict_ok, why=why, sim=sim)
+        results.append((tag, entry))
+        if not ok:
+            failures.append((tag, pre, post))
+            print("  [%s] BROKE(%s): pre=%s post=%s" % (tag, why, entry["pre"], entry["post"]), flush=True)
+        # A is gone; C becomes the next cycle's quitter... but a cleaner
+        # read keeps one owner: quit C too and let the next cycle rejoin.
+        # (Next cycle re-uses A only via a fresh client anyway.)
+        A = C  # subsequent cycles quit this client
+
+    # --- Part 3: chunk-border straddle (stale-diff clobber repro) -----------
+    # The engine flies +x across the x=61|62 chunk border; a mid-flight
+    # quit+rejoin races the fresh owner's resumed sim on chunk 1 against
+    # chunk 0's CHUNK_DIFF_RESULT, whose halo copy of the x=62 border cell is
+    # as-of diff-assembly time. After the rejoined client's probe, all
+    # clients quit (server freezes) and a ground-truth client reads what the
+    # server actually has — C-vs-D position mismatches expose clobbered cells.
+    for i, (tag, v) in enumerate([("clob_d0", dict(delay=0)),
+                                  ("clob_d2", dict(delay=2)),
+                                  ("clob_d6", dict(delay=6))]):
+        lane = 200 + i * 10
+        ox2, oy2, oz2 = 58, oy, lane
+        fm_build(A, ox2, oy2, oz2)
+        run.sleep_ticks(6)
+        fm_launch(A, ox2, oy2, oz2)
+        # Fly until a machine cell sits at/over the border, then quit at the
+        # variant's extra delay (phase spread).
+        t0 = time.time() + 90
+        mach = {}
+        while time.time() < t0:
+            d = _boxprobe(A, ox2 - 4, oy2 - 1, oz2 - 3, ox2 + 40, oy2 + 3, oz2 + 3, timeout=4)
+            mach = _fm_locate(_fm_cells(d), oz2 - 3, oz2 + 3)
+            if mach and max(p[0] for p in mach) >= 62:
+                break
+            run.sleep_ticks(3)
+        run.sleep_ticks(v["delay"])
+        pre = _fm_locate(scan(A, ox2, oy2, oz2, 60), oz2 - 3, oz2 + 3)
+        A.quit()
+        A.stop()
+        del run.clients[A.name]
+        run.sleep_ticks(15)
+        C = run.client("BC%d" % i, (40.0, oy2 + 2.0, float(oz2)))
+        run.wait_ready(C)
+        run.sleep_ticks(60)
+        post_c = _fm_locate(scan(C, ox2, oy2, oz2, 80), oz2 - 3, oz2 + 3)
+        ok_c, why_c = _fm_alive(post_c)
+        C.quit()
+        C.stop()
+        del run.clients[C.name]
+        run.sleep_ticks(15)
+        D = run.client("BD%d" % i, (40.0, oy2 + 2.0, float(oz2)))
+        run.wait_ready(D)
+        run.sleep_ticks(40)
+        post_d = _fm_locate(scan(D, ox2, oy2, oz2, 80), oz2 - 3, oz2 + 3)
+        ok_d, why_d = _fm_alive(post_d)
+        mism = sorted("%s C=%s D=%s" % (p, post_c.get(p), post_d.get(p))
+                      for p in set(post_c) | set(post_d) if post_c.get(p) != post_d.get(p))
+        entry = dict(tag=tag,
+                     pre=sorted("%s@%s" % (v2, p) for p, v2 in pre.items()),
+                     post_c=sorted("%s@%s" % (v2, p) for p, v2 in post_c.items()),
+                     post_d=sorted("%s@%s" % (v2, p) for p, v2 in post_d.items()),
+                     ok_c=ok_c, why_c=why_c, ok_d=ok_d, why_d=why_d, mism=mism[:14])
+        results.append((tag, entry))
+        if not ok_c:
+            failures.append((tag, pre, post_c))
+            print("  [%s] BROKE(%s): post_c=%s" % (tag, why_c, entry["post_c"]), flush=True)
+        A = D  # next cycle's quitter
+    print("  results: %s" % json.dumps(results, default=str), flush=True)
+    if failures:
+        raise Fail("broken variants: %s" % [f[0] for f in failures])
+
+
 SCENARIOS = [
     ("item_mirror_visuals", sc_item_mirror_visuals),
     ("item_pickup", sc_item_pickup),
@@ -2199,6 +2609,7 @@ SCENARIOS = [
     ("tnt_explosion", sc_tnt_explosion),
     ("tnt_handover", sc_tnt_handover),
     ("piston_mover", sc_piston_mover),
+    ("flying_machine_persist", sc_flying_machine_persist),
     ("redstone_clock_rejoin", sc_redstone_clock_rejoin),
     ("owner_sim_foreign_edit", sc_owner_sim_foreign_edit),
     ("owner_sim_cross_border", sc_owner_sim_cross_border),
