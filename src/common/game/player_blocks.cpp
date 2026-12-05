@@ -130,81 +130,14 @@ BlockID RepGame::change_block( const int place, BlockState blockState ) {
 }
 
 unsigned char RepGame::getPlacedRotation( const BlockID blockID ) const {
-    unsigned char rotation = BLOCK_ROTATE_0;
+    // All the rotation rules live in block_placement_rotation (block.hpp) —
+    // this only feeds it the live selection and camera so the MCP write
+    // path can share them.
+    const BlockSelection &sel = globalGameState.block_selection;
+    const glm::ivec3 mount_dir = sel.pos_create - sel.pos_destroy;
     const Block *block = block_definition_get_definition( blockID );
-    if ( block->rotate_on_placement ) {
-        // Wall-mounted blocks (ladders, buttons) anchor to the face the ray
-        // actually hit, not the yaw bucket, so an oblique click still lands
-        // on the clicked face; floor/ceiling clicks fall back to yaw.
-        const glm::ivec3 mount_dir = globalGameState.block_selection.pos_create - globalGameState.block_selection.pos_destroy;
-        const int mounted_rotation = block_mount_rotation( block, mount_dir );
-        if ( mounted_rotation >= 0 ) {
-            rotation = static_cast<unsigned char>( mounted_rotation );
-        } else if ( globalGameState.camera.angle_H < 45 ) {
-            rotation = BLOCK_ROTATE_0;
-        } else if ( globalGameState.camera.angle_H < 135 ) {
-            rotation = BLOCK_ROTATE_90;
-        } else if ( globalGameState.camera.angle_H < 225 ) {
-            rotation = BLOCK_ROTATE_180;
-        } else if ( globalGameState.camera.angle_H < 315 ) {
-            rotation = BLOCK_ROTATE_270;
-        } else {
-            rotation = BLOCK_ROTATE_0;
-        }
-        // Anvils face the player turned clockwise, so the long axis lies
-        // perpendicular to the view (MC's facing rule).
-        if ( block->is_anvil ) {
-            rotation = anvil_placed_yaw( rotation );
-        }
-    }
-    // Stairs flip upside-down and slabs ride the top half (rotation bit 2)
-    // by MC's rule: clicking the bottom face of a block, or the upper half
-    // of a side face, places the top-half variant.
-    if ( block->is_stairs || block->is_slab ) {
-        const BlockSelection &sel = globalGameState.block_selection;
-        if ( sel.face == FACE_BOTTOM || ( sel.face != FACE_TOP && sel.hit_y_in_cell > 0.5 ) ) {
-            rotation = static_cast<unsigned char>( rotation | BLOCK_ROTATE_STAIRS_TOP );
-        }
-    }
-    // Torches can be placed on the sides of blocks.
-    // rotation >= 4 encodes attachment face: 4=LEFT, 5=FRONT, 6=RIGHT, 7=BACK
-    if ( block->is_torch ) {
-        int face = globalGameState.block_selection.face;
-        if ( face == FACE_RIGHT ) {
-            rotation = 4;       // attached LEFT (solid block is to the left)
-        } else if ( face == FACE_FRONT ) {
-            rotation = 5;       // attached FRONT (solid block is in front)
-        } else if ( face == FACE_LEFT ) {
-            rotation = 6;       // attached RIGHT (solid block is to the right)
-        } else if ( face == FACE_BACK ) {
-            rotation = 7;       // attached BACK (solid block is behind)
-        }
-    }
-    // Levers mount on walls, floors and ceilings. Side clicks keep the
-    // needs.front mount yaw block_mount_rotation already returned (buttons
-    // ride the same path); top/bottom clicks pick the floor/ceiling model
-    // with the throw axis along the player's facing axis, like MC.
-    if ( block->is_lever ) {
-        const int face = globalGameState.block_selection.face;
-        const float yaw = globalGameState.camera.angle_H;
-        const bool x_axis = ( yaw >= 45 && yaw < 135 ) || ( yaw >= 225 && yaw < 315 );
-        if ( face == FACE_TOP ) {
-            rotation = static_cast<unsigned char>( x_axis ? LEVER_ROT_FLOOR_X : LEVER_ROT_FLOOR );
-        } else if ( face == FACE_BOTTOM ) {
-            rotation = static_cast<unsigned char>( x_axis ? LEVER_ROT_CEILING_X : LEVER_ROT_CEILING );
-        }
-    }
-    // Pistons and observers can also face up/down: the head/output points
-    // at the player, so looking steeply down places an upward-facing
-    // block, steeply up a downward one.
-    if ( block->is_piston || block->is_observer ) {
-        if ( globalGameState.camera.angle_V > 60 ) {
-            rotation = PISTON_ROTATE_UP;
-        } else if ( globalGameState.camera.angle_V < -60 ) {
-            rotation = PISTON_ROTATE_DOWN;
-        }
-    }
-    return rotation;
+    return block_placement_rotation( block, globalGameState.camera.angle_H, globalGameState.camera.angle_V, mount_dir, sel.face,
+                                     sel.hit_y_in_cell );
 }
 
 // static bool block_places_on_all_faces( Block *block ) {

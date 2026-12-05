@@ -179,6 +179,11 @@ scenarios: linux
 	done; \
 	exit $$fail
 
-test-all: test mp-test scenarios
+# MCP attach end-to-end: headless flat-world client + `RepGame --mcp`
+# driven as a fake agent by tools/mcp_test.py (tests/mcp/attach.rds).
+mcp-test: linux
+	python3 tools/mcp_test.py
 
-.PHONY: check mobs-import blocks-import test test-all scenarios mc_pack_build pch
+test-all: test mp-test mcp-test scenarios
+
+.PHONY: check mobs-import blocks-import test test-all mcp-test scenarios mc_pack_build pch

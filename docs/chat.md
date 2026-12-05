@@ -94,6 +94,8 @@ can never cross dimensions (`dim_display_block_y`/`dim_encode_block_y`,
 | `/list` | Who is online |
 | `/msg <player> <message...>` (aliases `/w`, `/tell`) | Whisper |
 | `/me <action...>` | Emote (`* name action`) |
+| `/mcp [on\|off\|config]` | The agent socket: status, toggle (persisted as `mcp_enabled`), or an MCP client config snippet copied to the clipboard (docs/mcp.md) |
+| `/ai [<prompt>\|stop\|undo]` | Ask the attached MCP agent: `<prompt>` queues a request (FIFO of 8, local echo `You -> AI:`), `stop` cancels agent edits, `undo` reverts the newest batch, bare `/ai` reports status (docs/mcp.md) |
 
 These run client-side on the local world — in multiplayer the world
 mutations are optimistic local edits (server-authoritative state can
@@ -109,3 +111,9 @@ overrule), and `/time` broadcasts like the PgUp/PgDn keys do.
 - `make scenarios SCENARIOS=chat` — scripted run exercising the UI open
   path, commands, and a chat screenshot
   (`tests/scenarios/chat.rds`)
+
+`CHAT_KIND_AI` (kind 6) is the agent's say-channel: a local `[AI] text`
+line in single-player — client-only, never on the wire (multiplayer
+`say` sends ordinary `CHAT_KIND_PLAYER` lines prefixed `[AI]`, and the
+server broadcast echoes them back). It gets a distinct tint in
+`chat_kind_color`.

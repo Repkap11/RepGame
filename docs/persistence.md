@@ -340,6 +340,7 @@ health <float>
 name <str>
 spawn <x> <y> <z>
 show_imgui <0|1>
+mcp_enabled <0|1>
 hotbar_selected <int>
 hotbar <slot> <item_id> <quantity>
 survival <slot> <item_id> <quantity>
@@ -359,6 +360,9 @@ breath, hurt cooldown, dead, fall distance — are not saved.
 
 `show_imgui` is the ImGui debug overlay's 'g' toggle; absent (old saves,
 fresh worlds) means hidden (`SHOW_IMGUI`). `REPGAME_IMGUI` overrides it.
+
+`mcp_enabled` is the `/mcp on|off` toggle (docs/mcp.md); absent means off.
+`REPGAME_MCP=1` forces it on at startup.
 
 `name` is the requested multiplayer display name (`docs/chat.md`):
 written only when non-empty, absent means init defaults to `Player`.

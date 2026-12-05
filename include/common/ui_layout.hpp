@@ -200,6 +200,11 @@ struct UiLayoutRects {
     int chat_lines = 0;
     int chat_k = 0;
 
+    // The MCP agent badge: one status line at the top-left edge
+    // (docs/mcp.md). Always laid out; drawn only while the socket is on
+    // and the menu is closed.
+    UiRect ai_status;
+
     // Touch controls (UIOverlayView port; drawn/hit-tested only while
     // input.touch_ui and the menu is closed — always laid out). Buttons
     // are squares of side r where r = min(w/4, h/2)/2; the joystick is a

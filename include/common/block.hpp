@@ -1045,3 +1045,14 @@ typedef struct {
 static_assert( sizeof( BlockCoords ) == 68, "BlockCoords stride must stay 68 (vbl_coords in world.cpp)" );
 
 void block_adjust_coord_based_on_state( const Block *block, const BlockState *blockState, BlockCoords *blockCoord );
+// The rotation a placement click produces, pure so both the mouse path
+// (RepGame::getPlacedRotation — a thin wrapper feeding it the live
+// selection/camera) and the MCP write path can share it. `mount_dir` is
+// pos_create - pos_destroy (from the placed cell toward the clicked
+// support's neighbour direction is the reverse — callers pass the
+// support-to-cell vector), `face` the FACE_* the click hit on the support
+// block, `hit_y_in_cell` the hit height within it (0-1), and pitch_deg the
+// camera's vertical angle (pistons/observers face up/down past +-60).
+unsigned char block_placement_rotation( const Block *block, float yaw_deg, float pitch_deg, const glm::ivec3 &mount_dir,
+                                        int face, double hit_y_in_cell );
+

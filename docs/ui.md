@@ -43,7 +43,11 @@ Screen-space placement is owned by `UiLayout` (`include/common/ui_layout.hpp`):
 one Clay pass declares the whole UI tree — the bottom HUD strip (item
 label reservation, vitals row, hotbar slab), the survival/creative
 inventory slabs, the container screens floating off the survival slab's
-top edge, and the floating pause menu — and emits named `UiRect`s in
+top edge, the floating pause menu, and the `ai_status` MCP-agent badge
+(a one-line label tucked under the top-left edge — drawn only while MCP
+is on and no menu is open, listing `waiting for agent` / `ready` /
+`working: <prompt>` / `not listening (N queued)`; see docs/mcp.md) —
+and emits named `UiRect`s in
 centered y-up coords (`ui_layout.cpp` owns the conversion from Clay's
 top-left y-down space). `RepGame::changeSize` runs it as:
 `compute_layout` sizing for every renderer, the pass, then `apply_layout`

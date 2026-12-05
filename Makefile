@@ -49,6 +49,7 @@ include makefiles/common.mk
 -include makefiles/imgui.mk
 -include makefiles/entt.mk
 -include makefiles/sqlite.mk
+-include makefiles/json.mk
 -include makefiles/model.mk
 
 out:

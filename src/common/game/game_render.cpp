@@ -19,6 +19,7 @@
 #include "common/utils/collision.hpp"
 #include "common/multiplayer.hpp"
 #include "common/mp_test.hpp"
+#include "common/mcp/mcp.hpp"
 #include "common/harness/run_policy.hpp"
 #include "common/harness/results.hpp"
 #include "common/light.hpp"
@@ -714,6 +715,17 @@ void RepGame::draw_ui_pass( const glm::dvec3 &render_pos, float daylight, bool d
                 const UiLayoutRects &rects = globalGameState.ui.layout.rects( );
                 const float ty = ( globalGameState.game_mode == GameMode_Survival && !globalGameState.vitals.dead ) ? rects.item_label.bottom : rects.item_label_low.bottom;
                 globalGameState.ui.font.text_append_outlined( buf, tx, ty, text_size, white );
+            }
+        }
+        // The MCP agent badge: one status line while the agent socket is
+        // on — hidden under the pause menu like the item label.
+        {
+            const std::string badge = mcp::hud_text( globalGameState );
+            if ( !badge.empty( ) && !globalGameState.input.menu_open ) {
+                const UiLayoutRects &rects = globalGameState.ui.layout.rects( );
+                const float tint[ 4 ] = { 0.55f, 0.85f, 1.0f, 1.0f };
+                globalGameState.ui.font.text_append_outlined( badge.c_str( ), rects.ai_status.left, rects.ai_status.bottom,
+                                                              UI_ITEM_LABEL_SIZE, tint );
             }
         }
         // The chat console: scrollback + input bar in the HUD layer —

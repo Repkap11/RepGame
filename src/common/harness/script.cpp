@@ -708,6 +708,7 @@ static bool exec_line( RepGameState &state, ChunkLoader &loader, const std::vect
                         "\"craft3\":{\"grid\":\"%s\",\"grid_slab\":\"%s\"},"
                         "\"surv\":{\"rect\":\"%s\",\"slab\":\"%s\"},"
                         "\"chat\":{\"log\":\"%s\",\"input\":\"%s\",\"lines\":%d},"
+                        "\"ai_status\":\"%s\","
                         "\"touch\":{\"joy\":\"%s\",\"jump\":\"%s\",\"sneak\":\"%s\",\"menu\":\"%s\",\"chat\":\"%s\",\"brk\":\"%s\",\"pick\":\"%s\",\"place\":\"%s\",\"inv\":\"%s\",\"close\":\"%s\",\"mode\":\"%s\",\"prev\":\"%s\",\"next\":\"%s\"}",
                         r.overflow,
                         state.ui.chest.open ? 1 : 0, state.ui.furnace.open ? 1 : 0, state.ui.crafting.table_open ? 1 : 0,
@@ -718,6 +719,7 @@ static bool exec_line( RepGameState &state, ChunkLoader &loader, const std::vect
                         urect( r.crafting_grid3 ).c_str( ), slab( state.ui.crafting.grid3 ).c_str( ),
                         urect( r.survival_items ).c_str( ), slab( state.survival_inventory.inventory_renderer ).c_str( ),
                         urect( r.chat_log ).c_str( ), urect( r.chat_input ).c_str( ), r.chat_lines,
+                        urect( r.ai_status ).c_str( ),
                         urect( r.touch_joystick ).c_str( ), urect( r.touch_jump ).c_str( ), urect( r.touch_sneak ).c_str( ), urect( r.touch_menu ).c_str( ), urect( r.touch_chat ).c_str( ),
                         urect( r.touch_break ).c_str( ), urect( r.touch_pick ).c_str( ), urect( r.touch_place ).c_str( ), urect( r.touch_inventory ).c_str( ),
                         urect( r.touch_inv_close ).c_str( ), urect( r.touch_inv_mode ).c_str( ), urect( r.touch_page_prev ).c_str( ), urect( r.touch_page_next ).c_str( ) );

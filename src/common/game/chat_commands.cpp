@@ -18,6 +18,7 @@
 #include "common/item.hpp"
 #include "common/map_gen.hpp"
 #include "common/harness/debug_commands.hpp"
+#include "common/mcp/mcp.hpp"
 #include "common/world.hpp"
 
 static void chat_info( RepGameState &state, const std::string &text ) {
@@ -39,7 +40,7 @@ struct ChatCmd {
 };
 
 // Defined at the bottom, after every handler; cmd_help iterates it too.
-extern const ChatCmd CHAT_COMMANDS_TABLE[ 22 ];
+extern const ChatCmd CHAT_COMMANDS_TABLE[ 24 ];
 
 // One coordinate token: a plain number, '~' (the player's component), or
 // '~N'/'~-N' (player-relative offset). `base` is the feet-relative origin
@@ -536,6 +537,73 @@ static void cmd_msg( RepGameState &state, const std::vector<std::string> &args )
     state.multiplayer.send_chat( CHAT_KIND_WHISPER, args[ 1 ], text );
 }
 
+// /ai [prompt|stop|undo] — hand a build request to the attached agent
+// (docs/mcp.md). The prompt is a local echo only; the agent picks it up
+// through next_request.
+static void cmd_ai( RepGameState &state, const std::vector<std::string> &args ) {
+    if ( args.size( ) == 1 ) {
+        chat_info( state, mcp::status_text( state ) );
+        if ( !state.mcp.request_queue.empty( ) ) {
+            chat_info( state, std::to_string( state.mcp.request_queue.size( ) ) + " request(s) queued" );
+        }
+        return;
+    }
+    if ( args.size( ) == 2 && strcasecmp( args[ 1 ].c_str( ), "stop" ) == 0 ) {
+        mcp::stop_request( state );
+        chat_info( state, "AI: request cancelled — the agent's edits are refused until it calls next_request" );
+        return;
+    }
+    if ( args.size( ) == 2 && strcasecmp( args[ 1 ].c_str( ), "undo" ) == 0 ) {
+        mcp::undo_latest( state );
+        return;
+    }
+    const std::string prompt = chat_tail( args, 1 );
+    if ( prompt.empty( ) ) {
+        chat_err( state, "Usage: /ai <prompt>|stop|undo" );
+        return;
+    }
+    std::string err;
+    if ( !mcp::queue_prompt( state, prompt, &err ) ) {
+        chat_err( state, "AI: " + err );
+        return;
+    }
+    chat_info( state, "You -> AI: " + prompt );
+}
+
+// /mcp [on|off|config] — the opt-in agent socket (docs/mcp.md). On
+// non-REPGAME_MCP builds mcp::start fails with the Linux-only message.
+static void cmd_mcp( RepGameState &state, const std::vector<std::string> &args ) {
+    if ( args.size( ) == 1 ) {
+        chat_info( state, mcp::status_text( state ) );
+        return;
+    }
+    if ( args.size( ) != 2 ) {
+        chat_err( state, "Usage: /mcp [on|off|config]" );
+        return;
+    }
+    if ( strcasecmp( args[ 1 ].c_str( ), "on" ) == 0 ) {
+        std::string err;
+        if ( !mcp::start( state, &err ) ) {
+            chat_err( state, "MCP: " + err );
+            return;
+        }
+        state.mcp.enabled = true;
+        chat_info( state, "MCP on " + state.mcp.socket_path + " (saved — /mcp off stops it)" );
+    } else if ( strcasecmp( args[ 1 ].c_str( ), "off" ) == 0 ) {
+        mcp::stop( state );
+        state.mcp.enabled = false;
+        chat_info( state, "MCP off" );
+    } else if ( strcasecmp( args[ 1 ].c_str( ), "config" ) == 0 ) {
+        // The snippet can exceed CHAT_TEXT_MAX — split on the env tail.
+        const std::string text = mcp::config_snippet( );
+        for ( size_t i = 0; i < text.size( ); i += CHAT_TEXT_MAX - 8 ) {
+            chat_info( state, text.substr( i, CHAT_TEXT_MAX - 8 ) );
+        }
+    } else {
+        chat_err( state, "Usage: /mcp [on|off|config]" );
+    }
+}
+
 static void cmd_me( RepGameState &state, const std::vector<std::string> &args ) {
     const std::string text = chat_tail( args, 1 );
     if ( text.empty( ) ) {
@@ -549,7 +617,7 @@ static void cmd_me( RepGameState &state, const std::vector<std::string> &args ) 
     }
 }
 
-const ChatCmd CHAT_COMMANDS_TABLE[ 22 ] = {
+const ChatCmd CHAT_COMMANDS_TABLE[ 24 ] = {
     { "help", "", "/help [command]", "List commands, or one command's usage.", cmd_help },
     { "clear", "", "/clear", "Clear the chat log.", cmd_clear },
     { "pos", "", "/pos", "Where you are: feet position, block, chunk, facing.", cmd_pos },
@@ -572,6 +640,8 @@ const ChatCmd CHAT_COMMANDS_TABLE[ 22 ] = {
     { "list", "", "/list", "Who is online.", cmd_list },
     { "msg", "w,tell", "/msg <player> <message...>", "Whisper to one player.", cmd_msg },
     { "me", "", "/me <action...>", "Emote: * <name> <action>.", cmd_me },
+    { "mcp", "", "/mcp [on|off|config]", "The agent socket: status, toggle, or a client config snippet.", cmd_mcp },
+    { "ai", "", "/ai <prompt>|stop|undo", "Hand a build request to the attached MCP agent.", cmd_ai },
 };
 
 const std::vector<std::string> &chat_command_names( ) {

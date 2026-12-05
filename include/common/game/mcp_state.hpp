@@ -1,0 +1,135 @@
+#pragma once
+
+// McpState — the RepGameState member behind the opt-in MCP attach server
+// (docs/mcp.md). Kept deliberately light: no nlohmann, no thread/socket
+// headers — the listener lives behind the McpTransport pimpl and the
+// JSON stays inside src/common/mcp/*.cpp.
+
+#include <deque>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+#include <glm/glm.hpp>
+
+#include "common/block_types.hpp"
+
+// Sockets, the listener thread and the mutex-guarded line queues. Defined
+// inside src/common/mcp/mcp_transport.cpp; nullptr while /mcp is off.
+struct McpTransport;
+
+// One journaled cell an agent write touched. `prev` is the state the cell
+// held before the write was scheduled; `wrote` is what it actually
+// became — the intended state for plain cells, the live (possibly
+// event-adjusted) state for placements, whatever landed for pair
+// partners (door uppers, bed heads). `consumed_item` is the survival item
+// taken for the cell (LAST_BLOCK_ID = none) — undo refunds it. Undo
+// restores `prev` only where the live cell still equals `wrote`.
+struct McpJournalCell {
+    glm::ivec3 pos;
+    BlockState prev;
+    BlockState wrote;
+    bool has_wrote;
+    int consumed_item;
+};
+
+// An undo group. Group 0 is the implicit "direct" group for edits made
+// outside any request; groups 1.. belong to /ai requests (id == the
+// request id). A group stays open while its request is active; undo
+// replays it in reverse cell order.
+struct McpUndoGroup {
+    int id;
+    std::string label;
+    bool closed;
+    int say_used; // say lines already spent against this group's cap
+    std::vector<McpJournalCell> cells;
+};
+
+// A tools/call whose reply waits for the post-drain verification: writes
+// are scheduled with delay 0 (landing in the next block-update drain),
+// and mcp::tick compares each cell's live state once the tick that
+// scheduled them has passed.
+struct McpPendingCall {
+    long long sock_id;     // the shim's request id on the socket
+    int gen;               // the shim generation it belongs to (replies
+                           // to a replaced shim are dropped, but deferred
+                           // writes still verify + journal)
+    bool no_reply;         // gen died before the reply — verify only
+    bool chat_report;      // /ai undo: report the result in local chat
+    long scheduled_tick;
+    // true for undo replays (summary wording differs; no extra journal).
+    bool is_undo;
+    // The undo group this call's journal entries went into — pair
+    // partners' `wrote` is filled from journal_start at verify time, so a
+    // second batch scheduled before the first verifies doesn't have its
+    // own partner cells prematurely filled.
+    int group_id;
+    size_t journal_start = 0;
+    struct Cell {
+        glm::ivec3 pos;
+        BlockState wanted;
+        // Journal index of the primary cell (writes only) — verify stores
+        // the live, possibly event-adjusted state there for undo.
+        size_t journal_idx;
+        // The survival item this cell costs (write) or refunds (undo);
+        // LAST_BLOCK_ID = free.
+        int item;
+        // -1: this cell never got scheduled (chunk unloaded or unknown
+        // block) — its per-cell status was fixed at schedule time.
+        int status; // 0 = pending, 1 = unloaded, 2 = missing_material
+    };
+    std::vector<Cell> cells;
+};
+
+// One queued /ai prompt (FIFO, capped at 8).
+struct McpRequest {
+    int id;
+    std::string prompt;
+};
+
+// A parked next_request call: replies the moment a request lands or the
+// deadline passes, whichever first.
+struct McpWaiter {
+    long long sock_id = 0; // 0 = nobody parked
+    int gen = 0;
+    long deadline_tick = 0;
+};
+
+struct McpState {
+    // The /mcp on|off toggle, persisted as mcp_enabled in player.dat.
+    // `transport` non-null is the live state; `enabled` is the wanted one
+    // (they differ only while a start is failing).
+    bool enabled = false;
+    McpTransport *transport = nullptr;
+    // The bound socket path (for /mcp status).
+    std::string socket_path;
+    // The shim generation the session state below belongs to — a new
+    // shim (or a disconnect) makes tick retire it.
+    int gen = 0;
+    // The attached agent's clientInfo from the {"hello":...} line —
+    // empty while no shim is connected.
+    std::string client_name;
+    std::string client_version;
+    // Newest at the back, capped at 16 groups (session-only, never saved).
+    std::deque<McpUndoGroup> undo_groups;
+    std::deque<McpPendingCall> pending_calls;
+    // Survival items earmarked by scheduled-but-unverified write calls —
+    // a second batch budgets against stock minus these so concurrent
+    // place_blocks/fill calls can't spend the same item twice. Released
+    // when the call verifies (consumed or not).
+    std::unordered_map<int, int> reserved_items;
+    // /ai prompts waiting for an agent (max 8).
+    std::deque<McpRequest> request_queue;
+    int next_request_id = 1;
+    // The request the agent is working on (0 = none); its undo group is
+    // undo_groups' open entry with id == active_request_id.
+    int active_request_id = 0;
+    std::string active_prompt;
+    // After /ai stop: edit tools refuse with "cancelled by player" until
+    // the agent calls next_request again.
+    bool edits_cancelled = false;
+    McpWaiter waiter;
+    // Reply lines that had nowhere to go (no transport — unit tests read
+    // them here; never populated on a real socket).
+    std::deque<std::string> test_outbox;
+};

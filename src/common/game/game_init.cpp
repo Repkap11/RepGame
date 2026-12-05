@@ -21,6 +21,7 @@
 #include "common/map_gen.hpp"
 #include "common/mob_stress.hpp"
 #include "common/game/game_internal.hpp"
+#include "common/mcp/mcp.hpp"
 #include "common/block_update_events/PistonEvent.hpp"
 #include "common/block_update_events/redstone_persist.hpp"
 #include "common/constants_world.hpp"
@@ -204,6 +205,7 @@ void RepGame::initializeGameState( const char *world_name ) {
         globalGameState.spawn_point_set = saved_data.has_spawn;
         globalGameState.spawn_point = glm::ivec3( saved_data.spawn_x, saved_data.spawn_y, saved_data.spawn_z );
         globalGameState.ui.imgui.shown = saved_data.show_imgui;
+        globalGameState.mcp.enabled = saved_data.mcp_enabled;
         // Saved render distance wins over the default but not over an
         // explicit REPGAME_RENDER_DISTANCE. Old saves lack the field (0)
         // and corrupt values below 1 fall back to the default; oversized
@@ -231,6 +233,17 @@ void RepGame::initializeGameState( const char *world_name ) {
                 globalGameState.vitals.health = PLAYER_MAX_HEALTH;
                 globalGameState.spawn_pending = true;
             }
+        }
+    }
+    // The MCP agent socket (docs/mcp.md): a saved /mcp on, or an explicit
+    // REPGAME_MCP=1, starts the listener once the world exists. The env
+    // var forces the socket on but doesn't persist — only /mcp on|off
+    // and the saved flag write mcp_enabled back to player.dat.
+    if ( globalGameState.mcp.enabled || env_enabled( "REPGAME_MCP" ) ) {
+        std::string err;
+        mcp::start( globalGameState, &err );
+        if ( !err.empty( ) ) {
+            pr_debug( "MCP: %s", err.c_str( ) );
         }
     }
     if ( repgame_mob_world( ) ) {
@@ -400,6 +413,7 @@ void RepGame::save_player_data( ) {
     saved_data.spawn_y = globalGameState.spawn_point.y;
     saved_data.spawn_z = globalGameState.spawn_point.z;
     saved_data.show_imgui = globalGameState.ui.imgui.shown;
+    saved_data.mcp_enabled = globalGameState.mcp.enabled;
 
     globalGameState.map_storage.write_player_data( saved_data );
 }
@@ -413,6 +427,9 @@ void RepGame::cleanup( ) {
     // Return any crafting-grid contents before the save so quitting with
     // items in the grid doesn't lose them.
     repgame_crafting_return_grid( globalGameState );
+    // The MCP listener thread goes before the save/teardown: it must be
+    // joined while game state is still whole.
+    mcp::stop( globalGameState );
     // Dismount before the player.dat write so the saved pos is a free
     // spot, not the cart seat.
     if ( globalGameState.camera.riding_vehicle != 0 ) {

@@ -20,8 +20,8 @@
 // Input-box history depth (the client's own sent lines).
 #define CHAT_HISTORY_MAX 32
 
-// Wire kinds are 0..3 and shared with NetChatPayload; INFO/ERROR are
-// client-only (command output) and never go on the wire.
+// Wire kinds are 0..3 and shared with NetChatPayload; INFO/ERROR/AI are
+// client-only (command output, agent speech) and never go on the wire.
 enum ChatKind : uint8_t {
     CHAT_KIND_PLAYER = 0,
     CHAT_KIND_SYSTEM = 1,
@@ -29,6 +29,7 @@ enum ChatKind : uint8_t {
     CHAT_KIND_EMOTE = 3,
     CHAT_KIND_INFO = 4,
     CHAT_KIND_ERROR = 5,
+    CHAT_KIND_AI = 6,
 };
 
 // Keep printable ASCII only, trim, truncate to CHAT_TEXT_MAX. Idempotent.

@@ -11,6 +11,7 @@
 #include "common/harness/results.hpp"
 #include "common/harness/debug_commands.hpp"
 #include "common/harness/script.hpp"
+#include "common/mcp/mcp.hpp"
 
 // Shared idle predicate for the harness settle gates lives in
 // dbgcmd::loader_idle (debug_commands.cpp) — the fly-mode settle gate,
@@ -240,4 +241,8 @@ void RepGame::tick_harness_reporting( ) {
 
     // Scenario runner: REPGAME_SCRIPT command file, no-op when unset.
     script::tick( globalGameState, globalGameState.world.chunkLoader );
+
+    // MCP attach server: drain the socket inbox and verify deferred write
+    // calls — all game-state access on this thread (docs/mcp.md).
+    mcp::tick( globalGameState );
 }

@@ -323,3 +323,14 @@ void SurvivalInventory::cleanup( ) {
     this->inventory_renderer.cleanup( );
     free( this->slots );
 }
+
+int SurvivalInventory::countItem( const ItemID itemId ) const {
+    int count = 0;
+    for ( int i = 0; i < this->num_slots; i++ ) {
+        const InventorySlot &slot = this->slots[ i ];
+        if ( slot.item_id == itemId ) {
+            count += slot.quantity;
+        }
+    }
+    return count;
+}

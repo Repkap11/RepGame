@@ -422,3 +422,14 @@ void Hotbar::setSlotContents( int slot_index, const InventorySlot &value ) {
     slot = value;
     this->inventory_renderer.changeSlotItem( slot_index, slot );
 }
+
+int Hotbar::countItem( const ItemID itemId ) const {
+    int count = 0;
+    for ( int i_slot = 0; i_slot < this->num_blocks_max; i_slot++ ) {
+        const InventorySlot &slot = this->slots[ i_slot ];
+        if ( slot.item_id == itemId ) {
+            count += slot.quantity;
+        }
+    }
+    return count;
+}

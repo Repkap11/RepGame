@@ -96,6 +96,19 @@ if(REPGAME_SQLITE AND NOT EXISTS ${CMAKE_SOURCE_DIR}/sqlite_build/sqlite3.c)
 	message(FATAL_ERROR "sqlite_build/ is missing — run `make install` (or `make server-install` on a server-only host) first")
 endif()
 
+# Opt-in MCP agent attach (docs/mcp.md): every platform that defines
+# REPGAME_LINUX gets it — the `RepGame --mcp` shim lives in src/linux/, so
+# the AppImage is covered. windows/wasm/android compile it out (the
+# src/common/mcp/*.cpp bodies are REPGAME_MCP-guarded).
+set(REPGAME_MCP OFF)
+if(REPGAME_PLATFORM STREQUAL "linux" OR REPGAME_PLATFORM STREQUAL "arm" OR
+		REPGAME_PLATFORM STREQUAL "steamframe")
+	set(REPGAME_MCP ON)
+endif()
+if(REPGAME_MCP AND REPGAME_BUILD_CLIENT AND NOT EXISTS ${CMAKE_SOURCE_DIR}/json_build/nlohmann/json.hpp)
+	message(FATAL_ERROR "json_build/ is missing — run `make install` first")
+endif()
+
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake)
 include(RepGameSources)
 include(RepGameBlobs)
@@ -406,6 +419,11 @@ if(REPGAME_BUILD_CLIENT)
 	target_link_libraries(RepGame PRIVATE repgame_flags repgame_platform)
 	# Client-only: the dedicated server must build without entt_build/.
 	target_include_directories(RepGame SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/entt_build/src)
+	# MCP attach mode: client target only — never the server, never the PCH.
+	if(REPGAME_MCP)
+		target_compile_definitions(RepGame PRIVATE REPGAME_MCP)
+		target_include_directories(RepGame SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/json_build)
+	endif()
 
 	# Vendored headers only — glm/entt/imgui are ~40% of a typical TU's
 	# parse time. No project headers (a pch edit would rebuild the

@@ -111,6 +111,14 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
     snprintf( what, sizeof( what ), "%s: no chat overflow", name );
     is_true( what, ( r.overflow & UI_OVERFLOW_CHAT ) == 0 );
 
+    // The MCP agent badge: one label-height line tucked under the
+    // top-left edge at the console's pad.
+    snprintf( what, sizeof( what ), "%s: ai_status top-left anchored", name );
+    near_to( what, r.ai_status.left, -w * 0.5f + 8.0f );
+    near_to( what, r.ai_status.top( ), h * 0.5f - 8.0f );
+    snprintf( what, sizeof( what ), "%s: ai_status is one label line", name );
+    near_to( what, r.ai_status.height, in.label_h );
+
     // Inventory panels: the survival slab pins to the higher of the
     // creative panel's bottom or the HUD strip's top; the palette is
     // centered + floor-lifted with the search bar above it.

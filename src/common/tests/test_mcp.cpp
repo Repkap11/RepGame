@@ -1,0 +1,488 @@
+// MCP tests (docs/mcp.md) — the shim's pure step core (in-flight calls,
+// ping while parked, out-of-order replies, cancel, disconnect), the
+// game-side write path (schedule -> drain -> verify, creative and
+// survival), pair-block journaled undo, block_placement_rotation parity
+// with the old getPlacedRotation buckets, the request loop
+// (next_request/finish_request/stop) and say. Runs only on REPGAME_MCP
+// builds; other platforms get the empty stub.
+
+#include "test_util.hpp"
+
+#if defined( REPGAME_MCP )
+
+#include "common/mcp/mcp.hpp"
+#include "common/mcp/mcp_shim.hpp"
+#include "common/mcp/mcp_tools.hpp"
+#include "common/dimension.hpp"
+#include "common/chat.hpp"
+
+#include <nlohmann/json.hpp>
+using nlohmann::json;
+
+// The game-side dispatch lives in mcp_build.cpp/mcp_server.cpp
+// (mcp_internal.hpp); the test drives them directly rather than through
+// a socket — replies land in gs.mcp.test_outbox.
+namespace mcp {
+bool call_tool( RepGameState &state, const std::string &tool, const std::string &args_json, int gen, long long sock_id,
+                std::string &result_json, std::string &err );
+bool verify_pending_call( RepGameState &state, McpPendingCall &call, std::string &result_json, std::string &err );
+bool request_tool( RepGameState &state, const std::string &tool, const std::string &args_json, int gen, long long sock_id );
+bool undo( RepGameState &state, const std::string &args_json, int gen, long long sock_id, bool chat_report, std::string &err );
+} // namespace mcp
+
+// Dispatch one tool call; a deferred write call gets game ticks of drain
+// plus its post-drain verify. Returns the result/error as JSON.
+static json mcp_call( RepGameState &gs, const char *tool, const char *args, long long sock_id = 1 ) {
+    std::string result, err;
+    if ( !mcp::call_tool( gs, tool, args, 1, sock_id, result, err ) ) {
+        test_run_game_ticks( gs, 1 );
+        test_run_game_ticks( gs, 1 );
+        for ( auto &call : gs.mcp.pending_calls ) {
+            mcp::verify_pending_call( gs, call, result, err );
+        }
+        gs.mcp.pending_calls.clear( );
+    }
+    if ( !err.empty( ) ) {
+        return json{ { "error", err } };
+    }
+    return json::parse( result );
+}
+
+// Pull the last reply the request loop emitted (test_outbox lines are
+// {"id":N,...}).
+static json last_reply( const RepGameState &gs, long long sock_id ) {
+    for ( auto it = gs.mcp.test_outbox.rbegin( ); it != gs.mcp.test_outbox.rend( ); ++it ) {
+        const json line = json::parse( *it );
+        if ( line.value( "id", -1LL ) == sock_id ) {
+            return line;
+        }
+    }
+    return json( );
+}
+
+// Count local chat lines of a kind.
+static int chat_lines_of( const RepGameState &gs, ChatKind kind ) {
+    int n = 0;
+    for ( const ChatMessage &m : gs.chat.entries( ) ) {
+        n += m.kind == kind;
+    }
+    return n;
+}
+
+int test_mcp( ) {
+    if ( block_definitions == nullptr ) {
+        block_definitions_initilize_definitions( nullptr );
+    }
+    int failures = 0;
+    auto check_bool = [ & ]( const char *name, bool cond ) {
+        pr_test( "  %-55s %s", name, cond ? "PASS" : "FAIL" );
+        if ( !cond ) {
+            failures++;
+        }
+    };
+    auto tool_call = []( const char *name, long long rpc_id ) {
+        return std::string( "{\"id\":" ) + std::to_string( rpc_id ) +
+               ",\"method\":\"tools/call\",\"params\":{\"name\":\"" + name + "\",\"arguments\":{}}}";
+    };
+
+    // --- shim: version negotiation ---------------------------------------
+    {
+        mcp_shim::ShimState state;
+        auto init_result = [ & ]( const char *version ) {
+            const std::string line = std::string( "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"" ) +
+                                     version + "\",\"clientInfo\":{\"name\":\"test\"}}}";
+            const mcp_shim::Step s = mcp_shim::handle_input( line, state );
+            return s.out_lines.empty( ) ? json( ) : json::parse( s.out_lines[ 0 ] );
+        };
+        check_bool( "shim init: supported version echoes",
+                    init_result( "2024-11-05" )[ "result" ][ "protocolVersion" ] == "2024-11-05" );
+        const json newest = init_result( "1999-01-01" );
+        check_bool( "shim init: unknown version gets newest", newest[ "result" ][ "protocolVersion" ] == mcp_tools::PROTOCOL_VERSION );
+        check_bool( "shim init: tools capability advertised", newest[ "result" ][ "capabilities" ].contains( "tools" ) );
+        check_bool( "shim init: instructions present", newest[ "result" ].contains( "instructions" ) );
+    }
+
+    // --- shim: tools/list matches the compiled table -----------------------
+    {
+        mcp_shim::ShimState state;
+        const mcp_shim::Step s = mcp_shim::handle_input( "{\"id\":2,\"method\":\"tools/list\"}", state );
+        const json tools = json::parse( s.out_lines[ 0 ] )[ "result" ][ "tools" ];
+        check_bool( "shim tools/list: count matches table", tools.size( ) == static_cast<size_t>( mcp_tools::TOOL_COUNT ) );
+        bool all_named = true, has_place = false;
+        for ( const json &t : tools ) {
+            all_named &= mcp_tools::find( t.value( "name", "" ).c_str( ) ) != nullptr;
+            has_place |= t.value( "name", "" ) == "place_blocks";
+        }
+        check_bool( "shim tools/list: every entry names a table tool", all_named && has_place );
+    }
+
+    // --- shim: unknown method + notifications -------------------------------
+    {
+        mcp_shim::ShimState state;
+        const json resp = json::parse( mcp_shim::handle_input( "{\"id\":3,\"method\":\"bogus/method\"}", state ).out_lines[ 0 ] );
+        check_bool( "shim: unknown method -> -32601", resp[ "error" ][ "code" ] == -32601 );
+        check_bool( "shim: notifications get silence",
+                    mcp_shim::handle_input( "{\"method\":\"notifications/initialized\"}", state ).out_lines.empty( ) );
+        check_bool( "shim: ping answers {}",
+                    json::parse( mcp_shim::handle_input( "{\"id\":4,\"method\":\"ping\"}", state ).out_lines[ 0 ] )[ "result" ].is_object( ) );
+    }
+
+    // --- shim: calls park on the socket, replies match by id -----------------
+    {
+        mcp_shim::ShimState state;
+        state.sock_connected = true;
+        // Two calls queue for the game; a ping between them is answered
+        // immediately while both are in flight.
+        mcp_shim::Step c1 = mcp_shim::handle_input( tool_call( "get_player", 10 ), state );
+        mcp_shim::Step c2 = mcp_shim::handle_input( tool_call( "get_blocks", 11 ), state );
+        check_bool( "shim: two calls both forwarded", c1.sock_lines.size( ) == 1 && c2.sock_lines.size( ) == 1 );
+        const json s1 = json::parse( c1.sock_lines[ 0 ] ), s2 = json::parse( c2.sock_lines[ 0 ] );
+        check_bool( "shim: sock ids increment", s1[ "id" ] == 1 && s2[ "id" ] == 2 && s1[ "tool" ] == "get_player" );
+        const mcp_shim::Step p = mcp_shim::handle_input( "{\"id\":12,\"method\":\"ping\"}", state );
+        check_bool( "shim: ping answered while calls in flight",
+                    p.out_lines.size( ) == 1 && json::parse( p.out_lines[ 0 ] )[ "id" ] == 12 && state.in_flight.size( ) == 2 );
+        // Replies arrive out of order — matched by sock id.
+        mcp_shim::Step r2 = mcp_shim::handle_game_line( "{\"id\":2,\"result\":{\"b\":1}}", state );
+        check_bool( "shim: out-of-order reply matched",
+                    r2.out_lines.size( ) == 1 &&
+                        json::parse( r2.out_lines[ 0 ] )[ "result" ][ "structuredContent" ][ "b" ] == 1 &&
+                        json::parse( r2.out_lines[ 0 ] )[ "id" ] == 11 );
+        mcp_shim::Step r1 = mcp_shim::handle_game_line( "{\"id\":1,\"result\":{\"a\":1}}", state );
+        check_bool( "shim: second reply matched", r1.out_lines.size( ) == 1 && json::parse( r1.out_lines[ 0 ] )[ "id" ] == 10 );
+        check_bool( "shim: unknown reply id dropped",
+                    mcp_shim::handle_game_line( "{\"id\":99,\"result\":{}}", state ).out_lines.empty( ) );
+        // Cancel: forwards {"cancel":sock_id} to the game, the late reply
+        // is dropped without a protocol response.
+        mcp_shim::Step c3 = mcp_shim::handle_input( tool_call( "next_request", 13 ), state );
+        mcp_shim::Step cx = mcp_shim::handle_input( "{\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":13}}", state );
+        check_bool( "shim: cancel forwards to the game",
+                    cx.sock_lines.size( ) == 1 && json::parse( cx.sock_lines[ 0 ] )[ "cancel" ] == json::parse( c3.sock_lines[ 0 ] )[ "id" ] );
+        const long long cid = json::parse( c3.sock_lines[ 0 ] )[ "id" ];
+        check_bool( "shim: cancelled call's reply is dropped",
+                    mcp_shim::handle_game_line( std::string( "{\"id\":" ) + std::to_string( cid ) + ",\"result\":{}}", state ).out_lines.empty( ) );
+        // Disconnect fails every in-flight call with the isError result.
+        mcp_shim::Step c4 = mcp_shim::handle_input( tool_call( "get_heights", 14 ), state );
+        mcp_shim::Step d = mcp_shim::handle_disconnect( state );
+        check_bool( "shim: disconnect fails in-flight calls",
+                    d.out_lines.size( ) == 1 && json::parse( d.out_lines[ 0 ] )[ "result" ][ "isError" ] == true &&
+                        json::parse( d.out_lines[ 0 ] )[ "result" ][ "content" ][ 0 ][ "text" ].get<std::string>( ).find( "/mcp on" ) != std::string::npos );
+        // A call while disconnected queues for the socket; a failed
+        // connect answers it with the same isError.
+        state.sock_connected = false;
+        mcp_shim::Step c5 = mcp_shim::handle_input( tool_call( "get_player", 15 ), state );
+        check_bool( "shim: disconnected call wants connect", c5.want_connect && c5.sock_lines.size( ) == 1 );
+        const std::string fail = mcp_shim::fail_sock_line( state, c5.sock_lines[ 0 ] );
+        check_bool( "shim: failed connect -> isError",
+                    json::parse( fail )[ "result" ][ "isError" ] == true && json::parse( fail )[ "id" ] == 15 );
+    }
+
+    // --- block_placement_rotation parity ------------------------------------
+    {
+        const Block *stairs = block_definition_get_definition( OAK_STAIRS );
+        const glm::ivec3 floor_mount( 0, 1, 0 );
+        check_bool( "rot: stair yaw buckets",
+                    block_placement_rotation( stairs, 10, 0, floor_mount, FACE_TOP, 0.5 ) == BLOCK_ROTATE_0 &&
+                        block_placement_rotation( stairs, 100, 0, floor_mount, FACE_TOP, 0.5 ) == BLOCK_ROTATE_90 &&
+                        block_placement_rotation( stairs, 200, 0, floor_mount, FACE_TOP, 0.5 ) == BLOCK_ROTATE_180 &&
+                        block_placement_rotation( stairs, 300, 0, floor_mount, FACE_TOP, 0.5 ) == BLOCK_ROTATE_270 );
+        check_bool( "rot: stair top bit on bottom face / upper side",
+                    ( block_placement_rotation( stairs, 0, 0, floor_mount, FACE_BOTTOM, 0.5 ) & BLOCK_ROTATE_STAIRS_TOP ) != 0 &&
+                        ( block_placement_rotation( stairs, 0, 0, glm::ivec3( 0, 0, -1 ), FACE_FRONT, 0.75 ) & BLOCK_ROTATE_STAIRS_TOP ) != 0 &&
+                        ( block_placement_rotation( stairs, 0, 0, glm::ivec3( 0, 0, -1 ), FACE_FRONT, 0.25 ) & BLOCK_ROTATE_STAIRS_TOP ) == 0 );
+        const Block *torch = block_definition_get_definition( TORCH );
+        check_bool( "rot: torch side faces",
+                    block_placement_rotation( torch, 0, 0, glm::ivec3( 1, 0, 0 ), FACE_RIGHT, 0.5 ) == 4 &&
+                        block_placement_rotation( torch, 0, 0, glm::ivec3( 0, 0, 1 ), FACE_FRONT, 0.5 ) == 5 &&
+                        block_placement_rotation( torch, 0, 0, glm::ivec3( -1, 0, 0 ), FACE_LEFT, 0.5 ) == 6 &&
+                        block_placement_rotation( torch, 0, 0, glm::ivec3( 0, 0, -1 ), FACE_BACK, 0.5 ) == 7 &&
+                        block_placement_rotation( torch, 0, 0, floor_mount, FACE_TOP, 0.5 ) == 0 );
+        const Block *ladder = block_definition_get_definition( LADDER );
+        const int lad_rot = block_placement_rotation( ladder, 200, 0, glm::ivec3( 0, 0, 1 ), FACE_FRONT, 0.5 );
+        check_bool( "rot: ladder anchors to the clicked face", lad_rot >= 0 && lad_rot <= 3 );
+    }
+
+    // --- the write path ------------------------------------------------------
+    {
+        RepGameState &gs = *new RepGameState( ); // leaked on purpose — see test_redstone
+        gs.tick_number = 0;
+        gs.camera.pos = glm::dvec3( 5.5, 12.0, 5.5 );
+        gs.camera.eye_height = 1.5;
+        gs.game_mode = GameMode_Creative;
+        test_setup_world( gs.world );
+        test_setup_inventories( gs );
+        World &world = gs.world;
+        const BlockState stone = { STONE, 0, 0, STONE, 0 };
+        world.set_loaded_block( glm::ivec3( 4, 10, 4 ), stone );
+        world.set_loaded_block( glm::ivec3( 8, 9, 8 ), stone );  // door floor
+        world.set_loaded_block( glm::ivec3( 20, 9, 20 ), stone ); // bed floor (foot + head supports)
+        world.set_loaded_block( glm::ivec3( 21, 9, 20 ), stone );
+
+        // Creative place_blocks: two cells land after the drain. In the
+        // overworld band display y == world y (dim_display_block_y folds
+        // bands to overworld-like ranges and overworld's offset is 0).
+        const json place = mcp_call( gs, "place_blocks",
+                                     "{\"blocks\":[{\"x\":4,\"y\":11,\"z\":4,\"block\":\"stone\"},"
+                                     "{\"x\":4,\"y\":12,\"z\":4,\"block\":\"dirt\"}]}" );
+        check_bool( "place: two cells placed",
+                    place[ "placed" ] == 2 && place[ "rejected" ] == 0 );
+        check_bool( "place: cells actually written",
+                    world.get_loaded_block( glm::ivec3( 4, 11, 4 ) ).id == STONE &&
+                        world.get_loaded_block( glm::ivec3( 4, 12, 4 ) ).id == DIRT );
+        // Placed cells are never listed — `cells` is the failure roster.
+        check_bool( "place: placed cells not listed", place[ "cells" ].empty( ) && place[ "more" ] == 0 );
+        // A non-AIR write over an occupied cell is refused by the
+        // place-style call — the drain's verdict surfaces as "rejected".
+        const json over = mcp_call( gs, "place_blocks",
+                                    "{\"blocks\":[{\"x\":4,\"y\":10,\"z\":4,\"block\":\"dirt\"}]}" );
+        check_bool( "place: write over occupied -> rejected",
+                    over[ "rejected" ] == 1 && over[ "placed" ] == 0 &&
+                        over[ "cells" ][ 0 ][ "status" ] == "rejected" );
+
+        // A door writes both halves with the facing yaw — the event's own
+        // rotation rewrite still verifies as placed (R4).
+        const json door = mcp_call( gs, "place_blocks",
+                                    "{\"blocks\":[{\"x\":8,\"y\":10,\"z\":8,\"block\":\"wooden_door_lower\",\"facing\":\"east\"}]}" );
+        check_bool( "door: lower placed", door[ "placed" ] == 1 );
+        const BlockState lower = world.get_loaded_block( glm::ivec3( 8, 10, 8 ) );
+        const BlockState upper = world.get_loaded_block( glm::ivec3( 8, 11, 8 ) );
+        check_bool( "door: both halves + facing yaw",
+                    lower.id == WOODEN_DOOR_LOWER && upper.id == WOODEN_DOOR_UPPER && ( lower.rotation & 3 ) == BLOCK_ROTATE_90 );
+
+        // A bed writes head + foot the same way.
+        const json bed = mcp_call( gs, "place_blocks",
+                                   "{\"blocks\":[{\"x\":20,\"y\":10,\"z\":20,\"block\":\"bed\",\"facing\":\"east\"}]}" );
+        check_bool( "bed: placed", bed[ "placed" ] == 1 );
+        check_bool( "bed: head landed", world.get_loaded_block( glm::ivec3( 21, 10, 20 ) ).id == BED_HEAD );
+
+        // Unloaded cells report, never write.
+        const json un = mcp_call( gs, "place_blocks",
+                                  "{\"blocks\":[{\"x\":999999,\"y\":10,\"z\":999999,\"block\":\"stone\"}]}" );
+        check_bool( "place: unloaded cell reported", un[ "unloaded" ] == 1 && un[ "placed" ] == 0 );
+
+        // get_blocks: palette carries the names, y arrives in display frame.
+        const json gb = mcp_call( gs, "get_blocks", "{\"x1\":4,\"y1\":10,\"z1\":4,\"x2\":8,\"y2\":11,\"z2\":8}" );
+        bool saw_stone = false, saw_door = false;
+        for ( const json &n : gb[ "palette" ] ) {
+            const std::string s = n.get<std::string>( );
+            saw_stone |= s == "STONE" || s == "stone";
+            saw_door |= s == "WOODEN_DOOR_LOWER" || s == "wooden_door_lower";
+        }
+        check_bool( "get_blocks: palette names both", saw_stone && saw_door );
+        check_bool( "get_blocks: unloaded box counts",
+                    mcp_call( gs, "get_blocks", "{\"x1\":999999,\"y1\":0,\"z1\":999999,\"x2\":999999,\"y2\":1,\"z2\":999999}" )[ "unloaded" ] == 2 );
+
+        // undo restores the batch cells and pair partners — and skips a
+        // cell the player changed since.
+        world.set_loaded_block( glm::ivec3( 4, 11, 4 ), { DIRT, 0, 0, DIRT, 0 } );
+        mcp_call( gs, "undo", "{}" ); // newest group (the bed)
+        check_bool( "undo: bed both cells restored",
+                    world.get_loaded_block( glm::ivec3( 20, 10, 20 ) ).id == AIR &&
+                        world.get_loaded_block( glm::ivec3( 21, 10, 20 ) ).id == AIR );
+        mcp_call( gs, "undo", "{}" ); // the door
+        check_bool( "undo: door both cells restored",
+                    world.get_loaded_block( glm::ivec3( 8, 10, 8 ) ).id == AIR &&
+                        world.get_loaded_block( glm::ivec3( 8, 11, 8 ) ).id == AIR );
+        mcp_call( gs, "undo", "{}" ); // the stone/dirt batch
+        check_bool( "undo: cells restored",
+                    world.get_loaded_block( glm::ivec3( 4, 12, 4 ) ).id == AIR );
+        check_bool( "undo: player-changed cell kept", world.get_loaded_block( glm::ivec3( 4, 11, 4 ) ).id == DIRT );
+
+        // teleport is creative-gated and moves the feet.
+        const json tp = mcp_call( gs, "teleport", "{\"x\":1.5,\"y\":24,\"z\":1.5}" );
+        check_bool( "teleport: moved to display y", tp[ "ok" ] == true && dim_display_block_y( gs.camera.pos.y - gs.camera.eye_height ) >= 23 );
+
+        // get_player reports the essentials.
+        const json gp = mcp_call( gs, "get_player", "{}" );
+        check_bool( "get_player: mode+facing+y", gp[ "game_mode" ] == "creative" && gp.contains( "pos" ) && gp.contains( "facing" ) );
+    }
+
+    // --- the request loop -----------------------------------------------------
+    {
+        RepGameState &gs = *new RepGameState( );
+        gs.tick_number = 0;
+        gs.camera.pos = glm::dvec3( 5.5, 12.0, 5.5 );
+        gs.camera.eye_height = 1.5;
+        gs.game_mode = GameMode_Creative;
+        test_setup_world( gs.world );
+        test_setup_inventories( gs );
+        World &world = gs.world;
+        gs.mcp.client_name = "test-agent";
+        long long sid = 100;
+
+        // No agent: prompts are refused with the config hint.
+        {
+            RepGameState &bare = *new RepGameState( );
+            std::string err;
+            check_bool( "queue: no agent -> hint error",
+                        !mcp::queue_prompt( bare, "build", &err ) && err.find( "/mcp config" ) != std::string::npos );
+        }
+
+        // Parked next_request, then a queued prompt wakes it.
+        check_bool( "next_request: parks on empty queue",
+                    !mcp::request_tool( gs, "next_request", "{\"timeout_s\":20}", 1, sid ) );
+        std::string err;
+        check_bool( "queue: prompt lands", mcp::queue_prompt( gs, "build a stone platform", &err ) );
+        const json r1 = last_reply( gs, sid );
+        check_bool( "next_request: parked waiter got the prompt",
+                    r1[ "result" ][ "request_id" ] == 1 && r1[ "result" ][ "prompt" ] == "build a stone platform" &&
+                        r1[ "result" ][ "player" ].is_object( ) );
+        check_bool( "request: is active", gs.mcp.active_request_id == 1 );
+
+        // Edits land in the request's group; finish_request says the
+        // summary as a local [AI] line and closes the group.
+        mcp_call( gs, "place_blocks", "{\"blocks\":[{\"x\":30,\"y\":10,\"z\":30,\"block\":\"stone\"}]}" );
+        check_bool( "request: group id is the request id",
+                    !gs.mcp.undo_groups.empty( ) && gs.mcp.undo_groups.back( ).id == 1 && !gs.mcp.undo_groups.back( ).closed );
+        check_bool( "finish_request: ok + summary said",
+                    mcp::request_tool( gs, "finish_request", "{\"request_id\":1,\"summary\":\"platform done\"}", 1, ++sid ) &&
+                        chat_lines_of( gs, CHAT_KIND_AI ) == 1 &&
+                        gs.chat.entries( ).back( ).text == "platform done" );
+        check_bool( "request: group sealed + idle",
+                    gs.mcp.active_request_id == 0 && gs.mcp.undo_groups.back( ).closed );
+
+        // A second next_request with nothing queued parks; a parked call
+        // honours the game's {"cancel":sock_id}.
+        check_bool( "next_request: parks again", !mcp::request_tool( gs, "next_request", "{}", 1, ++sid ) );
+        // Implicit finish: queue another prompt, then a new next_request
+        // hands it over while closing nothing (already idle).
+        mcp::queue_prompt( gs, "now a tower", &err );
+        const json r2 = last_reply( gs, sid );
+        check_bool( "next_request: second prompt delivered", r2[ "result" ][ "request_id" ] == 2 && gs.mcp.active_request_id == 2 );
+        // A second parked waiter replaces the first.
+        mcp::request_tool( gs, "next_request", "{}", 1, ++sid );
+        mcp::request_tool( gs, "next_request", "{}", 1, ++sid );
+        const json r3 = last_reply( gs, sid - 1 );
+        check_bool( "next_request: replaced waiter answered null", r3[ "result" ].contains( "request" ) && r3[ "result" ][ "request" ].is_null( ) );
+        mcp::request_tool( gs, "next_request", "{\"timeout_s\":0}", 1, ++sid ); // drains the parked one... parks? timeout 0 -> immediate null
+        const json r4 = last_reply( gs, sid );
+        check_bool( "next_request: timeout 0 -> request:null", r4[ "result" ][ "request" ].is_null( ) );
+
+        // Undo the request's group explicitly (a newer empty group sits
+        // on top after the second request cycle).
+        mcp::undo( gs, "{\"request_id\":1}", 1, ++sid, false, err );
+        test_run_game_ticks( gs, 2 );
+        for ( auto &call : gs.mcp.pending_calls ) {
+            std::string rj, e2;
+            mcp::verify_pending_call( gs, call, rj, e2 );
+        }
+        gs.mcp.pending_calls.clear( );
+        check_bool( "undo: request cells restored", world.get_loaded_block( glm::ivec3( 30, 10, 30 ) ).id == AIR );
+
+        // /ai stop: edits refused until the agent calls next_request.
+        mcp::stop_request( gs );
+        check_bool( "stop: edits refused", mcp_call( gs, "place_blocks", "{\"blocks\":[{\"x\":30,\"y\":10,\"z\":30,\"block\":\"stone\"}]}" ).value( "error", "" ) ==
+                                               "cancelled by player" );
+        mcp::request_tool( gs, "next_request", "{\"timeout_s\":0}", 1, ++sid );
+        check_bool( "stop: next_request re-arms edits",
+                    mcp_call( gs, "place_blocks", "{\"blocks\":[{\"x\":30,\"y\":10,\"z\":30,\"block\":\"stone\"}]}" )[ "placed" ] == 1 );
+
+        // say: single-player pushes local CHAT_KIND_AI lines, word-wrapped
+        // and capped at 20 per group.
+        const int before = chat_lines_of( gs, CHAT_KIND_AI );
+        std::string big;
+        for ( int i = 0; i < 550; i++ ) {
+            big += "abcdefghij ";
+        }
+        const json say_r = mcp_call( gs, "say", json{ { "text", big } }.dump( ).c_str( ) );
+        check_bool( "say: wrapped + capped at 20", say_r[ "lines" ] == 20 && say_r[ "dropped" ] > 0 &&
+                        chat_lines_of( gs, CHAT_KIND_AI ) - before == 20 );
+        check_bool( "say: formatted with the [AI] prefix",
+                    chat_format( gs.chat.entries( ).back( ) ).substr( 0, 5 ) == "[AI] " );
+        const json say2 = mcp_call( gs, "say", "{\"text\":\"hello there\"}" );
+        check_bool( "say: cap exhausted -> all dropped", say2[ "lines" ] == 0 && say2[ "dropped" ] == 1 );
+    }
+
+    // --- survival --------------------------------------------------------------
+    {
+        RepGameState &gs = *new RepGameState( );
+        gs.tick_number = 0;
+        gs.camera.pos = glm::dvec3( 5.5, 12.0, 5.5 );
+        gs.camera.eye_height = 1.5;
+        gs.game_mode = GameMode_Survival;
+        test_setup_world( gs.world );
+        test_setup_inventories( gs );
+        World &world = gs.world;
+        gs.hotbar.setSlotContents( 0, InventorySlot{ STONE, 2 } );
+        gs.survival_inventory.getSlotsMut( )[ 0 ] = InventorySlot{ DIRT, 3 };
+
+        // Budget: 2 stone held, 3 requested in list order — the third
+        // clips as missing_material with a missing:{item:n} tally.
+        const json place = mcp_call( gs, "place_blocks",
+                                     "{\"blocks\":[{\"x\":4,\"y\":11,\"z\":4,\"block\":\"stone\"},"
+                                     "{\"x\":4,\"y\":12,\"z\":4,\"block\":\"stone\"},"
+                                     "{\"x\":4,\"y\":13,\"z\":4,\"block\":\"stone\"},"
+                                     "{\"x\":4,\"y\":14,\"z\":4,\"block\":\"dirt\"}]}" );
+        check_bool( "surv: clipped by stock", place[ "placed" ] == 3 && place[ "missing_material" ] == 1 );
+        check_bool( "surv: missing tally", place[ "missing" ][ "STONE" ] == 1 );
+        check_bool( "surv: consume only placed",
+                    gs.hotbar.countItem( STONE ) == 0 && gs.survival_inventory.countItem( DIRT ) == 2 );
+        check_bool( "surv: cells written",
+                    world.get_loaded_block( glm::ivec3( 4, 11, 4 ) ).id == STONE &&
+                        world.get_loaded_block( glm::ivec3( 4, 14, 4 ) ).id == DIRT );
+
+        // Undo refunds only what actually reverted.
+        mcp_call( gs, "undo", "{}" );
+        check_bool( "surv: undo refunds",
+                    gs.hotbar.countItem( STONE ) + gs.survival_inventory.countItem( STONE ) == 2 &&
+                        gs.hotbar.countItem( DIRT ) + gs.survival_inventory.countItem( DIRT ) == 3 );
+        check_bool( "surv: undo cells cleared",
+                    world.get_loaded_block( glm::ivec3( 4, 11, 4 ) ).id == AIR &&
+                        world.get_loaded_block( glm::ivec3( 4, 14, 4 ) ).id == AIR );
+
+        // Removal in survival drops like a player's break (BreakDrops).
+        gs.hotbar.setSlotContents( 0, InventorySlot{ STONE, 1 } );
+        world.set_loaded_block( glm::ivec3( 4, 10, 4 ), BlockState{ STONE, 0, 0, STONE, 0 } );
+        const json rm = mcp_call( gs, "place_blocks",
+                                  "{\"blocks\":[{\"x\":4,\"y\":10,\"z\":4,\"block\":\"air\"}]}" );
+        check_bool( "surv: removal placed", rm[ "placed" ] == 1 && world.get_loaded_block( glm::ivec3( 4, 10, 4 ) ).id == AIR );
+
+        // teleport stays creative-only.
+        check_bool( "surv: teleport refused",
+                    mcp_call( gs, "teleport", "{\"x\":0,\"y\":0,\"z\":0}" ).value( "error", "" ) == "teleport is creative only" );
+
+        // Two batches scheduled before the first verifies share one
+        // stock: batch 1 reserves its spend so batch 2 clips entirely —
+        // nothing is free and the reservation bookkeeping drains.
+        for ( int i = 0; i < HOTBAR_WIDTH * HOTBAR_HEIGHT; i++ ) {
+            gs.hotbar.setSlotContents( i, InventorySlot{ LAST_BLOCK_ID, 0 } );
+        }
+        gs.hotbar.setSlotContents( 0, InventorySlot{ STONE, 2 } );
+        std::string res, err;
+        check_bool( "conc: batch 1 queued",
+                    !mcp::call_tool( gs, "place_blocks",
+                                     "{\"blocks\":[{\"x\":10,\"y\":11,\"z\":4,\"block\":\"stone\"},"
+                                     "{\"x\":10,\"y\":12,\"z\":4,\"block\":\"stone\"}]}",
+                                     1, 9, res, err ) &&
+                        gs.mcp.pending_calls.size( ) == 1 );
+        check_bool( "conc: batch 2 queued",
+                    !mcp::call_tool( gs, "place_blocks",
+                                     "{\"blocks\":[{\"x\":11,\"y\":11,\"z\":4,\"block\":\"stone\"},"
+                                     "{\"x\":11,\"y\":12,\"z\":4,\"block\":\"stone\"}]}",
+                                     1, 10, res, err ) &&
+                        gs.mcp.pending_calls.size( ) == 2 );
+        test_run_game_ticks( gs, 1 );
+        test_run_game_ticks( gs, 1 );
+        std::string r1, e1, r2, e2;
+        mcp::verify_pending_call( gs, gs.mcp.pending_calls[ 0 ], r1, e1 );
+        mcp::verify_pending_call( gs, gs.mcp.pending_calls[ 1 ], r2, e2 );
+        gs.mcp.pending_calls.clear( );
+        const json j1 = json::parse( r1 ), j2 = json::parse( r2 );
+        check_bool( "conc: first batch placed", j1[ "placed" ] == 2 );
+        check_bool( "conc: second batch missing_material",
+                    j2[ "placed" ] == 0 && j2[ "missing_material" ] == 2 && j2[ "missing" ][ "STONE" ] == 2 );
+        check_bool( "conc: no free blocks", world.get_loaded_block( glm::ivec3( 11, 11, 4 ) ).id == AIR &&
+                                              world.get_loaded_block( glm::ivec3( 11, 12, 4 ) ).id == AIR );
+        check_bool( "conc: inventory non-negative + reservations drained",
+                    gs.hotbar.countItem( STONE ) == 0 && gs.survival_inventory.countItem( STONE ) == 0 &&
+                        gs.mcp.reserved_items.empty( ) );
+    }
+    return failures;
+}
+
+#else // !REPGAME_MCP
+
+int test_mcp( ) {
+    return 0;
+}
+
+#endif // REPGAME_MCP

@@ -59,19 +59,25 @@ linux_debug: $(LINUX_OUT)/debug/$(TARGET)
 linux_asan: $(LINUX_OUT)/asan/$(TARGET)
 linux_tsan: $(LINUX_OUT)/tsan/$(TARGET)
 
-$(LINUX_OUT)/asan/$(TARGET): $(SOUND_OGGS) FORCE
+# `| json_build/...` is an order-only prerequisite: it fetches the vendored
+# header once when missing (existing checkouts, the Docker portable-AppImage
+# build — which reaches this same rule — and fresh `make linux` alike) and
+# never rebuilds the binary over it.
+MCP_JSON_DEP := json_build/nlohmann/json.hpp
+
+$(LINUX_OUT)/asan/$(TARGET): $(SOUND_OGGS) FORCE | $(MCP_JSON_DEP)
 	$(call cmake_build,linux-asan,$(LINUX_OUT)/cmake-asan,$(CMAKE_CLIENT_DFLAGS) \
 		-DREPGAME_LTO=OFF -DREPGAME_OUTPUT_DIR=$(abspath $(LINUX_OUT))/asan)
 
-$(LINUX_OUT)/tsan/$(TARGET): $(SOUND_OGGS) FORCE
+$(LINUX_OUT)/tsan/$(TARGET): $(SOUND_OGGS) FORCE | $(MCP_JSON_DEP)
 	$(call cmake_build,linux-tsan,$(LINUX_OUT)/cmake-tsan,$(CMAKE_CLIENT_DFLAGS) \
 		-DREPGAME_LTO=OFF -DREPGAME_OUTPUT_DIR=$(abspath $(LINUX_OUT))/tsan)
 
-$(LINUX_OUT)/release/$(TARGET): $(SOUND_OGGS) $(OPENXR_DEP) FORCE
+$(LINUX_OUT)/release/$(TARGET): $(SOUND_OGGS) $(OPENXR_DEP) FORCE | $(MCP_JSON_DEP)
 	$(call cmake_build,linux-release,$(LINUX_OUT)/cmake-release,$(CMAKE_CLIENT_DFLAGS) \
 		-DREPGAME_OUTPUT_DIR=$(abspath $(LINUX_OUT))/release)
 
-$(LINUX_OUT)/debug/$(TARGET): $(SOUND_OGGS) $(OPENXR_DEP) FORCE
+$(LINUX_OUT)/debug/$(TARGET): $(SOUND_OGGS) $(OPENXR_DEP) FORCE | $(MCP_JSON_DEP)
 	$(call cmake_build,linux-debug,$(LINUX_OUT)/cmake-debug,$(CMAKE_CLIENT_DFLAGS) \
 		-DREPGAME_OUTPUT_DIR=$(abspath $(LINUX_OUT))/debug)
 

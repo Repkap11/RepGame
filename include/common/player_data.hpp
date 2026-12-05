@@ -61,6 +61,8 @@ struct PlayerData {
     int spawn_z = 0;
     // ImGui debug overlay visibility ('g'). Absent in old saves -> hidden.
     bool show_imgui = SHOW_IMGUI != 0;
+    // The /mcp on|off toggle (docs/mcp.md). Absent in old saves -> off.
+    bool mcp_enabled = false;
 };
 
 // Serializes player data to the text format written to player.dat.

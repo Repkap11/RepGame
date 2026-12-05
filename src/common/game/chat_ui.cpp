@@ -243,6 +243,9 @@ static void chat_kind_color( const ChatKind kind, float tint[ 4 ] ) {
         case CHAT_KIND_INFO:
             tint[ 0 ] = 0.7f; tint[ 1 ] = 0.95f; tint[ 2 ] = 0.7f;
             break;
+        case CHAT_KIND_AI:
+            tint[ 0 ] = 0.55f; tint[ 1 ] = 0.85f; tint[ 2 ] = 1.0f;
+            break;
         case CHAT_KIND_ERROR:
         default:
             tint[ 0 ] = 1.0f; tint[ 1 ] = 0.4f; tint[ 2 ] = 0.4f;

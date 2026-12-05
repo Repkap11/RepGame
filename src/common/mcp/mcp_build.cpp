@@ -1,0 +1,951 @@
+// The MCP tool implementations (docs/mcp.md): the read tools
+// (get_player/get_blocks/get_heights/list_blocks), the write path
+// (place_blocks/fill/undo/teleport — creative free, survival consumes
+// items), `say`, and the undo journal. Every write goes through
+// schedule_block_update<PlayerBlockPlacedEvent> exactly like
+// dbgcmd::setblock, so pair-block logic, survive rules and multiplayer
+// intent semantics all come along — the reply waits for the drain after
+// the schedule tick and reports what actually landed.
+
+#include "mcp_internal.hpp"
+
+#include "common/mcp/mcp.hpp"
+
+#if defined( REPGAME_MCP )
+
+#include "common/game/game_state.hpp"
+#include "common/block.hpp"
+#include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
+#include "common/block_update_events/schedule.hpp"
+#include "common/harness/debug_commands.hpp"
+#include "common/dimension.hpp"
+#include "common/chunk_dimensions.hpp"
+#include "common/constants_inventory.hpp"
+#include "common/constants_player.hpp"
+#include "common/item.hpp"
+#include "common/mcp/mcp_tools.hpp"
+#include "common/Logging.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <string.h>
+#include <unordered_map>
+
+#include <nlohmann/json.hpp>
+using nlohmann::json;
+
+// ---- shared helpers --------------------------------------------------------
+
+static glm::dvec3 agent_feet( const RepGameState &state ) {
+    return glm::dvec3( state.camera.pos.x, state.camera.pos.y - state.camera.eye_height, state.camera.pos.z );
+}
+
+// Display-frame y -> encoded block y inside the player's dimension band
+// (the same folding chat_parse_pos3 applies).
+static int agent_block_y( const RepGameState &state, double display_y ) {
+    const DimensionId dim = dimension_of_pos( agent_feet( state ) );
+    return static_cast<int>( glm::floor( dim_encode_block_y( dim, display_y ) ) );
+}
+
+static glm::ivec3 agent_block_pos( const RepGameState &state, const json &cell, bool relative ) {
+    const glm::dvec3 feet = agent_feet( state );
+    const DimensionId dim = dimension_of_pos( feet );
+    const double display_y = cell.value( "y", 0.0 ) + ( relative ? dim_display_block_y( feet.y ) : 0.0 );
+    return glm::ivec3(
+        static_cast<int>( glm::floor( cell.value( "x", 0.0 ) + ( relative ? feet.x : 0.0 ) ) ),
+        static_cast<int>( glm::floor( dim_encode_block_y( dim, display_y ) ) ),
+        static_cast<int>( glm::floor( cell.value( "z", 0.0 ) + ( relative ? feet.z : 0.0 ) ) ) );
+}
+
+static bool cell_unloaded( const BlockState &bs ) {
+    return bs.id >= LAST_BLOCK_ID;
+}
+
+static bool state_equal( const BlockState &a, const BlockState &b ) {
+    return a.id == b.id && a.rotation == b.rotation && a.display_id == b.display_id;
+}
+
+// ---- undo groups -------------------------------------------------------------
+
+// Writes land in the active request's group, or the implicit "direct"
+// group (id 0) outside one — opened lazily, reopened after a request
+// seals it.
+McpUndoGroup *mcp::group_for_writes( RepGameState &state ) {
+    if ( state.mcp.active_request_id != 0 ) {
+        for ( McpUndoGroup &g : state.mcp.undo_groups ) {
+            if ( g.id == state.mcp.active_request_id ) {
+                return &g;
+            }
+        }
+        // Evicted by the 16-group cap — defensive fallthrough to direct.
+    }
+    if ( state.mcp.undo_groups.empty( ) || state.mcp.undo_groups.back( ).id != 0 || state.mcp.undo_groups.back( ).closed ) {
+        if ( state.mcp.undo_groups.size( ) >= 16 ) {
+            state.mcp.undo_groups.pop_front( );
+        }
+        state.mcp.undo_groups.push_back( McpUndoGroup{ 0, "direct", false, 0, {} } );
+    }
+    return &state.mcp.undo_groups.back( );
+}
+
+McpUndoGroup *mcp::open_request_group( RepGameState &state, const McpRequest &req ) {
+    for ( McpUndoGroup &g : state.mcp.undo_groups ) {
+        if ( g.id == 0 ) {
+            g.closed = true; // the direct group closes when a request starts
+        }
+    }
+    if ( state.mcp.undo_groups.size( ) >= 16 ) {
+        state.mcp.undo_groups.pop_front( );
+    }
+    std::string label = req.prompt;
+    if ( label.size( ) > 24 ) {
+        label = label.substr( 0, 24 ) + "...";
+    }
+    state.mcp.undo_groups.push_back( McpUndoGroup{ req.id, label, false, 0, {} } );
+    return &state.mcp.undo_groups.back( );
+}
+
+void mcp::close_group( RepGameState &state, int group_id ) {
+    for ( McpUndoGroup &g : state.mcp.undo_groups ) {
+        if ( g.id == group_id ) {
+            g.closed = true;
+            return;
+        }
+    }
+}
+
+static McpUndoGroup *find_group( RepGameState &state, int group_id ) {
+    for ( McpUndoGroup &g : state.mcp.undo_groups ) {
+        if ( g.id == group_id ) {
+            return &g;
+        }
+    }
+    return nullptr;
+}
+
+// facing -> the yaw the player would have looking that way (angle_H: 0
+// faces -z north, 90 +x east).
+static bool facing_yaw( const std::string &facing, float &yaw ) {
+    if ( facing == "north" ) {
+        yaw = 0.0f;
+    } else if ( facing == "east" ) {
+        yaw = 90.0f;
+    } else if ( facing == "south" ) {
+        yaw = 180.0f;
+    } else if ( facing == "west" ) {
+        yaw = 270.0f;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+// attach -> (mount_dir, face): the direction of the supporting neighbour
+// maps onto the mouse path's pos_create-pos_destroy and the face of the
+// support block a click would have hit (the face pointing at the new
+// cell).
+static bool attach_mount( const std::string &attach, glm::ivec3 &mount_dir, int &face ) {
+    if ( attach == "north" ) {
+        mount_dir = glm::ivec3( 0, 0, 1 );
+        face = FACE_FRONT;
+    } else if ( attach == "east" ) {
+        mount_dir = glm::ivec3( -1, 0, 0 );
+        face = FACE_LEFT;
+    } else if ( attach == "south" ) {
+        mount_dir = glm::ivec3( 0, 0, -1 );
+        face = FACE_BACK;
+    } else if ( attach == "west" ) {
+        mount_dir = glm::ivec3( 1, 0, 0 );
+        face = FACE_RIGHT;
+    } else if ( attach == "top" ) {
+        mount_dir = glm::ivec3( 0, -1, 0 );
+        face = FACE_BOTTOM;
+    } else if ( attach == "bottom" ) {
+        mount_dir = glm::ivec3( 0, 1, 0 );
+        face = FACE_TOP;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+// A write entry's rotation: an explicit `rotation` wins; otherwise the
+// fields map onto the player's placement inputs and the shared helper
+// (block_placement_rotation in block.hpp) decides, exactly like a mouse
+// click would.
+static bool entry_rotation( const RepGameState &state, const Block *def, const json &cell, unsigned char &rotation, std::string &err ) {
+    if ( cell.contains( "rotation" ) ) {
+        rotation = static_cast<unsigned char>( cell.value( "rotation", 0 ) & 0xff );
+        return true;
+    }
+    float yaw = state.camera.angle_H;
+    if ( cell.contains( "facing" ) && !facing_yaw( cell.value( "facing", "" ), yaw ) ) {
+        err = "bad facing";
+        return false;
+    }
+    glm::ivec3 mount_dir( 0, 1, 0 );
+    int face = FACE_TOP;
+    double hit_y = 0.5;
+    if ( cell.contains( "attach" ) && !attach_mount( cell.value( "attach", "" ), mount_dir, face ) ) {
+        err = "bad attach";
+        return false;
+    }
+    // half:'top' emulates a click on the upper half of a side face — the
+    // stairs/slab rule in block_placement_rotation flips on hit_y > 0.5.
+    const std::string half = cell.value( "half", "" );
+    if ( half == "top" ) {
+        if ( face == FACE_TOP ) {
+            face = FACE_FRONT;
+            mount_dir = glm::ivec3( 0, 0, -1 );
+        }
+        if ( face != FACE_BOTTOM ) {
+            hit_y = 0.75;
+        }
+    }
+    rotation = block_placement_rotation( def, yaw, 0.0f, mount_dir, face, hit_y );
+    return true;
+}
+
+// Journal the partner cell a pair block will also write (the event does
+// the actual write — we only record prev so undo can restore it). The
+// partner's `wrote` is filled at verify time from the live cell.
+static void journal_partner( RepGameState &state, McpUndoGroup *grp, const glm::ivec3 &pos, const Block *def, const BlockState &bs ) {
+    glm::ivec3 partner;
+    if ( def->is_door && !def->is_door_upper && def->door_partner != LAST_BLOCK_ID ) {
+        partner = pos + glm::ivec3( 0, 1, 0 );
+    } else if ( def->tall_plant_partner != LAST_BLOCK_ID && !def->is_tall_plant_upper ) {
+        partner = pos + glm::ivec3( 0, 1, 0 );
+    } else if ( def->bed_partner != LAST_BLOCK_ID && !def->is_bed_head ) {
+        partner = pos + block_bed_partner_dir( def, bs.rotation );
+    } else {
+        return;
+    }
+    grp->cells.push_back( McpJournalCell{ partner, state.world.get_loaded_block( partner ), BlockState{ AIR, 0, 0, AIR, 0 }, false,
+                                          LAST_BLOCK_ID } );
+}
+
+// One scheduled write: journal prev (+ partner prev), schedule the
+// player-placement event, and queue the post-drain verification. Same
+// call dbgcmd::setblock makes, container-loot marker included; survival
+// removals drop like a player's (BreakDrops::Survival).
+static void schedule_cell_write( RepGameState &state, McpUndoGroup *grp, McpPendingCall &call, const glm::ivec3 &pos,
+                                 const BlockState &bs, int item ) {
+    const BlockState prev = state.world.get_loaded_block( pos );
+    if ( bs.id == AIR && state.multiplayer.is_active( ) &&
+         net_container_kind_of_block( prev.id ) != nullptr ) {
+        state.pending_container_loot.insert( pos );
+    }
+    const BreakDrops drops = ( bs.id == AIR && state.game_mode == GameMode_Survival ) ? BreakDrops::Survival : BreakDrops::None;
+    grp->cells.push_back( McpJournalCell{ pos, prev, bs, true, LAST_BLOCK_ID } );
+    const size_t journal_idx = grp->cells.size( ) - 1;
+    journal_partner( state, grp, pos, block_definition_get_definition( bs.id ), bs );
+    schedule_block_update<PlayerBlockPlacedEvent>( state, 0, pos, bs, false, drops, BreakDebris::None, true );
+    call.cells.push_back( McpPendingCall::Cell{ pos, bs, journal_idx, item, 0 } );
+}
+
+// ---- read tools ------------------------------------------------------------
+
+std::string mcp::player_json( RepGameState &state ) {
+    const glm::dvec3 feet = agent_feet( state );
+    const glm::ivec3 block( static_cast<int>( floor( feet.x ) ), static_cast<int>( floor( feet.y ) ),
+                            static_cast<int>( floor( feet.z ) ) );
+    const float yaw = fmodf( fmodf( state.camera.angle_H, 360.0f ) + 360.0f, 360.0f );
+    static const char *dirs[ 8 ] = { "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" };
+    json out;
+    out[ "pos" ] = { feet.x, dim_display_block_y( feet.y ), feet.z };
+    out[ "block" ] = { block.x, dim_display_block_y( block.y ), block.z };
+    out[ "dimension" ] = dim_name( dimension_of_pos( feet ) );
+    out[ "yaw" ] = yaw;
+    out[ "facing" ] = dirs[ static_cast<int>( floorf( ( yaw + 22.5f ) / 45.0f ) ) % 8 ];
+    out[ "game_mode" ] = state.game_mode == GameMode_Survival ? "survival" : "creative";
+    out[ "health" ] = state.vitals.health;
+    out[ "flying" ] = state.input.player_flying;
+    if ( state.block_selection.selectionInBounds ) {
+        out[ "target" ] = { { "block", { state.block_selection.pos_destroy.x, dim_display_block_y( state.block_selection.pos_destroy.y ),
+                                         state.block_selection.pos_destroy.z } },
+                            { "face", state.block_selection.face },
+                            { "place_cell",
+                              { state.block_selection.pos_create.x, dim_display_block_y( state.block_selection.pos_create.y ),
+                                state.block_selection.pos_create.z } } };
+    } else {
+        out[ "target" ] = nullptr;
+    }
+    out[ "selected_slot" ] = state.hotbar.getSelectedSlot( );
+    const ItemID held = state.hotbar.getSelectedItem( );
+    out[ "selected_item" ] = held == LAST_BLOCK_ID ? json( nullptr ) : json( item_name( held ) );
+    auto inv = []( auto slot_at, int n ) {
+        json arr = json::array( );
+        for ( int i = 0; i < n; i++ ) {
+            const InventorySlot s = slot_at( i );
+            if ( s.item_id == LAST_BLOCK_ID || s.quantity <= 0 ) {
+                continue;
+            }
+            const char *name = item_name( static_cast<ItemID>( s.item_id ) );
+            arr.push_back( { { "slot", i }, { "item", name != nullptr ? name : "?" }, { "count", s.quantity } } );
+        }
+        return arr;
+    };
+    out[ "hotbar" ] = inv( [ & ]( int i ) { return state.hotbar.getSlotContents( i ); }, HOTBAR_WIDTH * HOTBAR_HEIGHT );
+    out[ "survival_inventory" ] = inv( [ & ]( int i ) { return state.survival_inventory.getSlots( )[ i ]; },
+                                       SURVIVAL_INVENTORY_WIDTH * SURVIVAL_INVENTORY_HEIGHT );
+    return out.dump( );
+}
+
+static json tool_get_blocks( RepGameState &state, const json &args, std::string &err ) {
+    const glm::ivec3 a = agent_block_pos( state, { { "x", args.value( "x1", 0.0 ) }, { "y", args.value( "y1", 0.0 ) }, { "z", args.value( "z1", 0.0 ) } },
+                                          args.value( "relative", false ) );
+    const glm::ivec3 b = agent_block_pos( state, { { "x", args.value( "x2", 0.0 ) }, { "y", args.value( "y2", 0.0 ) }, { "z", args.value( "z2", 0.0 ) } },
+                                          args.value( "relative", false ) );
+    const glm::ivec3 lo = glm::min( a, b ), hi = glm::max( a, b );
+    const glm::ivec3 size = hi - lo + glm::ivec3( 1 );
+    const long long cells_total = static_cast<long long>( size.x ) * size.y * size.z;
+    if ( cells_total <= 0 ) {
+        err = "empty box";
+        return json( );
+    }
+    std::vector<std::string> palette;
+    std::unordered_map<BlockID, int> palette_idx;
+    json entries = json::array( );
+    long long visited = 0, unloaded = 0;
+    bool truncated = false;
+    bool done = false;
+    for ( int x = lo.x; x <= hi.x && !done; x++ ) {
+        for ( int y = lo.y; y <= hi.y && !done; y++ ) {
+            for ( int z = lo.z; z <= hi.z && !done; z++ ) {
+                if ( visited >= 32768 ) {
+                    truncated = true;
+                    done = true;
+                    break;
+                }
+                visited++;
+                const glm::ivec3 pos( x, y, z );
+                const BlockState bs = state.world.get_loaded_block( pos );
+                if ( cell_unloaded( bs ) ) {
+                    unloaded++;
+                    continue;
+                }
+                if ( bs.id == AIR ) {
+                    continue;
+                }
+                auto it = palette_idx.find( bs.id );
+                if ( it == palette_idx.end( ) ) {
+                    const char *name = block_definition_get_name( bs.id );
+                    it = palette_idx.emplace( bs.id, static_cast<int>( palette.size( ) ) ).first;
+                    palette.push_back( name != nullptr ? name : "?" );
+                }
+                entries.push_back( { x, dim_display_block_y( y ), z, it->second, bs.rotation } );
+            }
+        }
+    }
+    return json{ { "palette", palette }, { "blocks", entries }, { "unloaded", unloaded }, { "truncated", truncated } };
+}
+
+static json tool_get_heights( RepGameState &state, const json &args, std::string &err ) {
+    const glm::dvec3 feet = agent_feet( state );
+    const bool relative = args.value( "relative", false );
+    const int x1 = static_cast<int>( floor( args.value( "x1", 0.0 ) + ( relative ? feet.x : 0.0 ) ) );
+    const int z1 = static_cast<int>( floor( args.value( "z1", 0.0 ) + ( relative ? feet.z : 0.0 ) ) );
+    const int x2 = static_cast<int>( floor( args.value( "x2", 0.0 ) + ( relative ? feet.x : 0.0 ) ) );
+    const int z2 = static_cast<int>( floor( args.value( "z2", 0.0 ) + ( relative ? feet.z : 0.0 ) ) );
+    const int lox = std::min( x1, x2 ), hix = std::max( x1, x2 );
+    const int loz = std::min( z1, z2 ), hiz = std::max( z1, z2 );
+    if ( hix - lox + 1 > 128 || hiz - loz + 1 > 128 ) {
+        err = "height scan exceeds 128x128 columns";
+        return json( );
+    }
+    // Bound the top-down scan to the loaded vertical window: the chunk
+    // torus spans CHUNK_RADIUS_Y chunks each way from the player's chunk.
+    const int cy = static_cast<int>( glm::floor( feet.y / CHUNK_SIZE_Y ) );
+    const int y_top = ( cy + CHUNK_RADIUS_Y + 1 ) * CHUNK_SIZE_Y - 1;
+    const int y_bot = ( cy - CHUNK_RADIUS_Y ) * CHUNK_SIZE_Y;
+    const int probe_y = static_cast<int>( glm::floor( feet.y ) );
+    json heights = json::array( );
+    int unloaded_cols = 0;
+    for ( int x = lox; x <= hix; x++ ) {
+        for ( int z = loz; z <= hiz; z++ ) {
+            if ( cell_unloaded( state.world.get_loaded_block( glm::ivec3( x, probe_y, z ) ) ) ) {
+                heights.push_back( { x, z, nullptr } );
+                unloaded_cols++;
+                continue;
+            }
+            int top = -1;
+            for ( int y = y_top; y >= y_bot; y-- ) {
+                const BlockState bs = state.world.get_loaded_block( glm::ivec3( x, y, z ) );
+                if ( cell_unloaded( bs ) ) {
+                    continue;
+                }
+                if ( bs.id != AIR ) {
+                    top = dim_display_block_y( y );
+                    break;
+                }
+            }
+            heights.push_back( { x, z, top >= 0 ? json( top ) : json( nullptr ) } );
+        }
+    }
+    return json{ { "heights", heights }, { "unloaded", unloaded_cols } };
+}
+
+static json tool_list_blocks( RepGameState &state, const json &args ) {
+    const std::string filter = args.value( "filter", "" );
+    const int limit = std::min( args.value( "limit", 200 ), 200 );
+    json out = json::array( );
+    for ( unsigned int id = 0; id < static_cast<unsigned int>( LAST_BLOCK_ID ) && static_cast<int>( out.size( ) ) < limit; id++ ) {
+        if ( id == AIR || !block_id_defined( id ) ) {
+            continue;
+        }
+        const char *name = block_definition_get_name( static_cast<BlockID>( id ) );
+        if ( name == nullptr ) {
+            continue;
+        }
+        if ( !filter.empty( ) ) {
+            // Case-insensitive substring match (no strcasestr under -std=c++17).
+            const size_t nl = strlen( name ), fl = filter.size( );
+            bool hit = false;
+            for ( size_t i = 0; i + fl <= nl && !hit; i++ ) {
+                hit = strncasecmp( name + i, filter.c_str( ), fl ) == 0;
+            }
+            if ( !hit ) {
+                continue;
+            }
+        }
+        const Block *def = block_definition_get_definition( static_cast<BlockID>( id ) );
+        out.push_back( { { "name", name },
+                         { "rotates", def->rotate_on_placement },
+                         { "pair", ( def->is_door && !def->is_door_upper ) || ( def->bed_partner != LAST_BLOCK_ID && !def->is_bed_head ) ||
+                                       ( def->tall_plant_partner != LAST_BLOCK_ID && !def->is_tall_plant_upper ) },
+                         { "half", def->is_stairs || def->is_slab } } );
+    }
+    return out;
+}
+
+// ---- say --------------------------------------------------------------------
+
+// Split `text` into <=240-char chunks on word boundaries — whitespace
+// runs (incl. newlines) collapse to single spaces, words longer than a
+// line are hard-split. The wire text cap is 256 including the "[AI] "
+// prefix.
+static std::vector<std::string> say_wrap( const std::string &text ) {
+    std::vector<std::string> lines;
+    std::string cur;
+    auto is_ws = []( char c ) { return c == ' ' || c == '\n' || c == '\t' || c == '\r'; };
+    size_t i = 0;
+    while ( i < text.size( ) ) {
+        while ( i < text.size( ) && is_ws( text[ i ] ) ) {
+            i++;
+        }
+        const size_t start = i;
+        while ( i < text.size( ) && !is_ws( text[ i ] ) ) {
+            i++;
+        }
+        if ( start == i ) {
+            break;
+        }
+        std::string word = text.substr( start, i - start );
+        while ( word.size( ) > 240 ) {
+            if ( !cur.empty( ) ) {
+                lines.push_back( cur );
+                cur.clear( );
+            }
+            lines.push_back( word.substr( 0, 240 ) );
+            word.erase( 0, 240 );
+        }
+        if ( !cur.empty( ) && cur.size( ) + 1 + word.size( ) > 240 ) {
+            lines.push_back( cur );
+            cur.clear( );
+        }
+        cur += ( cur.empty( ) ? "" : " " ) + word;
+    }
+    if ( !cur.empty( ) ) {
+        lines.push_back( cur );
+    }
+    if ( lines.empty( ) ) {
+        lines.push_back( "" );
+    }
+    return lines;
+}
+
+// The 20-line cap counts against the group the agent is speaking in
+// (the active request's, or the direct group).
+std::string mcp::say_send( RepGameState &state, const std::string &text ) {
+    const std::vector<std::string> chunks = say_wrap( text );
+    McpUndoGroup *grp = mcp::group_for_writes( state );
+    int sent = 0, dropped = 0;
+    for ( const std::string &chunk : chunks ) {
+        if ( grp != nullptr && grp->say_used >= 20 ) {
+            dropped++;
+            continue;
+        }
+        if ( grp != nullptr ) {
+            grp->say_used++;
+        }
+        sent++;
+        if ( state.multiplayer.is_active( ) ) {
+            // The server broadcasts player chat back to the sender, so the
+            // line lands in our own log through the echo.
+            state.multiplayer.send_chat( CHAT_KIND_PLAYER, "", "[AI] " + chunk );
+        } else {
+            state.chat.push( CHAT_KIND_AI, "", "", chunk, state.tick_number );
+        }
+    }
+    return json{ { "lines", sent }, { "dropped", dropped } }.dump( );
+}
+
+// ---- write tools -----------------------------------------------------------
+
+// Parse, journal and schedule one place_blocks/fill batch. Survival
+// budgets the batch per item in list order — cells past the inventory's
+// stock come out missing_material. On success the McpPendingCall sits in
+// state.mcp.pending_calls and mcp::tick replies after the drain.
+static bool schedule_batch( RepGameState &state, int gen, long long sock_id, bool chat_report, const std::vector<glm::ivec3> &positions,
+                            const std::vector<BlockState> &wanted, const std::vector<int> &pre_status, std::unordered_map<int, int> &missing,
+                            std::string &err ) {
+    const bool survival = state.game_mode == GameMode_Survival;
+    std::unordered_map<int, int> used, scheduled;
+    McpUndoGroup *grp = mcp::group_for_writes( state );
+    McpPendingCall call;
+    call.sock_id = sock_id;
+    call.gen = gen;
+    call.no_reply = false;
+    call.chat_report = chat_report;
+    call.scheduled_tick = state.tick_number;
+    call.is_undo = false;
+    call.group_id = grp->id;
+    call.journal_start = grp->cells.size( );
+    for ( size_t i = 0; i < positions.size( ); i++ ) {
+        if ( pre_status[ i ] != 0 ) {
+            call.cells.push_back( McpPendingCall::Cell{ positions[ i ], wanted[ i ], SIZE_MAX, LAST_BLOCK_ID, pre_status[ i ] } );
+            continue;
+        }
+        int item = LAST_BLOCK_ID;
+        if ( survival && wanted[ i ].id != AIR ) {
+            item = wanted[ i ].id;
+            // Concurrent calls reserve their spend at schedule time;
+            // what the inventory still shows isn't all spendable.
+            const auto res = state.mcp.reserved_items.find( item );
+            const int have = state.hotbar.countItem( item ) + state.survival_inventory.countItem( item ) -
+                             ( res != state.mcp.reserved_items.end( ) ? res->second : 0 );
+            const int spend = ++used[ item ];
+            if ( spend > have ) {
+                missing[ item ]++;
+                call.cells.push_back( McpPendingCall::Cell{ positions[ i ], wanted[ i ], SIZE_MAX, item, 2 } );
+                continue;
+            }
+        }
+        schedule_cell_write( state, grp, call, positions[ i ], wanted[ i ], item );
+        if ( item != LAST_BLOCK_ID ) {
+            scheduled[ item ]++;
+        }
+    }
+    // Reserve this batch's spend only now — `used` already carried it for
+    // the budget checks above; the map guards the NEXT concurrent batch
+    // (adding mid-loop would double-count `spend` against `have`).
+    for ( const auto &kv : scheduled ) {
+        state.mcp.reserved_items[ kv.first ] += kv.second;
+    }
+    state.mcp.pending_calls.push_back( std::move( call ) );
+    (void)err;
+    return true;
+}
+
+static bool edits_refused( RepGameState &state, std::string &err ) {
+    if ( state.mcp.edits_cancelled ) {
+        err = "cancelled by player";
+        return true;
+    }
+    return false;
+}
+
+static bool tool_place_blocks( RepGameState &state, const json &args, int gen, long long sock_id, std::string &err ) {
+    if ( edits_refused( state, err ) ) {
+        return false;
+    }
+    if ( !args.contains( "blocks" ) || !args[ "blocks" ].is_array( ) ) {
+        err = "blocks must be an array";
+        return false;
+    }
+    if ( args[ "blocks" ].size( ) > 4096 ) {
+        err = "place_blocks exceeds 4096 entries";
+        return false;
+    }
+    const bool relative = args.value( "relative", false );
+    std::vector<glm::ivec3> positions;
+    std::vector<BlockState> wanted;
+    std::vector<int> pre_status;
+    for ( const json &cell : args[ "blocks" ] ) {
+        const glm::ivec3 pos = agent_block_pos( state, cell, relative );
+        const BlockID id = dbgcmd::block_from_name( cell.value( "block", "" ).c_str( ) );
+        if ( id == LAST_BLOCK_ID ) {
+            err = "unknown block " + cell.value( "block", "" );
+            return false;
+        }
+        const Block *def = block_definition_get_definition( id );
+        unsigned char rotation;
+        if ( !entry_rotation( state, def, cell, rotation, err ) ) {
+            return false;
+        }
+        positions.push_back( pos );
+        wanted.push_back( BlockState{ id, rotation, 0, id, 0 } );
+        pre_status.push_back( cell_unloaded( state.world.get_loaded_block( pos ) ) ? 1 : 0 );
+    }
+    std::unordered_map<int, int> missing;
+    return schedule_batch( state, gen, sock_id, false, positions, wanted, pre_status, missing, err );
+}
+
+static bool tool_fill( RepGameState &state, const json &args, int gen, long long sock_id, std::string &err ) {
+    if ( edits_refused( state, err ) ) {
+        return false;
+    }
+    const bool relative = args.value( "relative", false );
+    const glm::ivec3 a = agent_block_pos( state, { { "x", args.value( "x1", 0.0 ) }, { "y", args.value( "y1", 0.0 ) }, { "z", args.value( "z1", 0.0 ) } },
+                                          relative );
+    const glm::ivec3 b = agent_block_pos( state, { { "x", args.value( "x2", 0.0 ) }, { "y", args.value( "y2", 0.0 ) }, { "z", args.value( "z2", 0.0 ) } },
+                                          relative );
+    const glm::ivec3 lo = glm::min( a, b ), hi = glm::max( a, b );
+    const glm::ivec3 size = hi - lo + glm::ivec3( 1 );
+    if ( static_cast<long long>( size.x ) * size.y * size.z > 65536 ) {
+        err = "fill exceeds 65536 cells";
+        return false;
+    }
+    const BlockID id = dbgcmd::block_from_name( args.value( "block", "" ).c_str( ) );
+    if ( id == LAST_BLOCK_ID ) {
+        err = "unknown block " + args.value( "block", "" );
+        return false;
+    }
+    unsigned char rotation;
+    if ( !entry_rotation( state, block_definition_get_definition( id ), args, rotation, err ) ) {
+        return false;
+    }
+    const bool hollow = args.value( "hollow", false );
+    const BlockState bs{ id, rotation, 0, id, 0 };
+    std::vector<glm::ivec3> positions;
+    std::vector<BlockState> wanted;
+    std::vector<int> pre_status;
+    for ( int x = lo.x; x <= hi.x; x++ ) {
+        for ( int y = lo.y; y <= hi.y; y++ ) {
+            for ( int z = lo.z; z <= hi.z; z++ ) {
+                if ( hollow && x != lo.x && x != hi.x && y != lo.y && y != hi.y && z != lo.z && z != hi.z ) {
+                    continue;
+                }
+                const glm::ivec3 pos( x, y, z );
+                positions.push_back( pos );
+                wanted.push_back( bs );
+                pre_status.push_back( cell_unloaded( state.world.get_loaded_block( pos ) ) ? 1 : 0 );
+            }
+        }
+    }
+    std::unordered_map<int, int> missing;
+    return schedule_batch( state, gen, sock_id, false, positions, wanted, pre_status, missing, err );
+}
+
+// Shared by the `undo` tool and `/ai undo` (chat_report routes the result
+// into the local chat log instead of the socket).
+bool mcp::undo( RepGameState &state, const std::string &args_json, int gen, long long sock_id, bool chat_report, std::string &err ) {
+    json args;
+    try {
+        args = json::parse( args_json.empty( ) ? "{}" : args_json );
+    } catch ( ... ) {
+        err = "bad args JSON";
+        return false;
+    }
+    if ( state.mcp.undo_groups.empty( ) ) {
+        err = "nothing to undo";
+        return false;
+    }
+    int group_id = 0;
+    auto it = state.mcp.undo_groups.end( );
+    if ( args.contains( "request_id" ) ) {
+        group_id = args.value( "request_id", 0 );
+        it = std::find_if( state.mcp.undo_groups.begin( ), state.mcp.undo_groups.end( ),
+                           [ group_id ]( const McpUndoGroup &g ) { return g.id == group_id; } );
+        if ( it == state.mcp.undo_groups.end( ) ) {
+            err = "no undo group for request " + std::to_string( group_id );
+            return false;
+        }
+    } else {
+        it = state.mcp.undo_groups.end( ) - 1; // newest
+    }
+    const McpUndoGroup grp = *it; // copy — erased below before scheduling
+    state.mcp.undo_groups.erase( it );
+
+    McpPendingCall call;
+    call.sock_id = sock_id;
+    call.gen = gen;
+    call.no_reply = false;
+    call.chat_report = chat_report;
+    call.scheduled_tick = state.tick_number;
+    call.is_undo = true;
+    call.group_id = grp.id;
+    // Reverse order, only where the cell still holds what the agent wrote —
+    // cells the player changed since are skipped, never wiped.
+    for ( auto cit = grp.cells.rbegin( ); cit != grp.cells.rend( ); ++cit ) {
+        const McpJournalCell &jc = *cit;
+        const BlockState live = state.world.get_loaded_block( jc.pos );
+        int status = 0;
+        if ( cell_unloaded( live ) ) {
+            status = 1;
+        } else if ( !jc.has_wrote ) {
+            status = state_equal( live, jc.prev ) ? 4 : 3;
+        } else if ( !state_equal( live, jc.wrote ) ) {
+            status = 3;
+        }
+        if ( status == 0 && state_equal( live, jc.prev ) ) {
+            status = 4; // already reverted
+        }
+        call.cells.push_back( McpPendingCall::Cell{ jc.pos, jc.prev, SIZE_MAX, jc.consumed_item, status } );
+        if ( status == 0 ) {
+            schedule_block_update<PlayerBlockPlacedEvent>( state, 0, jc.pos, jc.prev, false, BreakDrops::None, BreakDebris::None, true );
+        }
+    }
+    state.mcp.pending_calls.push_back( std::move( call ) );
+    return true;
+}
+
+static bool tool_teleport( RepGameState &state, const json &args, std::string &result_json, std::string &err ) {
+    if ( edits_refused( state, err ) ) {
+        return false;
+    }
+    if ( state.game_mode != GameMode_Creative ) {
+        err = "teleport is creative only";
+        return false;
+    }
+    const double y = agent_block_y( state, args.value( "y", 0.0 ) ) + ( args.value( "y", 0.0 ) - floor( args.value( "y", 0.0 ) ) );
+    const glm::dvec3 eye( args.value( "x", 0.0 ), y + state.camera.eye_height, args.value( "z", 0.0 ) );
+    dbgcmd::goto_( state, eye );
+    state.camera.y_speed = 0.0;
+    state.camera.horizontal_vel = glm::dvec2( 0.0 );
+    state.vitals.fall_dist = 0.0;
+    result_json = json{ { "ok", true }, { "pos", { args.value( "x", 0.0 ), args.value( "y", 0.0 ), args.value( "z", 0.0 ) } } }.dump( );
+    return true;
+}
+
+// ---- dispatch + verification -----------------------------------------------
+
+bool mcp::call_tool( RepGameState &state, const std::string &tool, const std::string &args_json, int gen, long long sock_id,
+                     std::string &result_json, std::string &err ) {
+    json args;
+    try {
+        args = json::parse( args_json.empty( ) ? "{}" : args_json );
+    } catch ( ... ) {
+        err = "bad args JSON";
+        return true;
+    }
+    if ( tool == "get_player" ) {
+        result_json = player_json( state );
+        return true;
+    }
+    if ( tool == "get_blocks" ) {
+        const json r = tool_get_blocks( state, args, err );
+        if ( err.empty( ) ) {
+            result_json = r.dump( );
+        }
+        return true;
+    }
+    if ( tool == "get_heights" ) {
+        const json r = tool_get_heights( state, args, err );
+        if ( err.empty( ) ) {
+            result_json = r.dump( );
+        }
+        return true;
+    }
+    if ( tool == "list_blocks" ) {
+        result_json = tool_list_blocks( state, args ).dump( );
+        return true;
+    }
+    if ( tool == "say" ) {
+        result_json = say_send( state, args.value( "text", "" ) );
+        return true;
+    }
+    if ( tool == "teleport" ) {
+        return tool_teleport( state, args, result_json, err );
+    }
+    // Deferred replies: the call completes after the drain verifies cells.
+    if ( tool == "place_blocks" ) {
+        tool_place_blocks( state, args, gen, sock_id, err );
+        return err.empty( ) ? false : true;
+    }
+    if ( tool == "fill" ) {
+        tool_fill( state, args, gen, sock_id, err );
+        return err.empty( ) ? false : true;
+    }
+    if ( tool == "undo" ) {
+        mcp::undo( state, args_json, gen, sock_id, false, err );
+        return err.empty( ) ? false : true;
+    }
+    err = "unknown tool " + tool;
+    return true;
+}
+
+// Refund a survival-consumed item: hotbar first (the player's draw
+// order), then the survival inventory, leftovers drop at the feet.
+static void refund_item( RepGameState &state, int item ) {
+    if ( item == LAST_BLOCK_ID ) {
+        return;
+    }
+    if ( state.hotbar.addItemWithQuantity( static_cast<ItemID>( item ), 1 ) ) {
+        return;
+    }
+    const int left = state.survival_inventory.addItem( static_cast<ItemID>( item ), 1 );
+    if ( left > 0 ) {
+        const glm::dvec3 feet = agent_feet( state ) + glm::dvec3( 0.5 );
+        state.world.items.spawn( static_cast<ItemID>( item ), left, feet, glm::dvec3( 0.0 ), 0 );
+    }
+}
+
+void mcp::release_reservations( RepGameState &state, McpPendingCall &call ) {
+    if ( call.is_undo ) {
+        return; // undo cells never reserved
+    }
+    for ( const McpPendingCall::Cell &c : call.cells ) {
+        if ( c.item == LAST_BLOCK_ID || c.status != 0 ) {
+            continue; // only status-0 write cells reserved
+        }
+        auto it = state.mcp.reserved_items.find( c.item );
+        if ( it != state.mcp.reserved_items.end( ) && --it->second <= 0 ) {
+            state.mcp.reserved_items.erase( it );
+        }
+    }
+}
+
+bool mcp::verify_pending_call( RepGameState &state, McpPendingCall &call, std::string &result_json, std::string &err ) {
+    // status: 0 ok/pending, 1 unloaded, 2 missing_material, 3 skipped
+    // (undo: the cell no longer holds what the agent wrote), 4 unchanged
+    // (undo: already reverted), 5 rejected (the drain's verdict differed).
+    static const char *status_names[] = { "", "unloaded", "missing_material", "skipped", "unchanged", "rejected" };
+    const char *placed_word = call.is_undo ? "restored" : "placed";
+    const bool survival = state.game_mode == GameMode_Survival;
+    McpUndoGroup *grp = find_group( state, call.group_id );
+    json cells = json::array( );
+    json missing = json::object( );
+    int placed = 0, rejected = 0, unloaded = 0, missing_material = 0, skipped = 0, more = 0;
+    bool consumed_any = false;
+    mcp::release_reservations( state, call );
+    for ( McpPendingCall::Cell &c : call.cells ) {
+        int status = c.status;
+        const BlockState live = state.world.get_loaded_block( c.pos );
+        if ( status == 0 ) {
+            if ( cell_unloaded( live ) ) {
+                status = 1;
+            } else if ( call.is_undo ? !state_equal( live, c.wanted ) : live.id != c.wanted.id ) {
+                // Writes verify on the id alone: the placement event
+                // legitimately rewrites rotation (door hinge/half bits,
+                // rail shapes). The journaled `wrote` picks up the live
+                // state below so undo still matches reality.
+                status = call.is_undo ? 3 : 5;
+            }
+        }
+        // The item was reserved at schedule time but the stock is gone
+        // now (the player dropped or moved it): pull the write back like
+        // an undo and bill the cell as missing_material.
+        if ( status == 0 && !call.is_undo && survival && c.item != LAST_BLOCK_ID &&
+             !( state.hotbar.consumeItem( c.item, 1 ) || state.survival_inventory.consumeItem( c.item, 1 ) ) ) {
+            if ( grp != nullptr && c.journal_idx < grp->cells.size( ) ) {
+                schedule_block_update<PlayerBlockPlacedEvent>( state, 0, c.pos, grp->cells[ c.journal_idx ].prev, false, BreakDrops::None,
+                                                               BreakDebris::None, true );
+            }
+            status = 2;
+        }
+        if ( status == 0 ) {
+            placed++;
+            if ( call.is_undo ) {
+                refund_item( state, c.item );
+            } else if ( survival && c.item != LAST_BLOCK_ID ) {
+                // Consume only what actually landed — hotbar first, then
+                // the survival inventory, like the arrow draw.
+                consumed_any = true;
+                if ( grp != nullptr && c.journal_idx < grp->cells.size( ) ) {
+                    grp->cells[ c.journal_idx ].consumed_item = c.item;
+                }
+            }
+            // Record the live (possibly event-adjusted) state as what the
+            // agent wrote, so undo's "still holds what was written" check
+            // matches reality.
+            if ( !call.is_undo && grp != nullptr && c.journal_idx < grp->cells.size( ) ) {
+                grp->cells[ c.journal_idx ].wrote = live;
+            }
+        } else if ( status == 1 ) {
+            unloaded++;
+        } else if ( status == 2 ) {
+            missing_material++;
+            const char *name = item_name( static_cast<ItemID>( c.item ) );
+            const std::string key = name != nullptr ? name : std::to_string( c.item );
+            missing[ key ] = missing.value( key, 0 ) + 1;
+        } else if ( status == 3 || status == 4 ) {
+            skipped++;
+        } else {
+            rejected++;
+        }
+        if ( status != 0 ) {
+            if ( cells.size( ) < 50 ) {
+                cells.push_back( { { "pos", { c.pos.x, dim_display_block_y( c.pos.y ), c.pos.z } },
+                                   { "status", status_names[ status ] } } );
+            } else {
+                more++;
+            }
+        }
+        c.status = status;
+    }
+    if ( consumed_any ) {
+        state.ui.overlay.set_holding_item( state.hotbar.getSelectedItem( ) );
+    }
+    // Fill pair-partner journal entries now that the event's write has
+    // landed: `wrote` is whatever the cell actually became (prev when the
+    // partner half was rejected — undo then treats it as already
+    // reverted). Only this call's span is filled, in the group it wrote
+    // to — the group may be gone (evicted or already undone), which is fine.
+    if ( !call.is_undo && grp != nullptr ) {
+        for ( size_t i = call.journal_start; i < grp->cells.size( ); i++ ) {
+            McpJournalCell &jc = grp->cells[ i ];
+            if ( !jc.has_wrote ) {
+                jc.wrote = state.world.get_loaded_block( jc.pos );
+                jc.has_wrote = true;
+            }
+        }
+    }
+    result_json = json{ { "cells", cells },
+                        { "more", more },
+                        { "placed", placed },
+                        { "rejected", rejected },
+                        { "unloaded", unloaded },
+                        { "missing_material", missing_material },
+                        { "missing", missing },
+                        { "skipped", skipped } }
+                      .dump( );
+    (void)err;
+    return true;
+}
+
+#else // !REPGAME_MCP
+
+#include <string>
+struct RepGameState;
+struct McpPendingCall;
+struct McpUndoGroup;
+struct McpRequest;
+
+bool mcp::call_tool( RepGameState &, const std::string &, const std::string &, int, long long, std::string &, std::string &err ) {
+    err = "not implemented";
+    return true;
+}
+bool mcp::verify_pending_call( RepGameState &, McpPendingCall &, std::string &, std::string & ) {
+    return true;
+}
+bool mcp::undo( RepGameState &, const std::string &, int, long long, bool, std::string &err ) {
+    err = "not implemented";
+    return false;
+}
+std::string mcp::player_json( RepGameState & ) {
+    return "{}";
+}
+std::string mcp::say_send( RepGameState &, const std::string & ) {
+    return "{}";
+}
+McpUndoGroup *mcp::group_for_writes( RepGameState & ) {
+    return nullptr;
+}
+McpUndoGroup *mcp::open_request_group( RepGameState &, const McpRequest & ) {
+    return nullptr;
+}
+void mcp::close_group( RepGameState &, int ) {
+}
+
+#endif // REPGAME_MCP

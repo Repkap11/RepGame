@@ -420,6 +420,14 @@ void UiLayout::compute( const UiLayoutInput &in ) {
                 .floating = { .offset = { chat_pad, -( strip_h + 2.0f * chat_pad + chat_input_h ) },
                               .attachPoints = { .element = CLAY_ATTACH_POINT_LEFT_BOTTOM, .parent = CLAY_ATTACH_POINT_LEFT_BOTTOM },
                               .attachTo = CLAY_ATTACH_TO_ROOT } } ) { }
+        // The MCP agent badge: one status line tucked under the top-left
+        // edge (the console's pad). Always laid out — the draw pass
+        // decides visibility (socket on, menu closed).
+        CLAY( { .id = CLAY_ID( "ai_status" ),
+                .layout = { .sizing = { CLAY_SIZING_FIXED( chat_w ), CLAY_SIZING_FIXED( in.label_h ) } },
+                .floating = { .offset = { 8.0f, 8.0f },
+                              .attachPoints = { .element = CLAY_ATTACH_POINT_LEFT_TOP, .parent = CLAY_ATTACH_POINT_LEFT_TOP },
+                              .attachTo = CLAY_ATTACH_TO_ROOT } } ) { }
         // Touch controls float off the root edges at fixed positions;
         // on narrow screens the bottom set may cover the hotbar.
         // Declared unconditionally; only the touch draw decides
@@ -596,6 +604,7 @@ void UiLayout::compute( const UiLayoutInput &in ) {
 
     this->rects_.chat_input = rect_of( CLAY_ID( "chat_input" ) );
     this->rects_.chat_log = rect_of( CLAY_ID( "chat_log" ) );
+    this->rects_.ai_status = rect_of( CLAY_ID( "ai_status" ) );
     this->rects_.chat_k = chat_k;
     this->rects_.chat_lines = chat_lines;
 

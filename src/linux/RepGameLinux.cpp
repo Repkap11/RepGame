@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include "common/RepGame.hpp"
 #include "common/harness/inspect.hpp"
+#include "common/mcp/mcp_shim.hpp"
 
 int main( int argc, char **argv ) {
     const char *world_path;
@@ -13,6 +14,12 @@ int main( int argc, char **argv ) {
         // `RepGame inspect <world> <sub> ...` — offline world-file inspector.
         // Runs before SDL_Init: no window, no GL.
         return inspect::run( argc - 2, argv + 2 );
+    }
+    if ( argc >= 2 && strcmp( argv[ 1 ], "--mcp" ) == 0 ) {
+        // `RepGame --mcp` — the MCP stdio shim (docs/mcp.md). No window,
+        // no GL: owns the JSON-RPC handshake and forwards tools/call to a
+        // running game's unix socket.
+        return mcp_shim::run( );
     }
     if ( argc >= 2 && strcmp( argv[ 1 ], "--tests" ) == 0 ) {
         // `RepGame --tests [filter ...]` — remaining args are test-name filters.

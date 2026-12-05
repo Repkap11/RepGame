@@ -1357,3 +1357,76 @@ void block_adjust_coord_based_on_state( const Block *block, const BlockState *bl
         }
     }
 }
+
+unsigned char block_placement_rotation( const Block *block, float yaw_deg, float pitch_deg, const glm::ivec3 &mount_dir,
+                                        int face, double hit_y_in_cell ) {
+    unsigned char rotation = BLOCK_ROTATE_0;
+    if ( block->rotate_on_placement ) {
+        // Wall-mounted blocks (ladders, buttons) anchor to the face the ray
+        // actually hit, not the yaw bucket, so an oblique click still lands
+        // on the clicked face; floor/ceiling clicks fall back to yaw.
+        const int mounted_rotation = block_mount_rotation( block, mount_dir );
+        if ( mounted_rotation >= 0 ) {
+            rotation = static_cast<unsigned char>( mounted_rotation );
+        } else if ( yaw_deg < 45 ) {
+            rotation = BLOCK_ROTATE_0;
+        } else if ( yaw_deg < 135 ) {
+            rotation = BLOCK_ROTATE_90;
+        } else if ( yaw_deg < 225 ) {
+            rotation = BLOCK_ROTATE_180;
+        } else if ( yaw_deg < 315 ) {
+            rotation = BLOCK_ROTATE_270;
+        } else {
+            rotation = BLOCK_ROTATE_0;
+        }
+        // Anvils face the player turned clockwise, so the long axis lies
+        // perpendicular to the view (MC's facing rule).
+        if ( block->is_anvil ) {
+            rotation = anvil_placed_yaw( rotation );
+        }
+    }
+    // Stairs flip upside-down and slabs ride the top half (rotation bit 2)
+    // by MC's rule: clicking the bottom face of a block, or the upper half
+    // of a side face, places the top-half variant.
+    if ( block->is_stairs || block->is_slab ) {
+        if ( face == FACE_BOTTOM || ( face != FACE_TOP && hit_y_in_cell > 0.5 ) ) {
+            rotation = static_cast<unsigned char>( rotation | BLOCK_ROTATE_STAIRS_TOP );
+        }
+    }
+    // Torches can be placed on the sides of blocks.
+    // rotation >= 4 encodes attachment face: 4=LEFT, 5=FRONT, 6=RIGHT, 7=BACK
+    if ( block->is_torch ) {
+        if ( face == FACE_RIGHT ) {
+            rotation = 4;       // attached LEFT (solid block is to the left)
+        } else if ( face == FACE_FRONT ) {
+            rotation = 5;       // attached FRONT (solid block is in front)
+        } else if ( face == FACE_LEFT ) {
+            rotation = 6;       // attached RIGHT (solid block is to the right)
+        } else if ( face == FACE_BACK ) {
+            rotation = 7;       // attached BACK (solid block is behind)
+        }
+    }
+    // Levers mount on walls, floors and ceilings. Side clicks keep the
+    // needs.front mount yaw block_mount_rotation already returned (buttons
+    // ride the same path); top/bottom clicks pick the floor/ceiling model
+    // with the throw axis along the player's facing axis, like MC.
+    if ( block->is_lever ) {
+        const bool x_axis = ( yaw_deg >= 45 && yaw_deg < 135 ) || ( yaw_deg >= 225 && yaw_deg < 315 );
+        if ( face == FACE_TOP ) {
+            rotation = static_cast<unsigned char>( x_axis ? LEVER_ROT_FLOOR_X : LEVER_ROT_FLOOR );
+        } else if ( face == FACE_BOTTOM ) {
+            rotation = static_cast<unsigned char>( x_axis ? LEVER_ROT_CEILING_X : LEVER_ROT_CEILING );
+        }
+    }
+    // Pistons and observers can also face up/down: the head/output points
+    // at the player, so looking steeply down places an upward-facing
+    // block, steeply up a downward one.
+    if ( block->is_piston || block->is_observer ) {
+        if ( pitch_deg > 60 ) {
+            rotation = PISTON_ROTATE_UP;
+        } else if ( pitch_deg < -60 ) {
+            rotation = PISTON_ROTATE_DOWN;
+        }
+    }
+    return rotation;
+}

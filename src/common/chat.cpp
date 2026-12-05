@@ -105,6 +105,8 @@ std::string chat_format( const ChatMessage &msg ) {
             return "* " + msg.from + " " + msg.text;
         case CHAT_KIND_WHISPER:
             return msg.from + " -> " + msg.target + ": " + msg.text;
+        case CHAT_KIND_AI:
+            return "[AI] " + msg.text;
         case CHAT_KIND_SYSTEM:
         case CHAT_KIND_INFO:
         case CHAT_KIND_ERROR:

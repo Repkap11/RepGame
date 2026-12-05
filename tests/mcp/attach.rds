@@ -1,0 +1,29 @@
+# MCP attach end-to-end: the player queues a prompt for the attached
+# agent (tools/mcp_test.py drives `RepGame --mcp` as the agent), the
+# agent builds, says a line, finishes; the player then undoes the batch.
+wait_idle 20 6000
+debug 0
+imgui 0
+chatopen /
+type ai build a stone platform
+wait 2
+signkey enter
+wait 2
+assert_chat You -> AI:
+# The agent: next_request -> place_blocks -> say -> finish_request (it
+# pauses before finish so the request is still active for this shot).
+wait 60
+screenshot mcp_badge_working
+wait 1200
+assert_block 5 1 5 stone
+assert_block 7 1 6 stone
+assert_chat [AI]
+screenshot mcp_badge_ready
+chatopen /
+type ai undo
+wait 2
+signkey enter
+wait 120
+assert_block 5 1 5 air
+assert_block 7 1 6 air
+echo mcp attach done

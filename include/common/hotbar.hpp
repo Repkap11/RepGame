@@ -33,6 +33,8 @@ class Hotbar {
     // not just the selected one — bow ammo draw). True when a stack had
     // enough.
     bool consumeItem( ItemID itemId, int amount );
+    // Total count of itemId across all slots (MCP survival budgeting).
+    int countItem( ItemID itemId ) const;
     int getSelectedQuantity( ) const;
     void setSelectedSlot( int selected_slot );
     ItemID incrementSelectedSlot( int offset );

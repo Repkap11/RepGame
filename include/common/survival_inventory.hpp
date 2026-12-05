@@ -34,6 +34,9 @@ class SurvivalInventory {
     // stack had enough (bow ammo draw falls back here after the hotbar).
     bool consumeItem( ItemID itemId, int amount );
 
+    // Total count of itemId across all slots (MCP survival budgeting).
+    int countItem( ItemID itemId ) const;
+
     // Moves the entire stack from the given slot to the hotbar. Returns true if
     // the move succeeded. prefer_selected_slot is forwarded to
     // Hotbar::addItemWithQuantity (fills the selected hotbar slot first).

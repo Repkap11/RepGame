@@ -34,6 +34,7 @@
 #include "common/renderer/texture.hpp"
 #include "common/game/player_state.hpp"
 #include "common/game/vr_state.hpp"
+#include "common/game/mcp_state.hpp"
 #include "common/portal.hpp"
 
 struct ScreenState {
@@ -178,6 +179,11 @@ struct RepGameState {
     // Display state and the block-atlas texture.
     ScreenState screen;
     Texture blocksTexture;
+
+    // The opt-in MCP attach server (docs/mcp.md): /mcp on|off, the bound
+    // socket, the attached agent, the undo journal and deferred write
+    // calls. Session-only except `enabled`, persisted as mcp_enabled.
+    McpState mcp;
 
     // Panels, overlays, and the dragged-slot cursor.
     UiState ui;
