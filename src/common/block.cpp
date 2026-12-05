@@ -797,6 +797,30 @@ int end_rod_boxes( BlockBox out[ ROD_MAX_BOXES ] ) {
     return 2;
 }
 
+int dragon_egg_boxes( BlockBox out[ DRAGON_EGG_MAX_BOXES ] ) {
+    // Centred horizontal slices in scale-x/y/z + offset-x/y/z order. The
+    // widths/heights match Minecraft's classic eight-tier renderer: a small
+    // foot, a fast lower swell to the 14px equator, then a gradual taper.
+    static const signed char boxes[ DRAGON_EGG_MAX_BOXES ][ 6 ] = {
+        { 6, 1, 6, 5, 0, 5 },
+        { 12, 2, 12, 2, 1, 2 },
+        { 14, 5, 14, 1, 3, 1 },
+        { 12, 3, 12, 2, 8, 2 },
+        { 10, 2, 10, 3, 11, 3 },
+        { 8, 1, 8, 4, 13, 4 },
+        { 6, 1, 6, 5, 14, 5 },
+        { 4, 1, 4, 6, 15, 6 },
+    };
+    for ( int i = 0; i < DRAGON_EGG_MAX_BOXES; i++ ) {
+        for ( int axis = 0; axis < 3; axis++ ) {
+            out[ i ].scale[ axis ] = boxes[ i ][ axis ];
+            out[ i ].offset[ axis ] = boxes[ i ][ 3 + axis ];
+        }
+        out[ i ].skip_faces = 0;
+    }
+    return DRAGON_EGG_MAX_BOXES;
+}
+
 int end_portal_frame_boxes( bool has_eye, BlockBox out[ END_PORTAL_FRAME_MAX_BOXES ] ) {
     // Base: full footprint, 13px tall — the frame's side tile samples rows
     // 3..16 at emit time so the stone backing rows stay off the frame.
@@ -1079,6 +1103,9 @@ int block_icon_boxes( const Block *block, BlockBox out[ ICON_MAX_BOXES ] ) {
     if ( block->is_end_rod ) {
         // Bulb + shaft — the iso icon reads as a rod, not a cross sprite.
         return end_rod_boxes( out );
+    }
+    if ( block->is_dragon_egg ) {
+        return dragon_egg_boxes( out );
     }
     if ( block->is_anvil ) {
         // The real four-box model, un-yawed — yawing the icon would desync

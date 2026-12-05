@@ -496,7 +496,12 @@ the same box pair draws the isometric item icon via `block_icon_boxes`.
 End rods (`is_end_rod`) are the mirror image (`end_rod_boxes`): the 4x4x4
 bulb base y 0-4 plus the 2-wide shaft y 4-16, shaft bottom cap skipped;
 the 4x16x4 def column is the collision hull while the rendered pair is
-the pick model and iso icon.
+the pick model and iso icon. Dragon eggs (`is_dragon_egg`) are eight
+centred horizontal slices (`dragon_egg_boxes`), swelling from a 6px foot
+to a 14px lower equator and tapering to a 4px tip; the same boxes are the
+mesh, ray pick/outline model and isometric item icon. The 14x16x14 def
+box is only the coarse fallback shape — collision stays disabled on the
+egg — and its ground-contact bottom culls like the lantern/rod models.
 
 Fire blocks (FIRE, SOUL_FIRE — `block_is_fire`) render as crossed quads
 spanning the full cell, and raycast/selection outline pick against the

@@ -2216,6 +2216,40 @@ int test_support_drops( ) {
     check_bool( "end rod def: solid 4x16x4 hitbox",
                 end_rod_def->collides_with_player && end_rod_def->scale.x == 4 && end_rod_def->scale.y == 16 &&
                     end_rod_def->offset.x == 6 );
+
+    // Dragon egg: an eight-slice stepped shape, narrow at the foot/tip and
+    // widest at the equator. The item icon uses the same boxes instead of
+    // the old flat cross-quad sprite.
+    const Block *dragon_egg_def = block_definition_get_definition( DRAGON_EGG );
+    BlockBox egg_bx[ DRAGON_EGG_MAX_BOXES ];
+    check_bool( "dragon egg def: renders eight stepped slices",
+                dragon_egg_def->is_dragon_egg && dragon_egg_boxes( egg_bx ) == DRAGON_EGG_MAX_BOXES &&
+                    egg_bx[ 0 ].scale[ 0 ] == 6 && egg_bx[ 0 ].offset[ 0 ] == 5 && egg_bx[ 0 ].offset[ 1 ] == 0 &&
+                    egg_bx[ 2 ].scale[ 0 ] == 14 && egg_bx[ 2 ].scale[ 1 ] == 5 && egg_bx[ 2 ].offset[ 0 ] == 1 &&
+                    egg_bx[ 7 ].scale[ 0 ] == 4 && egg_bx[ 7 ].offset[ 1 ] == 15 );
+    check_bool( "dragon egg def: icon is the stepped egg",
+                dragon_egg_def->icon_is_isometric && block_icon_boxes( dragon_egg_def, egg_bx ) == DRAGON_EGG_MAX_BOXES );
+    const glm::ivec3 egg_pos( 20, 11, 30 );
+    world.set_loaded_block( egg_pos, { DRAGON_EGG, 0, 0, DRAGON_EGG, 0 } );
+    glm::ivec3 egg_hit( -1, -1, -1 );
+    int egg_face = -1;
+    check_bool( "dragon egg ray: foot centre hits",
+                RayTraversal::find_block_from_to( world, glm::dvec3( 18.5, 11.0 + 0.5 / 16.0, 30.5 ), glm::dvec3( 22.5, 11.0 + 0.5 / 16.0, 30.5 ),
+                                                  egg_hit, &egg_face ) &&
+                    egg_hit == egg_pos );
+    egg_hit = glm::ivec3( -1, -1, -1 );
+    check_bool( "dragon egg ray: beside the narrow foot misses",
+                !RayTraversal::find_block_from_to( world, glm::dvec3( 18.5, 11.0 + 0.5 / 16.0, 30.5 + 4.0 / 16.0 ),
+                                                   glm::dvec3( 22.5, 11.0 + 0.5 / 16.0, 30.5 + 4.0 / 16.0 ), egg_hit, &egg_face ) );
+    egg_hit = glm::ivec3( -1, -1, -1 );
+    check_bool( "dragon egg ray: tip centre hits",
+                RayTraversal::find_block_from_to( world, glm::dvec3( 18.5, 11.0 + 15.5 / 16.0, 30.5 ), glm::dvec3( 22.5, 11.0 + 15.5 / 16.0, 30.5 ),
+                                                  egg_hit, &egg_face ) &&
+                    egg_hit == egg_pos );
+    egg_hit = glm::ivec3( -1, -1, -1 );
+    check_bool( "dragon egg ray: beside the narrow tip misses",
+                !RayTraversal::find_block_from_to( world, glm::dvec3( 18.5, 11.0 + 15.5 / 16.0, 30.5 + 3.0 / 16.0 ),
+                                                   glm::dvec3( 22.5, 11.0 + 15.5 / 16.0, 30.5 + 3.0 / 16.0 ), egg_hit, &egg_face ) );
     // Fire picks/outlines cover the region the fire texture draws: both
     // fires' crossed quads span the full cell and the tallest flipbook
     // frames end 1px below the top (16x15x16).
