@@ -1,5 +1,6 @@
 #version 300 es
 #include "common/end_sky_glsl.hpp"
+#include "common/fluid_render.hpp"
 #define eps 0.00001f
 #define TINT_UNDER_WATER_OBJECT_NEVER 0
 #define TINT_UNDER_WATER_OBJECT_UNDER_Y_LEVEL 1
@@ -16,6 +17,10 @@ uniform float u_MinAmbient;
 uniform float u_ReflectionHeight;
 uniform int u_TintUnderWater;
 uniform int u_Underwater;
+// FLUID_MEDIUM_*: which fluid the camera eye is in, independent of quality tier.
+uniform int u_FluidMedium;
+// Camera-fluid tint: blue for water, orange-red for lava.
+uniform vec3 u_FluidTintColor;
 uniform int u_DrawToReflection;
 uniform float u_ExtraAlpha;
 uniform vec3 u_Origin;
@@ -111,7 +116,7 @@ void main( ) {
             float crossLen = distance( v_world_coords.xyz, u_CameraPos ) * crossFrac;
             tintAmt *= clamp( crossLen / u_WaterFogNear, 0.0f, 1.0f );
         }
-        texColor = mix( texColor, vec4( 0.122f, 0.333f, 1.0f, 1.0f ), tintAmt );
+        texColor = mix( texColor, vec4( u_FluidTintColor, 1.0f ), tintAmt );
     }
     // Non-sky objects (mobs, debris) modulate their CPU-sampled flood-fill
     // light: the sky channel scales with the day/night factor, the block
@@ -152,6 +157,11 @@ void main( ) {
         float loY = min(u_CameraPos.y, v_world_coords.y);
         float hiY = max(u_CameraPos.y, v_world_coords.y);
         float waterPath = dist * clamp((clamp(surfY, loY, hiY) - loY) / max(hiY - loY, eps), 0.0f, 1.0f);
+        // Lava pools have no dimension-wide surface plane; once the eye is
+        // fully submerged, treat the whole view ray as inside the fluid.
+        if(u_FluidMedium == FLUID_MEDIUM_LAVA && u_TintUnderWater == TINT_UNDER_WATER_OBJECT_ALWAYS) {
+            waterPath = dist;
+        }
         // Same gate as chunk_fragment: a camera below the sea plane in air
         // (dry caves, the nether) isn't looking through water.
         bool cameraUnderWater = u_TintUnderWater != TINT_UNDER_WATER_OBJECT_NEVER;
@@ -246,8 +256,10 @@ void main( ) {
 
     // Underwater on tiers without the framebuffer composite: apply the blue
     // screen wash here — covers the sky too (it draws through this shader).
-    if(u_Underwater != 0) {
+    if(u_Underwater == FLUID_MEDIUM_WATER) {
         finalColor.rgb = mix(finalColor.rgb, vec3(0.04f, 0.16f, 0.55f), 0.45f);
+    } else if(u_Underwater == FLUID_MEDIUM_LAVA) {
+        finalColor.rgb = mix(finalColor.rgb, u_WaterFogColor, 0.65f);
     }
     color = finalColor;
     reflection = finalReflection;

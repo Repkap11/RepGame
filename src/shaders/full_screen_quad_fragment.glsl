@@ -3,6 +3,7 @@
 #else
 #version 400
 #endif
+#include "common/fluid_render.hpp"
 
 precision highp float;
 #ifdef REPGAME_GLES
@@ -394,9 +395,11 @@ void main() {
         // u_Underwater behavior.
         vec3 fogTarget = mix(skyColor, u_WaterFogColor, waterShareMultisample(multiCoords));
         vec3 result = mix(finalColor.rgb, fogTarget, colorBlend);
-        if(u_Underwater != 0) {
+        if(u_Underwater == FLUID_MEDIUM_WATER) {
             // The wash still applies so the whole view keeps the blue cast.
             result = mix(result, vec3(0.04f, 0.16f, 0.55f), 0.45f);
+        } else if(u_Underwater == FLUID_MEDIUM_LAVA) {
+            result = mix(result, u_WaterFogColor, 0.65f);
         }
         // Main terrain compositing (u_DiscardZeroAlpha==0) outputs alpha=1.0
         // since the FBO already has the complete rendered image. Reflection
@@ -424,12 +427,14 @@ void main() {
         // the FBO already contains the complete composited image (sky + terrain
         // with fog blended in-shader), so output opaque to avoid darkening
         // from the screen clear color where the FBO alpha is < 1.
-        if(u_Underwater != 0) {
+        if(u_Underwater == FLUID_MEDIUM_WATER) {
             // Wash everything toward blue — including sky seen through the
             // surface (it's invisible from below: backface-culled) — so the
             // whole view reads as underwater. Only set when fully submerged,
             // so the above-water half of a straddled view stays clean.
             finalColor.rgb = mix(finalColor.rgb, vec3(0.04f, 0.16f, 0.55f), 0.45f);
+        } else if(u_Underwater == FLUID_MEDIUM_LAVA) {
+            finalColor.rgb = mix(finalColor.rgb, u_WaterFogColor, 0.65f);
         }
         color = vec4(finalColor.rgb, 1.0);
     }
