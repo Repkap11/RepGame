@@ -11,6 +11,7 @@
 #include "common/tree_grow.hpp"
 #include "common/light.hpp"
 #include "common/fluid.hpp"
+#include "common/fluid_render.hpp"
 #include "common/imgui_overlay.hpp"
 #include "common/block_update_events/FluidUpdateEvent.hpp"
 #include "common/block_update_events/PistonEvent.hpp"
@@ -32,10 +33,12 @@ struct WorldFrameEnv {
     float water_fog_near;
     float water_fog_far;
     int underwater;
+    int fluid_medium;
     glm::vec3 camera_pos;
     glm::vec3 origin;
     glm::vec3 sky_avg_color;
     glm::vec3 water_fog_color;
+    glm::vec3 fluid_tint_color;
     float sea_surface_y;
     int opaque_fog;
     float daylight;
@@ -48,10 +51,12 @@ static void world_apply_frame_env( Shader &shader, const WorldFrameEnv &env ) {
     shader.set_uniform1f( "u_WaterFogNear", env.water_fog_near );
     shader.set_uniform1f( "u_WaterFogFar", env.water_fog_far );
     shader.set_uniform1i( "u_Underwater", env.underwater );
+    shader.set_uniform1i( "u_FluidMedium", env.fluid_medium );
     shader.set_uniform3f( "u_CameraPos", env.camera_pos.x, env.camera_pos.y, env.camera_pos.z );
     shader.set_uniform3f( "u_Origin", env.origin.x, env.origin.y, env.origin.z );
     shader.set_uniform3f( "u_SkyAvgColor", env.sky_avg_color.r, env.sky_avg_color.g, env.sky_avg_color.b );
     shader.set_uniform3f( "u_WaterFogColor", env.water_fog_color.r, env.water_fog_color.g, env.water_fog_color.b );
+    shader.set_uniform3f( "u_FluidTintColor", env.fluid_tint_color.r, env.fluid_tint_color.g, env.fluid_tint_color.b );
     shader.set_uniform1f( "u_SeaSurfaceY", env.sea_surface_y );
     shader.set_uniform1i( "u_OpaqueFog", env.opaque_fog );
     shader.set_uniform1f( "u_Daylight", env.daylight );
@@ -61,7 +66,7 @@ static void world_apply_frame_env( Shader &shader, const WorldFrameEnv &env ) {
 #define WATER_THRESHOLD_P ( 0.02 )
 #define WATER_THRESHOLD_N ( -0.01 )
 void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm::mat4 &inv_mvp, const glm::mat4 &view_look, const glm::mat4 &mvp_reflect, const glm::mat4 &mvp_sky, const glm::mat4 &mvp_sky_reflect, const int debug, const int draw_mouse_selection, const float y_height,
-                  const bool headInWater, WorldDrawQuality worldDrawQuality, const glm::dvec3 &camera_pos, const glm::ivec3 &renderOrigin, const float time_s, const float daylight, const float min_ambient, const float alpha ) {
+                  const BlockID head_fluid, WorldDrawQuality worldDrawQuality, const glm::dvec3 &camera_pos, const glm::ivec3 &renderOrigin, const float time_s, const float daylight, const float min_ambient, const float alpha ) {
     PROFILE_SCOPE( "world_draw" );
 
     const glm::vec3 renderOriginF = glm::vec3( renderOrigin );
@@ -76,8 +81,12 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
     int object_water_tint_type;
     int block_water_tint_type;
     float out_int_part;
+    const bool headInWater = head_fluid == WATER;
+    const bool headInLava = head_fluid == LAVA;
+    const bool headInFluid = headInWater || headInLava;
+    const int fluid_medium = headInLava ? FLUID_MEDIUM_LAVA : headInWater ? FLUID_MEDIUM_WATER : FLUID_MEDIUM_NONE;
     const float water_diff = modff( y_height, &out_int_part ) - ( WATER_HEIGHT );
-    if ( headInWater ) {
+    if ( headInFluid ) {
         if ( water_diff > WATER_THRESHOLD_N && water_diff < WATER_THRESHOLD_P ) {
             object_water_tint_type = TINT_UNDER_WATER_OBJECT_UNDER_Y_LEVEL;
             block_water_tint_type = TINT_UNDER_WATER_OBJECT_UNDER_Y_LEVEL;
@@ -128,9 +137,9 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
     // the shaders, so the seabed murks over when viewed from above and
     // above-surface terrain stays visible from underwater.
     const ImGuiDebugVars &debug_vars = imgui_overlay_get_imgui_debug_vars( );
-    const bool water_fog_active = debug_vars.water_fog || headInWater;
-    const float water_fog_near = water_fog_active ? 8.0f : 1000000.0f;
-    const float water_fog_far = water_fog_active ? 90.0f : 2000000.0f;
+    const bool water_fog_active = debug_vars.water_fog || headInFluid;
+    const float water_fog_near = water_fog_active ? ( headInLava ? 0.05f : 8.0f ) : 1000000.0f;
+    const float water_fog_far = water_fog_active ? ( headInLava ? 2.2f : 90.0f ) : 2000000.0f;
     // The fog blend's in-shader phase targets the sky average; the
     // submerged share of each ray targets the water murk instead (per
     // fragment via waterShare, and per pixel in the composite through the
@@ -162,6 +171,12 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
     if ( dim_prof->has_sky ) {
         water_murk *= daylight;
     }
+    if ( headInLava ) {
+        // Lava is self-lit and much more opaque than water: a bright
+        // orange-red murk independent of the day/night cycle.
+        water_murk = glm::vec3( 0.72f, 0.12f, 0.01f );
+    }
+    const glm::vec3 fluid_tint_color = headInLava ? glm::vec3( 1.0f, 0.22f, 0.02f ) : glm::vec3( 0.122f, 0.333f, 1.0f );
 
     this->chunkLoader.shader.set_uniform1f( "u_WaterOpacityBoost", debug_vars.water_opacity_boost );
     this->chunkLoader.shader.set_uniform1f( "u_WaterDarken", debug_vars.water_darken );
@@ -173,7 +188,7 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
     // LOW renders forward, so the object/chunk shaders apply it in-shader
     // instead. Same uniform name on purpose: only one of the two is ever
     // active for a given draw.
-    const int underwater_wash = ( headInWater && !useFrameBuffer && block_water_tint_type == TINT_UNDER_WATER_OBJECT_ALWAYS ) ? 1 : 0;
+    const int underwater_wash = ( headInFluid && !useFrameBuffer && block_water_tint_type == TINT_UNDER_WATER_OBJECT_ALWAYS ) ? fluid_medium : FLUID_MEDIUM_NONE;
     // Opaque fog stores the fog factor in a dedicated fog texture (attachment 2)
     // for post-process sky blending. Works in all framebuffer modes since the
     // fog texture is separate from the reflection texture. Underwater it blends
@@ -186,7 +201,7 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
     // volume (chunk_fragment) and dims sky/mobs/debris (object_fragment).
     // u_MinAmbient is an absolute light floor so unlit caves are never black
     // (user setting and the dimension profile's floor combined above).
-    const WorldFrameEnv frame_env = { fog_near, fog_far, water_fog_near, water_fog_far, underwater_wash, camera_pos_rebased, renderOriginF, fog_blend_color, water_murk, sea_surface_y, useFogBlend ? 1 : 0, daylight, scene_min_ambient };
+    const WorldFrameEnv frame_env = { fog_near, fog_far, water_fog_near, water_fog_far, underwater_wash, fluid_medium, camera_pos_rebased, renderOriginF, fog_blend_color, water_murk, fluid_tint_color, sea_surface_y, useFogBlend ? 1 : 0, daylight, scene_min_ambient };
     world_apply_frame_env( this->chunkLoader.shader, frame_env );
     // No-framebuffer fog blends toward the actual sky color (chunk_fragment
     // samples the equirect sky texture at the view direction).
@@ -482,7 +497,7 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
             }
         }
         this->worldText.flush( this->renderer, mvp, camera_pos_rebased, renderOriginF, fog_near, fog_far, water_fog_near, water_fog_far,
-                               fog_blend_color, water_murk, underwater_wash, useFogBlend ? 1 : 0, block_water_tint_type, sea_surface_y );
+                               fog_blend_color, water_murk, fluid_tint_color, underwater_wash, fluid_medium, useFogBlend ? 1 : 0, block_water_tint_type, sea_surface_y );
     }
 
     this->chunkLoader.shader.set_uniform1i( "u_TintUnderWater", 0 );
@@ -743,7 +758,7 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
             this->fullScreenQuad.set_water_frame_uniforms( this->depthTexture, inv_mvp, camera_pos_rebased, renderOriginF, sea_surface_y );
         }
 
-        if ( usingReflections && !headInWater ) {
+        if ( usingReflections && !headInFluid ) {
             // glStencilFunc -> pass or discard
             // glStencilOp -> action to do on the scencil buffer.
 
@@ -764,10 +779,10 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
                 // fades into the sky and outputs opaque alpha (no blending
                 // with the black background cleared above). The ripple flag
                 // wobbles the fetch, so submerged terrain shimmers.
-                this->fullScreenQuad.draw_texture_fog( this->renderer, this->blockTexture, this->depthStencilTexture, this->fogTexture, this->skyColorTexture, 1.0, true, headInWater, 0, time_s, allowBlur,
-                                                      false, water_murk );
+                this->fullScreenQuad.draw_texture_fog( this->renderer, this->blockTexture, this->depthStencilTexture, this->fogTexture, this->skyColorTexture, 1.0, true, headInFluid, 0, time_s, allowBlur,
+                                                      FLUID_MEDIUM_NONE, water_murk );
             } else {
-                this->fullScreenQuad.draw_texture( this->renderer, this->blockTexture, this->depthStencilTexture, 1.0, true, headInWater );
+                this->fullScreenQuad.draw_texture( this->renderer, this->blockTexture, this->depthStencilTexture, 1.0, true, headInFluid );
             }
             // Water FX overlay: fresnel-weighted reflection (planar for
             // sea-level fluids, screen-space marched for elevated ones),
@@ -776,10 +791,10 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
                                              y_height < sea_surface_y ? 0.4f : 0.6f, time_s, mvp, inv_mvp, renderOriginF, camera_pos_rebased, allowBlur, fog_blend_color );
             glStencilFunc( GL_NOTEQUAL, 1, 0xff ); // If the stencil value isn't 1 allow drawing.
             if ( useFogBlend ) {
-                this->fullScreenQuad.draw_texture_fog( this->renderer, this->blockTexture, this->depthStencilTexture, this->fogTexture, this->skyColorTexture, 1.0, false, headInWater, 0, 0.0f, false,
-                                                      false, water_murk );
+                this->fullScreenQuad.draw_texture_fog( this->renderer, this->blockTexture, this->depthStencilTexture, this->fogTexture, this->skyColorTexture, 1.0, false, headInFluid, 0, 0.0f, false,
+                                                      FLUID_MEDIUM_NONE, water_murk );
             } else {
-                this->fullScreenQuad.draw_texture( this->renderer, this->blockTexture, this->depthStencilTexture, 1.0, false, headInWater );
+                this->fullScreenQuad.draw_texture( this->renderer, this->blockTexture, this->depthStencilTexture, 1.0, false, headInFluid );
             }
             glDisable( GL_STENCIL_TEST );
         } else {
@@ -787,17 +802,17 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
             // straddle band keeps the above-water half of the view clean.
             // No blur: submerged terrain is viewed *inside* the medium, so it
             // shouldn't smear — murk comes from the fog blend instead.
-            this->fullScreenQuad.draw_texture_fog( this->renderer, this->blockTexture, this->depthStencilTexture, this->fogTexture, this->skyColorTexture, 1.0, false, headInWater, 0, 0.0f, false,
-                                                   block_water_tint_type == TINT_UNDER_WATER_OBJECT_ALWAYS, water_murk );
+            this->fullScreenQuad.draw_texture_fog( this->renderer, this->blockTexture, this->depthStencilTexture, this->fogTexture, this->skyColorTexture, 1.0, false, headInFluid, 0, 0.0f, false,
+                                                   block_water_tint_type == TINT_UNDER_WATER_OBJECT_ALWAYS ? fluid_medium : FLUID_MEDIUM_NONE, water_murk );
         }
 
         // Underwater keeps the simple uniform-strength reflection overlay;
         // above water, draw_water already composited the reflections.
-        if ( usingReflections && headInWater ) {
+        if ( usingReflections && headInFluid ) {
             // X_HIGH wobbles the mirrored fetch, matching the land-side
             // rippled reflections; HIGH keeps it still. Kept faint so the
             // surface doesn't mirror away the world above.
-            this->fullScreenQuad.draw_texture( this->renderer, this->reflectionTexture, this->depthStencilTexture, y_height < sea_surface_y ? 0.05 : 0.1, allowBlur, headInWater, 1, false, time_s, allowBlur );
+            this->fullScreenQuad.draw_texture( this->renderer, this->reflectionTexture, this->depthStencilTexture, y_height < sea_surface_y ? 0.05 : 0.1, allowBlur, headInFluid, 1, FLUID_MEDIUM_NONE, time_s, allowBlur );
         }
         glEnable( GL_DEPTH_TEST );
     }

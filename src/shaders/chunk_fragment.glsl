@@ -5,6 +5,7 @@
 #include "common/texture_ids_gen.hpp"
 #include "common/texture_anim_gen.hpp"
 #include "common/end_sky_glsl.hpp"
+#include "common/fluid_render.hpp"
 #define eps 0.00001f
 // Edge length of the per-chunk light volume in texels (interior + 1-cell halo).
 // Per-axis: internal dims need not be equal (e.g. X/Z=128, Y=64).
@@ -66,6 +67,10 @@ uniform float u_ReflectionHeight;
 uniform float u_ShowRotation;
 uniform int u_TintUnderWater;
 uniform int u_Underwater;
+// FLUID_MEDIUM_*: which fluid the camera eye is in, independent of quality tier.
+uniform int u_FluidMedium;
+// Camera-fluid tint: blue for water, orange-red for lava.
+uniform vec3 u_FluidTintColor;
 uniform float u_ReflectionDotSign;
 // REPGAME_TRANSLUCENT_AFTER_WATER=split: +1 keeps fragments at/above the
 // u_SplitY plane, -1 keeps strictly below, 0 draws everything. Complementary
@@ -501,7 +506,7 @@ void main() {
             float crossLen = distance(v_world_coords, u_CameraPos) * crossFrac;
             tintAmt *= clamp(crossLen / u_WaterFogNear, 0.0f, 1.0f);
         }
-        texColor = mix(texColor, vec4(0.122f, 0.333f, 1.0f, 1.0f), tintAmt);
+        texColor = mix(texColor, vec4(u_FluidTintColor, 1.0f), tintAmt);
     }
 
     // Flood-fill light: v_light_pos is the face position +0.5*normal — the
@@ -654,6 +659,11 @@ void main() {
     float loY = min(u_CameraPos.y, v_world_coords.y);
     float hiY = max(u_CameraPos.y, v_world_coords.y);
     float waterPath = dist * clamp((clamp(surfY, loY, hiY) - loY) / max(hiY - loY, eps), 0.0f, 1.0f);
+    // Lava pools have no dimension-wide surface plane; once the eye is
+    // fully submerged, treat the whole view ray as inside the fluid.
+    if(u_FluidMedium == FLUID_MEDIUM_LAVA && u_TintUnderWater == TINT_UNDER_WATER_OBJECT_ALWAYS) {
+        waterPath = dist;
+    }
     // A camera below the plane in air (dry caves below sea level, the
     // nether's below-plane bands) isn't looking through water — the split
     // only applies looking down from above or from inside actual water.
@@ -804,7 +814,7 @@ void main() {
                 // plane to within a fraction of a degree).
                 if(u_TintUnderWater == TINT_UNDER_WATER_OBJECT_ALWAYS ||
                    (u_TintUnderWater == TINT_UNDER_WATER_OBJECT_UNDER_Y_LEVEL && dir.y < 0.0f)) {
-                    skyHere = mix(skyHere, vec3(0.122f, 0.333f, 1.0f), 0.5f);
+                    skyHere = mix(skyHere, u_FluidTintColor, 0.5f);
                 }
                 // Same effective rate as the framebuffer path: there the
                 // alpha fade blends alphaFog over the sky attachment, then
@@ -847,8 +857,10 @@ void main() {
     }
     // Underwater on tiers without the framebuffer composite: apply the blue
     // screen wash here instead (the FSQ composite handles it otherwise).
-    if(u_Underwater != 0) {
+    if(u_Underwater == FLUID_MEDIUM_WATER) {
         finalColor.rgb = mix(finalColor.rgb, vec3(0.04f, 0.16f, 0.55f), 0.45f);
+    } else if(u_Underwater == FLUID_MEDIUM_LAVA) {
+        finalColor.rgb = mix(finalColor.rgb, u_WaterFogColor, 0.65f);
     }
     color = finalColor;
     reflection = finalReflection;
