@@ -102,9 +102,12 @@ void BlockUpdateQueue::processUpTo( RepGameState &repGameState, const long now )
 }
 
 void repgame_drain_block_updates( RepGameState &repGameState ) {
-    // Piston landing tombstones live exactly one drain — they make the
-    // block-drop check see moves that landed earlier in this drain.
-    repGameState.piston_landed.clear( );
+    // Piston landing tombstones live for one redstone tick — they make the
+    // block-drop check see moves that landed earlier in this gt.
+    if ( repGameState.piston_landed_gt != redstone_tick_now( repGameState ) ) {
+        repGameState.piston_landed.clear( );
+        repGameState.piston_landed_gt = redstone_tick_now( repGameState );
+    }
     // Load-time convergence revival + the timer-event capture scan run
     // before either drain: the scan must copy an event into its chunk
     // record before the drain that would fire it into an unloaded cell.

@@ -293,7 +293,10 @@ cells in a pushed line refuse the whole move (movability keys on
 `piston_extended`, not power — a powered-but-blocked piston is still
 pushable and pullable, like MC's `EXTENDED` blockstate check), while a
 sticky neighbour that
-can't move (bedrock stuck to slime) is simply ignored. Branching sideways
+can't move (bedrock stuck to slime) is simply ignored. Like MC's
+`addBlockLine`, each line first walks backwards only through sticky blocks —
+a non-sticky block joining via a slime's side never drags what is stuck to
+its own back face (a slime diagonal to the pushed one stays put). Branching sideways
 lines colliding with the already-collected push list trigger MC's
 `reorderListAtCollision` rotation so write order stays correct. The resolved
 `PistonStructure` is written by `piston_apply_structure`: sources nothing
@@ -352,9 +355,11 @@ would resurrect the piston after the break.
 
 Unpowered retracts: the head slides back into the base and is discarded at
 arrival — unless the extension was still in flight (or landed earlier in
-the same drain, since the retract edge only fires in the drain-end settle
-after the batched land events ran; `RepGameState::piston_landed` tombstones
-each landing's dst→base for exactly that check). Power removed
+the same redstone tick, since the retract edge only fires after the batched
+land events ran — in the drain-end settle, or a later drain of the same gt
+via the queued `PistonEvent`; `RepGameState::piston_landed` tombstones each
+landing's dst→base for exactly that check and is cleared when
+`redstone_tick_now` advances past `piston_landed_gt`). Power removed
 mid-extension is MC's block-drop: the pushed cells keep sliding and land on
 their scheduled `PistonLandEvent`s while only the arm retracts — the
 short-pulse "block spit" every slimestone engine depends on. Otherwise

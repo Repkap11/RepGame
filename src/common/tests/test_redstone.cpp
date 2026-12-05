@@ -2068,6 +2068,24 @@ int test_piston_sticky( ) {
     failures += check_id( world, "sticky: base-adjacent head extended", glm::ivec3( 30, 12, 21 ), PISTON_ARM_COLLISION );
     check_bool( "sticky: base-adjacent settled clean", moving_count( ) == 0 && gs.piston_moves.empty( ) );
 
+    // --- case 11: diagonal slime behind a pushed block stays put --------------
+    // Piston at (2,12,25) pushes slime (2,12,26) +z; stone (1,12,26) sticks to
+    // the slime's side and joins the push. Slime (1,12,25) sits behind the
+    // stone — MC's addBlockLine only back-walks through sticky blocks, so a
+    // non-sticky stone never drags the slime stuck to its back face.
+    place( glm::ivec3( 2, 12, 25 ), piston );
+    place( glm::ivec3( 2, 12, 26 ), slime );
+    place( glm::ivec3( 1, 12, 25 ), slime );
+    place( glm::ivec3( 1, 12, 26 ), stone );
+    test_run_redstone_ticks( gs, 2 );
+    place( glm::ivec3( 2, 12, 24 ), power );
+    test_run_redstone_ticks( gs, 6 );
+    failures += check_id( world, "sticky: diagonal slime moved +z", glm::ivec3( 2, 12, 27 ), SLIME );
+    failures += check_id( world, "sticky: stone carried +z", glm::ivec3( 1, 12, 27 ), STONE );
+    failures += check_id( world, "sticky: slime behind stone unmoved", glm::ivec3( 1, 12, 25 ), SLIME );
+    failures += check_id( world, "sticky: vacated stone cell stays air", glm::ivec3( 1, 12, 26 ), AIR );
+    check_bool( "sticky: diagonal drag settled clean", moving_count( ) == 0 && gs.piston_moves.empty( ) );
+
     return failures;
 }
 

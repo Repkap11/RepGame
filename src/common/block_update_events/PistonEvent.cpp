@@ -286,6 +286,16 @@ struct PistonResolver {
                 break;
             }
             const BlockState cs = read( back );
+            if ( failed ) {
+                return false;
+            }
+            // MC's addBlockLine back-walk loops while the block it has
+            // reached is sticky — a non-sticky block never drags whatever
+            // sticks to its back face (a slime behind the pushed cobble
+            // stays put).
+            if ( piston_sticky_group_of( cs ) == 0 ) {
+                break;
+            }
             const BlockState ns = read( next );
             if ( failed ) {
                 return false;
