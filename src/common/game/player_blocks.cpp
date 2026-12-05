@@ -151,6 +151,11 @@ unsigned char RepGame::getPlacedRotation( const BlockID blockID ) const {
         } else {
             rotation = BLOCK_ROTATE_0;
         }
+        // Anvils face the player turned clockwise, so the long axis lies
+        // perpendicular to the view (MC's facing rule).
+        if ( block->is_anvil ) {
+            rotation = anvil_placed_yaw( rotation );
+        }
     }
     // Stairs flip upside-down and slabs ride the top half (rotation bit 2)
     // by MC's rule: clicking the bottom face of a block, or the upper half

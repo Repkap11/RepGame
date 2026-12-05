@@ -822,6 +822,55 @@ int end_portal_frame_boxes( bool has_eye, BlockBox out[ END_PORTAL_FRAME_MAX_BOX
     return 2;
 }
 
+int anvil_boxes( BlockBox out[ ANVIL_MAX_BOXES ] ) {
+    // Base plate: 12x4x12 centred on the cell floor.
+    out[ 0 ].scale[ 0 ] = 12;
+    out[ 0 ].scale[ 1 ] = 4;
+    out[ 0 ].scale[ 2 ] = 12;
+    out[ 0 ].offset[ 0 ] = 2;
+    out[ 0 ].offset[ 1 ] = 0;
+    out[ 0 ].offset[ 2 ] = 2;
+    // Bottom cap is coplanar with the support's top face — culled at emit
+    // time only against an opaque support (through glass it draws).
+    out[ 0 ].skip_faces = 0;
+    // Foot: the 8x1x10 step on the base plate; bottom cap buried in the
+    // base's top quad.
+    out[ 1 ].scale[ 0 ] = 8;
+    out[ 1 ].scale[ 1 ] = 1;
+    out[ 1 ].scale[ 2 ] = 10;
+    out[ 1 ].offset[ 0 ] = 4;
+    out[ 1 ].offset[ 1 ] = 4;
+    out[ 1 ].offset[ 2 ] = 3;
+    out[ 1 ].skip_faces = 1u << FACE_BOTTOM;
+    // Waist: the 4x5x8 column between foot and top slab; both caps buried.
+    out[ 2 ].scale[ 0 ] = 4;
+    out[ 2 ].scale[ 1 ] = 5;
+    out[ 2 ].scale[ 2 ] = 8;
+    out[ 2 ].offset[ 0 ] = 6;
+    out[ 2 ].offset[ 1 ] = 5;
+    out[ 2 ].offset[ 2 ] = 4;
+    out[ 2 ].skip_faces = ( 1u << FACE_TOP ) | ( 1u << FACE_BOTTOM );
+    // Top slab: 10 wide along x, the full 16 along z (y 10..16) — the
+    // anvil_top tile's content strip runs the tile's full v height, so
+    // position-based sampling lays the stripe along the slab's long axis.
+    out[ 3 ].scale[ 0 ] = 10;
+    out[ 3 ].scale[ 1 ] = 6;
+    out[ 3 ].scale[ 2 ] = 16;
+    out[ 3 ].offset[ 0 ] = 3;
+    out[ 3 ].offset[ 1 ] = 10;
+    out[ 3 ].offset[ 2 ] = 0;
+    out[ 3 ].skip_faces = 0;
+    return 4;
+}
+
+int anvil_world_boxes( unsigned char yaw, BlockBox out[ ANVIL_MAX_BOXES ] ) {
+    const int n = anvil_boxes( out );
+    for ( int i = 0; i < n; i++ ) {
+        block_rotate_box( yaw, &out[ i ] );
+    }
+    return n;
+}
+
 // Lever model, in the mount's own pixel space. rotation 0-3 return the
 // canonical wall model — the base plate against the -z wall, the stick
 // poking out +z — for the mesher's face_shift / pick-time block_rotate_box
@@ -1030,6 +1079,11 @@ int block_icon_boxes( const Block *block, BlockBox out[ ICON_MAX_BOXES ] ) {
     if ( block->is_end_rod ) {
         // Bulb + shaft — the iso icon reads as a rod, not a cross sprite.
         return end_rod_boxes( out );
+    }
+    if ( block->is_anvil ) {
+        // The real four-box model, un-yawed — yawing the icon would desync
+        // the top tile's stripe from the slab's long axis.
+        return anvil_boxes( out );
     }
     if ( block->is_scaffolding ) {
         // Plate + legs — the item is the bare frame; the bottom lattice

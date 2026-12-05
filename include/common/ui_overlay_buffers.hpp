@@ -115,6 +115,11 @@ inline void set_block_icon( UIOverlayInstance &inst, const Block *block, int box
             // The lever's stick is spruce on every face — the same per-box
             // override the chunk mesh applies in block_mesh_emit.cpp.
             inst.id_isos[ face ] = TEX_PLANKS_SPRUCE;
+        } else if ( block->is_anvil && box_index < 3 && inventory_isometric_face[ face ] == FACE_TOP ) {
+            // The anvil's base/foot/waist cap with the base tile — the same
+            // per-box top override the chunk mesh applies; only the top
+            // slab shows the damaged-top tile.
+            inst.id_isos[ face ] = block->textures[ FACE_BOTTOM ];
         } else {
             // Like grass. block_icon_face maps the drawn face back to the
             // def face for yawed icons (panes draw the plate turned 90).

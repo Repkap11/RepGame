@@ -692,6 +692,29 @@ int end_rod_boxes( BlockBox out[ ROD_MAX_BOXES ] );
 #define END_PORTAL_FRAME_MAX_BOXES 2
 int end_portal_frame_boxes( bool has_eye, BlockBox out[ END_PORTAL_FRAME_MAX_BOXES ] );
 
+// ---- Anvils ------------------------------------------------------------------
+// The anvil model (Java's template_anvil), in definition space with the long
+// axis along z: box 0 is the 12x4x12 base plate, box 1 the 8x1x10 foot on it,
+// box 2 the 4x5x8 waist column and box 3 the 10x6x16 top slab. The top slab
+// spans the full z extent because the anvil_top tile's content (cols 3-12)
+// runs the full v height — position-based sampling then keeps the stripe on
+// the slab's long axis. The foot's bottom cap and the waist's two caps are
+// buried (skipped); the same boxes are the collision/pick/outline model.
+// rotation is a plain yaw applied by the mesher's face_shift, so world-space
+// consumers rotate these boxes with block_rotate_box like signs.
+#define ANVIL_MAX_BOXES 4
+int anvil_boxes( BlockBox out[ ANVIL_MAX_BOXES ] );
+// World-space anvil boxes: the def-space model yawed by `yaw`
+// (block_yaw( block, rotation )).
+int anvil_world_boxes( unsigned char yaw, BlockBox out[ ANVIL_MAX_BOXES ] );
+// Placement yaw for anvils: MC's anvil facing is the player's facing turned
+// clockwise, so the long axis lies perpendicular to the view — the yaw bucket
+// getPlacedRotation computes, turned one quarter (angle_H 0 looks along -z;
+// rotation 1 turns the def's z-long model x-long).
+static inline unsigned char anvil_placed_yaw( unsigned char yaw_bucket ) {
+    return static_cast<unsigned char>( ( yaw_bucket + 1 ) & 3 );
+}
+
 // ---- Levers -----------------------------------------------------------------
 // The two-box lever model (cobblestone base + wood stick). rotation encodes
 // the mount, not a plain yaw: 0-3 are wall yaws on the canonical -z-wall
@@ -796,6 +819,11 @@ static inline void block_icon_box_faces( const Block *block, int box_index, unsi
         for ( int f = 0; f < NUM_FACES_IN_CUBE; f++ ) {
             face[ f ] = TEX_PLANKS_SPRUCE;
         }
+    }
+    // Anvil boxes 0-2 cap with the base tile — only the top slab's up face
+    // shows the damaged top tile (the placed model's rule).
+    if ( block->is_anvil && box_index < 3 ) {
+        face[ FACE_TOP ] = block->textures[ FACE_BOTTOM ];
     }
 }
 // The model-space boxes a block's item icon draws: stairs their

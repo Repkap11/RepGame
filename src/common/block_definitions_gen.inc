@@ -1027,9 +1027,11 @@ block_definitions[ 67 ].casts_shadow = false;
 block_definitions[ 67 ].fall_mass = 4.0f;
 block_definitions[ 67 ].falls_with_gravity = true;
 block_definitions[ 67 ].hardness = 0.35f;
+block_definitions[ 67 ].is_anvil = true;
 block_definitions[ 67 ].is_seethrough = true;
 block_definitions[ 67 ].mineable = MINEABLE_PICKAXE;
 block_definitions[ 67 ].no_light = 6815743;
+block_definitions[ 67 ].rotate_on_placement = true;
 
 // STONE_BUTTON (68)
 block_definitions[ 68 ].textures[ FACE_TOP ] = TEX_STONE;
@@ -4495,9 +4497,11 @@ block_definitions[ 280 ].casts_shadow = false;
 block_definitions[ 280 ].fall_mass = 4.0f;
 block_definitions[ 280 ].falls_with_gravity = true;
 block_definitions[ 280 ].hardness = 0.35f;
+block_definitions[ 280 ].is_anvil = true;
 block_definitions[ 280 ].is_seethrough = true;
 block_definitions[ 280 ].mineable = MINEABLE_PICKAXE;
 block_definitions[ 280 ].no_light = 6815743;
+block_definitions[ 280 ].rotate_on_placement = true;
 
 // CHISELED_BOOKSHELF (281)
 block_definitions[ 281 ].textures[ FACE_TOP ] = TEX_CHISELED_BOOKSHELF_TOP;
@@ -7037,9 +7041,11 @@ block_definitions[ 446 ].casts_shadow = false;
 block_definitions[ 446 ].fall_mass = 4.0f;
 block_definitions[ 446 ].falls_with_gravity = true;
 block_definitions[ 446 ].hardness = 0.35f;
+block_definitions[ 446 ].is_anvil = true;
 block_definitions[ 446 ].is_seethrough = true;
 block_definitions[ 446 ].mineable = MINEABLE_PICKAXE;
 block_definitions[ 446 ].no_light = 6815743;
+block_definitions[ 446 ].rotate_on_placement = true;
 
 // DARK_OAK_DOUBLE_SLAB (447)
 block_definitions[ 447 ].textures[ FACE_TOP ] = TEX_PLANKS_BIG_OAK;

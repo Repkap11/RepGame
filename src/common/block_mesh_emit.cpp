@@ -87,6 +87,10 @@ static int emit_shape_boxes( const BlockEmitParams &p, BlockBox boxes[ FENCE_GAT
     if ( block->is_end_portal_frame ) {
         return end_portal_frame_boxes( blockState.display_id == END_PORTAL_FRAME_EYE, boxes );
     }
+    if ( block->is_anvil ) {
+        // Base/foot/waist/top — def space, yawed by the shader like signs.
+        return anvil_boxes( boxes );
+    }
     if ( block->is_lever ) {
         // Base + stick per mount; powered throws the stick.
         return lever_boxes( blockState.rotation, blockState.current_redstone_power != 0, boxes );
@@ -130,7 +134,7 @@ static int emit_shape_boxes( const BlockEmitParams &p, BlockBox boxes[ FENCE_GAT
 
 bool block_emit_needs_neighbors( const Block *block ) {
     return block->is_fence || block->is_wall || block->is_bars || block->is_stairs || block->is_rail || block->is_redstone_dust || block->spine_shell ||
-           block->is_lantern || block->is_lightning_rod || block->is_end_rod || block->is_scaffolding || block->is_lever;
+           block->is_lantern || block->is_lightning_rod || block->is_end_rod || block->is_scaffolding || block->is_lever || block->is_anvil;
 }
 
 // The extra-instance flags the emit count needs — computed once per emit.
@@ -766,6 +770,12 @@ int block_emit_cell( const BlockEmitParams &p, const BlockEmitSink &sink ) {
                 }
             }
             boxCoord->face_shift = yaw;
+            // Java: only the top slab's up face uses #top — the base plate,
+            // foot and waist cap with the base tile, so the damaged-top
+            // stripe never leaks onto the lower boxes.
+            if ( block->is_anvil && i < 3 ) {
+                boxCoord->face[ FACE_TOP ] = block->textures[ FACE_BOTTOM ];
+            }
             // The lever's base (box 0) takes the def's cobblestone faces;
             // the stick (box 1) is spruce wood on every face — its narrow
             // faces would otherwise sample cobblestone texels.
@@ -790,7 +800,7 @@ int block_emit_cell( const BlockEmitParams &p, const BlockEmitSink &sink ) {
             // the support's top face — cull it only when that face is
             // opaque; through glass the underside must draw (the same
             // boundary-cover test the rail underside uses).
-            if ( i == 0 && ( block->is_lantern || block->is_lightning_rod || block->is_end_rod ) && p.cull_against_neighbors ) {
+            if ( i == 0 && ( block->is_lantern || block->is_lightning_rod || block->is_end_rod || block->is_anvil ) && p.cull_against_neighbors ) {
                 const BlockState &below_cell = p.nb.at( 0, -1, 0 );
                 const int below_rot = below_cell.rotation;
                 const int below_face = OPPOSITE_FACE[ mesh_rotated_face( FACE_BOTTOM, below_rot ) ];

@@ -55,6 +55,7 @@ constexpr Test all_tests[] = {  //
     MK_TEST( climb ),           //
     MK_TEST( scaffolding ),     //
     MK_TEST( end_portal_frame ), //
+    MK_TEST( anvil ),           //
     MK_TEST( vitals ),          //
     MK_TEST( sleep ),           //
     MK_TEST( bed_pair ),        //

@@ -165,6 +165,10 @@ void MouseSelection::set_block( const World &world, const glm::ivec3 &pos, const
         // Base box plus the protruding eye when seated — the same boxes
         // the raycast hits; axisymmetric, so no yaw remap.
         num_boxes = end_portal_frame_boxes( blockState.display_id == END_PORTAL_FRAME_EYE, boxes );
+    } else if ( block->is_anvil ) {
+        // Base/foot/waist/top — the same boxes the raycast hits, yawed to
+        // world space like the sign boxes.
+        num_boxes = anvil_world_boxes( block_yaw( block, blockState.rotation ), boxes );
     } else if ( block->is_lever ) {
         // Base + stick — the same boxes the raycast hits, world-baked by
         // lever_pick_boxes for the mount.

@@ -333,6 +333,21 @@ eye's buried bottom cap is skipped. The same display-dependent boxes drive ray
 picking, the mouse-selection outline and collision, so an empty frame tops
 out at 13/16 of a block while a filled frame's eye reaches the cell top.
 
+Anvils (`is_anvil`) draw Java's `template_anvil` model as four boxes from
+`anvil_boxes` in block.cpp: a 12x4x12 base plate, an 8x1x10 foot, a 4x5x8
+waist column and a 10x6x16 top slab, in definition space with the long axis
+along z. The top slab spans the full z extent because the `anvil_top*` tile's
+content strip runs the full v height — position-based sampling then keeps the
+stripe on the slab's long axis. Only the top slab's up face samples the
+damaged `anvil_top*` tile; the three lower boxes cap with `anvil_base`
+(`textures.bottom`), in the mesher and in the isometric item icon
+(`block_icon_box_faces`, `set_block_icon`). The icon is the same four boxes
+un-yawed — yawing it would desync the stripe from the slab. Placed anvils are
+`rotate_on_placement` with the yaw bucket turned one quarter
+(`anvil_placed_yaw`): the long axis lies perpendicular to the view, like MC's
+anvil facing. World-space consumers (collision, ray picking, selection
+outline) use `anvil_world_boxes`, the def boxes turned by the cell's yaw.
+
 Signs are thin boxes whose faces sample the Bedrock entity/item sprites.
 A `*_STANDING_SIGN` (`is_standing_sign`) renders as two boxes
 (`standing_sign_boxes` in block.cpp, emitted through the same multi-box

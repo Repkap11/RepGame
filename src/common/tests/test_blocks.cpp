@@ -3281,3 +3281,160 @@ int test_end_portal_frame( ) {
 
     return failures;
 }
+
+// Anvils are Java's template_anvil: four boxes (base, foot, waist, top slab)
+// yawed like signs — rendering, picking, selection and collision share them.
+int test_anvil( ) {
+    if ( block_definitions == nullptr ) {
+        block_definitions_initilize_definitions( nullptr );
+    }
+    RepGameState &gs = *new RepGameState( );
+    gs.tick_number = 0;
+    gs.camera.pos = glm::dvec3( 0, 0, 0 );
+    test_setup_world( gs.world );
+    World &world = gs.world;
+
+    int failures = 0;
+    auto check_bool = [ & ]( const char *name, bool cond ) {
+        if ( !cond ) {
+            failures++;
+        }
+        pr_test( "  %-58s %s", name, cond ? "PASS" : "FAIL" );
+    };
+
+    const Block *anvil_def = block_definition_get_definition( ANVIL );
+    const Block *chipped_def = block_definition_get_definition( CHIPPED_ANVIL );
+    const Block *damaged_def = block_definition_get_definition( DAMAGED_ANVIL );
+    check_bool( "anvil def: all three variants use the anvil shape",
+                anvil_def->is_anvil && chipped_def->is_anvil && damaged_def->is_anvil &&
+                    anvil_def->rotate_on_placement && chipped_def->rotate_on_placement && damaged_def->rotate_on_placement );
+    check_bool( "anvil def: the old deprecated anvil stays a full cube",
+                !block_definition_get_definition( DEPRECATED_ANVIL )->is_anvil );
+    check_bool( "anvil def: each stage keeps its own damaged top tile",
+                anvil_def->textures[ FACE_TOP ] == TEX_ANVIL_TOP_DAMAGED_0 &&
+                    chipped_def->textures[ FACE_TOP ] == TEX_ANVIL_TOP_DAMAGED_1 &&
+                    damaged_def->textures[ FACE_TOP ] == TEX_ANVIL_TOP_DAMAGED_2 );
+
+    BlockBox boxes[ ANVIL_MAX_BOXES ];
+    check_bool( "anvil boxes: base plate is 12x4x12 centred",
+                anvil_boxes( boxes ) == 4 && boxes[ 0 ].scale[ 0 ] == 12 && boxes[ 0 ].scale[ 1 ] == 4 && boxes[ 0 ].scale[ 2 ] == 12 &&
+                    boxes[ 0 ].offset[ 0 ] == 2 && boxes[ 0 ].offset[ 1 ] == 0 && boxes[ 0 ].offset[ 2 ] == 2 && boxes[ 0 ].skip_faces == 0 );
+    check_bool( "anvil boxes: foot buries its bottom cap",
+                boxes[ 1 ].scale[ 0 ] == 8 && boxes[ 1 ].scale[ 1 ] == 1 && boxes[ 1 ].scale[ 2 ] == 10 &&
+                    boxes[ 1 ].offset[ 0 ] == 4 && boxes[ 1 ].offset[ 1 ] == 4 && boxes[ 1 ].offset[ 2 ] == 3 &&
+                    boxes[ 1 ].skip_faces == ( 1u << FACE_BOTTOM ) );
+    check_bool( "anvil boxes: waist buries both caps",
+                boxes[ 2 ].scale[ 0 ] == 4 && boxes[ 2 ].scale[ 1 ] == 5 && boxes[ 2 ].scale[ 2 ] == 8 &&
+                    boxes[ 2 ].offset[ 0 ] == 6 && boxes[ 2 ].offset[ 1 ] == 5 && boxes[ 2 ].offset[ 2 ] == 4 &&
+                    boxes[ 2 ].skip_faces == ( ( 1u << FACE_TOP ) | ( 1u << FACE_BOTTOM ) ) );
+    check_bool( "anvil boxes: top slab runs the full long axis",
+                boxes[ 3 ].scale[ 0 ] == 10 && boxes[ 3 ].scale[ 1 ] == 6 && boxes[ 3 ].scale[ 2 ] == 16 &&
+                    boxes[ 3 ].offset[ 0 ] == 3 && boxes[ 3 ].offset[ 1 ] == 10 && boxes[ 3 ].offset[ 2 ] == 0 && boxes[ 3 ].skip_faces == 0 );
+    {
+        // rot 1 turns the def's z-long model x-long in world space.
+        BlockBox world_boxes[ ANVIL_MAX_BOXES ];
+        check_bool( "anvil boxes: yaw 1 swaps the top slab's long axis to x",
+                    anvil_world_boxes( BLOCK_ROTATE_90, world_boxes ) == 4 &&
+                        world_boxes[ 3 ].scale[ 0 ] == 16 && world_boxes[ 3 ].scale[ 2 ] == 10 &&
+                        world_boxes[ 3 ].offset[ 0 ] == 0 && world_boxes[ 3 ].offset[ 2 ] == 3 );
+    }
+    check_bool( "anvil placement: facing turns the yaw bucket clockwise",
+                anvil_placed_yaw( 0 ) == 1 && anvil_placed_yaw( 1 ) == 2 && anvil_placed_yaw( 2 ) == 3 && anvil_placed_yaw( 3 ) == 0 );
+
+    {
+        const BlockState anvil_state = { ANVIL, 0, 0, ANVIL, 0 };
+        BlockEmitParams emit = {};
+        emit.block = anvil_def;
+        emit.state = &anvil_state;
+        emit.mesh_x = emit.mesh_y = emit.mesh_z = 1;
+        for ( int f = 0; f < NUM_FACES_IN_CUBE; f++ ) {
+            emit.packed_lighting[ f ] = NO_LIGHT_BRIGHT;
+        }
+        emit.cull_against_neighbors = false;
+        struct EmitBuf {
+            BlockCoords buf[ 4 ];
+            int n = 0;
+        } own_out, cross_out;
+        auto buf_alloc = []( void *ctx ) -> BlockCoords * {
+            EmitBuf &b = *static_cast<EmitBuf *>( ctx );
+            return b.n < 4 ? &b.buf[ b.n++ ] : nullptr;
+        };
+        const BlockEmitSink sink = { &own_out, buf_alloc, &cross_out, buf_alloc };
+        int extra = -1;
+        check_bool( "anvil emit: four solid boxes", block_emit_count( emit, &extra ) == 4 && extra == 0 );
+        block_emit_cell( emit, sink );
+        check_bool( "anvil emit: only the top slab shows the damaged top tile",
+                    own_out.n == 4 && own_out.buf[ 3 ].face[ FACE_TOP ] == TEX_ANVIL_TOP_DAMAGED_0 &&
+                        own_out.buf[ 0 ].face[ FACE_TOP ] == TEX_ANVIL_BASE &&
+                        own_out.buf[ 1 ].face[ FACE_TOP ] == TEX_ANVIL_BASE &&
+                        own_out.buf[ 2 ].face[ FACE_TOP ] == TEX_ANVIL_BASE );
+        check_bool( "anvil emit: waist caps are culled by skip_faces",
+                    own_out.n == 4 && own_out.buf[ 2 ].packed_lighting[ FACE_TOP ] == NO_LIGHT_NO_DRAW &&
+                        own_out.buf[ 2 ].packed_lighting[ FACE_BOTTOM ] == NO_LIGHT_NO_DRAW );
+        check_bool( "anvil emit: rot 0 leaves face_shift 0", own_out.n == 4 && own_out.buf[ 3 ].face_shift == 0 );
+
+        const BlockState anvil_rot1 = { ANVIL, 1, 0, ANVIL, 0 };
+        emit.state = &anvil_rot1;
+        own_out.n = cross_out.n = 0;
+        block_emit_cell( emit, sink );
+        check_bool( "anvil emit: rot 1 yaws every box", own_out.n == 4 && own_out.buf[ 3 ].face_shift == 1 );
+    }
+
+    {
+        // The item icon is the un-yawed four-box model; boxes 0-2 cap with
+        // the base tile there too.
+        BlockBox icon_boxes[ ICON_MAX_BOXES ];
+        unsigned short icon_faces[ NUM_FACES_IN_CUBE ];
+        for ( int f = 0; f < NUM_FACES_IN_CUBE; f++ ) {
+            icon_faces[ f ] = anvil_def->textures[ f ];
+        }
+        block_icon_box_faces( anvil_def, 0, icon_faces );
+        check_bool( "anvil icon: four boxes, base box caps with the base tile",
+                    block_icon_boxes( anvil_def, icon_boxes ) == 4 && icon_faces[ FACE_TOP ] == TEX_ANVIL_BASE );
+        for ( int f = 0; f < NUM_FACES_IN_CUBE; f++ ) {
+            icon_faces[ f ] = anvil_def->textures[ f ];
+        }
+        block_icon_box_faces( anvil_def, 3, icon_faces );
+        check_bool( "anvil icon: top slab keeps the damaged top tile", icon_faces[ FACE_TOP ] == TEX_ANVIL_TOP_DAMAGED_0 );
+    }
+
+    const glm::ivec3 pos( 30, 11, 40 );
+    glm::ivec3 out( -1, -1, -1 );
+    int which_face = -1;
+    double hit_t = -1.0;
+    world.set_loaded_block( pos, { ANVIL, 0, 0, ANVIL, 0 } );
+    check_bool( "anvil ray: rot 0 hits the waist through the cell centre",
+                RayTraversal::find_block_from_to( world, glm::dvec3( 28.5, 11.0 + 7.0 / 16.0, 40.5 ), glm::dvec3( 32.5, 11.0 + 7.0 / 16.0, 40.5 ),
+                                                  out, &which_face ) &&
+                    out == pos );
+    check_bool( "anvil ray: rot 0 clears the waist beside the column",
+                !RayTraversal::find_block_from_to( world, glm::dvec3( 28.5, 11.0 + 7.0 / 16.0, 40.0 + 1.5 / 16.0 ),
+                                                   glm::dvec3( 32.5, 11.0 + 7.0 / 16.0, 40.0 + 1.5 / 16.0 ), out, &which_face ) );
+    check_bool( "anvil ray: rot 0 edge ray still hits the top slab",
+                RayTraversal::find_block_from_to( world, glm::dvec3( 28.5, 11.0 + 13.0 / 16.0, 40.0 + 1.5 / 16.0 ),
+                                                  glm::dvec3( 32.5, 11.0 + 13.0 / 16.0, 40.0 + 1.5 / 16.0 ), out, &which_face ) &&
+                    out == pos );
+    check_bool( "anvil collision: rot 0 tops out at the cell top",
+                fabs( Collision::block_collision_top( world, pos ) - 12.0 ) < 0.001 );
+
+    world.set_loaded_block( pos, { ANVIL, 1, 0, ANVIL, 0 } );
+    check_bool( "anvil ray: rot 1 hits the waist through the cell centre",
+                RayTraversal::find_block_from_to( world, glm::dvec3( 30.5, 11.0 + 7.0 / 16.0, 38.5 ), glm::dvec3( 30.5, 11.0 + 7.0 / 16.0, 42.5 ),
+                                                  out, &which_face ) &&
+                    out == pos );
+    check_bool( "anvil ray: rot 1 clears the waist beside the column",
+                !RayTraversal::find_block_from_to( world, glm::dvec3( 30.0 + 1.5 / 16.0, 11.0 + 7.0 / 16.0, 38.5 ),
+                                                   glm::dvec3( 30.0 + 1.5 / 16.0, 11.0 + 7.0 / 16.0, 42.5 ), out, &which_face ) );
+    check_bool( "anvil ray: rot 1 edge ray still hits the top slab",
+                RayTraversal::find_block_from_to( world, glm::dvec3( 30.0 + 1.5 / 16.0, 11.0 + 13.0 / 16.0, 38.5 ),
+                                                  glm::dvec3( 30.0 + 1.5 / 16.0, 11.0 + 13.0 / 16.0, 42.5 ), out, &which_face ) &&
+                    out == pos );
+    check_bool( "anvil ray: rot 1 downward ray stops on the slab top",
+                RayTraversal::find_block_from_to( world, glm::dvec3( 30.5, 12.5, 40.5 ), glm::dvec3( 30.5, 10.5, 40.5 ), out, &which_face, 0,
+                                                  &hit_t ) &&
+                    out == pos && which_face == FACE_TOP && fabs( hit_t - 0.5 ) < 0.001 );
+    check_bool( "anvil collision: rot 1 tops out at the cell top",
+                fabs( Collision::block_collision_top( world, pos ) - 12.0 ) < 0.001 );
+
+    return failures;
+}

@@ -178,6 +178,17 @@ static int collision_boxes_for_state_impl( World *world, const glm::dvec3 &origi
         }
         return num_boxes;
     }
+    if ( block->is_anvil ) {
+        // Base/foot/waist/top — the same boxes the mesher emits, yawed to
+        // world space like the stair/sign boxes.
+        BlockBox boxes[ ANVIL_MAX_BOXES ];
+        const int num_boxes = anvil_world_boxes( block_yaw( block, blockState.rotation ), boxes );
+        for ( int i = 0; i < num_boxes; i++ ) {
+            mins[ i ] = origin + glm::dvec3( PIXEL_TO_FLOAT( boxes[ i ].offset[ 0 ] ), PIXEL_TO_FLOAT( boxes[ i ].offset[ 1 ] ), PIXEL_TO_FLOAT( boxes[ i ].offset[ 2 ] ) );
+            maxs[ i ] = mins[ i ] + glm::dvec3( PIXEL_TO_FLOAT( boxes[ i ].scale[ 0 ] ), PIXEL_TO_FLOAT( boxes[ i ].scale[ 1 ] ), PIXEL_TO_FLOAT( boxes[ i ].scale[ 2 ] ) );
+        }
+        return num_boxes;
+    }
     const bool piston_extended = block->is_piston && blockState.piston_extended != 0;
     if ( block->is_piston_head || piston_extended ) {
         // Plate + arm shaft (head cell) or recessed body + throat stub

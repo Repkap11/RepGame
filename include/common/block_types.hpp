@@ -274,6 +274,11 @@ typedef struct {
     // END_PORTAL_FRAME_EYE display variant, the 8x3x8 seated eye that
     // rises to the cell top (end_portal_frame_boxes in block.cpp).
     bool is_end_portal_frame;
+    // Anvils draw as Java's template_anvil four-box model (anvil_boxes in
+    // block.cpp): base plate, foot, waist and the top slab, yawed by the
+    // shader like signs. The def scale stays the full cube — the pick
+    // fallback and window check's notion of the shape.
+    bool is_anvil;
     // Bamboo draws its def box (a thin stalk) into its own render order
     // plus, when BlockState::rotation is a leaf tier (0 none, 1 small,
     // 2 large — MC's leaves property, kept by bamboo_grow_try), a leaf
