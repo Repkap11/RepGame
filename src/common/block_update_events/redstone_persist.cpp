@@ -36,6 +36,7 @@
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
 #include "common/block_update_events/RepeaterEvent.hpp"
 #include "common/block_update_events/ObserverEvent.hpp"
+#include "common/block_update_events/PistonEvent.hpp"
 #include "common/block_update_events/DoorEvent.hpp"
 #include "common/block_update_events/PressurePlateEvent.hpp"
 #include "common/block_update_events/schedule.hpp"
@@ -149,6 +150,7 @@ void redstone_revive_gates( RepGameState &state, Chunk &chunk ) {
     // Iterate the edit bitset rather than the cell space: edited cells are
     // sparse even in busy chunks, so skipping zero words keeps the scan
     // proportional to redstone density instead of chunk volume.
+    std::vector<glm::ivec3> moving_pistons;
     const uint64_t *words = reinterpret_cast<const uint64_t *>( chunk.edited_bits( ) );
     for ( int w = 0; w < CHUNK_BLOCK_SIZE / 64; w++ ) {
         uint64_t word = words[ w ];
@@ -165,14 +167,27 @@ void redstone_revive_gates( RepGameState &state, Chunk &chunk ) {
                 continue;
             }
             const BlockState cell = chunk.state_at( index );
+            const glm::ivec3 pos = origin + glm::ivec3( x1 - 1, y1 - 1, z1 - 1 );
+            if ( cell.id == MOVING_PISTON ) {
+                moving_pistons.push_back( pos );
+            }
             if ( !cell_revival_gate( cell ) ) {
                 continue;
             }
-            const glm::ivec3 pos = origin + glm::ivec3( x1 - 1, y1 - 1, z1 - 1 );
             // A queued candidate keeps its original `seen`/timestamps —
             // re-scanning (chunk finalize, then the role grant) must not
             // restart the confirmation window.
             state.redstone_revival_candidates.emplace( pos, RepGameState::RevivalCandidate{ cell, now_gt, -1 } );
+        }
+    }
+    // A move's land event dies with an unload or a dropped ownership, and
+    // the piston_moves side table is not persisted — land orphaned
+    // MOVING_PISTON cells on their {display_id, rotation} fallback now
+    // instead of waiting on the random tick. Collected above so the writes
+    // never run mid-iteration.
+    for ( const glm::ivec3 &pos : moving_pistons ) {
+        if ( state.piston_moves.find( pos ) == state.piston_moves.end( ) && !state.world.bodies.piston_move_pending( pos ) ) {
+            piston_land_cell( state, pos );
         }
     }
 }

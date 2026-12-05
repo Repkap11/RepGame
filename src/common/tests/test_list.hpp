@@ -20,6 +20,7 @@ int test_redstone_revival_stable( );
 int test_redstone_revival_frontier( );
 int test_timer_sidecar( );
 int test_observer_timer_sidecar( );
+int test_piston_orphan_rescue( );
 int test_sim_authority( );
 int test_lever( );
 int test_piston( );

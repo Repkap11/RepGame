@@ -29,7 +29,15 @@ bool PistonEvent::sim_allowed( const RepGameState &state ) const {
     return sim_owns_cell( state, this->block_pos );
 }
 bool PistonLandEvent::sim_allowed( const RepGameState &state ) const {
-    return sim_owns_cell( state, this->block_pos );
+    if ( sim_owns_cell( state, this->block_pos ) ) {
+        return true;
+    }
+    // The move was authorised once at the base as a SimWrite::Structure and
+    // must not split at a chunk border: the base's owner still lands cells
+    // outside its own chunks — dropping the landing orphans the
+    // MOVING_PISTON.
+    const auto it = state.piston_moves.find( this->block_pos );
+    return it != state.piston_moves.end( ) && sim_owns_cell( state, it->second.base );
 }
 
 void PistonEvent::on_sim_dropped( RepGameState & ) {

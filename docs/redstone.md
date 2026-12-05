@@ -338,8 +338,13 @@ queue on unload, or a write that raced the slide) are rescued by the random
 tick in `world.cpp` through the fallback encoding — remote cells whose
 `MOVING_PISTON` has no local side-table entry are skipped while a mirror
 mover is still sliding into them (`bodies.piston_move_pending`), since the
-sim's landing write is authoritative — and all in-flight moves
-land in `cleanup` so `MOVING_PISTON` never persists.
+sim's landing write is authoritative. The load/ownership-grant scan
+(`redstone_revive_gates`, docs/multiplayer.md) lands the same orphans
+immediately at chunk finalize / on the OWNER grant instead of waiting on
+the random tick, and `PistonLandEvent::sim_allowed` also runs when the
+move's base cell is owned — the move was authorised once at the base as a
+`SimWrite::Structure` and must not split at a chunk border. All in-flight
+moves land in `cleanup` so `MOVING_PISTON` never persists.
 
 Interaction is the one place the placeholder is reinterpreted:
 `block_state_piston_interaction` maps a `MOVING_PISTON` carrying a piston

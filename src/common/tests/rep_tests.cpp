@@ -36,6 +36,7 @@ constexpr Test all_tests[] = {  //
     MK_TEST( redstone_revival_frontier ), //
     MK_TEST( timer_sidecar ),   //
     MK_TEST( observer_timer_sidecar ), //
+    MK_TEST( piston_orphan_rescue ), //
     MK_TEST( sim_authority ),   //
     MK_TEST( lever ),           //
     MK_TEST( piston ),          //

@@ -430,3 +430,114 @@ int test_observer_timer_sidecar( ) {
     check_bool( "revival turns off the stranded powered observer", world.get_loaded_block( powered_pos ).current_redstone_power == 0 );
     return failures;
 }
+
+// Orphaned MOVING_PISTON rescue at load/grant: a move's land event dies with
+// an unload or a dropped ownership, and piston_moves is not persisted, so the
+// revival scan lands the {display_id, rotation} fallback immediately instead
+// of waiting on the random tick. Part one lands two bare MOVING_PISTON cells
+// while a third with a live side-table entry is left to its own event; part
+// two freezes the flying machine mid-slide (queues dropped, side table and
+// movers gone — exactly what an unload leaves behind) and lets the scan
+// settle the whole engine.
+int test_piston_orphan_rescue( ) {
+    if ( block_definitions == nullptr ) {
+        block_definitions_initilize_definitions( nullptr );
+    }
+    int failures = 0;
+    auto check_bool = [ & ]( const char *name, bool cond ) {
+        pr_test( "  %-55s %s", name, cond ? "PASS" : "FAIL" );
+        if ( !cond ) {
+            failures++;
+        }
+    };
+    RepGameState &gs = *new RepGameState( );
+    gs.tick_number = 0;
+    gs.camera.pos = glm::dvec3( 0, 0, 0 );
+    test_setup_world( gs.world );
+    World &world = gs.world;
+    Chunk *chunk = world.chunkLoader.get_chunk( glm::ivec3( 0, 0, 0 ) );
+    check_bool( "test chunk found", chunk != nullptr );
+
+    // --- orphan cells land via the fallback encoding ------------------------
+    const glm::ivec3 piston_pos( 10, 12, 10 );
+    const glm::ivec3 slime_pos( 11, 12, 10 );
+    const glm::ivec3 tracked_pos( 12, 12, 10 );
+    world.set_loaded_block( piston_pos, { MOVING_PISTON, 3, 0, STICKY_PISTON, 0 } );
+    world.set_loaded_block( slime_pos, { MOVING_PISTON, 0, 0, SLIME, 0 } );
+    world.set_loaded_block( tracked_pos, { MOVING_PISTON, 0, 0, STONE, 0 } );
+    gs.piston_moves[ tracked_pos ] = RepGameState::PistonMove{ { STONE, 0, 0, STONE, 0 }, glm::ivec3( 12, 11, 10 ), 0 };
+    redstone_revive_chunk( gs, *chunk );
+    {
+        const BlockState landed = world.get_loaded_block( piston_pos );
+        check_bool( "orphan piston cell landed", landed.id == STICKY_PISTON && landed.rotation == 3 && landed.piston_extended == 0 );
+    }
+    check_bool( "orphan slime cell landed", world.get_loaded_block( slime_pos ).id == SLIME );
+    check_bool( "tracked cell left to its event", world.get_loaded_block( tracked_pos ).id == MOVING_PISTON );
+    check_bool( "tracked entry intact", gs.piston_moves.count( tracked_pos ) == 1 );
+
+    // --- freeze the flying machine mid-slide, then revive -------------------
+    gs.piston_moves.clear( );
+    const BlockState stone = { STONE, 0, 0, STONE, 0 };
+    for ( int x = 0; x < 32; x++ ) {
+        for ( int z = 0; z < 32; z++ ) {
+            world.set_loaded_block( glm::ivec3( x, 10, z ), stone );
+        }
+    }
+    auto place = [ & ]( const glm::ivec3 &pos, const BlockState &block_state ) {
+        gs.blockUpdateQueue.addBlockUpdate<PlayerBlockPlacedEvent>( gs.tick_number, pos, block_state, false );
+    };
+    auto moving_count = [ & ]( ) {
+        int n = 0;
+        for ( int x = 0; x < 32; x++ ) {
+            for ( int y = 0; y < 32; y++ ) {
+                for ( int z = 0; z < 32; z++ ) {
+                    n += world.get_loaded_block( glm::ivec3( x, y, z ) ).id == MOVING_PISTON;
+                }
+            }
+        }
+        return n;
+    };
+    const BlockState slime = { SLIME, 0, 0, SLIME, 0 };
+    place( glm::ivec3( 15, 12, 15 ), { STICKY_PISTON, 3, 0, STICKY_PISTON, 0 } );  // SP1, pushes +x
+    place( glm::ivec3( 15, 12, 16 ), slime );                                    // back slime
+    place( glm::ivec3( 16, 12, 15 ), slime );                                    // front slime
+    place( glm::ivec3( 16, 12, 16 ), { STICKY_PISTON, 1, 0, STICKY_PISTON, 0 } ); // SP2, pushes -x
+    place( glm::ivec3( 15, 13, 16 ), { OBSERVER, PISTON_ROTATE_DOWN, 0, OBSERVER, 0 } ); // back, watches +y
+    place( glm::ivec3( 16, 13, 15 ), { OBSERVER, PISTON_ROTATE_DOWN, 0, OBSERVER, 0 } ); // front, watches +y
+    test_run_redstone_ticks( gs, 4 );
+    place( glm::ivec3( 15, 14, 16 ), stone );
+    test_run_redstone_ticks( gs, 1 );
+    place( glm::ivec3( 15, 14, 16 ), BLOCK_STATE_AIR );
+    // Tick until a move is in flight.
+    for ( int i = 0; i < 40 && moving_count( ) == 0; i++ ) {
+        test_run_redstone_ticks( gs, 1 );
+    }
+    check_bool( "machine frozen mid-slide", moving_count( ) > 0 );
+    const int frozen_moving = moving_count( );
+
+    // The unload: in-flight events die with the queue, the side table is not
+    // persisted, and the movers go with it — the MOVING_PISTON cells are all
+    // that survives.
+    gs.blockUpdateQueue.remove_events_if( []( const BlockUpdateEvent * ) {
+        return true;
+    } );
+    gs.redstoneQueue.remove_events_if( []( const BlockUpdateEvent * ) {
+        return true;
+    } );
+    gs.piston_moves.clear( );
+    world.bodies.cleanup( );
+    check_bool( "freeze left orphans", moving_count( ) == frozen_moving && moving_count( ) > 0 );
+    redstone_revive_chunk( gs, *chunk );
+    check_bool( "no orphan MOVING_PISTON after revive", moving_count( ) == 0 );
+    int count = 0;
+    for ( int x = 0; x < 32; x++ ) {
+        for ( int y = 0; y < 32; y++ ) {
+            for ( int z = 13; z < 19; z++ ) {
+                const BlockState b = world.get_loaded_block( glm::ivec3( x, y, z ) );
+                count += b.id == SLIME || b.id == STICKY_PISTON || b.id == OBSERVER;
+            }
+        }
+    }
+    check_bool( "all 6 machine blocks accounted for", count == 6 );
+    return failures;
+}

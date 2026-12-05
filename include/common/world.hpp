@@ -42,6 +42,7 @@ class World {
     friend int test_redstone_revival_frontier( );
     friend int test_timer_sidecar( );
     friend int test_observer_timer_sidecar( );
+    friend int test_piston_orphan_rescue( );
     friend int test_sim_authority( );
     // Portal travel's readiness gate (portal_travel.cpp) — needs the
     // private ChunkLoader handle for the active-window/live-chunk check.
