@@ -132,7 +132,9 @@ piston heads incl. the arm, repeaters with torches + glow shell, anvils,
 signs, dust, rails) into `World::body_batch`, a `BlockInstanceBatch` grouped
 by render order and by the chunk containing the body's centre cell.
 `ChunkLoader::draw` then renders each group right after that order's terrain
-through the chunk shader and shared index buffer (full-shell face ranges),
+through the chunk shader and shared index buffer (full-shell face ranges;
+`chunk_ib_buffer` lazily uploads the buffer since a joining client can draw
+remote movers before its first chunk is revealed),
 binding the group chunk's 3D light volume (`light_ensure_texture`, or
 `light_fallback_texture()` for unloaded/missing chunks) — so bodies get
 terrain-identical models, lighting and blending, and the reflection pass

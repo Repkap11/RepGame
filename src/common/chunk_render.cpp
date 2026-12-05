@@ -433,6 +433,11 @@ void chunk_ib_full_face_range( const RenderOrder order, const bool draw_reflect,
 }
 
 const IndexBuffer &chunk_ib_buffer( ) {
+    // A body-batch draw can precede the first chunk's ensure_gl_init — a
+    // joining client renders remote movers while its own chunks are still
+    // settling — so lazily upload here too. Without a name the draw's index
+    // offset is treated as a client pointer and the driver reads it.
+    chunk_ib_upload( );
     return s_chunk_ib;
 }
 
