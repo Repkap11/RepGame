@@ -6,8 +6,8 @@
 // A portal is a ring (min/max interior set by its PortalKind) filled with
 // portal blocks: an obsidian ring holds PORTAL and bridges the overworld and
 // nether bands; a gold-block ring holds REPHEIM_PORTAL and bridges the
-// overworld and repheim bands (dimension.hpp). Flint & steel (or a fire
-// spread) on an interior cell ignites it; standing inside for
+// overworld and repheim bands (dimension.hpp). Flint & steel or a placed fire
+// block on an interior cell ignites it; standing inside for
 // PORTAL_TRAVEL_TICKS moves the player. Nether travel maps x/z by the 8:1
 // scale (1 nether block = 8 overworld blocks); repheim travel keeps x/z
 // 1:1 (repheim is another overworld at the same coordinates). Travel finds

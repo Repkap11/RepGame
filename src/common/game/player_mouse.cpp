@@ -582,6 +582,17 @@ void RepGame::process_mouse_events( ) {
                 }
                 globalGameState.input.click_delay_right = 30;
             }
+        } else if ( ( holdingBlock == FIRE || holdingBlock == SOUL_FIRE ) &&
+                    ( globalGameState.game_mode != GameMode_Survival || globalGameState.hotbar.canPlaceSelected( ) ) &&
+                    portal_ignite( globalGameState, globalGameState.block_selection.pos_create ) ) {
+            // Placing fire inside an unlit frame lights it, same as flint &
+            // steel — the interior fills with portal instead of the fire.
+            audio_play_sfx( "fire_ignite" );
+            if ( globalGameState.game_mode == GameMode_Survival ) {
+                globalGameState.hotbar.consumeSelected( 1 );
+                globalGameState.ui.overlay.set_holding_item( globalGameState.hotbar.getSelectedItem( ) );
+            }
+            globalGameState.input.click_delay_right = 30;
         } else if ( holdingBlock != LAST_BLOCK_ID ) {
             const Block *holdingBlockDef = block_definition_get_definition( holdingBlock );
             bool did_toggle_dust = false;
