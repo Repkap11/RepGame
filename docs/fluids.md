@@ -125,7 +125,13 @@ waterloggable block waterlogs it via `block_state_normalize`. Survival
 swaps the held item empty↔full (`bucket_swap_item`, in-hand swap like
 MC, then the rest of the hotbar, then the survival inventory — only a
 completely full inventory throws the result ahead); creative doesn't
-consume. All world
+consume. Before the ordinary fluid raycast, a click on a cauldron is a
+vessel interaction: a filled bucket converts `CAULDRON` to
+`WATER_CAULDRON`/`LAVA_CAULDRON` in place, and an empty bucket converts a
+filled cauldron back while filling the bucket. A filled cauldron rejects
+every other bucket without pouring beside it. The contents stay in the
+vessel — they are not fluid cells, never flow, and water in a cauldron
+does not evaporate in the nether. All ordinary bucket world
 changes go through the queue, so scoop-removal recedes the flow
 naturally and poured sources sim normally. In a dimension whose profile
 clears `water_allowed` (the nether) a water pour evaporates on the spot —

@@ -602,7 +602,7 @@
     "GRANITE_WALL",
     "GRASS_PATH",
     "GRAY_CANDLE",
-    nullptr,
+    "WATER_CAULDRON",
     "GRAY_CARPET",
     "GRAY_CONCRETE",
     "GRAY_CONCRETE_DOUBLE_SLAB",

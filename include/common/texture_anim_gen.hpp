@@ -2,7 +2,7 @@
 #ifndef REPGAME_TEXTURE_ANIM_GEN_HPP
 #define REPGAME_TEXTURE_ANIM_GEN_HPP
 
-const uvec4 TEX_ANIM_TABLE[426] = uvec4[](
+const uvec4 TEX_ANIM_TABLE[394] = uvec4[](
     uvec4( 1246u, 8u, 2u, 0u ),
     uvec4( 1246u, 8u, 2u, 0u ),
     uvec4( 1246u, 8u, 2u, 0u ),
@@ -396,39 +396,7 @@ const uvec4 TEX_ANIM_TABLE[426] = uvec4[](
     uvec4( 1608u, 32u, 2u, 0u ),
     uvec4( 1608u, 32u, 2u, 0u ),
     uvec4( 1608u, 32u, 2u, 0u ),
-    uvec4( 1608u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u ),
-    uvec4( 1640u, 32u, 2u, 0u )
+    uvec4( 1608u, 32u, 2u, 0u )
 );
 
 #endif

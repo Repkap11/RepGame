@@ -82,7 +82,7 @@ BOOL_FIELDS = {
     "is_piston_head", "is_tnt", "is_inverse_tnt", "piston_immovable", "piston_push_only",
     "is_fence", "is_fence_gate", "is_wall", "is_bars", "falls_with_gravity", "spine_shell",
     "is_stairs", "is_standing_sign", "is_hanging_sign", "is_lantern", "is_solid",
-    "is_lightning_rod", "is_end_rod", "is_end_portal_frame", "is_anvil", "climbable", "is_cake", "is_scaffolding",
+    "is_lightning_rod", "is_end_rod", "is_end_portal_frame", "is_anvil", "is_cauldron", "climbable", "is_cake", "is_scaffolding",
     "is_bed", "is_bed_head",
     "is_door", "is_door_upper", "door_redstone_only", "is_rail",
     "is_tall_plant_upper",

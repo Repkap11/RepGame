@@ -1,0 +1,18 @@
+{
+ "affected_by_redstone_power": false,
+ "casts_shadow": false,
+ "creative": false,
+ "hardness": 0.449999988,
+ "id": 603,
+ "is_cauldron": true,
+ "is_seethrough": true,
+ "name": "WATER_CAULDRON",
+ "no_light": 6815743,
+ "piston_immovable": true,
+ "render_order": "Opaque",
+ "textures": {
+  "bottom": "cauldron_bottom",
+  "side": "cauldron_side",
+  "top": "cauldron_top"
+ }
+}

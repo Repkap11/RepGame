@@ -348,6 +348,23 @@ un-yawed — yawing it would desync the stripe from the slab. Placed anvils are
 anvil facing. World-space consumers (collision, ray picking, selection
 outline) use `anvil_world_boxes`, the def boxes turned by the cell's yaw.
 
+Cauldrons (`is_cauldron`) draw as five axisymmetric boxes from
+`cauldron_boxes` in block.cpp: a 16x4x16 floor plate plus four 2px-thick
+full-height walls. `WATER_CAULDRON` and `LAVA_CAULDRON` add a sixth,
+non-colliding 12x1x12 fluid plate whose surface sits at pixel row 13. The
+wall boxes use position-based texture sampling to reassemble the full-width
+`cauldron_side`/rim tiles across the split geometry (`BLOCK_COORDS_WORLD_TEXOFFSET`
+makes the shader's lateral texture offsets world-axis aligned for this model);
+inward wall faces and the inner floor use `cauldron_inner`, while the fluid
+plate uses `cauldron_water` or `lava_still`. The first five boxes drive ray picking,
+the mouse-selection outline and collision, so the interior is hollow and a
+downward centre ray lands on the inner floor. Filled variants are
+non-creative blocks whose item form is the empty `CAULDRON`
+(`block_item_id`); one bucket fills or drains the whole vessel, with no
+partial-fill levels. The blocks use the Opaque pass — the opaque vessel
+writes depth before the contents, avoiding translucent-in-translucent
+painter-order artifacts.
+
 Signs are thin boxes whose faces sample the Bedrock entity/item sprites.
 A `*_STANDING_SIGN` (`is_standing_sign`) renders as two boxes
 (`standing_sign_boxes` in block.cpp, emitted through the same multi-box

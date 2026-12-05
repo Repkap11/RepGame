@@ -81,6 +81,10 @@ on right-click (`item_is_bucket`/`item_bucket_fluid`,
 `repgame_use_bucket` in `src/common/game/bucket.cpp` — see
 `docs/fluids.md`); a held bucket
 arms the mode-2 fluid raycast into `BlockSelection::pos_fluid`.
+`CAULDRON` crafts from seven iron ingots in a U (`"# #"/"# #"/###"`);
+right-clicking it with a water/lava bucket fills it, and right-clicking a
+filled cauldron with an empty bucket drains it back into the bucket
+(`docs/fluids.md` "Buckets").
 `BOW` (`bow_standby` icon, `max_stack` 1; 3 sticks + 3 string in the
 spiral pattern) releases an `ARROW` projectile on right-click — see
 `docs/entities.md` "Arrows" for the flight/hit/pickup sim and
