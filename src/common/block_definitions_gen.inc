@@ -8564,6 +8564,7 @@ block_definitions[ 546 ].is_seethrough = true;
 block_definitions[ 546 ].mineable = MINEABLE_PICKAXE;
 block_definitions[ 546 ].no_light = 6815743;
 block_definitions[ 546 ].piston_immovable = true;
+block_definitions[ 546 ].scale = { 16, 12, 16 };
 
 // END_BRICK_STAIRS (547)
 block_definitions[ 547 ].textures[ FACE_TOP ] = TEX_END_BRICKS;
