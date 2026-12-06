@@ -172,6 +172,9 @@ class MobManager {
         // sender no-clips or is dead; ordinary mobs keep it set.
         int crowd_collides = 1;
         int say_ticks;    // ambient "say" countdown
+        // In-flight say clip (bee buzz loops run ~5 s): cut on death/removal
+        // so it doesn't outlive the mob. 0 = none / stale.
+        uint64_t say_sfx = 0;
         float step_acc;   // horizontal distance since the last step sound
         glm::dvec3 kb;    // knockback impulse, decays ~x0.85/tick
         uint32_t uid;     // != 0 for network-driven mobs (MOB_AI_REMOTE)
@@ -339,6 +342,7 @@ class MobManager {
     void poll_owned( World &world );
     void tick_spawner( World &world, const glm::dvec3 &player_feet, const MobTickInput &in );
     std::vector<Mob>::iterator remove_mob( std::vector<Mob>::iterator it );
+    static void stop_say( Mob &mob );
     // Releases the mob's held-item render instances (item changed or mob
     // going away).
     void drop_held_parts( Mob &mob );

@@ -539,5 +539,8 @@ void MobManager::cleanup( ) {
     this->render_chain.clear( );
     this->render_held_cube.clear( );
     this->render_held_sprite.clear( );
+    for ( Mob &mob : this->mobs ) {
+        stop_say( mob );
+    }
     this->mobs.clear( );
 }

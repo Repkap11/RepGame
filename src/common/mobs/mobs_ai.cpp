@@ -125,6 +125,7 @@ void MobManager::tick_mob( World &world, Mob &mob, const MobTypeDef &def, const 
         mob.hurt_ticks--;
     }
     if ( mob.death_ticks > 0 ) {
+        stop_say( mob );
         mob.death_ticks++;
         // A hovering mob falls out of the air while it tips over.
         if ( def.hover_h > 0.0f && !mob.standing ) {
@@ -767,7 +768,7 @@ void MobManager::tick_mob( World &world, Mob &mob, const MobTypeDef &def, const 
     if ( def.sound_say != NULL && --mob.say_ticks <= 0 ) {
         std::uniform_int_distribution<int> say( 10 * UPS_RATE, 30 * UPS_RATE );
         mob.say_ticks = say( this->rng );
-        audio_play_sfx_gain( def.sound_say, audio_distance_gain( dist ), 0.15f );
+        mob.say_sfx = audio_play_sfx_handle( def.sound_say, audio_distance_gain( dist ), 0.15f );
     }
     mob.step_acc += static_cast<float>( got_h );
     if ( def.sound_step != NULL && standing && mob.step_acc >= 0.7f ) {

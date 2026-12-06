@@ -42,7 +42,13 @@ void MobManager::drop_held_parts( Mob &mob ) {
     mob.held_drawn = LAST_BLOCK_ID;
 }
 
+void MobManager::stop_say( Mob &mob ) {
+    audio_sfx_stop( mob.say_sfx );
+    mob.say_sfx = 0;
+}
+
 std::vector<MobManager::Mob>::iterator MobManager::remove_mob( std::vector<Mob>::iterator it ) {
+    stop_say( *it );
     this->drop_held_parts( *it );
     for ( entt::entity part : it->parts ) {
         this->render_chain.remove( part );

@@ -452,7 +452,9 @@ Adding a mob:
    ~0.7 blocks of ground travel, scaled by `audio_distance_gain` and with a
    per-play pitch jitter (0.15 / 0.1) so crowds don't phase — both are also
    subject to the global SFX budget/throttle in `audio_play_sfx_handle`
-   (docs/audio.md).
+   (docs/audio.md). The say play's handle is kept in `Mob::say_sfx` and
+   cut by `MobManager::stop_say` when the mob dies or is removed, so
+   long clips (bee buzz loops, blaze breathing) don't outlive the mob.
 
 A manifest entry with no `MobTypeDef`/`MOB_*` enum is a model-only import:
 it still yields `MOB_MODEL_*`/`MOB_SKIN_*` + `mob_cubes_*`/`mob_bones_*`
