@@ -138,8 +138,8 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
     // above-surface terrain stays visible from underwater.
     const ImGuiDebugVars &debug_vars = imgui_overlay_get_imgui_debug_vars( );
     const bool water_fog_active = debug_vars.water_fog || headInFluid;
-    const float water_fog_near = water_fog_active ? ( headInLava ? 0.05f : 8.0f ) : 1000000.0f;
-    const float water_fog_far = water_fog_active ? ( headInLava ? 2.2f : 90.0f ) : 2000000.0f;
+    const float water_fog_near = water_fog_active ? ( headInLava ? 6.0f : 8.0f ) : 1000000.0f;
+    const float water_fog_far = water_fog_active ? ( headInLava ? 20.0f : 90.0f ) : 2000000.0f;
     // The fog blend's in-shader phase targets the sky average; the
     // submerged share of each ray targets the water murk instead (per
     // fragment via waterShare, and per pixel in the composite through the
