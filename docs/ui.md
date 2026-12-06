@@ -44,7 +44,7 @@ one Clay pass declares the whole UI tree — the bottom HUD strip (item
 label reservation, vitals row, hotbar slab), the survival/creative
 inventory slabs, the container screens floating off the survival slab's
 top edge, the floating pause menu, and the `ai_status` MCP-agent badge
-(one badge-row pitch — `1.6 * label_h` — tucked under the top-left edge;
+(one badge-row pitch — `1.6 * label_h` — tucked under the top-right edge, rows right-aligned;
 drawn only while MCP is on and no menu is open, each logical line
 word-wraps and stacks downward at that pitch, max 8 rows: the state
 line in the state's tone colour on line 1, the agent's status/activity

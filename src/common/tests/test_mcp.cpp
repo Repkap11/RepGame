@@ -409,6 +409,7 @@ int test_mcp( ) {
         // hud_badge draws nothing while the socket is off; a stack
         // transport flips the gate (replies queue on its outbox — the
         // dead wake pipe just fails its write).
+        check_bool( "hud: socket off -> nothing", mcp::hud_badge( gs ).line1.empty( ) );
         McpTransport fake;
         gs.mcp.transport = &fake;
         gs.mcp.gen = 1; // match the generation handle_line is fed with

@@ -420,16 +420,16 @@ void UiLayout::compute( const UiLayoutInput &in ) {
                 .floating = { .offset = { chat_pad, -( strip_h + 2.0f * chat_pad + chat_input_h ) },
                               .attachPoints = { .element = CLAY_ATTACH_POINT_LEFT_BOTTOM, .parent = CLAY_ATTACH_POINT_LEFT_BOTTOM },
                               .attachTo = CLAY_ATTACH_TO_ROOT } } ) { }
-        // The MCP agent badge: one badge row tucked under the top-left
-        // edge (the console's pad) — 1.6x cap height of leading per row;
+        // The MCP agent badge: one badge row tucked under the top-right
+        // edge (the console's pad; top-left is the debug overlay) — 1.6x cap height of leading per row;
         // the draw pass stacks wrapped rows downward at this pitch.
         // Always laid out — the draw pass decides visibility (socket on,
         // menu closed).
         const float ai_line_h = 1.6f * in.label_h;
         CLAY( { .id = CLAY_ID( "ai_status" ),
                 .layout = { .sizing = { CLAY_SIZING_FIXED( chat_w ), CLAY_SIZING_FIXED( ai_line_h ) } },
-                .floating = { .offset = { 8.0f, 8.0f },
-                              .attachPoints = { .element = CLAY_ATTACH_POINT_LEFT_TOP, .parent = CLAY_ATTACH_POINT_LEFT_TOP },
+                .floating = { .offset = { -8.0f, 8.0f },
+                              .attachPoints = { .element = CLAY_ATTACH_POINT_RIGHT_TOP, .parent = CLAY_ATTACH_POINT_RIGHT_TOP },
                               .attachTo = CLAY_ATTACH_TO_ROOT } } ) { }
         // Touch controls float off the root edges at fixed positions;
         // on narrow screens the bottom set may cover the hotbar.

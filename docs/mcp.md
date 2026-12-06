@@ -134,8 +134,9 @@ player. `teleport` stays creative-only.
 
 ## HUD badge
 
-While MCP is on (and no menu is open) a badge sits under the top-left
-screen edge. Line 1 states, in precedence order (`HudTone` → colour):
+While MCP is on (and no menu is open) a badge sits under the top-right
+screen edge (top-left is the debug overlay), each row right-aligned.
+With `/mcp off` nothing is drawn at all. Line 1 states, in precedence order (`HudTone` → colour):
 
 | State | Line 1 | Tone |
 |---|---|---|

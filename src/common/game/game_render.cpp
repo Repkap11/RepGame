@@ -722,8 +722,8 @@ void RepGame::draw_ui_pass( const glm::dvec3 &render_pos, float daylight, bool d
             }
         }
         // The MCP agent badge: the logical lines word-wrap to the badge
-        // width and stack downward from the top-left anchor at the
-        // ai_status row pitch (max 8 rows) — hidden under the pause menu
+        // width and stack downward from the top-right anchor (each row
+        // right-aligned) at the ai_status row pitch (max 8 rows) — hidden under the pause menu
         // like the item label. Line-1 rows take the state tone; line-2
         // (detail) rows are always soft near-white.
         {
@@ -740,12 +740,11 @@ void RepGame::draw_ui_pass( const glm::dvec3 &render_pos, float daylight, bool d
                 };
                 static const float detail_tint[ 4 ] = { 0.85f, 0.85f, 0.85f, 1.0f };
                 const float *tone_tint = tone_tints[ static_cast<int>( badge.tone ) ];
-                const std::vector<mcp::HudRow> rows =
-                    mcp::hud_badge_rows( badge, rects.ai_status.width,
-                                         [ & ]( const std::string &s ) { return font.getTextWidth( s.c_str( ), UI_ITEM_LABEL_SIZE ); } );
+                const auto measure = [ & ]( const std::string &s ) { return font.getTextWidth( s.c_str( ), UI_ITEM_LABEL_SIZE ); };
+                const std::vector<mcp::HudRow> rows = mcp::hud_badge_rows( badge, rects.ai_status.width, measure );
                 const float cap_h = font.getCapHeight( UI_ITEM_LABEL_SIZE );
                 for ( size_t i = 0; i < rows.size( ); i++ ) {
-                    font.text_append_outlined( rows[ i ].text.c_str( ), rects.ai_status.left,
+                    font.text_append_outlined( rows[ i ].text.c_str( ), rects.ai_status.right( ) - measure( rows[ i ].text ),
                                                rects.ai_status.top( ) - cap_h - i * rects.ai_status.height,
                                                UI_ITEM_LABEL_SIZE, rows[ i ].detail ? detail_tint : tone_tint );
                 }

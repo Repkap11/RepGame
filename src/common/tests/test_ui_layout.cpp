@@ -112,10 +112,11 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
     is_true( what, ( r.overflow & UI_OVERFLOW_CHAT ) == 0 );
 
     // The MCP agent badge: one badge row pitch (1.6x cap height —
-    // descenders/outline get leading) tucked under the top-left edge at
-    // the console's pad; wrapped rows stack at the same pitch.
-    snprintf( what, sizeof( what ), "%s: ai_status top-left anchored", name );
-    near_to( what, r.ai_status.left, -w * 0.5f + 8.0f );
+    // descenders/outline get leading) tucked under the top-right edge at
+    // the console's pad (top-left is the debug overlay); wrapped rows
+    // stack at the same pitch.
+    snprintf( what, sizeof( what ), "%s: ai_status top-right anchored", name );
+    near_to( what, r.ai_status.right( ), w * 0.5f - 8.0f );
     near_to( what, r.ai_status.top( ), h * 0.5f - 8.0f );
     snprintf( what, sizeof( what ), "%s: ai_status is one badge row pitch", name );
     near_to( what, r.ai_status.height, 1.6f * in.label_h );
