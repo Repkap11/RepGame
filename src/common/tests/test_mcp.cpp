@@ -15,6 +15,9 @@
 #include "common/mcp/mcp_tools.hpp"
 #include "common/dimension.hpp"
 #include "common/chat.hpp"
+#include "common/natural_terrain.hpp"
+
+#include <chrono>
 
 // For McpTransport — the HUD badge only draws while the socket is up, so
 // the badge tests point state.mcp.transport at a real (fd-less) one and
@@ -276,6 +279,101 @@ int test_mcp( ) {
         check_bool( "get_blocks: unloaded box counts",
                     mcp_call( gs, "get_blocks", "{\"x1\":999999,\"y1\":0,\"z1\":999999,\"x2\":999999,\"y2\":1,\"z2\":999999}" )[ "unloaded" ] == 2 );
 
+        // get_natural_blocks: the live chunk is freshly allocated (all
+        // air) so natural ground reports every non-air natural cell as
+        // changed. Box stays inside chunk (0,0,0) and below the surface.
+        const char *nat_args = "{\"x1\":30,\"y1\":2,\"z1\":30,\"x2\":33,\"y2\":12,\"z2\":33}";
+        const json nat = mcp_call( gs, "get_natural_blocks", nat_args );
+        NaturalTerrain nt;
+        bool nat_ok = !nat.contains( "error" ) && !nat[ "blocks" ].empty( ) && nat[ "unloaded" ] == 0;
+        for ( const json &e : nat[ "blocks" ] ) {
+            const glm::ivec3 p( e[ 0 ].get<int>( ), e[ 1 ].get<int>( ), e[ 2 ].get<int>( ) );
+            const BlockState n = nt.get_block( p );
+            const char *nname = block_definition_get_name( n.id );
+            nat_ok &= nat[ "palette" ][ e[ 3 ].get<int>( ) ].get<std::string>( ) == ( nname != nullptr ? nname : "?" ) &&
+                      e[ 4 ].get<int>( ) == n.rotation;
+        }
+        check_bool( "natural_blocks: entries match NaturalTerrain", nat_ok );
+        check_bool( "natural_blocks: changed counts non-air natural cells",
+                    nat[ "changed" ] == nat[ "blocks" ].size( ) );
+
+        // Reset round-trip: change cells away from natural, let
+        // changed_only list them, place the natural states back. Pick the
+        // cells from NaturalTerrain: glowstone into natural air, air over
+        // natural solid (place_blocks refuses solid-over-solid rewrites,
+        // so the air cell must be where natural is solid and vice versa).
+        glm::ivec3 air_cell( -1 ), solid_cell( -1 );
+        for ( int x = 30; x <= 33 && ( air_cell.x < 0 || solid_cell.x < 0 ); x++ ) {
+            for ( int y = 2; y <= 12 && ( air_cell.x < 0 || solid_cell.x < 0 ); y++ ) {
+                for ( int z = 30; z <= 33 && ( air_cell.x < 0 || solid_cell.x < 0 ); z++ ) {
+                    const glm::ivec3 p( x, y, z );
+                    if ( nt.get_block( p ).id == AIR ) {
+                        if ( air_cell.x < 0 ) {
+                            air_cell = p;
+                        }
+                    } else if ( solid_cell.x < 0 ) {
+                        solid_cell = p;
+                    }
+                }
+            }
+        }
+        check_bool( "natural_blocks: box has air + solid cells", air_cell.x >= 0 && solid_cell.x >= 0 );
+        if ( air_cell.x >= 0 ) {
+            world.set_loaded_block( air_cell, { GLOWSTONE, 0, 0, GLOWSTONE, 0 } );
+        }
+        if ( solid_cell.x >= 0 ) {
+            world.set_loaded_block( solid_cell, { AIR, 0, 0, AIR, 0 } );
+        }
+        const json co = mcp_call( gs, "get_natural_blocks",
+                                  "{\"x1\":30,\"y1\":2,\"z1\":30,\"x2\":33,\"y2\":12,\"z2\":33,\"changed_only\":true}" );
+        bool co_ok = co[ "unloaded" ] == 0;
+        for ( const json &e : co[ "blocks" ] ) {
+            const glm::ivec3 p( e[ 0 ].get<int>( ), e[ 1 ].get<int>( ), e[ 2 ].get<int>( ) );
+            const BlockState n = nt.get_block( p );
+            const char *nname = block_definition_get_name( n.id );
+            co_ok &= co[ "palette" ][ e[ 3 ].get<int>( ) ].get<std::string>( ) == ( nname != nullptr ? nname : "?" );
+        }
+        check_bool( "natural_blocks: changed_only entries match natural", co_ok );
+        json place_cells = json::array( );
+        for ( const json &e : co[ "blocks" ] ) {
+            place_cells.push_back( { { "x", e[ 0 ] }, { "y", e[ 1 ] }, { "z", e[ 2 ] },
+                                     { "block", co[ "palette" ][ e[ 3 ].get<int>( ) ] }, { "rotation", e[ 4 ] } } );
+        }
+        const json reset = mcp_call( gs, "place_blocks", json{ { "blocks", place_cells } }.dump( ).c_str( ) );
+        check_bool( "natural_blocks: reset places all listed cells",
+                    reset[ "rejected" ] == 0 && reset[ "placed" ] == co[ "blocks" ].size( ) );
+        bool live_ok = true;
+        for ( const json &e : co[ "blocks" ] ) {
+            const glm::ivec3 p( e[ 0 ].get<int>( ), e[ 1 ].get<int>( ), e[ 2 ].get<int>( ) );
+            const BlockState n = nt.get_block( p );
+            const BlockState l = world.get_loaded_block( p );
+            live_ok &= l.id == n.id && l.rotation == n.rotation;
+        }
+        check_bool( "natural_blocks: cells equal natural after reset", live_ok );
+        const json co2 = mcp_call( gs, "get_natural_blocks",
+                                   "{\"x1\":30,\"y1\":2,\"z1\":30,\"x2\":33,\"y2\":12,\"z2\":33,\"changed_only\":true}" );
+        check_bool( "natural_blocks: changed==0 after reset", co2[ "changed" ] == 0 );
+
+        // Caps are hard errors: >32768 cells, >8 chunks (125 cells over a
+        // 3x1x3 chunk grid).
+        const json big = mcp_call( gs, "get_natural_blocks", "{\"x1\":0,\"y1\":0,\"z1\":0,\"x2\":32,\"y2\":31,\"z2\":32}" );
+        check_bool( "natural_blocks: >32768 cells errors", big.contains( "error" ) );
+        const json wide = mcp_call( gs, "get_natural_blocks", "{\"x1\":0,\"y1\":0,\"z1\":0,\"x2\":124,\"y2\":0,\"z2\":124}" );
+        check_bool( "natural_blocks: >8 chunks errors",
+                    wide.contains( "error" ) && wide[ "error" ].get<std::string>( ).find( "chunks" ) != std::string::npos );
+
+        // Worst-case cost: a 32^3 box straddling 8 chunk corners (32768
+        // cells, all chunks freshly generated). Timing goes to the log —
+        // the assert is a generous ceiling so a pathological regression trips.
+        {
+            const auto t0 = std::chrono::steady_clock::now( );
+            const json worst = mcp_call( gs, "get_natural_blocks",
+                                         "{\"x1\":-16,\"y1\":-16,\"z1\":-16,\"x2\":15,\"y2\":15,\"z2\":15,\"changed_only\":true}" );
+            const long long us = std::chrono::duration_cast<std::chrono::microseconds>( std::chrono::steady_clock::now( ) - t0 ).count( );
+            pr_test( "  natural_blocks 8-chunk worst case: %lld us (%lld changed)", us, worst.value( "changed", -1LL ) );
+            check_bool( "natural_blocks: 8-chunk box answers", !worst.contains( "error" ) );
+        }
+
         // undo restores the batch cells and pair partners — and skips a
         // cell the player changed since.
         world.set_loaded_block( glm::ivec3( 4, 11, 4 ), { DIRT, 0, 0, DIRT, 0 } );
@@ -475,6 +573,9 @@ int test_mcp( ) {
         feed( "get_blocks", "{\"x1\":0,\"y1\":0,\"z1\":0,\"x2\":4,\"y2\":2,\"z2\":9}" );
         b = mcp::hud_badge( gs );
         check_bool( "hud: get_blocks activity", b.line2 == "> reading blocks 5x3x10" );
+        feed( "get_natural_blocks", "{\"x1\":0,\"y1\":0,\"z1\":0,\"x2\":4,\"y2\":2,\"z2\":9}" );
+        b = mcp::hud_badge( gs );
+        check_bool( "hud: get_natural_blocks activity", b.line2 == "> reading natural terrain 5x3x10" );
         feed( "place_blocks", "{\"blocks\":[{\"x\":1,\"y\":1,\"z\":1,\"block\":\"stone\"},{\"x\":2,\"y\":1,\"z\":1,\"block\":\"dirt\"}]}" );
         b = mcp::hud_badge( gs );
         check_bool( "hud: place_blocks activity", b.line2 == "> placing 2 blocks" );

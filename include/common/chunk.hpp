@@ -350,6 +350,7 @@ class Chunk {
     friend class TerrainLoadingThread;
     friend class Multiplayer;
     friend class TntExplodeEvent;
+    friend class NaturalTerrain;
     friend void test_setup_world( World &world );
     friend void test_setup_chunk( World &world, const glm::ivec3 &chunk_pos );
     friend void light_fill_chunk( Chunk &chunk );

@@ -93,6 +93,16 @@ loop:
    placing partial builds silently. `teleport` is creative-only.
 9. **Mistakes:** `undo` with the `request_id` reverts that request's group
    (the player can also type `/ai undo`).
+10. **Resetting an area to natural terrain:** `get_natural_blocks` with
+    `changed_only:true` lists only the cells that differ from the
+    generated terrain (≤8 chunks / ≤32768 cells per query — split bigger
+    areas). Feed the entries to `place_blocks` with `block` + `rotation`
+    (≤4096 per call), but clear first: a non-air write over a different
+    non-air cell is `rejected`, so write `block:"air"` over every listed
+    cell whose live block isn't air, then place the natural states. Skip
+    upper-half entries (`*_UPPER`, `BED_HEAD`, door uppers): writing the
+    lower/foot half places the partner automatically, and a lone
+    upper-half placement fails the survive check.
 
 ## Talking to the player
 

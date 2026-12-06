@@ -29,7 +29,7 @@ const char *negotiate_version( const char *requested ) {
 
 const char *const INSTRUCTIONS =
     "RepGame build assistant. Loop: call next_request; when it returns a "
-    "prompt, inspect with get_player/get_blocks/get_heights, build with "
+    "prompt, inspect with get_player/get_blocks/get_heights/get_natural_blocks, build with "
     "place_blocks/fill, report progress with status, talk to the player "
     "with say, then call finish_request; repeat. "
     "Coordinates are integer world blocks. Y is the display frame the "
@@ -46,7 +46,12 @@ const char *const INSTRUCTIONS =
     "inventory (cells you can't afford report missing_material), and "
     "removals drop like a player's. undo restores the cells a batch "
     "wrote, refunding what reverts and skipping anything the player "
-    "changed since.";
+    "changed since. get_natural_blocks returns the natural generated "
+    "terrain; with changed_only it lists only cells that differ from it, "
+    "so resetting an area is place_blocks with those entries (pass "
+    "rotation; write air over non-air cells first, since non-air over "
+    "non-air is rejected, and skip upper-half entries — the lower half "
+    "places its partner).";
 
 #define VEC3                                                                                                                           \
     "\"x1\":{\"type\":\"integer\"},\"y1\":{\"type\":\"integer\"},\"z1\":{\"type\":\"integer\"},"                                          \
@@ -77,6 +82,14 @@ const McpTool TOOLS[] = {
       "Read a block box (<=32768 cells). Returns a name palette plus non-air [x,y,z,palette_idx,rotation] entries, "
       "an unloaded-cell count and a truncated flag. Y is the display frame.",
       "{\"type\":\"object\",\"properties\":{" //
+      VEC3 ",\"relative\":{\"type\":\"boolean\",\"default\":false}},"
+      "\"required\":[\"x1\",\"y1\",\"z1\",\"x2\",\"y2\",\"z2\"]}" },
+    { "get_natural_blocks",
+      "Read the natural generated terrain of a block box (<=32768 cells, <=8 chunks) with no saved edits — "
+      "what the area looked like before anyone built. Returns a name palette plus non-air "
+      "[x,y,z,palette_idx,rotation] entries, an unloaded-cell count and a changed-cell count. "
+      "changed_only:true lists only cells whose live state differs (their natural state), for resets.",
+      "{\"type\":\"object\",\"properties\":{\"changed_only\":{\"type\":\"boolean\",\"default\":false}," //
       VEC3 ",\"relative\":{\"type\":\"boolean\",\"default\":false}},"
       "\"required\":[\"x1\",\"y1\",\"z1\",\"x2\",\"y2\",\"z2\"]}" },
     { "get_heights",

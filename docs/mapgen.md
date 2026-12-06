@@ -305,9 +305,11 @@ Three `MapGen` helpers exist for code that needs terrain without a chunk:
   only, no structures). Used by spawn placement (`game_init.cpp` /
   `game_tick.cpp` `spawn_pending` rescan) and by structure-gen surface and
   collision scans. The full pipeline (`MapGen::load_block_c` +
-  `StructureGen::place`) is also re-run on demand by inverse-TNT blasts,
-  which restore every cell in the sphere to its natural state
-  (`TntExplodeEvent`).
+  `StructureGen::place`) is re-run on demand by `NaturalTerrain`
+  (`include/common/natural_terrain.hpp`), which lazily regenerates chunks
+  with no saved edits — used by inverse-TNT blasts, which restore every
+  cell in the sphere to its natural state (`TntExplodeEvent`), and by the
+  MCP `get_natural_blocks` tool.
 
 `test_mapgen` in `src/common/tests/test_world.cpp` (`make tests`) enforces
 the invariants: nothing solid above the bound, gapless bedrock, plus

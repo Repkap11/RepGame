@@ -81,6 +81,7 @@ Unloaded cells report `unloaded`.
 | `get_player` | snapshot: feet pos (display y), block, dimension, yaw + compass facing, mode, health, flying, target block/face, selected slot, hotbar + survival inventory `{item,count}` |
 | `get_blocks` | ≤32768 cells; name palette + non-air `[x,y,z,idx,rot]` entries, `unloaded` count, `truncated` flag |
 | `get_heights` | top non-air display-y per column of a ≤128×128 rect (null column = unloaded chunk) |
+| `get_natural_blocks` | natural generated terrain (no edits) for a ≤32768-cell box spanning ≤8 chunks; same palette/entry shape as `get_blocks`, plus `changed` count. `changed_only:true` lists only cells differing from natural (their natural state, incl. `air`) — feed entries to `place_blocks` to reset an area |
 | `list_blocks` | placeable names + `rotates`/`pair`/`half` flags; optional `filter`, `limit`≤200 |
 | `place_blocks` | ≤4096 ordered cells; per-cell status `placed\|rejected\|unloaded\|missing_material\|skipped` |
 | `fill` | inclusive box ≤65536 cells, `hollow:true` shells only; same statuses |
@@ -185,7 +186,9 @@ ping-while-in-flight, out-of-order replies, cancel suppression,
 disconnect failing in-flight calls), the request queue
 (`queue_prompt`/`next_request`/`finish_request`/`/ai stop`), `say`
 wrap + cap, the write path (creative + survival clip/consume/refund,
-door/bed pair undo, player-changed-cell skip) and the read tools;
+door/bed pair undo, player-changed-cell skip) and the read tools
+(including `get_natural_blocks` matching `NaturalTerrain` and the
+changed_only → `place_blocks` reset round-trip);
 `test_save` round-trips `mcp_enabled`; `test_ui_layout` pins the badge
 rect across the aspect matrix.
 

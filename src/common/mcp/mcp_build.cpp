@@ -24,6 +24,7 @@
 #include "common/constants_player.hpp"
 #include "common/item.hpp"
 #include "common/mcp/mcp_tools.hpp"
+#include "common/natural_terrain.hpp"
 #include "common/Logging.hpp"
 
 #include <algorithm>
@@ -338,6 +339,77 @@ static json tool_get_blocks( RepGameState &state, const json &args, std::string 
         }
     }
     return json{ { "palette", palette }, { "blocks", entries }, { "unloaded", unloaded }, { "truncated", truncated } };
+}
+
+// Natural terrain over a box: like get_blocks but the cells come from
+// NaturalTerrain (CPU regen, works for unloaded chunks). Caps are hard
+// errors — regenerating a chunk is far pricier than reading a live one.
+static json tool_get_natural_blocks( RepGameState &state, const json &args, std::string &err ) {
+    const glm::ivec3 a = agent_block_pos( state, { { "x", args.value( "x1", 0.0 ) }, { "y", args.value( "y1", 0.0 ) }, { "z", args.value( "z1", 0.0 ) } },
+                                          args.value( "relative", false ) );
+    const glm::ivec3 b = agent_block_pos( state, { { "x", args.value( "x2", 0.0 ) }, { "y", args.value( "y2", 0.0 ) }, { "z", args.value( "z2", 0.0 ) } },
+                                          args.value( "relative", false ) );
+    const glm::ivec3 lo = glm::min( a, b ), hi = glm::max( a, b );
+    const glm::ivec3 size = hi - lo + glm::ivec3( 1 );
+    const long long cells_total = static_cast<long long>( size.x ) * size.y * size.z;
+    if ( cells_total <= 0 ) {
+        err = "empty box";
+        return json( );
+    }
+    if ( cells_total > 32768 ) {
+        err = "box exceeds 32768 cells";
+        return json( );
+    }
+    const long long chunks = NaturalTerrain::chunks_spanned( lo, hi );
+    if ( chunks > 8 ) {
+        char buf[ 96 ];
+        snprintf( buf, sizeof( buf ), "box spans %lld chunks (max 8); query a smaller box", chunks );
+        err = buf;
+        return json( );
+    }
+    const bool changed_only = args.value( "changed_only", false );
+    NaturalTerrain natural;
+    std::vector<std::string> palette;
+    std::unordered_map<BlockID, int> palette_idx;
+    json entries = json::array( );
+    long long unloaded = 0, changed = 0;
+    for ( int x = lo.x; x <= hi.x; x++ ) {
+        for ( int y = lo.y; y <= hi.y; y++ ) {
+            for ( int z = lo.z; z <= hi.z; z++ ) {
+                const glm::ivec3 pos( x, y, z );
+                const BlockState live = state.world.get_loaded_block( pos );
+                const bool is_unloaded = cell_unloaded( live );
+                unloaded += is_unloaded ? 1 : 0;
+                if ( changed_only && is_unloaded ) {
+                    continue;
+                }
+                const BlockState nat = natural.get_block( pos );
+                if ( changed_only ) {
+                    if ( state_equal( live, nat ) ) {
+                        continue;
+                    }
+                } else {
+                    if ( !is_unloaded && !state_equal( live, nat ) ) {
+                        changed++;
+                    }
+                    if ( nat.id == AIR ) {
+                        continue;
+                    }
+                }
+                auto it = palette_idx.find( nat.id );
+                if ( it == palette_idx.end( ) ) {
+                    const char *name = block_definition_get_name( nat.id );
+                    it = palette_idx.emplace( nat.id, static_cast<int>( palette.size( ) ) ).first;
+                    palette.push_back( name != nullptr ? name : "?" );
+                }
+                entries.push_back( { x, dim_display_block_y( y ), z, it->second, nat.rotation } );
+            }
+        }
+    }
+    if ( changed_only ) {
+        changed = static_cast<long long>( entries.size( ) );
+    }
+    return json{ { "palette", palette }, { "blocks", entries }, { "unloaded", unloaded }, { "changed", changed } };
 }
 
 static json tool_get_heights( RepGameState &state, const json &args, std::string &err ) {
@@ -735,6 +807,13 @@ bool mcp::call_tool( RepGameState &state, const std::string &tool, const std::st
     }
     if ( tool == "get_blocks" ) {
         const json r = tool_get_blocks( state, args, err );
+        if ( err.empty( ) ) {
+            result_json = r.dump( );
+        }
+        return true;
+    }
+    if ( tool == "get_natural_blocks" ) {
+        const json r = tool_get_natural_blocks( state, args, err );
         if ( err.empty( ) ) {
             result_json = r.dump( );
         }

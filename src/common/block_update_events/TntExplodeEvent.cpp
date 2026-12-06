@@ -9,9 +9,7 @@
 #include "common/multiplayer.hpp"
 #include "common/net_entities.hpp"
 #include "common/block_definitions.hpp"
-#include "common/map_gen.hpp"
-#include "common/structure_gen.hpp"
-#include "common/chunk.hpp"
+#include "common/natural_terrain.hpp"
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
 #include "common/block_update_events/schedule.hpp"
 #include "common/constants_sim.hpp"
@@ -120,9 +118,10 @@ void TntExplodeEvent::performAction( RepGameState &repGameState ) {
 
     // Inverse TNT: restore every loaded block in the blast sphere to the
     // full natural world (terrain + structures: trees, decorations, features,
-    // crystals) as the CPU generator would produce it — no HIP/CUDA. Fresh
-    // chunks are generated on the CPU for the blast area (MapGen::load_block_c
-    // + StructureGen::place, the same pipeline chunk loading uses), then each
+    // crystals) as the CPU generator would produce it — no HIP/CUDA.
+    // NaturalTerrain lazily regenerates each touched chunk on the CPU
+    // (MapGen::load_block_c + StructureGen::place, the same pipeline chunk
+    // loading uses; the flat/block-world layout in flat worlds), then each
     // cell in the sphere is read from its owning chunk's interior. Structure
     // gen is deterministic and chunk-independent, so a chunk's interior holds
     // every structure part that belongs in it, including canopies from trees
@@ -134,41 +133,7 @@ void TntExplodeEvent::performAction( RepGameState &repGameState ) {
     // are left alone to avoid needless remesh/light churn.
     if ( this->inverse ) {
         // The blast sphere spans at most 2 chunks per axis (radius 4 << 62).
-        // Generate each touched chunk once, then read blocks from it.
-        const glm::ivec3 min_pos = this->block_pos - TNT_BLAST_RADIUS;
-        const glm::ivec3 max_pos = this->block_pos + TNT_BLAST_RADIUS;
-        const glm::ivec3 min_chunk = glm::floor( glm::vec3( min_pos ) / CHUNK_SIZE_F );
-        const glm::ivec3 max_chunk = glm::floor( glm::vec3( max_pos ) / CHUNK_SIZE_F );
-
-        struct GenChunk {
-            glm::ivec3 pos;
-            Chunk *chunk;
-        };
-        std::vector<GenChunk> gen_chunks;
-        auto find_gen_chunk = [ &gen_chunks ]( const glm::ivec3 &cpos ) -> Chunk * {
-            for ( const GenChunk &gc : gen_chunks ) {
-                if ( gc.pos == cpos ) {
-                    return gc.chunk;
-                }
-            }
-            return nullptr;
-        };
-
-        for ( int cx = min_chunk.x; cx <= max_chunk.x; cx++ ) {
-            for ( int cy = min_chunk.y; cy <= max_chunk.y; cy++ ) {
-                for ( int cz = min_chunk.z; cz <= max_chunk.z; cz++ ) {
-                    Chunk *chunk = new Chunk( );
-                    chunk->chunk_pos = glm::ivec3( cx, cy, cz );
-                    chunk->cells = chunk_alloc_cells( );
-                    chunk->extras = nullptr;
-                    chunk->light.air_mask = nullptr;
-                    chunk->light.shade_mask = nullptr;
-                    MapGen::load_block_c( chunk );
-                    StructureGen::place( *chunk );
-                    gen_chunks.push_back( { chunk->chunk_pos, chunk } );
-                }
-            }
-        }
+        NaturalTerrain natural;
 
         std::vector<glm::ivec3> chained_tnt;
         std::vector<bool> chained_inverse;
@@ -191,13 +156,7 @@ void TntExplodeEvent::performAction( RepGameState &repGameState ) {
                         chained_tnt.push_back( pos );
                         chained_inverse.push_back( cur_block->is_inverse_tnt );
                     }
-                    const glm::ivec3 cpos = glm::floor( glm::vec3( pos ) / CHUNK_SIZE_F );
-                    Chunk *gc = find_gen_chunk( cpos );
-                    if ( gc == nullptr ) {
-                        continue; // shouldn't happen — sphere is covered above
-                    }
-                    const glm::ivec3 local = pos - cpos * CHUNK_SIZE_I;
-                    const BlockState gen_state = gc->get_block( local );
+                    const BlockState gen_state = natural.get_block( pos );
                     if ( BlockStates_equal( state, gen_state ) ) {
                         continue; // already natural
                     }
@@ -217,11 +176,6 @@ void TntExplodeEvent::performAction( RepGameState &repGameState ) {
                     queue_neighbor_block_updates( repGameState, pos );
                 }
             }
-        }
-
-        for ( const GenChunk &gc : gen_chunks ) {
-            gc.chunk->free_generated_buffers( );
-            delete gc.chunk;
         }
 
         launch_chained_tnt( repGameState, center, chained_tnt, chained_inverse );

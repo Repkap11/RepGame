@@ -253,6 +253,12 @@ static std::string describe_call( const std::string &tool, const json &args ) {
         snprintf( buf, sizeof( buf ), "reading blocks %dx%dx%d", w, h, d );
         return buf;
     }
+    if ( tool == "get_natural_blocks" ) {
+        int w, h, d;
+        box_dims( args, w, h, d );
+        snprintf( buf, sizeof( buf ), "reading natural terrain %dx%dx%d", w, h, d );
+        return buf;
+    }
     if ( tool == "get_heights" ) {
         int w = abs( args.value( "x2", 0 ) - args.value( "x1", 0 ) ) + 1;
         int d = abs( args.value( "z2", 0 ) - args.value( "z1", 0 ) ) + 1;
