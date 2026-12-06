@@ -122,7 +122,7 @@ inline void set_block_icon( UIOverlayInstance &inst, const Block *block, int box
             inst.id_isos[ face ] = block->textures[ FACE_BOTTOM ];
         } else if ( block->is_cauldron ) {
             unsigned short faces[ NUM_FACES_IN_CUBE ];
-            cauldron_box_faces( block, box_index, faces );
+            cauldron_box_faces( block, cauldron_icon_model_box( block->id, box_index ), faces );
             inst.id_isos[ face ] = faces[ inventory_isometric_face[ face ] ];
         } else {
             // Like grass. block_icon_face maps the drawn face back to the

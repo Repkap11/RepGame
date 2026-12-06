@@ -1160,8 +1160,14 @@ int block_icon_boxes( const Block *block, BlockBox out[ ICON_MAX_BOXES ] ) {
         return anvil_boxes( out );
     }
     if ( block->is_cauldron ) {
-        // The hollow vessel model — the empty cauldron is the inventory item.
-        return cauldron_boxes( block->id, out );
+        // The hollow vessel model — the empty cauldron is the inventory item —
+        // reordered far-to-near (cauldron_icon_model_box).
+        BlockBox model[ CAULDRON_MAX_BOXES ];
+        const int n = cauldron_boxes( block->id, model );
+        for ( int i = 0; i < n; i++ ) {
+            out[ i ] = model[ cauldron_icon_model_box( block->id, i ) ];
+        }
+        return n;
     }
     if ( block->is_scaffolding ) {
         // Plate + legs — the item is the bare frame; the bottom lattice

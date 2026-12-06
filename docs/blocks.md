@@ -356,9 +356,9 @@ wall boxes use position-based texture sampling to reassemble the full-width
 `cauldron_side`/rim tiles across the split geometry (`BLOCK_COORDS_WORLD_TEXOFFSET`
 makes the shader's lateral texture offsets world-axis aligned for this model);
 inward wall faces and the inner floor use `cauldron_inner`, while the fluid
-plate uses `cauldron_water` or `lava_still`. The first five boxes drive ray picking,
-the mouse-selection outline and collision, so the interior is hollow and a
-downward centre ray lands on the inner floor. Filled variants are
+plate uses `cauldron_water` or `lava_still`. The first five boxes drive ray picking
+and collision, so the interior is hollow and a downward centre ray lands on
+the inner floor; the mouse-selection outline is a plain full cube. Filled variants are
 non-creative blocks whose item form is the empty `CAULDRON`
 (`block_item_id`); one bucket fills or drains the whole vessel, with no
 partial-fill levels. The blocks use the Opaque pass — the opaque vessel

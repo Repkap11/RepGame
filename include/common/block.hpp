@@ -740,6 +740,15 @@ int cauldron_boxes( BlockID id, BlockBox out[ CAULDRON_MAX_BOXES ] );
 static inline int cauldron_collision_boxes( BlockBox out[ CAULDRON_COLLISION_BOXES ] ) {
     return cauldron_boxes( CAULDRON, out );
 }
+// Icon draw order for the cauldron boxes. Icons have no depth test and draw
+// in box order, so the far (back/west) walls go first and the near
+// (east/front) walls last — otherwise the back wall's inner face overdraws
+// the east wall's outer face. Maps icon box index -> cauldron_boxes index.
+static inline int cauldron_icon_model_box( BlockID id, int icon_index ) {
+    static const int empty_order[ CAULDRON_COLLISION_BOXES ] = { 3, 1, 0, 2, 4 };
+    static const int filled_order[ CAULDRON_MAX_BOXES ] = { 3, 1, 0, 5, 2, 4 };
+    return ( id == WATER_CAULDRON || id == LAVA_CAULDRON ) ? filled_order[ icon_index ] : empty_order[ icon_index ];
+}
 // Per-box faces for the cauldron model. `face` starts from the def's ordinary
 // side/top/bottom textures; interior vertical faces and the inner floor use
 // cauldron_inner, and a filled cauldron's box 5 uses the fluid's still tile.
@@ -874,7 +883,7 @@ static inline void block_icon_box_faces( const Block *block, int box_index, unsi
         face[ FACE_TOP ] = block->textures[ FACE_BOTTOM ];
     }
     if ( block->is_cauldron ) {
-        cauldron_box_faces( block, box_index, face );
+        cauldron_box_faces( block, cauldron_icon_model_box( block->id, box_index ), face );
     }
 }
 // The model-space boxes a block's item icon draws: stairs their
