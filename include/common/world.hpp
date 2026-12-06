@@ -108,6 +108,10 @@ class World {
     Shader mob_shader;
     Shader heart_shader;
     Shader item_sprite_shader;
+    // FLUID_MEDIUM_* screen wash for the last World::draw (fully submerged
+    // eye only). The in-hand item draws after the framebuffer composite, so
+    // it applies this wash in-shader on every quality tier.
+    int screen_wash_medium = 0;
 
     int can_fixup_chunk( const Chunk &chunk, const glm::ivec3 &offset ) const;
     void fixup_chunk( const Chunk &chunk, const glm::ivec3 &offset, const glm::ivec3 &pos, const BlockState &blockState );

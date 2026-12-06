@@ -188,7 +188,8 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
     // LOW renders forward, so the object/chunk shaders apply it in-shader
     // instead. Same uniform name on purpose: only one of the two is ever
     // active for a given draw.
-    const int underwater_wash = ( headInFluid && !useFrameBuffer && block_water_tint_type == TINT_UNDER_WATER_OBJECT_ALWAYS ) ? fluid_medium : FLUID_MEDIUM_NONE;
+    this->screen_wash_medium = ( headInFluid && block_water_tint_type == TINT_UNDER_WATER_OBJECT_ALWAYS ) ? fluid_medium : FLUID_MEDIUM_NONE;
+    const int underwater_wash = useFrameBuffer ? FLUID_MEDIUM_NONE : this->screen_wash_medium;
     // Opaque fog stores the fog factor in a dedicated fog texture (attachment 2)
     // for post-process sky blending. Works in all framebuffer modes since the
     // fog texture is separate from the reflection texture. Underwater it blends

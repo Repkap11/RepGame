@@ -610,6 +610,7 @@ void RepGame::draw_ui_pass( const glm::dvec3 &render_pos, float daylight, bool d
             sprite_shader.set_uniform1i_texture( "u_Texture", globalGameState.blocksTexture );
             sprite_shader.set_uniform1f( "u_ReflectionHeight", 0 );
             sprite_shader.set_uniform1i( "u_TintUnderWater", 0 );
+            sprite_shader.set_uniform1i( "u_Underwater", globalGameState.world.screen_wash_medium );
             sprite_shader.set_uniform1f( "u_ExtraAlpha", 1.0f );
             sprite_shader.set_uniform_mat4f( "u_MVP", globalGameState.screen.proj * held_pose );
             sprite_shader.set_uniform1i( "u_IsSky", 0 );
@@ -621,6 +622,7 @@ void RepGame::draw_ui_pass( const glm::dvec3 &render_pos, float daylight, bool d
             cube_shader.set_uniform1i_texture( "u_Texture", globalGameState.blocksTexture );
             cube_shader.set_uniform1f( "u_ReflectionHeight", 0 );
             cube_shader.set_uniform1i( "u_TintUnderWater", 0 );
+            cube_shader.set_uniform1i( "u_Underwater", globalGameState.world.screen_wash_medium );
             cube_shader.set_uniform1f( "u_ExtraAlpha", 1.0f );
             cube_shader.set_uniform_mat4f( "u_MVP", globalGameState.screen.proj * cube_pose );
             cube_shader.set_uniform1i( "u_IsSky", 0 );
