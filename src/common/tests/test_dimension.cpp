@@ -406,6 +406,52 @@ int test_dimension( ) {
         check_bool( "chorus grows on outer islands", chorus > 20 );
     }
 
+    // ---- Chorus plants keep their 7x7 cell footprint: column 6 (floor-mod
+    // 7 of x or z) never holds chorus; branches exist (a stalk with a
+    // horizontal stalk neighbour); flowers always cap a stalk. ----
+    {
+        auto block_at = []( int x, int ly, int z ) {
+            return MapGen::gen_block_id( x, DIM_BY_MIN_E + ly, z );
+        };
+        int stalks = 0, branched = 0, flowers = 0, bad_cell6 = 0, bad_flower = 0;
+        for ( int x = -4000; x < 4000 && stalks < 200; x += 3 ) {
+            for ( int z = -4000; z < 4000 && stalks < 200; z += 3 ) {
+                if ( x * x + z * z <= MGE_GAP_R * MGE_GAP_R ) {
+                    continue;
+                }
+                const int lx = ( ( x % 7 ) + 7 ) % 7, lz = ( ( z % 7 ) + 7 ) % 7;
+                for ( int ly = 1950; ly <= 2120; ly += 2 ) {
+                    const BlockID b = block_at( x, ly, z );
+                    if ( b != CHORUS_PLANT && b != CHORUS_FLOWER ) {
+                        continue;
+                    }
+                    // First chorus cell in the column — walk the whole plant
+                    // (<= 16 tall) checking every cell it grows.
+                    stalks += b == CHORUS_PLANT;
+                    for ( int ay = ly; ay <= ly + 16; ay++ ) {
+                        const BlockID c = block_at( x, ay, z );
+                        if ( c != CHORUS_PLANT && c != CHORUS_FLOWER ) {
+                            continue;
+                        }
+                        bad_cell6 += lx == 6 || lz == 6;
+                        if ( c == CHORUS_PLANT ) {
+                            branched += block_at( x + 1, ay, z ) == CHORUS_PLANT || block_at( x - 1, ay, z ) == CHORUS_PLANT ||
+                                        block_at( x, ay, z + 1 ) == CHORUS_PLANT || block_at( x, ay, z - 1 ) == CHORUS_PLANT;
+                        } else {
+                            flowers++;
+                            bad_flower += block_at( x, ay - 1, z ) != CHORUS_PLANT;
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        check_bool( "chorus stalks found for spacing check", stalks > 20 );
+        check_bool( "chorus keeps inside its 7x7 cell", bad_cell6 == 0 );
+        check_bool( "chorus plants grow branches", branched > 0 );
+        check_bool( "chorus flowers cap a stalk", flowers > 0 && bad_flower == 0 );
+    }
+
     // ---- End portal ring on a hand-built frame + the fountain pool's
     // survive rule. ----
     {

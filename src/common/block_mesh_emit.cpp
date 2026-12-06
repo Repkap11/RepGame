@@ -48,6 +48,12 @@ static int emit_shape_boxes( const BlockEmitParams &p, BlockBox boxes[ FENCE_GAT
         const unsigned mask = bars_connection_mask( [ & ]( int dx, int dy, int dz ) { return p.nb.at( dx, dy, dz ); } );
         return bars_boxes( mask, boxes );
     }
+    if ( block->is_chorus_plant ) {
+        // The 6-direction gather — the halo covers y±1 like the
+        // rail/below reads.
+        const unsigned mask = chorus_connection_mask( [ & ]( int dx, int dy, int dz ) { return p.nb.at( dx, dy, dz ); } );
+        return chorus_boxes( mask, boxes );
+    }
     if ( block->is_fence_gate ) {
         return fence_gate_boxes( ( blockState.rotation & BLOCK_ROTATE_GATE_OPEN ) != 0, boxes );
     }
@@ -140,7 +146,7 @@ static int emit_shape_boxes( const BlockEmitParams &p, BlockBox boxes[ FENCE_GAT
 }
 
 bool block_emit_needs_neighbors( const Block *block ) {
-    return block->is_fence || block->is_wall || block->is_bars || block->is_stairs || block->is_rail || block->is_redstone_dust || block->spine_shell ||
+    return block->is_fence || block->is_wall || block->is_bars || block->is_chorus_plant || block->is_stairs || block->is_rail || block->is_redstone_dust || block->spine_shell ||
            block->is_lantern || block->is_lightning_rod || block->is_end_rod || block->is_dragon_egg || block->is_scaffolding || block->is_lever || block->is_anvil;
 }
 

@@ -298,6 +298,60 @@ static bool scaffolding_supported( World &world, const glm::ivec3 &start ) {
     return false;
 }
 
+// Chorus survival: the cell below grounds the plant when it is CHORUS_PLANT
+// (a stalk or arm cell stacked on the plant) or a colliding block that
+// isn't a flower cap (CHORUS_FLOWER/CHORUS_2 collide but can't carry a
+// plant). Unloaded cells (LAST_BLOCK_ID) never support.
+static bool chorus_grounded_at( World &world, const glm::ivec3 &pos ) {
+    const BlockState below = world.get_loaded_block( pos + glm::ivec3( 0, -1, 0 ) );
+    if ( below.id == LAST_BLOCK_ID ) {
+        return false;
+    }
+    if ( below.id == CHORUS_PLANT ) {
+        return true;
+    }
+    return below.id != CHORUS_FLOWER && below.id != CHORUS_2 && block_definition_get_definition( below.id )->collides_with_player;
+}
+
+// A chorus cell survives when grounded directly (chorus_grounded_at);
+// CHORUS_PLANT cells additionally survive when a horizontally-connected
+// chain of CHORUS_PLANT cells at most 2 cells long reaches a grounded
+// plant cell — that keeps both cells of a generated branch arm alive,
+// while breaking the trunk still cascades out through the arm.
+static bool chorus_supported( World &world, const glm::ivec3 &block_pos, const BlockState &block_state ) {
+    if ( chorus_grounded_at( world, block_pos ) ) {
+        return true;
+    }
+    if ( block_state.id != CHORUS_PLANT ) {
+        return false;
+    }
+    static const glm::ivec3 horiz_dirs[ 4 ] = {
+        glm::ivec3( 1, 0, 0 ),  //
+        glm::ivec3( -1, 0, 0 ), //
+        glm::ivec3( 0, 0, 1 ),  //
+        glm::ivec3( 0, 0, -1 ), //
+    };
+    for ( const glm::ivec3 &d1 : horiz_dirs ) {
+        const glm::ivec3 next = block_pos + d1;
+        if ( world.get_loaded_block( next ).id != CHORUS_PLANT ) {
+            continue;
+        }
+        if ( chorus_grounded_at( world, next ) ) {
+            return true;
+        }
+        for ( const glm::ivec3 &d2 : horiz_dirs ) {
+            const glm::ivec3 end = next + d2;
+            if ( end == block_pos || world.get_loaded_block( end ).id != CHORUS_PLANT ) {
+                continue;
+            }
+            if ( chorus_grounded_at( world, end ) ) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 // Returns false if a block with the given state couldn't survive at block_pos
 // (no required solid face/attachment). Used to reject invalid placements and
 // to break blocks whose support was removed.
@@ -398,6 +452,9 @@ bool block_can_survive_at( World &world, const glm::ivec3 &block_pos, const Bloc
     }
     if ( block->is_scaffolding ) {
         return scaffolding_supported( world, block_pos );
+    }
+    if ( block_state.id == CHORUS_PLANT || block_state.id == CHORUS_FLOWER || block_state.id == CHORUS_2 ) {
+        return chorus_supported( world, block_pos, block_state );
     }
     return block_supports_present( world, block_pos, block_state );
 }

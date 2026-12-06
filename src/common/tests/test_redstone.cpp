@@ -1415,7 +1415,7 @@ int test_piston_entities( ) {
         for ( int i = 0; i < 27; i++ ) {
             nb.cells[ i ] = BLOCK_STATE_AIR;
         }
-        glm::dvec3 mins[ FENCE_MAX_BOXES ], maxs[ FENCE_MAX_BOXES ];
+        glm::dvec3 mins[ CHORUS_MAX_BOXES ], maxs[ CHORUS_MAX_BOXES ];
         const BlockState bottom_slab = { OAK_SLAB, 0, 0, OAK_SLAB, 0 };
         nb.at( 0, 0, 0 ) = bottom_slab;
         const glm::dvec3 origin( 1.25, 2.5, 3.75 );

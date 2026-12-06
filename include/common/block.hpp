@@ -563,6 +563,67 @@ int bars_boxes( unsigned mask, BlockBox out[ FENCE_MAX_BOXES ] );
 // order fence_icon_boxes uses. Returns 3 boxes.
 int bars_icon_boxes( BlockBox out[ ICON_MAX_BOXES ] );
 
+// ---- Chorus plants -------------------------------------------------------------
+// CHORUS_PLANT draws Minecraft's connected-stem model — a centered 8px
+// core cube plus an 8x8-cross-section arm reaching each connected
+// neighbour (MC's chorus_plant multipart): CHORUS_PLANT cells connect on
+// all six axes, CHORUS_FLOWER/CHORUS_2 only upward (a flower caps a
+// column, it never joins sideways), and any full-face block below.
+// Core + six arms bounds the model at CHORUS_MAX_BOXES.
+#define CHORUS_CONNECT_POS_X 1u
+#define CHORUS_CONNECT_NEG_X 2u
+#define CHORUS_CONNECT_POS_Z 4u
+#define CHORUS_CONNECT_NEG_Z 8u
+#define CHORUS_CONNECT_UP 16u
+#define CHORUS_CONNECT_DOWN 32u
+#define CHORUS_MAX_BOXES 7
+
+// The chorus connection mask: the six CHORUS_CONNECT_* bits.
+// `neighbor_at(dx,dy,dz)` returns the cell's BlockState; unloaded cells
+// report id >= LAST_BLOCK_ID (they never connect). Shared by the mesher
+// (halo cells), collision, raycast and the selection outline so a neighbor
+// change re-shapes every consumer at once.
+template <typename F>
+static inline unsigned chorus_connection_mask( F neighbor_at ) {
+    unsigned mask = 0;
+    static const int horiz_dir[ 4 ][ 3 ] = { // dx, dz, connect bit
+        { 1, 0, CHORUS_CONNECT_POS_X },
+        { -1, 0, CHORUS_CONNECT_NEG_X },
+        { 0, 1, CHORUS_CONNECT_POS_Z },
+        { 0, -1, CHORUS_CONNECT_NEG_Z },
+    };
+    for ( int d = 0; d < 4; d++ ) {
+        if ( neighbor_at( horiz_dir[ d ][ 0 ], 0, horiz_dir[ d ][ 1 ] ).id == CHORUS_PLANT ) {
+            mask |= horiz_dir[ d ][ 2 ];
+        }
+    }
+    const BlockState above = neighbor_at( 0, 1, 0 );
+    if ( above.id == CHORUS_PLANT || above.id == CHORUS_FLOWER || above.id == CHORUS_2 ) {
+        mask |= CHORUS_CONNECT_UP;
+    }
+    const BlockState below = neighbor_at( 0, -1, 0 );
+    if ( below.id < LAST_BLOCK_ID ) {
+        const Block *nb = block_definition_get_definition( below.id );
+        if ( below.id == CHORUS_PLANT || bars_full_face_neighbor( nb ) ) {
+            mask |= CHORUS_CONNECT_DOWN;
+        }
+    }
+    return mask;
+}
+
+// Fill `out` with the stem's boxes: box 0 is the core cube (offset 4,4,4
+// scale 8,8,8, every face drawn — its faces cap the arm seams), then one
+// 4-long arm per connected direction from the core face to the cell edge
+// (+x: offset 12,4,4 scale 4,8,8; up: offset 4,12,4 scale 8,4,8; and so
+// on). Each arm skips BOTH end faces: the core-facing end sits coplanar
+// with the core's face, the outer end always abuts a matching neighbour
+// arm or a full face. Render, pick and collision share these boxes.
+// Returns the box count (<= CHORUS_MAX_BOXES).
+int chorus_boxes( unsigned mask, BlockBox out[ CHORUS_MAX_BOXES ] );
+// Icon/pickup shape: a vertical stem segment — chorus_boxes(UP|DOWN)
+// reordered for painter's order (down arm, core, up arm). Returns 3 boxes.
+int chorus_icon_boxes( BlockBox out[ ICON_MAX_BOXES ] );
+
 // ---- Stairs -----------------------------------------------------------------
 // Stairs store the facing in rotation bits 0-1 — the yaw index doubles as the
 // world direction index (0=-z, 1=+x, 2=+z, 3=-x, matching getPlacedRotation's

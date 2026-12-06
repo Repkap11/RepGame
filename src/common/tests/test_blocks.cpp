@@ -628,6 +628,174 @@ int test_bars( ) {
     return failures;
 }
 
+// Chorus plants: the connected-stem model — an 8px core cube plus an
+// 8x8-cross-section arm per connected side (chorus_boxes/
+// chorus_connection_mask), both arm end faces skipped, connection rules,
+// the generated defs, and the survival rules in block_can_survive_at.
+int test_chorus( ) {
+    if ( block_definitions == nullptr ) {
+        block_definitions_initilize_definitions( nullptr );
+    }
+    int failures = 0;
+    auto check_bool = [ & ]( const char *name, bool cond ) {
+        pr_test( "  %-55s %s", name, cond ? "PASS" : "FAIL" );
+        if ( !cond ) {
+            failures++;
+        }
+    };
+
+    // --- chorus_boxes ------------------------------------------------------
+    BlockBox boxes[ CHORUS_MAX_BOXES ];
+    check_bool( "chorus: no connections gives just the core",
+                chorus_boxes( 0, boxes ) == 1 &&                                                            //
+                    boxes[ 0 ].offset[ 0 ] == 4 && boxes[ 0 ].offset[ 1 ] == 4 && boxes[ 0 ].offset[ 2 ] == 4 && //
+                    boxes[ 0 ].scale[ 0 ] == 8 && boxes[ 0 ].scale[ 1 ] == 8 && boxes[ 0 ].scale[ 2 ] == 8 &&    //
+                    boxes[ 0 ].skip_faces == 0 );
+    check_bool( "chorus: +x arm from core face to cell edge",
+                chorus_boxes( CHORUS_CONNECT_POS_X, boxes ) == 2 &&                    //
+                    boxes[ 1 ].offset[ 0 ] == 12 && boxes[ 1 ].scale[ 0 ] == 4 &&     //
+                    boxes[ 1 ].offset[ 1 ] == 4 && boxes[ 1 ].scale[ 1 ] == 8 &&      //
+                    boxes[ 1 ].offset[ 2 ] == 4 && boxes[ 1 ].scale[ 2 ] == 8 &&      //
+                    boxes[ 1 ].skip_faces == ( ( 1u << FACE_LEFT ) | ( 1u << FACE_RIGHT ) ) );
+    check_bool( "chorus: -x arm skips both x faces",
+                chorus_boxes( CHORUS_CONNECT_NEG_X, boxes ) == 2 && boxes[ 1 ].offset[ 0 ] == 0 &&
+                    boxes[ 1 ].skip_faces == ( ( 1u << FACE_LEFT ) | ( 1u << FACE_RIGHT ) ) );
+    check_bool( "chorus: +z arm skips both z faces",
+                chorus_boxes( CHORUS_CONNECT_POS_Z, boxes ) == 2 && boxes[ 1 ].offset[ 2 ] == 12 &&
+                    boxes[ 1 ].skip_faces == ( ( 1u << FACE_FRONT ) | ( 1u << FACE_BACK ) ) );
+    check_bool( "chorus: up arm rises to the cell top",
+                chorus_boxes( CHORUS_CONNECT_UP, boxes ) == 2 &&                       //
+                    boxes[ 1 ].offset[ 1 ] == 12 && boxes[ 1 ].scale[ 1 ] == 4 &&     //
+                    boxes[ 1 ].skip_faces == ( ( 1u << FACE_TOP ) | ( 1u << FACE_BOTTOM ) ) );
+    check_bool( "chorus: down arm reaches the cell floor",
+                chorus_boxes( CHORUS_CONNECT_DOWN, boxes ) == 2 && boxes[ 1 ].offset[ 1 ] == 0 &&
+                    boxes[ 1 ].skip_faces == ( ( 1u << FACE_TOP ) | ( 1u << FACE_BOTTOM ) ) );
+    check_bool( "chorus: all six sides give 7 boxes", chorus_boxes( 0x3F, boxes ) == CHORUS_MAX_BOXES );
+    auto boxes_in_bounds = [ & ]( unsigned mask ) {
+        const int n = chorus_boxes( mask, boxes );
+        for ( int i = 0; i < n; i++ ) {
+            for ( int a = 0; a < 3; a++ ) {
+                if ( boxes[ i ].offset[ a ] < 0 || boxes[ i ].scale[ a ] <= 0 || boxes[ i ].offset[ a ] + boxes[ i ].scale[ a ] > 16 ) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    bool all_ok = true;
+    for ( unsigned mask = 0; mask < 64; mask++ ) {
+        all_ok &= chorus_boxes( mask, boxes ) <= CHORUS_MAX_BOXES && boxes_in_bounds( mask );
+    }
+    check_bool( "chorus: every mask in bounds, <= CHORUS_MAX_BOXES", all_ok );
+
+    // --- chorus_connection_mask on a fake neighbour field ------------------
+    {
+        // field[x+2][y+2][z+2] ids around the centre cell.
+        BlockID field[ 5 ][ 5 ][ 5 ] = {};
+        for ( int x = 0; x < 5; x++ ) {
+            for ( int y = 0; y < 5; y++ ) {
+                for ( int z = 0; z < 5; z++ ) {
+                    field[ x ][ y ][ z ] = AIR;
+                }
+            }
+        }
+        auto mask_of = [ & ]( ) {
+            return chorus_connection_mask( [ & ]( int dx, int dy, int dz ) {
+                BlockState s = BLOCK_STATE_AIR;
+                s.id = field[ dx + 2 ][ dy + 2 ][ dz + 2 ];
+                return s;
+            } );
+        };
+        check_bool( "mask: lone stem has no connections", mask_of( ) == 0 );
+        field[ 3 ][ 2 ][ 2 ] = CHORUS_PLANT;
+        check_bool( "mask: plant sideways connects", ( mask_of( ) & CHORUS_CONNECT_POS_X ) != 0 );
+        field[ 3 ][ 2 ][ 2 ] = CHORUS_FLOWER;
+        check_bool( "mask: flower sideways does not connect", ( mask_of( ) & CHORUS_CONNECT_POS_X ) == 0 );
+        field[ 3 ][ 2 ][ 2 ] = AIR;
+        field[ 2 ][ 3 ][ 2 ] = CHORUS_FLOWER;
+        check_bool( "mask: flower above connects", ( mask_of( ) & CHORUS_CONNECT_UP ) != 0 );
+        field[ 2 ][ 3 ][ 2 ] = CHORUS_2;
+        check_bool( "mask: dead flower above connects too", ( mask_of( ) & CHORUS_CONNECT_UP ) != 0 );
+        field[ 2 ][ 3 ][ 2 ] = AIR;
+        field[ 2 ][ 1 ][ 2 ] = END_STONE;
+        check_bool( "mask: end stone below connects", ( mask_of( ) & CHORUS_CONNECT_DOWN ) != 0 );
+        field[ 2 ][ 1 ][ 2 ] = CHORUS_FLOWER;
+        check_bool( "mask: flower below connects as a full face", ( mask_of( ) & CHORUS_CONNECT_DOWN ) != 0 );
+        field[ 2 ][ 1 ][ 2 ] = CHORUS_PLANT;
+        check_bool( "mask: plant below connects", ( mask_of( ) & CHORUS_CONNECT_DOWN ) != 0 );
+    }
+
+    // --- generated defs -----------------------------------------------------
+    const Block *plant = block_definition_get_definition( CHORUS_PLANT );
+    const Block *flower = block_definition_get_definition( CHORUS_FLOWER );
+    const Block *dead = block_definition_get_definition( CHORUS_2 );
+    check_bool( "def: CHORUS_PLANT is_chorus_plant + non-full core",
+                plant->is_chorus_plant && plant->is_seethrough && !plant->casts_shadow &&       //
+                    plant->collides_with_player && plant->non_full_size && plant->is_pickable && //
+                    plant->icon_is_isometric && plant->hardness == 0.4f );
+    check_bool( "def: flowers are plain opaque cubes",
+                !flower->is_chorus_plant && !dead->is_chorus_plant &&       //
+                    !flower->is_seethrough && !dead->is_seethrough &&      //
+                    !flower->non_full_size && !dead->non_full_size &&      //
+                    flower->collides_with_player && dead->collides_with_player );
+    check_bool( "icon: stem is the vertical segment",
+                block_icon_boxes( plant, boxes ) == 3 &&                       //
+                    boxes[ 0 ].offset[ 1 ] == 0 && boxes[ 1 ].offset[ 1 ] == 4 && //
+                    boxes[ 2 ].offset[ 1 ] == 12 );
+
+    // --- world: survival rules ----------------------------------------------
+    {
+        RepGameState &gs = *new RepGameState( );
+        gs.tick_number = 0;
+        gs.camera.pos = glm::dvec3( 0, 0, 0 );
+        test_setup_world( gs.world );
+        World &world = gs.world;
+        const BlockState end_stone = { END_STONE, 0, 0, END_STONE, 0 };
+        const BlockState stem = { CHORUS_PLANT, 0, 0, CHORUS_PLANT, 0 };
+        const BlockState cap = { CHORUS_FLOWER, 0, 0, CHORUS_FLOWER, 0 };
+        const glm::ivec3 base( 10, 11, 10 );
+
+        // A trunk stalk on end stone survives; the flower cap on top of the
+        // stalk survives; a stalk on air fails.
+        world.set_loaded_block( base + glm::ivec3( 0, -1, 0 ), end_stone );
+        check_bool( "survive: trunk on end stone", block_can_survive_at( world, base, stem ) );
+        world.set_loaded_block( base, stem );
+        check_bool( "survive: flower caps a stalk", block_can_survive_at( world, base + glm::ivec3( 0, 1, 0 ), cap ) );
+        check_bool( "survive: stacked stalk", block_can_survive_at( world, base + glm::ivec3( 0, 1, 0 ), stem ) );
+        world.set_loaded_block( base + glm::ivec3( 0, -1, 0 ), BLOCK_STATE_AIR );
+        check_bool( "survive: stalk on air fails", !block_can_survive_at( world, base, stem ) );
+        world.set_loaded_block( base + glm::ivec3( 0, -1, 0 ), end_stone );
+
+        // A flower can't carry a plant: a stalk on a flower fails.
+        world.set_loaded_block( base + glm::ivec3( 0, 2, 0 ), cap );
+        check_bool( "survive: stalk on a flower fails", !block_can_survive_at( world, base + glm::ivec3( 0, 3, 0 ), stem ) );
+        world.set_loaded_block( base + glm::ivec3( 0, 2, 0 ), BLOCK_STATE_AIR );
+
+        // The 2-cell arm: both cells survive through the chain to the
+        // grounded trunk; cutting the trunk cell below the arm's far cell
+        // leaves the chain intact, cutting the trunk itself drops the arm.
+        const glm::ivec3 trunk = base + glm::ivec3( 0, 1, 0 );
+        world.set_loaded_block( trunk, stem );
+        const glm::ivec3 arm1 = trunk + glm::ivec3( 1, 0, 0 );
+        const glm::ivec3 arm2 = trunk + glm::ivec3( 2, 0, 0 );
+        check_bool( "survive: first arm cell hangs off the trunk", block_can_survive_at( world, arm1, stem ) );
+        world.set_loaded_block( arm1, stem );
+        // The far cell reaches the trunk through the written near cell —
+        // exactly the 2-cell chain limit.
+        check_bool( "survive: second arm cell survives two deep", block_can_survive_at( world, arm2, stem ) );
+        world.set_loaded_block( arm2, stem );
+        // A third cell out is past the chain limit.
+        check_bool( "survive: third arm cell out fails", !block_can_survive_at( world, arm2 + glm::ivec3( 1, 0, 0 ), stem ) );
+        // Breaking the trunk cell the arm hangs from drops both arm cells.
+        world.set_loaded_block( trunk, BLOCK_STATE_AIR );
+        check_bool( "survive: arm dies without its trunk",
+                    !block_can_survive_at( world, arm1, stem ) && !block_can_survive_at( world, arm2, stem ) );
+        world.set_loaded_block( arm1, BLOCK_STATE_AIR );
+        world.set_loaded_block( arm2, BLOCK_STATE_AIR );
+    }
+    return failures;
+}
+
 // Stairs: the MC getStairsShape corner derive, def-space box geometry, the
 // world yaw remap, the top-half bit, generated defs, and world-level
 // collision/raycast including a walk-up-the-staircase sim. stair_rots[]

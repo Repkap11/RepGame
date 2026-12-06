@@ -2,21 +2,27 @@
   "affected_by_redstone_power": false,
   "breaks_in_liquid": true,
   "casts_shadow": false,
-  "collides_with_player": false,
-  "hardness": 0,
-  "icon_is_isometric": false,
+  "hardness": 0.4,
   "id": 350,
+  "is_chorus_plant": true,
   "is_seethrough": true,
   "name": "CHORUS_PLANT",
-  "needs_place_on_any_solid": {
-    "top": true
-  },
-  "needs_place_on_solid_but_can_stack_on_self": true,
-  "no_light": 0,
-  "render_order": "Flowers",
+  "offset": [
+    4,
+    4,
+    4
+  ],
+  "scale": [
+    8,
+    8,
+    8
+  ],
+  "tex_offset": [
+    -4,
+    -4,
+    -4
+  ],
   "textures": {
-    "bottom": "air",
-    "side": "chorus_0",
-    "top": "air"
+    "all": "chorus_plant"
   }
 }

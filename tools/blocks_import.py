@@ -80,7 +80,7 @@ BOOL_FIELDS = {
     "is_button", "is_lever", "is_observer",
     "is_pressure_plate", "is_redstone_mechanism", "is_piston", "is_sticky_piston",
     "is_piston_head", "is_tnt", "is_inverse_tnt", "piston_immovable", "piston_push_only",
-    "is_fence", "is_fence_gate", "is_wall", "is_bars", "falls_with_gravity", "spine_shell",
+    "is_fence", "is_fence_gate", "is_wall", "is_bars", "is_chorus_plant", "falls_with_gravity", "spine_shell",
     "is_stairs", "is_standing_sign", "is_hanging_sign", "is_lantern", "is_solid",
     "is_lightning_rod", "is_end_rod", "is_dragon_egg", "is_end_portal_frame", "is_anvil", "is_cauldron", "climbable", "is_cake", "is_scaffolding",
     "is_bed", "is_bed_head",
@@ -425,7 +425,7 @@ def creative_signature(b, r, layers):
         (b.get("is_stairs", False), b.get("is_fence", False),
          b.get("is_fence_gate", False), b.get("is_wall", False),
          b.get("is_bars", False), b.get("is_button", False),
-         b.get("is_lever", False)),
+         b.get("is_lever", False), b.get("is_chorus_plant", False)),
         b.get("render_order", "Opaque"),
     )
 
@@ -1508,7 +1508,7 @@ def main():
     # Blocks whose drawn quads aren't the scale/offset box (custom meshes or
     # runtime-sliced shapes) — the window math doesn't describe them.
     WINDOW_CHECK_SKIP = ("is_stairs", "is_fence", "is_fence_gate", "is_wall",
-                         "is_bars", "is_cake", "is_lantern", "is_lightning_rod",
+                         "is_bars", "is_chorus_plant", "is_cake", "is_lantern", "is_lightning_rod",
                          "is_end_rod", "is_dragon_egg", "is_end_portal_frame", "is_anvil", "is_piston", "is_piston_head", "spine_shell")
     for bid, b in sorted(blocks.items()):
         if any(b.get(k) for k in WINDOW_CHECK_SKIP):

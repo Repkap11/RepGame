@@ -225,6 +225,12 @@ typedef struct {
     // bars material and to full-face block faces (see
     // bars_boxes/bars_connection_mask in block.cpp/block.hpp).
     bool is_bars;
+    // Chorus plants draw MC's connected-stem model: an 8px core cube plus
+    // an 8x8 arm per connected neighbour — CHORUS_PLANT horizontally,
+    // CHORUS_PLANT/CHORUS_FLOWER/CHORUS_2 above, and CHORUS_PLANT or a
+    // full-face block below (chorus_boxes/chorus_connection_mask in
+    // block.cpp/block.hpp). The def box is the core cube.
+    bool is_chorus_plant;
     // Stairs draw as 2-3 boxes (a half slab plus step boxes) whose inner /
     // outer corner shape is derived live from the 4 horizontal neighbors
     // (stairs_shape_derive in block.cpp) — MC's getStairsShape. rotation

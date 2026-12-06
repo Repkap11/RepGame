@@ -66,7 +66,7 @@ static BlockState collision_neighbor_state( World *world, const glm::ivec3 &cell
 // bars toward connected sides (fence_collision_boxes); stairs/pistons and
 // walls/bars can emit multiple boxes; every other type emits exactly one.
 static int collision_boxes_for_state_impl( World *world, const glm::dvec3 &origin, const glm::ivec3 &cell, const BlockState &blockState,
-                                           const BlockEmitNeighbors *neighbors, glm::dvec3 mins[ FENCE_MAX_BOXES ], glm::dvec3 maxs[ FENCE_MAX_BOXES ] ) {
+                                           const BlockEmitNeighbors *neighbors, glm::dvec3 mins[ CHORUS_MAX_BOXES ], glm::dvec3 maxs[ CHORUS_MAX_BOXES ] ) {
     BlockID blockID = blockState.id;
     if ( blockID >= LAST_BLOCK_ID ) {
         mins[ 0 ] = origin;
@@ -129,6 +129,20 @@ static int collision_boxes_for_state_impl( World *world, const glm::dvec3 &origi
         } );
         BlockBox boxes[ FENCE_MAX_BOXES ];
         const int num_boxes = bars_boxes( mask, boxes );
+        for ( int i = 0; i < num_boxes; i++ ) {
+            mins[ i ] = origin + glm::dvec3( PIXEL_TO_FLOAT( boxes[ i ].offset[ 0 ] ), PIXEL_TO_FLOAT( boxes[ i ].offset[ 1 ] ), PIXEL_TO_FLOAT( boxes[ i ].offset[ 2 ] ) );
+            maxs[ i ] = mins[ i ] + glm::dvec3( PIXEL_TO_FLOAT( boxes[ i ].scale[ 0 ] ), PIXEL_TO_FLOAT( boxes[ i ].scale[ 1 ] ), PIXEL_TO_FLOAT( boxes[ i ].scale[ 2 ] ) );
+        }
+        return num_boxes;
+    }
+    if ( block->is_chorus_plant ) {
+        // Rendered shape = collision shape (the core cube plus an arm per
+        // connected side), from the same mask gather the mesher does.
+        const unsigned mask = chorus_connection_mask( [ & ]( int dx, int dy, int dz ) {
+            return collision_neighbor_state( world, cell, neighbors, dx, dy, dz );
+        } );
+        BlockBox boxes[ CHORUS_MAX_BOXES ];
+        const int num_boxes = chorus_boxes( mask, boxes );
         for ( int i = 0; i < num_boxes; i++ ) {
             mins[ i ] = origin + glm::dvec3( PIXEL_TO_FLOAT( boxes[ i ].offset[ 0 ] ), PIXEL_TO_FLOAT( boxes[ i ].offset[ 1 ] ), PIXEL_TO_FLOAT( boxes[ i ].offset[ 2 ] ) );
             maxs[ i ] = mins[ i ] + glm::dvec3( PIXEL_TO_FLOAT( boxes[ i ].scale[ 0 ] ), PIXEL_TO_FLOAT( boxes[ i ].scale[ 1 ] ), PIXEL_TO_FLOAT( boxes[ i ].scale[ 2 ] ) );
@@ -270,7 +284,7 @@ static int collision_boxes_for_state_impl( World *world, const glm::dvec3 &origi
 // Live-world form of collision_boxes_for_state_impl. `cell` is both the box
 // origin and the center cell for neighbor lookups.
 static int block_collision_boxes_for_state( World &world, const glm::ivec3 &block_pos, const BlockState &blockState,
-                                            glm::dvec3 mins[ FENCE_MAX_BOXES ], glm::dvec3 maxs[ FENCE_MAX_BOXES ] ) {
+                                            glm::dvec3 mins[ CHORUS_MAX_BOXES ], glm::dvec3 maxs[ CHORUS_MAX_BOXES ] ) {
     return collision_boxes_for_state_impl( &world, glm::dvec3( block_pos ), block_pos, blockState, nullptr, mins, maxs );
 }
 
@@ -282,7 +296,7 @@ int Collision::shaped_boxes_for_state( const glm::dvec3 &origin, const glm::ivec
 // The collision AABBs of whatever the cell currently holds. A MOVING_PISTON
 // actively represented by a BODY_PISTON mover contributes no static full
 // cube; orphaned cells keep the fallback collision below.
-static int block_collision_boxes( World &world, const glm::ivec3 &block_pos, glm::dvec3 mins[ FENCE_MAX_BOXES ], glm::dvec3 maxs[ FENCE_MAX_BOXES ] ) {
+static int block_collision_boxes( World &world, const glm::ivec3 &block_pos, glm::dvec3 mins[ CHORUS_MAX_BOXES ], glm::dvec3 maxs[ CHORUS_MAX_BOXES ] ) {
     const BlockState state = world.get_loaded_block( block_pos );
     if ( state.id == MOVING_PISTON && world.bodies.piston_move_pending( block_pos ) ) {
         return 0;
@@ -304,7 +318,7 @@ static bool scaffold_box_active( World &world, const glm::ivec3 &cell, const glm
 }
 
 double Collision::block_collision_top( World &world, const glm::ivec3 &block_pos ) {
-    glm::dvec3 mins[ FENCE_MAX_BOXES ], maxs[ FENCE_MAX_BOXES ];
+    glm::dvec3 mins[ CHORUS_MAX_BOXES ], maxs[ CHORUS_MAX_BOXES ];
     const int num_boxes = block_collision_boxes( world, block_pos, mins, maxs );
     double top = block_pos.y;
     for ( int i = 0; i < num_boxes; i++ ) {
@@ -332,7 +346,7 @@ static bool aabb_collides_world( World &world, const glm::dvec3 &amin, const glm
     for ( int x = x0; x <= x1; x++ ) {
         for ( int y = y0; y <= y1; y++ ) {
             for ( int z = z0; z <= z1; z++ ) {
-                glm::dvec3 mins[ FENCE_MAX_BOXES ], maxs[ FENCE_MAX_BOXES ];
+                glm::dvec3 mins[ CHORUS_MAX_BOXES ], maxs[ CHORUS_MAX_BOXES ];
                 const int num_boxes = block_collision_boxes( world, glm::ivec3( x, y, z ), mins, maxs );
                 for ( int i = 0; i < num_boxes; i++ ) {
                     if ( !scaffold_box_active( world, glm::ivec3( x, y, z ), maxs[ i ], feet_y ) ) {
@@ -400,7 +414,7 @@ static void resolve_axis( World &world, glm::dvec3 &amin, glm::dvec3 &amax, int 
     for ( int x = x0; x <= x1; x++ ) {
         for ( int y = y0; y <= y1; y++ ) {
             for ( int z = z0; z <= z1; z++ ) {
-                glm::dvec3 mins[ FENCE_MAX_BOXES ], maxs[ FENCE_MAX_BOXES ];
+                glm::dvec3 mins[ CHORUS_MAX_BOXES ], maxs[ CHORUS_MAX_BOXES ];
                 const int num_boxes = block_collision_boxes( world, glm::ivec3( x, y, z ), mins, maxs );
                 for ( int i = 0; i < num_boxes; i++ ) {
                     const glm::dvec3 &bmin = mins[ i ];
@@ -607,7 +621,7 @@ int Collision::check_collides_with_block( World &world, const glm::dvec3 &player
     // post still catches feet in the cell above.
     glm::dvec3 pmin, pmax;
     player_aabb( player, player_height, eye_height, half_width, pmin, pmax );
-    glm::dvec3 mins[ FENCE_MAX_BOXES ], maxs[ FENCE_MAX_BOXES ];
+    glm::dvec3 mins[ CHORUS_MAX_BOXES ], maxs[ CHORUS_MAX_BOXES ];
     const int num_boxes = block_collision_boxes_for_state( world, block, blockState, mins, maxs );
     // The same enterable-frame rule as the move scans, keyed off the
     // would-be block's own def (the cell isn't written yet): a scaffold
@@ -677,7 +691,7 @@ bool Collision::unstick( World &world, glm::dvec3 &eye, double player_height, do
         for ( int x = x0; x <= x1; x++ ) {
             for ( int y = y0; y <= y1; y++ ) {
                 for ( int z = z0; z <= z1; z++ ) {
-                    glm::dvec3 mins[ FENCE_MAX_BOXES ], maxs[ FENCE_MAX_BOXES ];
+                    glm::dvec3 mins[ CHORUS_MAX_BOXES ], maxs[ CHORUS_MAX_BOXES ];
                     const int num_boxes = block_collision_boxes( world, glm::ivec3( x, y, z ), mins, maxs );
                     for ( int i = 0; i < num_boxes; i++ ) {
                         if ( !scaffold_box_active( world, glm::ivec3( x, y, z ), maxs[ i ], amin.y ) ) {
@@ -742,7 +756,7 @@ bool Collision::unstick_box( World &world, glm::dvec3 &amin, glm::dvec3 &amax ) 
     for ( int x = x0; x <= x1; x++ ) {
         for ( int y = y0; y <= y1; y++ ) {
             for ( int z = z0; z <= z1; z++ ) {
-                glm::dvec3 mins[ FENCE_MAX_BOXES ], maxs[ FENCE_MAX_BOXES ];
+                glm::dvec3 mins[ CHORUS_MAX_BOXES ], maxs[ CHORUS_MAX_BOXES ];
                 const int num_boxes = block_collision_boxes( world, glm::ivec3( x, y, z ), mins, maxs );
                 for ( int i = 0; i < num_boxes; i++ ) {
                     if ( !scaffold_box_active( world, glm::ivec3( x, y, z ), maxs[ i ], amin.y ) ) {
@@ -896,7 +910,7 @@ int Collision::terrain_boxes( World &world, const glm::dvec3 &amin, const glm::d
     for ( int x = x0; x <= x1; x++ ) {
         for ( int y = y0; y <= y1; y++ ) {
             for ( int z = z0; z <= z1; z++ ) {
-                glm::dvec3 mins[ FENCE_MAX_BOXES ], maxs[ FENCE_MAX_BOXES ];
+                glm::dvec3 mins[ CHORUS_MAX_BOXES ], maxs[ CHORUS_MAX_BOXES ];
                 const int num_boxes = block_collision_boxes( world, glm::ivec3( x, y, z ), mins, maxs );
                 for ( int i = 0; i < num_boxes && n < max_boxes; i++ ) {
                     if ( !scaffold_box_active( world, glm::ivec3( x, y, z ), maxs[ i ], amin.y ) ) {

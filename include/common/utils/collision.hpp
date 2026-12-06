@@ -69,7 +69,7 @@ class Collision {
     // wall/bars masks) from the spawn-time 3x3x3 `neighbors` snapshot rather
     // than the live world. Used for moving block bodies; ordinary terrain
     // uses the live-world path internally. `mins`/`maxs` must have room for
-    // FENCE_MAX_BOXES entries. Returns the box count.
+    // CHORUS_MAX_BOXES entries. Returns the box count.
     static int shaped_boxes_for_state( const glm::dvec3 &origin, const glm::ivec3 &cell, const BlockState &blockState,
                                        const BlockEmitNeighbors &neighbors, glm::dvec3 *mins, glm::dvec3 *maxs );
     // Returns true if the player AABB with the given dimensions at eye

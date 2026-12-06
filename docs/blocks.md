@@ -696,6 +696,26 @@ fence/wall stretch), so there is no stretch or pick-merge variant. Icons
 draw a straight z segment via `bars_icon_boxes` in the fence icon's
 back-to-front painter's order.
 
+Chorus plants (`is_chorus_plant`, CHORUS_PLANT) ride the same multi-box
+pipeline with Minecraft's connected-stem geometry — `chorus_boxes` in
+block.cpp emits a centered 8px core cube plus a 4-long, 8x8-cross-section
+arm per connected direction, up to `CHORUS_MAX_BOXES` boxes. The mask is
+`chorus_connection_mask` (block.hpp): the six `CHORUS_CONNECT_*` bits —
+CHORUS_PLANT cells connect on every axis, CHORUS_FLOWER/CHORUS_2 only
+upward (a flower caps a column, never joins sideways), and CHORUS_PLANT
+or a full-face block (`bars_full_face_neighbor`) below. Every arm skips
+BOTH end faces: the core-facing end sits coplanar with the core's face
+and the outer end always abuts a matching neighbour arm or a full face.
+Render, collision, raycast and the `MouseSelection` outline all consume
+`chorus_boxes`; icons draw the vertical up|down segment reordered in
+painter's order (`chorus_icon_boxes`). The flowers are plain opaque full
+cubes on the Bedrock tiles. Survival is `chorus_supported` in
+`block_can_survive_at` (BlockNextToChangeEvent.cpp): grounded on
+CHORUS_PLANT or a colliding non-flower block, or — CHORUS_PLANT only —
+on a horizontal CHORUS_PLANT chain at most two cells long reaching a
+grounded cell, so generated branch arms live while a cut trunk cascades
+out through them.
+
 Stairs render as 2-3 box instances per cell (chunk_mesh.cpp phase 2,
 `stairs_boxes` in block.cpp): a full-width half slab plus a full-height
 step half — `rotation` bits 0-1 hold the facing (the yaw index doubles as

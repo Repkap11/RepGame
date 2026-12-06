@@ -74,6 +74,7 @@ constexpr Test all_tests[] = {  //
     MK_TEST( fences ),          //
     MK_TEST( walls ),           //
     MK_TEST( bars ),            //
+    MK_TEST( chorus ),          //
     MK_TEST( stairs ),          //
     MK_TEST( buttons ),         //
     MK_TEST( levers ),          //

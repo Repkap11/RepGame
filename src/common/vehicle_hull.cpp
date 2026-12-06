@@ -22,7 +22,7 @@ namespace {
 // penetration — a hull resting a hair off a wall still pivots.
 constexpr double HULL_SKIN = 1e-3;
 // Terrain boxes gathered under a hull (footprint is at most ~2x3 cells;
-// 8x3x4 cells x FENCE_MAX_BOXES is ample).
+// 8x3x4 cells x CHORUS_MAX_BOXES is ample).
 constexpr int TERRAIN_MAX = 512;
 
 struct HullObb {

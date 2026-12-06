@@ -318,6 +318,66 @@ int bars_icon_boxes( BlockBox out[ ICON_MAX_BOXES ] ) {
     return 3;
 }
 
+// Core 4..12 on every axis, all faces drawn — like the bars post its side
+// faces cap the seam on connected sides (each arm ends at the core surface
+// and skips its core-facing end). Arms are 8x8-cross-section stubs from
+// the core face out to the cell edge; both end faces always skip — the
+// outer one abuts a matching neighbour arm or a full face.
+int chorus_boxes( unsigned mask, BlockBox out[ CHORUS_MAX_BOXES ] ) {
+    int n = 0;
+    out[ n ].scale[ 0 ] = 8;
+    out[ n ].scale[ 1 ] = 8;
+    out[ n ].scale[ 2 ] = 8;
+    out[ n ].offset[ 0 ] = 4;
+    out[ n ].offset[ 1 ] = 4;
+    out[ n ].offset[ 2 ] = 4;
+    out[ n ].skip_faces = 0;
+    n++;
+    // (connect bit, axis, positive dir) — core first, then arms
+    // +x, -x, +z, -z, up, down.
+    static const struct {
+        unsigned bit;
+        int axis;
+        bool positive;
+    } arm_dir[ 6 ] = {
+        { CHORUS_CONNECT_POS_X, 0, true },
+        { CHORUS_CONNECT_NEG_X, 0, false },
+        { CHORUS_CONNECT_POS_Z, 2, true },
+        { CHORUS_CONNECT_NEG_Z, 2, false },
+        { CHORUS_CONNECT_UP, 1, true },
+        { CHORUS_CONNECT_DOWN, 1, false },
+    };
+    // Per-axis buried/outer faces: FACE_LEFT/FRONT = -x/-z, FACE_RIGHT/BACK
+    // = +x/+z, FACE_BOTTOM/TOP = -y/+y.
+    static const int face_neg[ 3 ] = { FACE_LEFT, FACE_BOTTOM, FACE_FRONT };
+    static const int face_pos[ 3 ] = { FACE_RIGHT, FACE_TOP, FACE_BACK };
+    for ( int d = 0; d < 6; d++ ) {
+        if ( !( mask & arm_dir[ d ].bit ) ) {
+            continue;
+        }
+        const int axis = arm_dir[ d ].axis;
+        for ( int a = 0; a < 3; a++ ) {
+            out[ n ].scale[ a ] = a == axis ? 4 : 8;
+            out[ n ].offset[ a ] = a == axis ? ( arm_dir[ d ].positive ? 12 : 0 ) : 4;
+        }
+        out[ n ].skip_faces = static_cast<unsigned char>( ( 1u << face_neg[ axis ] ) | ( 1u << face_pos[ axis ] ) );
+        n++;
+    }
+    return n;
+}
+
+int chorus_icon_boxes( BlockBox out[ ICON_MAX_BOXES ] ) {
+    // A vertical stem segment — the down arm emits first and the up arm
+    // last, the back-to-front painter's order fence_icon_boxes uses.
+    // chorus_boxes(UP|DOWN) order is core, up arm, down arm.
+    BlockBox conn[ CHORUS_MAX_BOXES ];
+    chorus_boxes( CHORUS_CONNECT_UP | CHORUS_CONNECT_DOWN, conn );
+    out[ 0 ] = conn[ 2 ]; // down arm
+    out[ 1 ] = conn[ 0 ]; // core
+    out[ 2 ] = conn[ 1 ]; // up arm
+    return 3;
+}
+
 static void block_box_from_shape( const short scale[ 3 ], const short offset[ 3 ], BlockBox *out ) {
     for ( int i = 0; i < 3; i++ ) {
         out->scale[ i ] = static_cast<signed char>( scale[ i ] );
@@ -1133,6 +1193,9 @@ int block_icon_boxes( const Block *block, BlockBox out[ ICON_MAX_BOXES ] ) {
     }
     if ( block->is_bars ) {
         return bars_icon_boxes( out );
+    }
+    if ( block->is_chorus_plant ) {
+        return chorus_icon_boxes( out );
     }
     if ( block->is_button ) {
         return button_icon_boxes( out );

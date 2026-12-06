@@ -104,12 +104,17 @@ generator — the band is void except an island layer around local y
 `MGE_ISLAND_Y`) holding ten obsidian pillars on a r=43 ring, the exit
 fountain (a 3x3 `END_PORTAL` pool in a 5x5 bedrock ring) and the obsidian
 arrival pad beside it; outer islands are noise-blob end-stone shelves
-past the `MGE_GAP_R` moat, topped with `CHORUS_PLANT`/`CHORUS_FLOWER`
-clumps. `map_logic.hpp` dispatches on `DIM_IS_END_BY(y)` in every
-backend. The End's chorus JSONs use
-`needs_place_on_solid_but_can_stack_on_self` plus the chorus-family
-check in `block_supports_present`, so stacked stalks and their flower
-cap survive — breaking a lower stem still cascades upward.
+past the `MGE_GAP_R` moat, topped with branching `CHORUS_PLANT`/
+`CHORUS_FLOWER` plants (`mge_chorus` — at most one per 7x7 cell: a 2..6
+stalk trunk capped by a flower plus up to four 2-cell branch arms each
+topped by a riser and flower; the footprint stays inside the cell so
+plants never touch). `map_logic.hpp` dispatches on `DIM_IS_END_BY(y)` in every
+backend. Chorus survival is `chorus_supported` in
+`block_can_survive_at`: a cell is grounded on `CHORUS_PLANT` or a
+colliding non-flower block, and `CHORUS_PLANT` cells can also hang on a
+horizontal chain at most two cells long back to a grounded cell — so
+breaking a trunk cascades out through its arm while the generated arms
+stay alive.
 `chunk_load.cpp`'s empty-chunk early-out only applies to the overworld
 and repheim bands — its "above max terrain" bound would wrongly mark
 End island chunks all-air.

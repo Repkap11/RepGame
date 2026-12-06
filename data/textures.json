@@ -595,6 +595,15 @@
   "chiseled_tuff_top": {
     "source": "textures/blocks/chiseled_tuff_top"
   },
+  "chorus_flower": {
+    "source": "textures/blocks/chorus_flower"
+  },
+  "chorus_flower_dead": {
+    "source": "textures/blocks/chorus_flower_dead"
+  },
+  "chorus_plant": {
+    "source": "textures/blocks/chorus_plant"
+  },
   "cinnabar": {
     "source": "textures/blocks/cinnabar"
   },

@@ -384,8 +384,8 @@ bool BlockBodies::raycast_piston_pick( const World &world, const glm::dvec3 &ori
         if ( target_state.id >= LAST_BLOCK_ID || !block_definition_get_definition( target_state.id )->is_piston ) {
             continue;
         }
-        glm::dvec3 mins[ FENCE_MAX_BOXES ];
-        glm::dvec3 maxs[ FENCE_MAX_BOXES ];
+        glm::dvec3 mins[ CHORUS_MAX_BOXES ];
+        glm::dvec3 maxs[ CHORUS_MAX_BOXES ];
         const int num_boxes = Collision::shaped_boxes_for_state( b.min, glm::ivec3( glm::floor( b.from ) ), b.state, b.nb, mins, maxs );
         for ( int box = 0; box < num_boxes; box++ ) {
             double hit_t = 0.0;
@@ -416,7 +416,7 @@ void BlockBodies::rebuild_piston_collision_boxes( ) {
         if ( b.kind != BODY_PISTON ) {
             continue;
         }
-        glm::dvec3 mins[ FENCE_MAX_BOXES ], maxs[ FENCE_MAX_BOXES ];
+        glm::dvec3 mins[ CHORUS_MAX_BOXES ], maxs[ CHORUS_MAX_BOXES ];
         const int num_boxes = Collision::shaped_boxes_for_state( b.min, glm::ivec3( glm::floor( b.from ) ), b.state, b.nb, mins, maxs );
         for ( int box = 0; box < num_boxes; box++ ) {
             this->piston_boxes.push_back( { mins[ box ], maxs[ box ], static_cast<int>( i ) } );
@@ -459,7 +459,7 @@ void BlockBodies::collect_piston_push_boxes( std::vector<MovingBodyBox> &out ) {
     }
     for ( size_t i = 0; i < this->final_piston_pushes.size( ); i++ ) {
         const FinalPistonPush &push = this->final_piston_pushes[ i ];
-        glm::dvec3 mins[ FENCE_MAX_BOXES ], maxs[ FENCE_MAX_BOXES ];
+        glm::dvec3 mins[ CHORUS_MAX_BOXES ], maxs[ CHORUS_MAX_BOXES ];
         const int num_boxes = Collision::shaped_boxes_for_state( push.to, glm::ivec3( glm::floor( push.to ) ), push.state, push.nb, mins, maxs );
         const glm::dvec3 delta = push.to - push.from;
         for ( int box = 0; box < num_boxes; box++ ) {
