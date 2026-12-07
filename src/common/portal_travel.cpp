@@ -806,6 +806,9 @@ bool portal_travel_to_dimension( RepGameState &state, const DimensionId dim ) {
 // frame — the same 8:1-scaled anchor, hold-and-resolve freeze and
 // existing-portal adoption, but the resolve lands the player on the site
 // instead of building one. False for spare bands or when already in `dim`.
+// The adoption search uses the pair's portal kind: repheim -> overworld
+// is the repgate's pairing (unscaled x/z, gold interior) — adopting a
+// nether portal there would strand the player at someone else's portal.
 bool portal_travel_no_build( RepGameState &state, const DimensionId dim ) {
     if ( dim != DIM_OVERWORLD && dim != DIM_NETHER ) {
         return false;
@@ -813,6 +816,7 @@ bool portal_travel_no_build( RepGameState &state, const DimensionId dim ) {
     if ( dimension_of_pos( state.camera.pos ) == dim ) {
         return false;
     }
-    portal_travel( state, dim, nullptr, false, PORTAL_KIND_NETHER );
+    const int kind = dimension_of_pos( state.camera.pos ) == DIM_REPHEIM && dim == DIM_OVERWORLD ? PORTAL_KIND_REPHEIM : PORTAL_KIND_NETHER;
+    portal_travel( state, dim, nullptr, false, kind );
     return true;
 }

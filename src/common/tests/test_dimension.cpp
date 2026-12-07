@@ -971,6 +971,7 @@ int test_dimension( ) {
         check_bool( "no_build: repheim refused", !portal_travel_no_build( gs, DIM_REPHEIM ) );
         check_bool( "no_build: same-dimension refused", !portal_travel_no_build( gs, DIM_OVERWORLD ) );
         check_bool( "no_build: nether travel lands", portal_travel_no_build( gs, DIM_NETHER ) );
+        check_bool( "no_build: nether kind", gs.portal.pending_kind == PORTAL_KIND_NETHER );
         check_bool( "no_build: anchor x/z scaled /8", gs.portal.dst_center.x == 8 && gs.portal.dst_center.z == 5 );
         check_bool( "no_build: pending + flag", gs.portal.pending_build == 1 && gs.portal.pending_no_build == 1 );
         check_bool( "no_build: player in nether band", dimension_of_pos( gs.camera.pos ) == DIM_NETHER );
@@ -987,6 +988,7 @@ int test_dimension( ) {
         const int rz = static_cast<int>( floor( gs.camera.pos.z ) );
         check_bool( "repheim->overworld travels", portal_travel_no_build( gs, DIM_OVERWORLD ) );
         check_bool( "repheim->overworld anchor x/z unscaled", gs.portal.dst_center.x == rx && gs.portal.dst_center.z == rz );
+        check_bool( "repheim->overworld adopts repgates", gs.portal.pending_kind == PORTAL_KIND_REPHEIM );
         check_bool( "repheim->overworld lands in overworld", dimension_of_pos( gs.camera.pos ) == DIM_OVERWORLD );
     }
 

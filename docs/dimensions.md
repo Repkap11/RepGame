@@ -274,7 +274,9 @@ interior 1x2).
   `PORTAL_KIND_REPHEIM` so the destination frame is built (or adopted)
   in gold — a repgate in repheim returns to the overworld. The site
   scan lands on the same column search `/repheim` uses (`portal_scan_block_y`
-  through `repheim_encoded_block_y`).
+  through `repheim_encoded_block_y`). `/overworld` from repheim picks
+  the same kind (`portal_travel_no_build`), so its adoption search finds
+  repgates rather than dropping the player at a nether portal.
 - **End frames**: a horizontal 5x5 ring of `END_PORTAL_FRAME` (the
   generated fountain uses `BEDROCK` in the same role) around a 3x3
   interior, corners ignored — `end_portal_find_frame` /
