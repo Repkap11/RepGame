@@ -2,7 +2,7 @@
   "id": 501,
   "name": "JUNGLE_DOOR_UPPER",
   "shape": "door_upper",
-  "door_partner": "JUNGLE_DOOR_LOWER",
+  "door_partner": "JUNGLE_DOOR",
   "hardness": 1.5,
   "textures": {
     "all": "door_jungle_upper"

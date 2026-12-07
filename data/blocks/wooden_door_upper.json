@@ -2,7 +2,7 @@
   "id": 122,
   "name": "WOODEN_DOOR_UPPER",
   "shape": "door_upper",
-  "door_partner": "WOODEN_DOOR_LOWER",
+  "door_partner": "WOODEN_DOOR",
   "hardness": 1.5,
   "textures": {
     "all": "door_wood_upper"

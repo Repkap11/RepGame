@@ -84,8 +84,8 @@ BlockCell MapGen::block_world_cell( const int x, const int y, const int z ) {
             BlockID lower;
             BlockID upper;
         } door_showcase[] = {
-            { -9, WOODEN_DOOR_LOWER, WOODEN_DOOR_UPPER },
-            { -7, IRON_DOOR_LOWER, IRON_DOOR_UPPER },
+            { -9, WOODEN_DOOR, WOODEN_DOOR_UPPER },
+            { -7, IRON_DOOR, IRON_DOOR_UPPER },
             { -5, BAMBOO_DOOR, BAMBOO_DOOR_UPPER },
         };
         for ( const auto &d : door_showcase ) {

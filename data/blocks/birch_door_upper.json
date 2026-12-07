@@ -2,7 +2,7 @@
   "id": 500,
   "name": "BIRCH_DOOR_UPPER",
   "shape": "door_upper",
-  "door_partner": "BIRCH_DOOR_LOWER",
+  "door_partner": "BIRCH_DOOR",
   "hardness": 1.5,
   "textures": {
     "all": "door_birch_upper"

@@ -2,7 +2,7 @@
   "id": 499,
   "name": "SPRUCE_DOOR_UPPER",
   "shape": "door_upper",
-  "door_partner": "SPRUCE_DOOR_LOWER",
+  "door_partner": "SPRUCE_DOOR",
   "hardness": 1.5,
   "textures": {
     "all": "door_spruce_upper"

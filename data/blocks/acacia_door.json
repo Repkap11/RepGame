@@ -1,6 +1,6 @@
 {
   "id": 526,
-  "name": "ACACIA_DOOR_LOWER",
+  "name": "ACACIA_DOOR",
   "shape": "door_lower",
   "door_partner": "ACACIA_DOOR_UPPER",
   "hardness": 1.5,

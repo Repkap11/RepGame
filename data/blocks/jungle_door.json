@@ -1,6 +1,6 @@
 {
   "id": 525,
-  "name": "JUNGLE_DOOR_LOWER",
+  "name": "JUNGLE_DOOR",
   "shape": "door_lower",
   "door_partner": "JUNGLE_DOOR_UPPER",
   "hardness": 1.5,

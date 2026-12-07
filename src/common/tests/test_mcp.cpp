@@ -291,12 +291,12 @@ int test_mcp( ) {
         // A door writes both halves with the facing yaw — the event's own
         // rotation rewrite still verifies as placed (R4).
         const json door = mcp_call( gs, "place_blocks",
-                                    "{\"blocks\":[{\"x\":8,\"y\":10,\"z\":8,\"block\":\"wooden_door_lower\",\"facing\":\"east\"}]}" );
+                                    "{\"blocks\":[{\"x\":8,\"y\":10,\"z\":8,\"block\":\"wooden_door\",\"facing\":\"east\"}]}" );
         check_bool( "door: lower placed", door[ "placed" ] == 1 );
         const BlockState lower = world.get_loaded_block( glm::ivec3( 8, 10, 8 ) );
         const BlockState upper = world.get_loaded_block( glm::ivec3( 8, 11, 8 ) );
         check_bool( "door: both halves + facing yaw",
-                    lower.id == WOODEN_DOOR_LOWER && upper.id == WOODEN_DOOR_UPPER && ( lower.rotation & 3 ) == BLOCK_ROTATE_90 );
+                    lower.id == WOODEN_DOOR && upper.id == WOODEN_DOOR_UPPER && ( lower.rotation & 3 ) == BLOCK_ROTATE_90 );
 
         // A bed writes head + foot the same way.
         const json bed = mcp_call( gs, "place_blocks",
@@ -315,7 +315,7 @@ int test_mcp( ) {
         for ( const json &n : gb[ "palette" ] ) {
             const std::string s = n.get<std::string>( );
             saw_stone |= s == "STONE" || s == "stone";
-            saw_door |= s == "WOODEN_DOOR_LOWER" || s == "wooden_door_lower";
+            saw_door |= s == "WOODEN_DOOR" || s == "wooden_door";
         }
         check_bool( "get_blocks: palette names both", saw_stone && saw_door );
         check_bool( "get_blocks: unloaded box counts",
@@ -469,13 +469,13 @@ int test_mcp( ) {
                     occ[ "rejected" ] == 1 && occ[ "cells" ][ 0 ][ "status" ] == "rejected" &&
                         occ[ "cells" ][ 0 ][ "reason" ] == "occupied" && occ[ "cells" ][ 0 ][ "by" ] == block_definition_get_name( DIRT ) );
 
-        // Name aliases: bare door name -> _LOWER (+partner upper),
-        // *_BLOCK strips the suffix.
+        // Name aliases: legacy *_DOOR_LOWER strips to the door (+partner
+        // upper), *_BLOCK strips the suffix.
         world.set_loaded_block( glm::ivec3( 22, 9, 22 ), stone );
         const json door2 = mcp_call( gs, "place_blocks",
-                                     "{\"blocks\":[{\"x\":22,\"y\":10,\"z\":22,\"block\":\"DARK_OAK_DOOR\"}]}" );
-        check_bool( "alias: DARK_OAK_DOOR -> _LOWER pair",
-                    door2[ "placed" ] == 1 && world.get_loaded_block( glm::ivec3( 22, 10, 22 ) ).id == DARK_OAK_DOOR_LOWER &&
+                                     "{\"blocks\":[{\"x\":22,\"y\":10,\"z\":22,\"block\":\"DARK_OAK_DOOR_LOWER\"}]}" );
+        check_bool( "alias: DARK_OAK_DOOR_LOWER -> pair",
+                    door2[ "placed" ] == 1 && world.get_loaded_block( glm::ivec3( 22, 10, 22 ) ).id == DARK_OAK_DOOR &&
                         world.get_loaded_block( glm::ivec3( 22, 11, 22 ) ).id == DARK_OAK_DOOR_UPPER );
         const json sl = mcp_call( gs, "place_blocks", "{\"blocks\":[{\"x\":24,\"y\":10,\"z\":24,\"block\":\"SLIME_BLOCK\"}]}" );
         check_bool( "alias: SLIME_BLOCK -> SLIME", sl[ "placed" ] == 1 && world.get_loaded_block( glm::ivec3( 24, 10, 24 ) ).id == SLIME );

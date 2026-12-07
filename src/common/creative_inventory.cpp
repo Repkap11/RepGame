@@ -44,7 +44,7 @@ static const ItemID CREATIVE_COMMON_BLOCKS[] = {
     REDSTONE_LAMP,
     FENCE,
     FENCE_GATE,
-    WOODEN_DOOR_LOWER,
+    WOODEN_DOOR,
     CHEST,
     LEVER,
     REPEATER,

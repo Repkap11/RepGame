@@ -2239,13 +2239,13 @@ int test_support_drops( ) {
 
     // --- Door, three ways. Each scenario stands a fresh lower+upper pair on
     // a stone floor, removes one piece, and expects exactly one door item.
-    const BlockState door_lower = { WOODEN_DOOR_LOWER, 0, 0, WOODEN_DOOR_LOWER, 0 };
+    const BlockState door_lower = { WOODEN_DOOR, 0, 0, WOODEN_DOOR, 0 };
     const BlockState door_upper = { WOODEN_DOOR_UPPER, 0, 0, WOODEN_DOOR_UPPER, 0 };
     auto door_case = [ & ]( const char *name, const glm::ivec3 &base, const glm::ivec3 &kill_pos, const bool kill_is_door ) {
         world.set_loaded_block( base + glm::ivec3( 0, -1, 0 ), stone );
         world.set_loaded_block( base, door_lower );
         world.set_loaded_block( base + glm::ivec3( 0, 1, 0 ), door_upper );
-        const int had = test_count_items( world, WOODEN_DOOR_LOWER );
+        const int had = test_count_items( world, WOODEN_DOOR );
         // The AIR write carries BreakDrops::Survival like the player/support
         // paths; a floor break goes through the support-loss kill instead.
         if ( kill_is_door ) {
@@ -2256,7 +2256,7 @@ int test_support_drops( ) {
         run( 20 );
         char label[ 96 ];
         snprintf( label, sizeof( label ), "support: %s drops exactly one door item", name );
-        check_bool( label, test_count_items( world, WOODEN_DOOR_LOWER ) - had == 1 );
+        check_bool( label, test_count_items( world, WOODEN_DOOR ) - had == 1 );
         snprintf( label, sizeof( label ), "support: %s lower cleared", name );
         failures += check_id( world, label, base, AIR );
         snprintf( label, sizeof( label ), "support: %s upper cleared", name );

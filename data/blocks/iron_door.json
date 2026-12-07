@@ -1,6 +1,6 @@
 {
   "id": 147,
-  "name": "IRON_DOOR_LOWER",
+  "name": "IRON_DOOR",
   "shape": "door_lower",
   "door_partner": "IRON_DOOR_UPPER",
   "door_redstone_only": true,

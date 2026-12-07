@@ -1926,7 +1926,7 @@ block_definitions[ 122 ].textures[ FACE_BACK ] = TEX_DOOR_WOOD_UPPER;
 block_definitions[ 122 ].icon_texture = TEX_DOOR_WOOD_UPPER;
 block_definitions[ 122 ].casts_shadow = false;
 block_definitions[ 122 ].collides_with_player = true;
-block_definitions[ 122 ].door_partner = WOODEN_DOOR_LOWER;
+block_definitions[ 122 ].door_partner = WOODEN_DOOR;
 block_definitions[ 122 ].hardness = 1.5f;
 block_definitions[ 122 ].is_door = true;
 block_definitions[ 122 ].is_door_upper = true;
@@ -1951,7 +1951,7 @@ block_definitions[ 123 ].textures[ FACE_BACK ] = TEX_DOOR_IRON_UPPER;
 block_definitions[ 123 ].icon_texture = TEX_DOOR_IRON_UPPER;
 block_definitions[ 123 ].casts_shadow = false;
 block_definitions[ 123 ].collides_with_player = true;
-block_definitions[ 123 ].door_partner = IRON_DOOR_LOWER;
+block_definitions[ 123 ].door_partner = IRON_DOOR;
 block_definitions[ 123 ].door_redstone_only = true;
 block_definitions[ 123 ].hardness = 2.5f;
 block_definitions[ 123 ].is_door = true;
@@ -2395,7 +2395,7 @@ block_definitions[ 145 ].offset = { 7, 0, 7 };
 block_definitions[ 145 ].scale = { 2, 10, 2 };
 block_definitions[ 145 ].tex_offset = { -7, 0, -7 };
 
-// WOODEN_DOOR_LOWER (146)
+// WOODEN_DOOR (146)
 block_definitions[ 146 ].textures[ FACE_TOP ] = TEX_DOOR_WOOD_LOWER;
 block_definitions[ 146 ].textures[ FACE_BOTTOM ] = TEX_DOOR_WOOD_LOWER;
 block_definitions[ 146 ].textures[ FACE_RIGHT ] = TEX_DOOR_WOOD_LOWER;
@@ -2419,7 +2419,7 @@ block_definitions[ 146 ].rotate_on_placement = true;
 block_definitions[ 146 ].scale = { 16, 16, 3 };
 block_definitions[ 146 ].tex_offset = { -13, 0, 0 };
 
-// IRON_DOOR_LOWER (147)
+// IRON_DOOR (147)
 block_definitions[ 147 ].textures[ FACE_TOP ] = TEX_DOOR_IRON_LOWER;
 block_definitions[ 147 ].textures[ FACE_BOTTOM ] = TEX_DOOR_IRON_LOWER;
 block_definitions[ 147 ].textures[ FACE_RIGHT ] = TEX_DOOR_IRON_LOWER;
@@ -7865,7 +7865,7 @@ block_definitions[ 499 ].textures[ FACE_BACK ] = TEX_DOOR_SPRUCE_UPPER;
 block_definitions[ 499 ].icon_texture = TEX_DOOR_SPRUCE_UPPER;
 block_definitions[ 499 ].casts_shadow = false;
 block_definitions[ 499 ].collides_with_player = true;
-block_definitions[ 499 ].door_partner = SPRUCE_DOOR_LOWER;
+block_definitions[ 499 ].door_partner = SPRUCE_DOOR;
 block_definitions[ 499 ].hardness = 1.5f;
 block_definitions[ 499 ].is_door = true;
 block_definitions[ 499 ].is_door_upper = true;
@@ -7890,7 +7890,7 @@ block_definitions[ 500 ].textures[ FACE_BACK ] = TEX_DOOR_BIRCH_UPPER;
 block_definitions[ 500 ].icon_texture = TEX_DOOR_BIRCH_UPPER;
 block_definitions[ 500 ].casts_shadow = false;
 block_definitions[ 500 ].collides_with_player = true;
-block_definitions[ 500 ].door_partner = BIRCH_DOOR_LOWER;
+block_definitions[ 500 ].door_partner = BIRCH_DOOR;
 block_definitions[ 500 ].hardness = 1.5f;
 block_definitions[ 500 ].is_door = true;
 block_definitions[ 500 ].is_door_upper = true;
@@ -7915,7 +7915,7 @@ block_definitions[ 501 ].textures[ FACE_BACK ] = TEX_DOOR_JUNGLE_UPPER;
 block_definitions[ 501 ].icon_texture = TEX_DOOR_JUNGLE_UPPER;
 block_definitions[ 501 ].casts_shadow = false;
 block_definitions[ 501 ].collides_with_player = true;
-block_definitions[ 501 ].door_partner = JUNGLE_DOOR_LOWER;
+block_definitions[ 501 ].door_partner = JUNGLE_DOOR;
 block_definitions[ 501 ].hardness = 1.5f;
 block_definitions[ 501 ].is_door = true;
 block_definitions[ 501 ].is_door_upper = true;
@@ -7940,7 +7940,7 @@ block_definitions[ 502 ].textures[ FACE_BACK ] = TEX_DOOR_ACACIA_UPPER;
 block_definitions[ 502 ].icon_texture = TEX_DOOR_ACACIA_UPPER;
 block_definitions[ 502 ].casts_shadow = false;
 block_definitions[ 502 ].collides_with_player = true;
-block_definitions[ 502 ].door_partner = ACACIA_DOOR_LOWER;
+block_definitions[ 502 ].door_partner = ACACIA_DOOR;
 block_definitions[ 502 ].hardness = 1.5f;
 block_definitions[ 502 ].is_door = true;
 block_definitions[ 502 ].is_door_upper = true;
@@ -7965,7 +7965,7 @@ block_definitions[ 503 ].textures[ FACE_BACK ] = TEX_DOOR_DARK_OAK_UPPER;
 block_definitions[ 503 ].icon_texture = TEX_DOOR_DARK_OAK_UPPER;
 block_definitions[ 503 ].casts_shadow = false;
 block_definitions[ 503 ].collides_with_player = true;
-block_definitions[ 503 ].door_partner = DARK_OAK_DOOR_LOWER;
+block_definitions[ 503 ].door_partner = DARK_OAK_DOOR;
 block_definitions[ 503 ].hardness = 1.5f;
 block_definitions[ 503 ].is_door = true;
 block_definitions[ 503 ].is_door_upper = true;
@@ -8199,7 +8199,7 @@ block_definitions[ 522 ].textures[ FACE_BACK ] = TEX_STONE_DIORITE;
 block_definitions[ 522 ].icon_texture = TEX_STONE_DIORITE;
 block_definitions[ 522 ].mineable = MINEABLE_PICKAXE;
 
-// SPRUCE_DOOR_LOWER (523)
+// SPRUCE_DOOR (523)
 block_definitions[ 523 ].textures[ FACE_TOP ] = TEX_DOOR_SPRUCE_LOWER;
 block_definitions[ 523 ].textures[ FACE_BOTTOM ] = TEX_DOOR_SPRUCE_LOWER;
 block_definitions[ 523 ].textures[ FACE_RIGHT ] = TEX_DOOR_SPRUCE_LOWER;
@@ -8223,7 +8223,7 @@ block_definitions[ 523 ].rotate_on_placement = true;
 block_definitions[ 523 ].scale = { 16, 16, 3 };
 block_definitions[ 523 ].tex_offset = { -13, 0, 0 };
 
-// BIRCH_DOOR_LOWER (524)
+// BIRCH_DOOR (524)
 block_definitions[ 524 ].textures[ FACE_TOP ] = TEX_DOOR_BIRCH_LOWER;
 block_definitions[ 524 ].textures[ FACE_BOTTOM ] = TEX_DOOR_BIRCH_LOWER;
 block_definitions[ 524 ].textures[ FACE_RIGHT ] = TEX_DOOR_BIRCH_LOWER;
@@ -8247,7 +8247,7 @@ block_definitions[ 524 ].rotate_on_placement = true;
 block_definitions[ 524 ].scale = { 16, 16, 3 };
 block_definitions[ 524 ].tex_offset = { -13, 0, 0 };
 
-// JUNGLE_DOOR_LOWER (525)
+// JUNGLE_DOOR (525)
 block_definitions[ 525 ].textures[ FACE_TOP ] = TEX_DOOR_JUNGLE_LOWER;
 block_definitions[ 525 ].textures[ FACE_BOTTOM ] = TEX_DOOR_JUNGLE_LOWER;
 block_definitions[ 525 ].textures[ FACE_RIGHT ] = TEX_DOOR_JUNGLE_LOWER;
@@ -8271,7 +8271,7 @@ block_definitions[ 525 ].rotate_on_placement = true;
 block_definitions[ 525 ].scale = { 16, 16, 3 };
 block_definitions[ 525 ].tex_offset = { -13, 0, 0 };
 
-// ACACIA_DOOR_LOWER (526)
+// ACACIA_DOOR (526)
 block_definitions[ 526 ].textures[ FACE_TOP ] = TEX_DOOR_ACACIA_LOWER;
 block_definitions[ 526 ].textures[ FACE_BOTTOM ] = TEX_DOOR_ACACIA_LOWER;
 block_definitions[ 526 ].textures[ FACE_RIGHT ] = TEX_DOOR_ACACIA_LOWER;
@@ -8295,7 +8295,7 @@ block_definitions[ 526 ].rotate_on_placement = true;
 block_definitions[ 526 ].scale = { 16, 16, 3 };
 block_definitions[ 526 ].tex_offset = { -13, 0, 0 };
 
-// DARK_OAK_DOOR_LOWER (527)
+// DARK_OAK_DOOR (527)
 block_definitions[ 527 ].textures[ FACE_TOP ] = TEX_DOOR_DARK_OAK_LOWER;
 block_definitions[ 527 ].textures[ FACE_BOTTOM ] = TEX_DOOR_DARK_OAK_LOWER;
 block_definitions[ 527 ].textures[ FACE_RIGHT ] = TEX_DOOR_DARK_OAK_LOWER;

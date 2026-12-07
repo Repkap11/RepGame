@@ -103,7 +103,7 @@ int test_items( ) {
     // tool_class matches the target's class.
     check_bool( "mineable: stone -> pickaxe", block_definitions[ STONE ].mineable == MINEABLE_PICKAXE );
     check_bool( "mineable: cobblestone -> pickaxe", block_definitions[ COBBLESTONE ].mineable == MINEABLE_PICKAXE );
-    check_bool( "mineable: iron door -> pickaxe", block_definitions[ IRON_DOOR_LOWER ].mineable == MINEABLE_PICKAXE );
+    check_bool( "mineable: iron door -> pickaxe", block_definitions[ IRON_DOOR ].mineable == MINEABLE_PICKAXE );
     check_bool( "mineable: nether brick fence -> pickaxe", block_definitions[ NETHER_BRICK_FENCE ].mineable == MINEABLE_PICKAXE );
     check_bool( "mineable: concrete -> pickaxe", block_definitions[ BLACK_CONCRETE ].mineable == MINEABLE_PICKAXE );
     check_bool( "mineable: oak log -> axe", block_definitions[ OAK_LOG ].mineable == MINEABLE_AXE );

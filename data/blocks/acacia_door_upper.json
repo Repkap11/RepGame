@@ -2,7 +2,7 @@
   "id": 502,
   "name": "ACACIA_DOOR_UPPER",
   "shape": "door_upper",
-  "door_partner": "ACACIA_DOOR_LOWER",
+  "door_partner": "ACACIA_DOOR",
   "hardness": 1.5,
   "textures": {
     "all": "door_acacia_upper"

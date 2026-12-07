@@ -1,6 +1,6 @@
 {
   "id": 524,
-  "name": "BIRCH_DOOR_LOWER",
+  "name": "BIRCH_DOOR",
   "shape": "door_lower",
   "door_partner": "BIRCH_DOOR_UPPER",
   "hardness": 1.5,

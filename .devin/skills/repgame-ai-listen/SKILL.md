@@ -72,7 +72,7 @@ loop:
    terrain, not floating/buried), `get_blocks` for what's there (don't
    flatten the player's builds unless asked). `list_blocks(filter=...)` to
    find exact block names — never guess names; check `rotates`/`pair`/
-   `half` flags. Names resolve `*_DOOR` → `*_DOOR_LOWER` and strip a
+   `half` flags. Names resolve `*_DOOR_LOWER` → `*_DOOR` and strip a
    `_BLOCK` suffix automatically, and unknown names come back with a
    "similar:" suggestion list.
 5. **Place it in front of the player** unless told otherwise: use the

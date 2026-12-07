@@ -437,7 +437,7 @@ int test_sim_authority( ) {
             unsigned char lr, ur;
             door_rotations( 0, false, false, lr, ur );
             world.set_loaded_block( lower_pos + glm::ivec3( 0, -1, 0 ), floor_stone );
-            world.set_loaded_block( lower_pos, { WOODEN_DOOR_LOWER, lr, 0, WOODEN_DOOR_LOWER, 0 } );
+            world.set_loaded_block( lower_pos, { WOODEN_DOOR, lr, 0, WOODEN_DOOR, 0 } );
             world.set_loaded_block( lower_pos + glm::ivec3( 0, 1, 0 ), { WOODEN_DOOR_UPPER, ur, 0, WOODEN_DOOR_UPPER, 0 } );
         };
         // TOGGLE is the right-click path — intent, applies anywhere.

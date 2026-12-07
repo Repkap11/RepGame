@@ -1,6 +1,6 @@
 {
   "id": 527,
-  "name": "DARK_OAK_DOOR_LOWER",
+  "name": "DARK_OAK_DOOR",
   "shape": "door_lower",
   "door_partner": "DARK_OAK_DOOR_UPPER",
   "hardness": 1.5,

@@ -2,7 +2,7 @@
   "id": 503,
   "name": "DARK_OAK_DOOR_UPPER",
   "shape": "door_upper",
-  "door_partner": "DARK_OAK_DOOR_LOWER",
+  "door_partner": "DARK_OAK_DOOR",
   "hardness": 1.5,
   "textures": {
     "all": "door_dark_oak_upper"

@@ -251,11 +251,11 @@ int test_doors( ) {
     check_bool( "door: rotations round-trip all 16 states", round_trip );
     check_bool( "door: F=0 open hinge-left yaws +1", door_yaw( 0, true, false ) == 1 );
     check_bool( "door: F=0 open hinge-right yaws -1", door_yaw( 0, true, true ) == 3 );
-    check_bool( "door: block_yaw strips the flag bit", block_yaw( block_definition_get_definition( WOODEN_DOOR_LOWER ), 5 ) == 1 );
+    check_bool( "door: block_yaw strips the flag bit", block_yaw( block_definition_get_definition( WOODEN_DOOR ), 5 ) == 1 );
 
     // --- generated definitions ---------------------------------------------
     const BlockID door_lowers[] = {
-        WOODEN_DOOR_LOWER, IRON_DOOR_LOWER, SPRUCE_DOOR_LOWER, BIRCH_DOOR_LOWER, JUNGLE_DOOR_LOWER, ACACIA_DOOR_LOWER, DARK_OAK_DOOR_LOWER,
+        WOODEN_DOOR, IRON_DOOR, SPRUCE_DOOR, BIRCH_DOOR, JUNGLE_DOOR, ACACIA_DOOR, DARK_OAK_DOOR,
         BAMBOO_DOOR, CHERRY_DOOR, COPPER_DOOR, CRIMSON_DOOR, EXPOSED_COPPER_DOOR, MANGROVE_DOOR, OXIDIZED_COPPER_DOOR, PALE_OAK_DOOR,
         POPLAR_DOOR, WARPED_DOOR, WAXED_COPPER_DOOR, WAXED_EXPOSED_COPPER_DOOR, WAXED_OXIDIZED_COPPER_DOOR, WAXED_WEATHERED_COPPER_DOOR,
         WEATHERED_COPPER_DOOR,
@@ -273,10 +273,10 @@ int test_doors( ) {
     }
     check_bool( "def: all 22 lowers pair with a non-pickable upper", defs_ok );
     check_bool( "def: iron door is redstone-only",
-                block_definition_get_definition( IRON_DOOR_LOWER )->door_redstone_only &&
+                block_definition_get_definition( IRON_DOOR )->door_redstone_only &&
                     block_definition_get_definition( IRON_DOOR_UPPER )->door_redstone_only &&
-                    !block_definition_get_definition( WOODEN_DOOR_LOWER )->door_redstone_only );
-    check_bool( "def: block_item_id maps upper to lower", block_item_id( WOODEN_DOOR_UPPER ) == WOODEN_DOOR_LOWER );
+                    !block_definition_get_definition( WOODEN_DOOR )->door_redstone_only );
+    check_bool( "def: block_item_id maps upper to lower", block_item_id( WOODEN_DOOR_UPPER ) == WOODEN_DOOR );
 
     // --- world ---------------------------------------------------------------
     RepGameState &gs = *new RepGameState( ); // leaked on purpose — see test_tnt
@@ -285,7 +285,7 @@ int test_doors( ) {
     test_setup_world( gs.world );
     World &world = gs.world;
     const BlockState stone = { STONE, 0, 0, STONE, 0 };
-    const BlockState oak_door = { WOODEN_DOOR_LOWER, 0, 0, WOODEN_DOOR_LOWER, 0 };
+    const BlockState oak_door = { WOODEN_DOOR, 0, 0, WOODEN_DOOR, 0 };
     const BlockState redstone_block = { REDSTONE_BLOCK, 0, 0, REDSTONE_BLOCK, 0 };
     // Floor at y=10 with a hole at (15,10,15) and a blocked upper cell at
     // (18,12,15).
@@ -316,7 +316,7 @@ int test_doors( ) {
     place( glm::ivec3( 15, 11, 15 ), oak_door );
     place( glm::ivec3( 18, 11, 15 ), oak_door );
     run( 2 );
-    failures += check_id( world, "placed: lower written", glm::ivec3( 10, 11, 10 ), WOODEN_DOOR_LOWER );
+    failures += check_id( world, "placed: lower written", glm::ivec3( 10, 11, 10 ), WOODEN_DOOR );
     failures += check_id( world, "placed: upper written", glm::ivec3( 10, 12, 10 ), WOODEN_DOOR_UPPER );
     failures += check_id( world, "no floor: nothing placed", glm::ivec3( 15, 11, 15 ), AIR );
     failures += check_id( world, "blocked upper: nothing placed", glm::ivec3( 18, 11, 15 ), AIR );

@@ -2,7 +2,7 @@
   "id": 123,
   "name": "IRON_DOOR_UPPER",
   "shape": "door_upper",
-  "door_partner": "IRON_DOOR_LOWER",
+  "door_partner": "IRON_DOOR",
   "door_redstone_only": true,
   "hardness": 2.5,
   "textures": {

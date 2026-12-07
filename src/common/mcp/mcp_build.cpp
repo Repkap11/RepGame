@@ -639,17 +639,17 @@ static bool schedule_batch( RepGameState &state, int gen, long long sock_id, boo
     return true;
 }
 
-// MCP-local name resolution on top of dbgcmd::block_from_name — old-style
-// door names end in _LOWER (DARK_OAK_DOOR -> DARK_OAK_DOOR_LOWER) and
+// MCP-local name resolution on top of dbgcmd::block_from_name — door
+// names used to end in _LOWER (DARK_OAK_DOOR_LOWER -> DARK_OAK_DOOR) and
 // SLIME_BLOCK is plain SLIME, so retry those shapes before giving up.
 static BlockID mcp_block_from_name( const std::string &name ) {
     BlockID id = dbgcmd::block_from_name( name.c_str( ) );
-    if ( id == LAST_BLOCK_ID ) {
-        id = dbgcmd::block_from_name( ( name + "_LOWER" ).c_str( ) );
-    }
     std::string upper = name;
     for ( char &ch : upper ) {
         ch = static_cast<char>( toupper( ch ) );
+    }
+    if ( id == LAST_BLOCK_ID && upper.size( ) > 6 && upper.compare( upper.size( ) - 6, 6, "_LOWER" ) == 0 ) {
+        id = dbgcmd::block_from_name( name.substr( 0, name.size( ) - 6 ).c_str( ) );
     }
     if ( id == LAST_BLOCK_ID && upper.size( ) > 6 && upper.compare( upper.size( ) - 6, 6, "_BLOCK" ) == 0 ) {
         id = dbgcmd::block_from_name( name.substr( 0, name.size( ) - 6 ).c_str( ) );
