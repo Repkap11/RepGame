@@ -55,7 +55,7 @@ void Input::processMovement( ) {
     if ( up ) {
         jumpPressed = true;
     }
-    if ( down ) {
+    if ( down && !this->inventory_open ) {
         sneakPressed = true;
     }
     this->movement.angleH = angleH;

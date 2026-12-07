@@ -44,7 +44,11 @@ scripted/debug-only phases (capture, fly, walktest, results, script) in
 
 While `menu_open`, key *presses* are swallowed except Esc/inventory
 (resume), F1, F12, Ctrl+C; releases still flow so held-key flags stay
-consistent. Mouse presses record where they began
+consistent. Movement keys still reach gameplay while `inventory_open`,
+except sneak: `processMovement` reports `sneakPressed = down &&
+!inventory_open` so the shift key stays free as the UI's shift-click
+modifier (it re-engages on close if shift is still held). Mouse presses
+record where they began
 (`*_pressed_in_ui`) so a drag started over the UI never mines and a drag
 started in the world never moves items.
 
