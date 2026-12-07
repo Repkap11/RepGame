@@ -33,7 +33,10 @@ crafting grids. `compute_layout` sizes a `width×height` cell matrix under
 `InventoryRenderOptions` — percentage bounds, `fixed_cell_stride`
 overrides — and `set_items_pos` + `rebuild` place and repaint it once the
 shared layout pass decides where the slab goes. Cells draw as instanced
-`UIOverlayInstance`s through `RenderChain`; block icons are projected
+`UIOverlayInstance`s through `RenderChain` — each slab and cell is a
+three-quad pixel bevel (`InventoryRenderer::beveled_quad`: slabs raised,
+slot wells recessed, selected slot a bright ring under the cells);
+block icons are projected
 isometrically in the ui_overlay shader using the same
 `Block::scale/offset` shape data the chunk mesh uses. Hit testing is
 `whichSlotClicked`/`containsItemsPoint` in centered y-up coords;
@@ -71,9 +74,9 @@ screen's floating panel group, each padded by the same 0.2-stride frame
 on all four edges (the two frames overlap across the stack_gap bridge,
 so the window reads as one shape that hugs narrow upper groups instead
 of spanning the survival slab's width).
-`UIOverlay::draw_panel_backdrop` paints both flat quads through the
-shared ui_overlay shader *before* the panels and inventory slab
-composite inside them, and `off_inventory_panels` treats the union of
+`UIOverlay::draw_panel_backdrop` paints each frame as a raised
+three-quad bevel through the shared ui_overlay shader *before* the
+panels and inventory slab composite inside them, and `off_inventory_panels` treats the union of
 the two frames as inside-the-window rather than "outside every panel".
 Outside the frames, clicks hit-test the visible items slab
 (`containsItemsPoint`) — the layout panel rect is laid out far wider than

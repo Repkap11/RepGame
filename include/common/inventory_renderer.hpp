@@ -57,17 +57,15 @@ class InventoryRenderer {
     int inv_cell_size;
     int inv_cell_offset;
     float inv_cell_stride;
+    // Bevel border thickness in px — the slot well's inner face is the cell
+    // inset by this on all sides (see beveled_quad).
+    float inv_bevel;
 
     // Offset and size of blocks.
     int inv_block_size;
     int inv_block_offset;
 
-    // Offset and size of selected bg.
-    int inv_selected_size;
-    int inv_selected_offset;
-
     int selected_slot_index;
-    entt::entity selected_slot_bg;
 
     entt::entity *slots_entities;
     RenderChain<UIOverlayVertex, UIOverlayInstance> render_chain_inventory_background;
@@ -75,11 +73,11 @@ class InventoryRenderer {
 
     UIOverlayInstance &init_background_cell( float r, float g, float b, float a );
     UIOverlayInstance &init_background_gray_cell( float gray );
+    void beveled_quad( float x, float y, float w, float h, float bevel, float outer_gray, float mid_gray, float inner_gray, float order_z );
     void renderBackground( );
     static void setSize( UIOverlayInstance &vertex, float left, float bottom, float width, float height, float order_z );
     void fullItemRender( const InventorySlot *inventory_slots );
     void singleItemRender( int slot_index, const InventorySlot &inventory_slot );
-    void selectedSlotRender( );
 
   public:
     InventoryRenderOptions options;
@@ -138,8 +136,8 @@ class InventoryRenderer {
         return this->inv_items_x + this->inv_items_width;
     }
     // Returns the screen-space position of the bottom-right corner of the given
-    // slot (for rendering quantity text). Returns false if the slot index is
-    // out of bounds.
+    // slot's icon (for rendering quantity text). Returns false if the slot index
+    // is out of bounds.
     bool getSlotPosition( int slot_index, float &out_x, float &out_y ) const;
     // Returns the block icon size and cell size (for rendering dragged items
     // at the same size as in-inventory icons).

@@ -149,10 +149,30 @@ void UIOverlay::draw_ui_quad( const UiRect &rect, const float tint[ 4 ], const f
 }
 
 void UIOverlay::draw_panel_backdrop( const UiRect &rect, const Renderer &renderer, const glm::mat4 &mvp_ui ) {
-    // Same gray as the per-cell squares inside the panels (0.5) so the
-    // group reads as one continuous window behind the slots.
-    const float tint[ 4 ] = { 0.5f, 0.5f, 0.5f, 1.0f };
-    this->draw_ui_quad( rect, tint, ORDER_Z_PANEL_BACKDROP, renderer, mvp_ui );
+    // Raised bevel — the same three-nested-quad construction as the
+    // inventory slabs/slots (InventoryRenderer::beveled_quad) with the
+    // raised color order: dark bottom/right, light top/left, gray face.
+    this->shader.set_uniform_mat4f( "u_MVP", mvp_ui );
+    this->render_chain_panel_backdrop.clear( );
+
+    const float bevel = fmaxf( 1.0f, fminf( rect.width, rect.height ) * 0.006f );
+    const float grays[ 3 ] = { 0.25f, 0.72f, 0.5f };
+    for ( int i = 0; i < 3; i++ ) {
+        auto pair = this->render_chain_panel_backdrop.create_instance( );
+        UIOverlayInstance &ui_vertex = pair.second;
+        ui_vertex.screen_x = rect.left + ( i == 2 ? bevel : 0.0f );
+        ui_vertex.screen_y = rect.bottom + ( i == 0 ? 0.0f : bevel );
+        ui_vertex.screen_z = ORDER_Z_PANEL_BACKDROP + i * 0.001f;
+        ui_vertex.width = rect.width - i * bevel;
+        ui_vertex.height = rect.height - i * bevel;
+        ui_vertex.is_block = 0;
+        ui_vertex.is_isometric = 0;
+        ui_vertex.tint[ 0 ] = grays[ i ];
+        ui_vertex.tint[ 1 ] = grays[ i ];
+        ui_vertex.tint[ 2 ] = grays[ i ];
+        ui_vertex.tint[ 3 ] = 1.0f;
+    }
+    this->render_chain_panel_backdrop.draw( renderer, this->shader );
 }
 
 void UIOverlay::draw_slot_panel( InventoryRenderer &panel, const InventorySlot *slots, int n, const Renderer &renderer, const Texture &blocksTexture, FontRenderer &font, const glm::mat4 &mvp_ui ) {
@@ -168,7 +188,7 @@ void UIOverlay::draw_slot_panel( InventoryRenderer &panel, const InventorySlot *
         }
         char buf[ 16 ];
         snprintf( buf, sizeof( buf ), "%d", slot.quantity );
-        const float text_size = 24.0f;
+        const float text_size = 36.0f;
         const float text_width = font.getTextWidth( buf, text_size );
         const float tx = slot_x - text_width - 2.0f;
         const float ty = slot_y + 2.0f;
@@ -224,13 +244,13 @@ void UIOverlay::draw_held_inventory_item( const InventorySlot &held, bool is_hol
 
     this->render_chain_dragged_item.draw( renderer, this->shader );
 
-    // Render the quantity text at the bottom-right of the cell, matching
-    // the in-inventory text placement: slot_x - text_width - 2, slot_y + 2.
-    float slot_x = cell_start_x + cell_size;
-    float slot_y = cell_start_y;
+    // Render the quantity text at the bottom-right of the icon (the icon is
+    // centered in the virtual cell), matching the in-inventory placement.
+    float slot_x = cell_start_x + ( cell_size + block_size ) / 2.0f;
+    float slot_y = cell_start_y + ( cell_size - block_size ) / 2.0f;
     char buf[ 16 ];
     snprintf( buf, sizeof( buf ), "%d", held.quantity );
-    float text_size = 24.0f;
+    float text_size = 36.0f;
     float text_width = font.getTextWidth( buf, text_size );
     float tx = slot_x - text_width - 2.0f;
     float ty = slot_y + 2.0f;

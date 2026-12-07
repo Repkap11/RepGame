@@ -20,7 +20,6 @@ void InventoryRenderer::init( const VertexBufferLayout &ui_overlay_vbl_vertex, c
     this->vb_max_size = this->num_blocks_max * num_points_per_block * ISOMETRIC_FACES;
     this->ib_max_size = this->num_blocks_max * num_index_per_block * ISOMETRIC_FACES;
 
-    this->selected_slot_bg = entt::null;
     this->selected_slot_index = -1;
 
     this->render_chain_inventory_icons.init( ui_overlay_vbl_vertex, ui_overlay_vbl_instance, vb_isometric_quad_inventory, VB_ISOMETRIC_QUAD_SIZE, ib_isometric_quad, IB_ISOMETRIC_QUAD_SIZE );
@@ -60,7 +59,7 @@ void InventoryRenderer::compute_layout( const int screen_width, const int screen
     this->inv_height = fminf( ui_height_basis * this->options.max_height_percent, ( float )screen_height );
     this->inv_width = this->screen_width * this->options.max_width_percent;
 
-    constexpr float cell_fraction = 0.9;
+    constexpr float cell_fraction = 1.0;
     const bool fixed_stride = this->options.fixed_cell_stride > 0.0f;
     if ( fixed_stride ) {
         // Fixed stride: cells are exactly the given size, the items rect is
@@ -109,13 +108,16 @@ void InventoryRenderer::compute_layout( const int screen_width, const int screen
         this->inv_y = this->inv_items_y + ( this->inv_items_height - this->inv_height ) / 2;
     }
 
-    float block_fraction = 0.9;
-    this->inv_block_size = this->inv_cell_size * block_fraction;
-    this->inv_block_offset = this->inv_cell_offset + ( this->inv_cell_size - this->inv_block_size ) / 2;
+    // Bevel thickness ~1/22 of a cell, capped so degenerate tiny cells
+    // still get a fill quad.
+    this->inv_bevel = fminf( fmaxf( 1.0f, this->inv_cell_size * 0.045f ), this->inv_cell_size * 0.2f );
 
-    float selected_fraction = 1.15;
-    this->inv_selected_size = this->inv_cell_size * selected_fraction;
-    this->inv_selected_offset = this->inv_cell_offset + ( this->inv_cell_size - this->inv_selected_size ) / 2;
+    // Icons live inside the slot well's inner face (cell minus both bevel
+    // edges) with a small margin so they never paint over the border.
+    const float block_fraction = 0.95;
+    const float inner_cell = this->inv_cell_size - 2.0f * this->inv_bevel;
+    this->inv_block_size = inner_cell * block_fraction;
+    this->inv_block_offset = this->inv_cell_offset + ( this->inv_cell_size - this->inv_block_size ) / 2;
 }
 
 void InventoryRenderer::set_items_pos( const int items_x, const int items_y ) {
@@ -153,49 +155,8 @@ void InventoryRenderer::setSelectedSlot( int slot_index ) {
         return;
     }
     this->selected_slot_index = slot_index;
-    this->selectedSlotRender( );
-}
-
-void InventoryRenderer::selectedSlotRender( ) {
-    if ( !this->options.shows_selection_slot ) {
-        return;
-    }
-    if ( this->selected_slot_index == -1 ) {
-        if ( this->selected_slot_bg != entt::null ) {
-            this->render_chain_inventory_background.remove( this->selected_slot_bg );
-            this->selected_slot_bg = entt::null;
-        }
-        return;
-    }
-
-    UIOverlayInstance *ui_vertex_prt;
-    bool needsVertexInit = this->selected_slot_bg == entt::null;
-    if ( needsVertexInit ) {
-        auto pair = this->render_chain_inventory_background.create_instance( );
-        this->selected_slot_bg = pair.first;
-        ui_vertex_prt = &pair.second;
-    } else {
-        ui_vertex_prt = &this->render_chain_inventory_background.get_instance( this->selected_slot_bg );
-    }
-    UIOverlayInstance &ui_vertex = *ui_vertex_prt;
-    if ( needsVertexInit ) {
-        float gray_color = 0.6f;
-        ui_vertex.tint[ 0 ] = gray_color;
-        ui_vertex.tint[ 1 ] = gray_color;
-        ui_vertex.tint[ 2 ] = gray_color;
-        ui_vertex.tint[ 3 ] = 1.0f;
-        ui_vertex.is_isometric = 0;
-        ui_vertex.is_block = 0;
-        ui_vertex.width = this->inv_selected_size;
-        ui_vertex.height = this->inv_selected_size;
-    }
-    int block_grid_coord_x = this->selected_slot_index % this->width;
-    int block_grid_coord_y = this->selected_slot_index / this->width;
-    ui_vertex.screen_x = this->inv_items_x + block_grid_coord_x * this->inv_cell_stride + this->inv_selected_offset;
-    ui_vertex.screen_y = this->inv_items_y + block_grid_coord_y * this->inv_cell_stride + this->inv_selected_offset;
-    ui_vertex.screen_z = ORDER_Z_INV_SELECTED_SLOT;
-
-    this->render_chain_inventory_background.invalidate( this->selected_slot_bg );
+    // The highlight is the cell's own bevel colors — repaint the grid.
+    this->renderBackground( );
 }
 
 void InventoryRenderer::setSize( UIOverlayInstance &vertex, float left, float bottom, float width, float height, float order_z ) {
@@ -253,9 +214,10 @@ bool InventoryRenderer::getSlotPosition( int slot_index, float &out_x, float &ou
     }
     int grid_x = slot_index % this->width;
     int grid_y = slot_index / this->width;
-    // Bottom-right corner of the cell (in centered screen coords).
-    out_x = this->inv_items_x + grid_x * this->inv_cell_stride + this->inv_cell_offset + this->inv_cell_size;
-    out_y = this->inv_items_y + grid_y * this->inv_cell_stride + this->inv_cell_offset;
+    // Bottom-right corner of the slot's icon (in centered screen coords) —
+    // quantity text anchors here so it hugs the item, not the cell edge.
+    out_x = this->inv_items_x + grid_x * this->inv_cell_stride + this->inv_block_offset + this->inv_block_size;
+    out_y = this->inv_items_y + grid_y * this->inv_cell_stride + this->inv_block_offset;
     return true;
 }
 
@@ -264,38 +226,52 @@ void InventoryRenderer::getBlockMetrics( int &out_block_size, int &out_cell_size
     out_cell_size = this->inv_cell_size;
 }
 
+// Three nested quads make a pixel bevel: `outer` covers the whole rect,
+// `mid` covers all but the bottom/right `bevel` edges, `inner` insets all
+// four edges. With outer_gray > mid_gray it reads recessed (slot well:
+// light bottom/right, dark top/left); with outer_gray < mid_gray it reads
+// raised (panel frame: light top/left, dark bottom/right).
+void InventoryRenderer::beveled_quad( float x, float y, float w, float h, float bevel, float outer_gray, float mid_gray, float inner_gray, float order_z ) {
+    UIOverlayInstance &outer = this->init_background_gray_cell( outer_gray );
+    setSize( outer, x, y, w, h, order_z );
+    UIOverlayInstance &mid = this->init_background_gray_cell( mid_gray );
+    setSize( mid, x, y + bevel, w - bevel, h - bevel, order_z + 0.001f );
+    UIOverlayInstance &inner = this->init_background_gray_cell( inner_gray );
+    setSize( inner, x + bevel, y + bevel, w - 2 * bevel, h - 2 * bevel, order_z + 0.002f );
+}
+
 void InventoryRenderer::renderBackground( ) {
     // Coordinate system
     // 0,0 in the center of the screen.
     // X axis left to right
     // Y axis bottom to top
     this->render_chain_inventory_background.clear( );
-    this->selected_slot_bg = entt::null;
 
-    // Large background
-    // UIOverlayInstance &inv_bg = this->init_background_gray_cell( 0.1f );
-    // setSize( inv_bg, this->inv_x, this->inv_y, this->inv_width, this->inv_height );
+    const float bevel = this->inv_bevel;
 
-    // Items background
-    UIOverlayInstance &items_bg = this->init_background_gray_cell( 0.4f );
-    setSize( items_bg, this->inv_items_x, this->inv_items_y, this->inv_items_width, this->inv_items_height, ORDER_Z_INV_ITEMS_BG );
+    // Items slab — a raised bevel ring inflated past the items rect: the
+    // cells tile the whole rect edge-to-edge, so only the outer ring
+    // peeks out and frames the grid.
+    this->beveled_quad( this->inv_items_x - bevel, this->inv_items_y - bevel,       //
+                        this->inv_items_width + 2 * bevel, this->inv_items_height + 2 * bevel, bevel, //
+                        0.18f, 0.65f, 0.4f, ORDER_Z_INV_ITEMS_BG );
 
-    // Selected slot
-    this->selectedSlotRender( );
-
-    // Cells
-    float cell_start_x = this->inv_items_x + this->inv_cell_offset;
-    float cell_start_y = this->inv_items_y + this->inv_cell_offset;
+    // Cells — recessed bevels so each slot reads as a well sunk into the
+    // slab; the selected cell's bevel brightens instead of a separate ring
+    // (the cells tile edge-to-edge, so an under-cell quad would be hidden).
+    const float cell_start_x = this->inv_items_x + this->inv_cell_offset;
+    const float cell_start_y = this->inv_items_y + this->inv_cell_offset;
     for ( int i = 0; i < this->height * this->width; ++i ) {
-        UIOverlayInstance &cell_bg = this->init_background_gray_cell( 0.5f );
-        int block_grid_coord_x = i % this->width;
-        int block_grid_coord_y = i / this->width;
-        setSize( cell_bg,                                                   //
-                 cell_start_x + block_grid_coord_x * this->inv_cell_stride, //
-                 cell_start_y + block_grid_coord_y * this->inv_cell_stride, //
-                 this->inv_cell_size,                                       //
-                 this->inv_cell_size,                                       //
-                 ORDER_Z_INV_SLOT_BG );
+        const bool selected = this->options.shows_selection_slot && i == this->selected_slot_index;
+        const int block_grid_coord_x = i % this->width;
+        const int block_grid_coord_y = i / this->width;
+        this->beveled_quad( cell_start_x + block_grid_coord_x * this->inv_cell_stride, //
+                            cell_start_y + block_grid_coord_y * this->inv_cell_stride, //
+                            this->inv_cell_size, this->inv_cell_size, bevel,           //
+                            selected ? 0.9f : 0.7f,                                    //
+                            selected ? 0.4f : 0.12f,                                   //
+                            selected ? 0.45f : 0.35f,                                  //
+                            ORDER_Z_INV_SLOT_BG );
     }
 }
 
@@ -373,6 +349,5 @@ void InventoryRenderer::draw( const Renderer &renderer, const Texture &blocksTex
 
 void InventoryRenderer::cleanup( ) {
     this->render_chain_inventory_background.clear( );
-    this->selected_slot_bg = entt::null;
     this->render_chain_inventory_icons.clear( );
 }

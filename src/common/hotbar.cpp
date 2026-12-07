@@ -56,7 +56,7 @@ void Hotbar::drawQuantities( const Renderer &renderer, FontRenderer &font, const
         }
         char buf[ 16 ];
         snprintf( buf, sizeof( buf ), "%d", slot.quantity );
-        float text_size = 24.0f;
+        float text_size = 36.0f;
         float text_width = font.getTextWidth( buf, text_size );
         float tx = slot_x - text_width - 2.0f;
         float ty = slot_y + 2.0f;

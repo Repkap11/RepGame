@@ -309,7 +309,7 @@ void SurvivalInventory::drawQuantities( const Renderer &renderer, FontRenderer &
         }
         char buf[ 16 ];
         snprintf( buf, sizeof( buf ), "%d", slot.quantity );
-        float text_size = 24.0f;
+        float text_size = 36.0f;
         float text_width = font.getTextWidth( buf, text_size );
         // Position text at the bottom-right of the slot, with a small margin.
         float tx = slot_x - text_width - 2.0f;

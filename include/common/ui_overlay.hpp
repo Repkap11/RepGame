@@ -72,8 +72,8 @@ class UIOverlay {
     RenderChain<UIOverlayVertex, UIOverlayInstance> render_chain_held_block;
     RenderChain<UIOverlayVertex, UIOverlayInstance> render_chain_dragged_item;
     // Window backdrops for the floating panel groups (furnace, crafting
-    // grid + output) + the survival inventory they sit over. One quad per
-    // draw_panel_backdrop call (the call clears the chain first).
+    // grid + output) + the survival inventory they sit over. Three bevel
+    // quads per draw_panel_backdrop call (the call clears the chain first).
     RenderChain<UIOverlayVertex, UIOverlayInstance> render_chain_panel_backdrop;
     // Flat icon instances for the hearts/air-bubble row above the hotbar —
     // cleared and rebuilt each draw_vitals call.
