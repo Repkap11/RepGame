@@ -18,6 +18,8 @@
 #include "common/natural_terrain.hpp"
 
 #include <chrono>
+#include <sys/stat.h>
+#include <unistd.h>
 
 // For McpTransport — the HUD badge only draws while the socket is up, so
 // the badge tests point state.mcp.transport at a real (fd-less) one and
@@ -159,6 +161,17 @@ int test_mcp( ) {
         check_bool( "shim: second reply matched", r1.out_lines.size( ) == 1 && json::parse( r1.out_lines[ 0 ] )[ "id" ] == 10 );
         check_bool( "shim: unknown reply id dropped",
                     mcp_shim::handle_game_line( "{\"id\":99,\"result\":{}}", state ).out_lines.empty( ) );
+        // A non-object result is wrapped so structuredContent stays an
+        // object per the MCP spec.
+        mcp_shim::Step c6 = mcp_shim::handle_input( tool_call( "list_blocks", 16 ), state );
+        const long long arr_id = json::parse( c6.sock_lines[ 0 ] )[ "id" ];
+        mcp_shim::Step ra = mcp_shim::handle_game_line(
+            std::string( "{\"id\":" ) + std::to_string( arr_id ) + ",\"result\":[1,2]}", state );
+        const json arr_reply = ra.out_lines.empty( ) ? json( ) : json::parse( ra.out_lines[ 0 ] )[ "result" ];
+        check_bool( "shim: array result wrapped as {result:...}",
+                    arr_reply[ "structuredContent" ].is_object( ) &&
+                        arr_reply[ "structuredContent" ][ "result" ] == json::parse( "[1,2]" ) &&
+                        arr_reply[ "content" ][ 0 ][ "text" ] == "[1,2]" );
         // Cancel: forwards {"cancel":sock_id} to the game, the late reply
         // is dropped without a protocol response.
         mcp_shim::Step c3 = mcp_shim::handle_input( tool_call( "next_request", 13 ), state );
@@ -182,6 +195,35 @@ int test_mcp( ) {
         const std::string fail = mcp_shim::fail_sock_line( state, c5.sock_lines[ 0 ] );
         check_bool( "shim: failed connect -> isError",
                     json::parse( fail )[ "result" ][ "isError" ] == true && json::parse( fail )[ "id" ] == 15 );
+        // The disconnect message names the socket it's dialing.
+        const std::string msg = json::parse( fail )[ "result" ][ "content" ][ 0 ][ "text" ].get<std::string>( );
+        check_bool( "shim: disconnect msg names socket + /mcp on",
+                    msg.find( mcp::socket_path( ) ) != std::string::npos && msg.find( "/mcp on" ) != std::string::npos );
+    }
+
+    // --- socket_path: XDG-less boxes fall back to /run/user/<uid> --------
+    {
+        const char *env_sock = getenv( "REPGAME_MCP_SOCKET" );
+        const char *env_xdg = getenv( "XDG_RUNTIME_DIR" );
+        const std::string keep_sock = env_sock != nullptr ? env_sock : "";
+        const std::string keep_xdg = env_xdg != nullptr ? env_xdg : "";
+        unsetenv( "REPGAME_MCP_SOCKET" );
+        unsetenv( "XDG_RUNTIME_DIR" );
+        const std::string run_user = "/run/user/" + std::to_string( static_cast<long>( getuid( ) ) );
+        struct stat st;
+        const bool have_run_user = stat( run_user.c_str( ), &st ) == 0 && S_ISDIR( st.st_mode );
+        check_bool( "sock: /run/user fallback when XDG unset",
+                    !have_run_user || mcp::socket_path( ) == run_user + "/repgame-mcp.sock" );
+        setenv( "REPGAME_MCP_SOCKET", "/tmp/repgame/test-sock.sock", 1 );
+        check_bool( "sock: env override wins", mcp::socket_path( ) == "/tmp/repgame/test-sock.sock" );
+        if ( keep_sock.empty( ) ) {
+            unsetenv( "REPGAME_MCP_SOCKET" );
+        } else {
+            setenv( "REPGAME_MCP_SOCKET", keep_sock.c_str( ), 1 );
+        }
+        if ( !keep_xdg.empty( ) ) {
+            setenv( "XDG_RUNTIME_DIR", keep_xdg.c_str( ), 1 );
+        }
     }
 
     // --- block_placement_rotation parity ------------------------------------
@@ -397,6 +439,62 @@ int test_mcp( ) {
         // get_player reports the essentials.
         const json gp = mcp_call( gs, "get_player", "{}" );
         check_bool( "get_player: mode+facing+y", gp[ "game_mode" ] == "creative" && gp.contains( "pos" ) && gp.contains( "facing" ) );
+
+        // list_blocks returns an object (structuredContent-safe) with the
+        // names under "blocks".
+        const json lb = mcp_call( gs, "list_blocks", "{\"filter\":\"stone\"}" );
+        bool lb_named = false;
+        for ( const json &b : lb[ "blocks" ] ) {
+            lb_named |= b.contains( "name" ) && b.contains( "rotates" );
+        }
+        check_bool( "list_blocks: object with blocks array", lb.is_object( ) && lb[ "blocks" ].is_array( ) && lb_named );
+
+        // Same-cell batch ordering: air then stone over an occupied cell
+        // in one call — the writes are spaced a tick apart so the last
+        // wins, and both entries report the final verdict.
+        world.set_loaded_block( glm::ivec3( 12, 10, 12 ), { DIRT, 0, 0, DIRT, 0 } );
+        const json seq = mcp_call( gs, "place_blocks",
+                                   "{\"blocks\":[{\"x\":12,\"y\":10,\"z\":12,\"block\":\"air\"},"
+                                   "{\"x\":12,\"y\":10,\"z\":12,\"block\":\"stone\"}]}" );
+        check_bool( "same-cell: air-then-block both placed",
+                    seq[ "placed" ] == 2 && world.get_loaded_block( glm::ivec3( 12, 10, 12 ) ).id == STONE );
+        mcp_call( gs, "undo", "{}" );
+        check_bool( "same-cell: undo restores original", world.get_loaded_block( glm::ivec3( 12, 10, 12 ) ).id == DIRT );
+
+        // A non-air write over a non-replaceable block is rejected with
+        // the occupant named.
+        world.set_loaded_block( glm::ivec3( 14, 10, 14 ), { DIRT, 0, 0, DIRT, 0 } );
+        const json occ = mcp_call( gs, "place_blocks", "{\"blocks\":[{\"x\":14,\"y\":10,\"z\":14,\"block\":\"stone\"}]}" );
+        check_bool( "occ: rejected with reason+by",
+                    occ[ "rejected" ] == 1 && occ[ "cells" ][ 0 ][ "status" ] == "rejected" &&
+                        occ[ "cells" ][ 0 ][ "reason" ] == "occupied" && occ[ "cells" ][ 0 ][ "by" ] == block_definition_get_name( DIRT ) );
+
+        // Name aliases: bare door name -> _LOWER (+partner upper),
+        // *_BLOCK strips the suffix.
+        world.set_loaded_block( glm::ivec3( 22, 9, 22 ), stone );
+        const json door2 = mcp_call( gs, "place_blocks",
+                                     "{\"blocks\":[{\"x\":22,\"y\":10,\"z\":22,\"block\":\"DARK_OAK_DOOR\"}]}" );
+        check_bool( "alias: DARK_OAK_DOOR -> _LOWER pair",
+                    door2[ "placed" ] == 1 && world.get_loaded_block( glm::ivec3( 22, 10, 22 ) ).id == DARK_OAK_DOOR_LOWER &&
+                        world.get_loaded_block( glm::ivec3( 22, 11, 22 ) ).id == DARK_OAK_DOOR_UPPER );
+        const json sl = mcp_call( gs, "place_blocks", "{\"blocks\":[{\"x\":24,\"y\":10,\"z\":24,\"block\":\"SLIME_BLOCK\"}]}" );
+        check_bool( "alias: SLIME_BLOCK -> SLIME", sl[ "placed" ] == 1 && world.get_loaded_block( glm::ivec3( 24, 10, 24 ) ).id == SLIME );
+        const json bad = mcp_call( gs, "place_blocks", "{\"blocks\":[{\"x\":26,\"y\":10,\"z\":26,\"block\":\"FOOBAR_PLANKS\"}]}" );
+        const std::string bad_err = bad.value( "error", "" );
+        const size_t sim_at = bad_err.find( "similar:" );
+        check_bool( "alias: unknown name suggests similar",
+                    sim_at != std::string::npos && bad_err.find( "PLANKS", sim_at ) != std::string::npos );
+
+        // facing up/down drive the piston's vertical rotation (head back
+        // at the placer): "down" -> head up, "up" -> head down.
+        const json pd = mcp_call( gs, "place_blocks",
+                                  "{\"blocks\":[{\"x\":28,\"y\":10,\"z\":28,\"block\":\"piston\",\"facing\":\"down\"}]}" );
+        check_bool( "facing down: piston head up",
+                    pd[ "placed" ] == 1 && world.get_loaded_block( glm::ivec3( 28, 10, 28 ) ).rotation == PISTON_ROTATE_UP );
+        const json pu = mcp_call( gs, "place_blocks",
+                                  "{\"blocks\":[{\"x\":30,\"y\":10,\"z\":30,\"block\":\"piston\",\"facing\":\"up\"}]}" );
+        check_bool( "facing up: piston head down",
+                    pu[ "placed" ] == 1 && world.get_loaded_block( glm::ivec3( 30, 10, 30 ) ).rotation == PISTON_ROTATE_DOWN );
     }
 
     // --- the request loop -----------------------------------------------------

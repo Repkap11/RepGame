@@ -36,7 +36,10 @@ const char *const INSTRUCTIONS =
     "in-game chat commands use (overworld-like everywhere). Pass "
     "relative:true to make coordinates relative to the player's feet "
     "block. 'facing' is the direction a placing player would look: "
-    "north=-z, east=+x, south=+z, west=-x. Blocks needing a support "
+    "north=-z, east=+x, south=+z, west=-x, plus up and down. Pistons and "
+    "observers orient back at the placer — facing:'north' points a "
+    "piston head south and facing:'down' points it up (observers watch "
+    "the facing way and output toward the placer). Blocks needing a support "
     "(torches, ladders, buttons) take 'attach': the direction of the "
     "supporting neighbour (north|east|south|west|top|bottom). "
     "Stairs/slabs take 'half':'top' for the upside-down/top variant. A "
@@ -49,9 +52,10 @@ const char *const INSTRUCTIONS =
     "changed since. get_natural_blocks returns the natural generated "
     "terrain; with changed_only it lists only cells that differ from it, "
     "so resetting an area is place_blocks with those entries (pass "
-    "rotation; write air over non-air cells first, since non-air over "
-    "non-air is rejected, and skip upper-half entries — the lower half "
-    "places its partner).";
+    "rotation; a non-air write over a non-air cell is rejected with "
+    "reason 'occupied' — an earlier air entry for the same cell in the "
+    "same place_blocks batch clears it first, and skip upper-half "
+    "entries — the lower half places its partner).";
 
 #define VEC3                                                                                                                           \
     "\"x1\":{\"type\":\"integer\"},\"y1\":{\"type\":\"integer\"},\"z1\":{\"type\":\"integer\"},"                                          \
@@ -69,7 +73,8 @@ const McpTool TOOLS[] = {
     { "status",
       "Show a short progress line (wraps in the HUD; keep it short, capped at 200 chars) in the player's AI HUD badge, "
       "e.g. 'building walls (2/4)'. "
-      "Call at each step of a multi-step build; cleared when the request finishes.",
+      "Call at each step of a multi-step build; works only during an active /ai request (after next_request "
+      "returned a prompt) and is cleared when the request finishes.",
       "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"]}" },
     { "say",
       "Say something to the player. Multiplayer: sent as normal chat prefixed [AI]. Single-player: a local chat line.",
@@ -101,26 +106,41 @@ const McpTool TOOLS[] = {
       "\"relative\":{\"type\":\"boolean\",\"default\":false}},"
       "\"required\":[\"x1\",\"z1\",\"x2\",\"z2\"]}" },
     { "list_blocks",
-      "Placeable block names with flags: rotates (yaw matters), pair (two-cell: door/bed/tall plant), "
-      "half (stairs/slabs take half:'top'). Optional case-insensitive substring filter.",
+      "Call this first to get exact block names. Returns placeable block names with flags: rotates (yaw "
+      "matters), pair (two-cell: door/bed/tall plant), half (stairs/slabs take half:'top'). Optional "
+      "case-insensitive substring filter.",
       "{\"type\":\"object\",\"properties\":{\"filter\":{\"type\":\"string\"},\"limit\":{\"type\":\"integer\",\"maximum\":200,"
       "\"default\":200}}}" },
     { "place_blocks",
       "Write cells like a player placing blocks (<=4096 entries, applied in order). Each entry: "
-      "{x,y,z,block,facing?,half?,attach?,rotation?}; block:'air' removes. Replies after the writes land with "
-      "a per-cell status (placed|rejected|unloaded|missing_material).",
+      "{x,y,z,block,facing?,half?,attach?,rotation?}; block:'air' removes. Use exact names from list_blocks; "
+      "for doors/beds/tall plants write only the lower/foot half — the partner is placed automatically, never "
+      "write *_UPPER or BED_HEAD. A non-air write over a non-replaceable block is rejected with reason "
+      "'occupied' — clear with block:'air' first (an earlier air entry for the same cell in the same batch "
+      "works). Replies after the writes land with a per-cell status "
+      "(placed|rejected|unloaded|missing_material) and a reason on rejections.",
       "{\"type\":\"object\",\"properties\":{\"blocks\":{\"type\":\"array\",\"maxItems\":4096,\"items\":{\"type\":\"object\","
       "\"properties\":{\"x\":{\"type\":\"integer\"},\"y\":{\"type\":\"integer\"},\"z\":{\"type\":\"integer\"},"
-      "\"block\":{\"type\":\"string\"},\"facing\":{\"enum\":[\"north\",\"east\",\"south\",\"west\"]},"
-      "\"half\":{\"enum\":[\"bottom\",\"top\"]},"
-      "\"attach\":{\"enum\":[\"north\",\"east\",\"south\",\"west\",\"top\",\"bottom\"]},"
-      "\"rotation\":{\"type\":\"integer\"}},\"required\":[\"x\",\"y\",\"z\",\"block\"]}},"
+      "\"block\":{\"type\":\"string\",\"description\":\"exact block name from list_blocks; 'air' removes\"},"
+      "\"facing\":{\"enum\":[\"north\",\"east\",\"south\",\"west\",\"up\",\"down\"],"
+      "\"description\":\"direction the placing player looks (north=-z, east=+x, south=+z, west=-x, up, "
+      "down). Stairs/doors face away from the placer like a player's placement; pistons and observers point "
+      "back AT the placer, so facing:'north' makes a piston head point south and facing:'down' points it up "
+      "(an observer watches the facing direction and outputs toward the placer).\"},"
+      "\"half\":{\"enum\":[\"bottom\",\"top\"],\"description\":\"'top' for upside-down stairs/top-half slabs\"},"
+      "\"attach\":{\"enum\":[\"north\",\"east\",\"south\",\"west\",\"top\",\"bottom\"],"
+      "\"description\":\"direction of the supporting neighbour for torches/ladders/buttons\"},"
+      "\"rotation\":{\"type\":\"integer\",\"description\":\"raw rotation value; overrides facing/half/attach\"}},"
+      "\"required\":[\"x\",\"y\",\"z\",\"block\"]}},"
       "\"relative\":{\"type\":\"boolean\",\"default\":false}},\"required\":[\"blocks\"]}" },
     { "fill",
       "Fill an inclusive box (<=65536 cells) with one block; block:'air' clears. hollow:true writes only the shell. "
-      "Replies after the writes land like place_blocks.",
-      "{\"type\":\"object\",\"properties\":{" VEC3 ",\"block\":{\"type\":\"string\"},"
-      "\"facing\":{\"enum\":[\"north\",\"east\",\"south\",\"west\"]},"
+      "Use an exact name from list_blocks; a non-air fill over non-replaceable blocks is rejected with reason "
+      "'occupied' — run a block:'air' fill over the box first to clear it. Replies after the writes land with "
+      "the same per-cell statuses as place_blocks.",
+      "{\"type\":\"object\",\"properties\":{" VEC3 ",\"block\":{\"type\":\"string\",\"description\":\"exact block name from list_blocks; 'air' clears\"},"
+      "\"facing\":{\"enum\":[\"north\",\"east\",\"south\",\"west\",\"up\",\"down\"],"
+      "\"description\":\"direction the placing player looks; pistons/observers orient back at the placer (see place_blocks)\"},"
       "\"hollow\":{\"type\":\"boolean\",\"default\":false},"
       "\"relative\":{\"type\":\"boolean\",\"default\":false}},"
       "\"required\":[\"x1\",\"y1\",\"z1\",\"x2\",\"y2\",\"z2\",\"block\"]}" },

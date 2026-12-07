@@ -87,6 +87,6 @@ std::string status_text( const RepGameState &state );
 // set (inside an AppImage /proc/self/exe resolves into the temp mount),
 // else realpath(/proc/self/exe). Also copies the snippet to the
 // clipboard; returns the text for the chat log.
-std::string config_snippet( );
+std::string config_snippet( const RepGameState &state );
 
 } // namespace mcp

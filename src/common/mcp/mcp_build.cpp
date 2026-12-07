@@ -31,6 +31,9 @@
 #include <cmath>
 #include <string.h>
 #include <unordered_map>
+#include <vector>
+
+#include <glm/gtx/hash.hpp>
 
 #include <nlohmann/json.hpp>
 using nlohmann::json;
@@ -180,7 +183,15 @@ static bool entry_rotation( const RepGameState &state, const Block *def, const j
         return true;
     }
     float yaw = state.camera.angle_H;
-    if ( cell.contains( "facing" ) && !facing_yaw( cell.value( "facing", "" ), yaw ) ) {
+    float pitch = 0.0f;
+    // "up"/"down" keep the camera yaw and steepen the pitch — pistons and
+    // observers use it to pick their vertical rotation.
+    const std::string facing = cell.value( "facing", "" );
+    if ( facing == "up" ) {
+        pitch = -90.0f;
+    } else if ( facing == "down" ) {
+        pitch = 90.0f;
+    } else if ( !facing.empty( ) && !facing_yaw( facing, yaw ) ) {
         err = "bad facing";
         return false;
     }
@@ -203,7 +214,7 @@ static bool entry_rotation( const RepGameState &state, const Block *def, const j
             hit_y = 0.75;
         }
     }
-    rotation = block_placement_rotation( def, yaw, 0.0f, mount_dir, face, hit_y );
+    rotation = block_placement_rotation( def, yaw, pitch, mount_dir, face, hit_y );
     return true;
 }
 
@@ -230,7 +241,7 @@ static void journal_partner( RepGameState &state, McpUndoGroup *grp, const glm::
 // call dbgcmd::setblock makes, container-loot marker included; survival
 // removals drop like a player's (BreakDrops::Survival).
 static void schedule_cell_write( RepGameState &state, McpUndoGroup *grp, McpPendingCall &call, const glm::ivec3 &pos,
-                                 const BlockState &bs, int item ) {
+                                 const BlockState &bs, int item, long delay ) {
     const BlockState prev = state.world.get_loaded_block( pos );
     if ( bs.id == AIR && state.multiplayer.is_active( ) &&
          net_container_kind_of_block( prev.id ) != nullptr ) {
@@ -240,7 +251,7 @@ static void schedule_cell_write( RepGameState &state, McpUndoGroup *grp, McpPend
     grp->cells.push_back( McpJournalCell{ pos, prev, bs, true, LAST_BLOCK_ID } );
     const size_t journal_idx = grp->cells.size( ) - 1;
     journal_partner( state, grp, pos, block_definition_get_definition( bs.id ), bs );
-    schedule_block_update<PlayerBlockPlacedEvent>( state, 0, pos, bs, false, drops, BreakDebris::None, true );
+    schedule_block_update<PlayerBlockPlacedEvent>( state, delay, pos, bs, false, drops, BreakDebris::None, true );
     call.cells.push_back( McpPendingCall::Cell{ pos, bs, journal_idx, item, 0 } );
 }
 
@@ -487,7 +498,7 @@ static json tool_list_blocks( RepGameState &state, const json &args ) {
                                        ( def->tall_plant_partner != LAST_BLOCK_ID && !def->is_tall_plant_upper ) },
                          { "half", def->is_stairs || def->is_slab } } );
     }
-    return out;
+    return json{ { "blocks", out } };
 }
 
 // ---- say --------------------------------------------------------------------
@@ -583,6 +594,11 @@ static bool schedule_batch( RepGameState &state, int gen, long long sock_id, boo
     call.is_undo = false;
     call.group_id = grp->id;
     call.journal_start = grp->cells.size( );
+    // The queue orders only by tick, so same-cell writes in one batch are
+    // spaced a tick apart: the k-th write to a position (k counting the
+    // earlier ones) lands at tick +k and the last write wins.
+    std::unordered_map<glm::ivec3, long> writes_at;
+    long max_delay = 0;
     for ( size_t i = 0; i < positions.size( ); i++ ) {
         if ( pre_status[ i ] != 0 ) {
             call.cells.push_back( McpPendingCall::Cell{ positions[ i ], wanted[ i ], SIZE_MAX, LAST_BLOCK_ID, pre_status[ i ] } );
@@ -603,11 +619,15 @@ static bool schedule_batch( RepGameState &state, int gen, long long sock_id, boo
                 continue;
             }
         }
-        schedule_cell_write( state, grp, call, positions[ i ], wanted[ i ], item );
+        const long delay = writes_at[ positions[ i ] ]++;
+        max_delay = std::max( max_delay, delay );
+        schedule_cell_write( state, grp, call, positions[ i ], wanted[ i ], item, delay );
         if ( item != LAST_BLOCK_ID ) {
             scheduled[ item ]++;
         }
     }
+    // Verify once the drain holding the last delayed write has run.
+    call.scheduled_tick = state.tick_number + max_delay;
     // Reserve this batch's spend only now — `used` already carried it for
     // the budget checks above; the map guards the NEXT concurrent batch
     // (adding mid-loop would double-count `spend` against `have`).
@@ -617,6 +637,92 @@ static bool schedule_batch( RepGameState &state, int gen, long long sock_id, boo
     state.mcp.pending_calls.push_back( std::move( call ) );
     (void)err;
     return true;
+}
+
+// MCP-local name resolution on top of dbgcmd::block_from_name — old-style
+// door names end in _LOWER (DARK_OAK_DOOR -> DARK_OAK_DOOR_LOWER) and
+// SLIME_BLOCK is plain SLIME, so retry those shapes before giving up.
+static BlockID mcp_block_from_name( const std::string &name ) {
+    BlockID id = dbgcmd::block_from_name( name.c_str( ) );
+    if ( id == LAST_BLOCK_ID ) {
+        id = dbgcmd::block_from_name( ( name + "_LOWER" ).c_str( ) );
+    }
+    std::string upper = name;
+    for ( char &ch : upper ) {
+        ch = static_cast<char>( toupper( ch ) );
+    }
+    if ( id == LAST_BLOCK_ID && upper.size( ) > 6 && upper.compare( upper.size( ) - 6, 6, "_BLOCK" ) == 0 ) {
+        id = dbgcmd::block_from_name( name.substr( 0, name.size( ) - 6 ).c_str( ) );
+    }
+    return id;
+}
+
+// The name -> err path of mcp_block_from_name: on a miss, suggest up to
+// five defined block names sharing an '_'-separated token (case
+// insensitive, length >= 3, ignoring the token BLOCK).
+static BlockID mcp_block_from_name( const std::string &name, std::string &err ) {
+    const BlockID id = mcp_block_from_name( name );
+    if ( id != LAST_BLOCK_ID ) {
+        return id;
+    }
+    std::vector<std::string> tokens;
+    for ( size_t start = 0; start < name.size( ); ) {
+        const size_t under = name.find( '_', start );
+        std::string tok = name.substr( start, under == std::string::npos ? under : under - start );
+        for ( char &ch : tok ) {
+            ch = static_cast<char>( toupper( ch ) );
+        }
+        if ( tok.size( ) >= 3 && tok != "BLOCK" ) {
+            tokens.push_back( tok );
+        }
+        if ( under == std::string::npos ) {
+            break;
+        }
+        start = under + 1;
+    }
+    std::vector<std::pair<int, std::string>> scored;
+    for ( unsigned int bid = 0; bid < static_cast<unsigned int>( LAST_BLOCK_ID ); bid++ ) {
+        if ( bid == AIR || !block_id_defined( bid ) ) {
+            continue;
+        }
+        const char *bname = block_definition_get_name( static_cast<BlockID>( bid ) );
+        if ( bname == nullptr ) {
+            continue;
+        }
+        int shared = 0;
+        for ( const std::string &tok : tokens ) {
+            // Token match: the candidate name split on '_' contains tok.
+            const std::string hay( bname );
+            for ( size_t s2 = 0; s2 <= hay.size( ); ) {
+                const size_t u2 = hay.find( '_', s2 );
+                const std::string btok = hay.substr( s2, u2 == std::string::npos ? u2 : u2 - s2 );
+                if ( btok == tok ) {
+                    shared++;
+                    break;
+                }
+                if ( u2 == std::string::npos ) {
+                    break;
+                }
+                s2 = u2 + 1;
+            }
+        }
+        if ( shared > 0 ) {
+            scored.push_back( { -shared, bname } );
+        }
+    }
+    std::sort( scored.begin( ), scored.end( ),
+               []( const std::pair<int, std::string> &a, const std::pair<int, std::string> &b ) {
+                   return a.first != b.first ? a.first < b.first : a.second.size() < b.second.size();
+               } );
+    err = "unknown block " + name;
+    if ( !scored.empty( ) ) {
+        err += " — similar:";
+        for ( size_t i = 0; i < scored.size( ) && i < 5; i++ ) {
+            err += " " + scored[ i ].second + ( i + 1 < scored.size( ) && i + 1 < 5 ? "," : "" );
+        }
+        err += " (call list_blocks for exact names)";
+    }
+    return LAST_BLOCK_ID;
 }
 
 static bool edits_refused( RepGameState &state, std::string &err ) {
@@ -645,9 +751,8 @@ static bool tool_place_blocks( RepGameState &state, const json &args, int gen, l
     std::vector<int> pre_status;
     for ( const json &cell : args[ "blocks" ] ) {
         const glm::ivec3 pos = agent_block_pos( state, cell, relative );
-        const BlockID id = dbgcmd::block_from_name( cell.value( "block", "" ).c_str( ) );
+        const BlockID id = mcp_block_from_name( cell.value( "block", "" ), err );
         if ( id == LAST_BLOCK_ID ) {
-            err = "unknown block " + cell.value( "block", "" );
             return false;
         }
         const Block *def = block_definition_get_definition( id );
@@ -678,9 +783,8 @@ static bool tool_fill( RepGameState &state, const json &args, int gen, long long
         err = "fill exceeds 65536 cells";
         return false;
     }
-    const BlockID id = dbgcmd::block_from_name( args.value( "block", "" ).c_str( ) );
+    const BlockID id = mcp_block_from_name( args.value( "block", "" ), err );
     if ( id == LAST_BLOCK_ID ) {
-        err = "unknown block " + args.value( "block", "" );
         return false;
     }
     unsigned char rotation;
@@ -747,6 +851,7 @@ bool mcp::undo( RepGameState &state, const std::string &args_json, int gen, long
     call.scheduled_tick = state.tick_number;
     call.is_undo = true;
     call.group_id = grp.id;
+    long max_delay = 0;
     // Reverse order, only where the cell still holds what the agent wrote —
     // cells the player changed since are skipped, never wiped.
     for ( auto cit = grp.cells.rbegin( ); cit != grp.cells.rend( ); ++cit ) {
@@ -765,9 +870,20 @@ bool mcp::undo( RepGameState &state, const std::string &args_json, int gen, long
         }
         call.cells.push_back( McpPendingCall::Cell{ jc.pos, jc.prev, SIZE_MAX, jc.consumed_item, status } );
         if ( status == 0 ) {
-            schedule_block_update<PlayerBlockPlacedEvent>( state, 0, jc.pos, jc.prev, false, BreakDrops::None, BreakDebris::None, true );
+            // Restoring a non-air prev over a non-air cell hits the
+            // event's replaceable-cell rule like a same-cell batch does —
+            // clear the cell a tick ahead of the restore.
+            long delay = 0;
+            if ( jc.prev.id != AIR && live.id != AIR && !block_definition_get_definition( live.id )->can_be_placed_in ) {
+                schedule_block_update<PlayerBlockPlacedEvent>( state, 0, jc.pos, BlockState{ AIR, 0, 0, AIR, 0 }, false, BreakDrops::None,
+                                                               BreakDebris::None, true );
+                delay = 1;
+            }
+            max_delay = std::max( max_delay, delay );
+            schedule_block_update<PlayerBlockPlacedEvent>( state, delay, jc.pos, jc.prev, false, BreakDrops::None, BreakDebris::None, true );
         }
     }
+    call.scheduled_tick = state.tick_number + max_delay;
     state.mcp.pending_calls.push_back( std::move( call ) );
     return true;
 }
@@ -898,10 +1014,22 @@ bool mcp::verify_pending_call( RepGameState &state, McpPendingCall &call, std::s
     int placed = 0, rejected = 0, unloaded = 0, missing_material = 0, skipped = 0, more = 0;
     bool consumed_any = false;
     mcp::release_reservations( state, call );
-    for ( McpPendingCall::Cell &c : call.cells ) {
+    // Same-cell batch writes are spaced a tick apart, so the last
+    // scheduled write at a position always wins; an earlier cell there
+    // reports that final cell's verdict rather than comparing its own
+    // wanted state against a live state the later write already overwrote.
+    std::unordered_map<glm::ivec3, size_t> final_at;
+    for ( size_t i = 0; i < call.cells.size( ); i++ ) {
+        if ( call.cells[ i ].status == 0 ) {
+            final_at[ call.cells[ i ].pos ] = i;
+        }
+    }
+    for ( size_t i = 0; i < call.cells.size( ); i++ ) {
+        McpPendingCall::Cell &c = call.cells[ i ];
+        const bool superseded = c.status == 0 && final_at[ c.pos ] != i;
         int status = c.status;
         const BlockState live = state.world.get_loaded_block( c.pos );
-        if ( status == 0 ) {
+        if ( status == 0 && !superseded ) {
             if ( cell_unloaded( live ) ) {
                 status = 1;
             } else if ( call.is_undo ? !state_equal( live, c.wanted ) : live.id != c.wanted.id ) {
@@ -924,7 +1052,6 @@ bool mcp::verify_pending_call( RepGameState &state, McpPendingCall &call, std::s
             status = 2;
         }
         if ( status == 0 ) {
-            placed++;
             if ( call.is_undo ) {
                 refund_item( state, c.item );
             } else if ( survival && c.item != LAST_BLOCK_ID ) {
@@ -941,12 +1068,25 @@ bool mcp::verify_pending_call( RepGameState &state, McpPendingCall &call, std::s
             if ( !call.is_undo && grp != nullptr && c.journal_idx < grp->cells.size( ) ) {
                 grp->cells[ c.journal_idx ].wrote = live;
             }
+        }
+        c.status = status;
+    }
+    for ( size_t i = 0; i < call.cells.size( ); i++ ) {
+        const McpPendingCall::Cell &c = call.cells[ i ];
+        // Superseded cells (scheduled writes followed by a later write at
+        // the same position) take the final same-position cell's verdict.
+        const bool superseded = c.status == 0 && final_at.count( c.pos ) != 0 && final_at[ c.pos ] != i;
+        const size_t vi = superseded ? final_at[ c.pos ] : i;
+        const McpPendingCall::Cell &v = call.cells[ vi ];
+        const int status = v.status;
+        if ( status == 0 ) {
+            placed++;
         } else if ( status == 1 ) {
             unloaded++;
         } else if ( status == 2 ) {
             missing_material++;
-            const char *name = item_name( static_cast<ItemID>( c.item ) );
-            const std::string key = name != nullptr ? name : std::to_string( c.item );
+            const char *name = item_name( static_cast<ItemID>( v.item ) );
+            const std::string key = name != nullptr ? name : std::to_string( v.item );
             missing[ key ] = missing.value( key, 0 ) + 1;
         } else if ( status == 3 || status == 4 ) {
             skipped++;
@@ -955,13 +1095,29 @@ bool mcp::verify_pending_call( RepGameState &state, McpPendingCall &call, std::s
         }
         if ( status != 0 ) {
             if ( cells.size( ) < 50 ) {
-                cells.push_back( { { "pos", { c.pos.x, dim_display_block_y( c.pos.y ), c.pos.z } },
-                                   { "status", status_names[ status ] } } );
+                json entry{ { "pos", { c.pos.x, dim_display_block_y( c.pos.y ), c.pos.z } },
+                            { "status", status_names[ status ] } };
+                if ( status == 5 ) {
+                    // Why the drain refused a non-undo write: still
+                    // blocked by a non-replaceable occupant, or the
+                    // survive/pair check failed.
+                    const BlockState live = state.world.get_loaded_block( v.pos );
+                    if ( v.wanted.id != AIR && live.id != AIR &&
+                         !block_definition_get_definition( live.id )->can_be_placed_in ) {
+                        entry[ "reason" ] = "occupied";
+                        const char *by = block_definition_get_name( live.id );
+                        if ( by != nullptr ) {
+                            entry[ "by" ] = by;
+                        }
+                    } else if ( v.wanted.id != AIR ) {
+                        entry[ "reason" ] = "no_support";
+                    }
+                }
+                cells.push_back( entry );
             } else {
                 more++;
             }
         }
-        c.status = status;
     }
     if ( consumed_any ) {
         state.ui.overlay.set_holding_item( state.hotbar.getSelectedItem( ) );

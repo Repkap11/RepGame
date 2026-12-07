@@ -25,7 +25,11 @@
 #include <nlohmann/json.hpp>
 using nlohmann::json;
 
-static const char *const DISCONNECTED_MSG = "RepGame isn't running or MCP is off - type /mcp on in-game";
+static std::string disconnected_msg( ) {
+    return "RepGame isn't running or MCP is off (no game socket at " + mcp::socket_path( ) +
+           ") - type /mcp on in-game. If /mcp status shows a different socket path, set "
+           "REPGAME_MCP_SOCKET to it in the MCP server's env.";
+}
 
 static std::string rpc_result( const json &id, const json &result ) {
     return json{ { "jsonrpc", "2.0" }, { "id", id }, { "result", result } }.dump( );
@@ -43,13 +47,16 @@ static json tool_result_json( const json &game_reply ) {
         return { { "content", json::array( { json{ { "type", "text" }, { "text", msg } } } ) }, { "isError", true } };
     }
     const json r = game_reply.value( "result", json::object( ) );
+    // structuredContent must be an object per the MCP spec — non-object
+    // results are wrapped as {result:...}.
+    const json sc = r.is_object( ) ? r : json{ { "result", r } };
     return { { "content", json::array( { json{ { "type", "text" }, { "text", r.dump( ) } } } ) },
-             { "structuredContent", r },
+             { "structuredContent", sc },
              { "isError", false } };
 }
 
 static json disconnected_result( ) {
-    return { { "content", json::array( { json{ { "type", "text" }, { "text", DISCONNECTED_MSG } } } ) },
+    return { { "content", json::array( { json{ { "type", "text" }, { "text", disconnected_msg( ) } } } ) },
              { "isError", true } };
 }
 

@@ -553,7 +553,7 @@ mcp::HudBadge mcp::hud_badge( const RepGameState &state ) {
     return b;
 }
 
-std::string mcp::config_snippet( ) {
+std::string mcp::config_snippet( const RepGameState &state ) {
     std::string exe;
     const char *appimage = env_get( "APPIMAGE" );
     if ( appimage != nullptr && appimage[ 0 ] != '\0' ) {
@@ -569,10 +569,10 @@ std::string mcp::config_snippet( ) {
     // Inside an AppImage /proc/self/exe points into the temporary mount —
     // $APPIMAGE is the path the user actually has.
     json server{ { "command", exe }, { "args", json::array( { "--mcp" } ) } };
-    const char *sock = env_get( "REPGAME_MCP_SOCKET" );
-    if ( sock != nullptr && sock[ 0 ] != '\0' ) {
-        server[ "env" ] = { { "REPGAME_MCP_SOCKET", sock } };
-    }
+    // Pin the shim to the game's socket — a client without
+    // XDG_RUNTIME_DIR would otherwise land on the /tmp fallback.
+    const std::string sock = state.mcp.socket_path.empty( ) ? socket_path( ) : state.mcp.socket_path;
+    server[ "env" ] = { { "REPGAME_MCP_SOCKET", sock } };
     const std::string snippet = json{ { "mcpServers", { { "repgame", server } } } }.dump( );
     SDL_SetClipboardText( snippet.c_str( ) );
     return "MCP config (copied to clipboard): " + snippet;
@@ -598,7 +598,7 @@ std::string mcp::status_text( const RepGameState & ) {
 mcp::HudBadge mcp::hud_badge( const RepGameState & ) {
     return HudBadge{ };
 }
-std::string mcp::config_snippet( ) {
+std::string mcp::config_snippet( const RepGameState & ) {
     return "MCP is only available on the Linux client";
 }
 

@@ -33,6 +33,14 @@ std::string mcp::socket_path( ) {
     if ( xdg != nullptr && xdg[ 0 ] != '\0' ) {
         return std::string( xdg ) + "/repgame-mcp.sock";
     }
+    // Session-launched agents (e.g. Claude Desktop) may not inherit
+    // XDG_RUNTIME_DIR — /run/user/<uid> is the same dir on systemd boxes.
+    char run_user[ 64 ];
+    snprintf( run_user, sizeof( run_user ), "/run/user/%ld", static_cast<long>( getuid( ) ) );
+    struct stat st;
+    if ( stat( run_user, &st ) == 0 && S_ISDIR( st.st_mode ) ) {
+        return std::string( run_user ) + "/repgame-mcp.sock";
+    }
     const std::string dir = std::string( "/tmp/repgame" );
     // The fallback dir is shared scratch (0700 keeps the socket to us).
     mkdir( dir.c_str( ), 0700 );

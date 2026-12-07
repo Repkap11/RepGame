@@ -25,7 +25,9 @@ RepGame client: listener thread -> inbox (mutex) -> mcp::tick() in the
   `instructions` carries the loop contract and coordinate conventions.
   Only `tools/call` is forwarded to the game. Calls while the game is
   unreachable answer `isError` with "RepGame isn't running or MCP is off
-  - type /mcp on in-game". On connect the shim sends
+  (no game socket at <path>) - type /mcp on in-game. ..." — the message
+  names the path the shim dialed and points at `REPGAME_MCP_SOCKET`
+  when `/mcp status` disagrees. On connect the shim sends
   `{"hello":{clientInfo}}` so the game can name the agent. The newest
   shim wins — a reconnect replaces the old client fd.
 - stdout hygiene: the shim `dup`s fd 1 for protocol and `dup2(2,1)`s so
@@ -51,12 +53,18 @@ RepGame client: listener thread -> inbox (mutex) -> mcp::tick() in the
 - `/mcp on` / `/mcp off` — start/stop the listener; saved as
   `mcp_enabled` in `player.dat` so it comes back next launch
 - `/mcp config` — prints `{"mcpServers":{"repgame":{"command":"<path>",
-  "args":["--mcp"]}}}` and copies it to the clipboard. `<path>` is
+  "args":["--mcp"],"env":{"REPGAME_MCP_SOCKET":"<socket>"}}}}` and
+  copies it to the clipboard. `<path>` is
   `$APPIMAGE` when set (inside an AppImage `/proc/self/exe` resolves
-  into the temp mount), else `realpath(/proc/self/exe)`.
+  into the temp mount), else `realpath(/proc/self/exe)`. `<socket>` is
+  the live socket path — pinned in the env because clients that don't
+  inherit `XDG_RUNTIME_DIR` would otherwise compute a different
+  fallback than the game.
 - `REPGAME_MCP=1` forces it on; `REPGAME_MCP_SOCKET` overrides the socket
   path on both sides (game and shim). Default path:
-  `$XDG_RUNTIME_DIR/repgame-mcp.sock`, else `/tmp/repgame/mcp-<uid>.sock`
+  `$XDG_RUNTIME_DIR/repgame-mcp.sock`, else `/run/user/<uid>/repgame-mcp.sock`
+  when that dir exists (the same runtime dir on systemd boxes where the
+  env var didn't propagate), else `/tmp/repgame/mcp-<uid>.sock`
   (dir 0700, socket 0600; a stale socket is unlinked and rebound, a live
   one fails with "another RepGame instance owns MCP").
 - Non-`REPGAME_MCP` builds (windows/wasm/android) answer every `/mcp`
@@ -68,7 +76,11 @@ Coordinates are integer world blocks; y is the chat-command display
 frame (`dim_display_block_y`/`dim_encode_block_y` like `chat_parse_pos3`)
 and writes fold into the player's dimension band. `relative:true` makes
 coordinates feet-relative. `facing` = the placing player's look
-direction (north=-z, east=+x, matching `/pos`). `attach` names the
+direction (north=-z, east=+x, south=+z, west=-x, up, down; matching
+`/pos`). Pistons and observers orient back at the placer like a real
+placement — `facing:"north"` points a piston head south and
+`facing:"down"` points it up; an observer watches the `facing`
+direction and pulses toward the placer. `attach` names the
 supporting neighbour's direction for torches/ladders/buttons;
 `half:"top"` gives upside-down stairs/top slabs; a raw `rotation`
 overrides them all. The `facing`/`attach`/`half` inputs map onto the
@@ -82,9 +94,9 @@ Unloaded cells report `unloaded`.
 | `get_blocks` | ≤32768 cells; name palette + non-air `[x,y,z,idx,rot]` entries, `unloaded` count, `truncated` flag |
 | `get_heights` | top non-air display-y per column of a ≤128×128 rect (null column = unloaded chunk) |
 | `get_natural_blocks` | natural generated terrain (no edits) for a ≤32768-cell box spanning ≤8 chunks; same palette/entry shape as `get_blocks`, plus `changed` count. `changed_only:true` lists only cells differing from natural (their natural state, incl. `air`) — feed entries to `place_blocks` to reset an area |
-| `list_blocks` | placeable names + `rotates`/`pair`/`half` flags; optional `filter`, `limit`≤200 |
-| `place_blocks` | ≤4096 ordered cells; per-cell status `placed\|rejected\|unloaded\|missing_material\|skipped` |
-| `fill` | inclusive box ≤65536 cells, `hollow:true` shells only; same statuses |
+| `list_blocks` | `{blocks:[...]}` of placeable names + `rotates`/`pair`/`half` flags; optional `filter`, `limit`≤200 |
+| `place_blocks` | ≤4096 ordered cells; per-cell status `placed\|rejected\|unloaded\|missing_material\|skipped`, rejections carry `reason` (`occupied` + `by` name, or `no_support`). Same-cell entries are spaced a tick apart — an earlier `air` entry clears a cell for a later write in the same call |
+| `fill` | inclusive box ≤65536 cells, `hollow:true` shells only; same statuses/reasons (no same-cell trick — clear with a separate `air` fill) |
 | `undo` | restores a journal group; `request_id` picks a request group, else the newest |
 | `teleport` | moves the player's feet (display y); creative only |
 | `next_request` | parks ≤`timeout_s` (≤55, default 25) for the next `/ai` prompt → `{request_id,prompt,player}` or `{request:null}` |
@@ -93,7 +105,10 @@ Unloaded cells report `unloaded`.
 | `say` | `{text}` to the player: `[AI] ...` chat lines (multiplayer sends real chat; SP is a local `CHAT_KIND_AI` line) |
 
 Write replies return counts plus at most 50 non-placed cells
-(`{pos,status}`) and a `more` count — placed cells are never listed.
+(`{pos,status}`, plus `reason`/`by` on rejections) and a `more` count —
+placed cells are never listed. Block names resolve exact, then
+`<name>_LOWER`, then a `_BLOCK` suffix strip; unknown names error with
+a "similar:" list drawn from `list_blocks`' enumeration.
 
 ## The `/ai` request loop
 

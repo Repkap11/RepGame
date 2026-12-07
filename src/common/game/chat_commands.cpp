@@ -595,7 +595,7 @@ static void cmd_mcp( RepGameState &state, const std::vector<std::string> &args )
         chat_info( state, "MCP off" );
     } else if ( strcasecmp( args[ 1 ].c_str( ), "config" ) == 0 ) {
         // The snippet can exceed CHAT_TEXT_MAX — split on the env tail.
-        const std::string text = mcp::config_snippet( );
+        const std::string text = mcp::config_snippet( state );
         for ( size_t i = 0; i < text.size( ); i += CHAT_TEXT_MAX - 8 ) {
             chat_info( state, text.substr( i, CHAT_TEXT_MAX - 8 ) );
         }
