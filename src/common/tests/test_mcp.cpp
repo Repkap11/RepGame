@@ -469,12 +469,12 @@ int test_mcp( ) {
                     occ[ "rejected" ] == 1 && occ[ "cells" ][ 0 ][ "status" ] == "rejected" &&
                         occ[ "cells" ][ 0 ][ "reason" ] == "occupied" && occ[ "cells" ][ 0 ][ "by" ] == block_definition_get_name( DIRT ) );
 
-        // Name aliases: legacy *_DOOR_LOWER strips to the door (+partner
-        // upper), *_BLOCK strips the suffix.
+        // Name aliases: bare door name places the lower+upper pair,
+        // *_BLOCK strips the suffix.
         world.set_loaded_block( glm::ivec3( 22, 9, 22 ), stone );
         const json door2 = mcp_call( gs, "place_blocks",
-                                     "{\"blocks\":[{\"x\":22,\"y\":10,\"z\":22,\"block\":\"DARK_OAK_DOOR_LOWER\"}]}" );
-        check_bool( "alias: DARK_OAK_DOOR_LOWER -> pair",
+                                     "{\"blocks\":[{\"x\":22,\"y\":10,\"z\":22,\"block\":\"DARK_OAK_DOOR\"}]}" );
+        check_bool( "alias: DARK_OAK_DOOR -> pair",
                     door2[ "placed" ] == 1 && world.get_loaded_block( glm::ivec3( 22, 10, 22 ) ).id == DARK_OAK_DOOR &&
                         world.get_loaded_block( glm::ivec3( 22, 11, 22 ) ).id == DARK_OAK_DOOR_UPPER );
         const json sl = mcp_call( gs, "place_blocks", "{\"blocks\":[{\"x\":24,\"y\":10,\"z\":24,\"block\":\"SLIME_BLOCK\"}]}" );

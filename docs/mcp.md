@@ -107,8 +107,7 @@ Unloaded cells report `unloaded`.
 Write replies return counts plus at most 50 non-placed cells
 (`{pos,status}`, plus `reason`/`by` on rejections) and a `more` count —
 placed cells are never listed. Block names resolve exact, then a
-legacy `_LOWER` suffix strip (old door names like `WOODEN_DOOR_LOWER`),
-then a `_BLOCK` suffix strip; unknown names error with
+`_BLOCK` suffix strip; unknown names error with
 a "similar:" list drawn from `list_blocks`' enumeration.
 
 ## The `/ai` request loop
