@@ -1717,13 +1717,14 @@ block_definitions[ 107 ].tex_offset = { 0, -4, 0 };
 block_definitions[ 107 ].waterloggable = true;
 
 // BARREL (108)
-block_definitions[ 108 ].textures[ FACE_TOP ] = TEX_BARREL_SIDE;
-block_definitions[ 108 ].textures[ FACE_BOTTOM ] = TEX_BARREL_SIDE;
+block_definitions[ 108 ].textures[ FACE_TOP ] = TEX_BARREL_TOP;
+block_definitions[ 108 ].textures[ FACE_BOTTOM ] = TEX_BARREL_BOTTOM;
 block_definitions[ 108 ].textures[ FACE_RIGHT ] = TEX_BARREL_SIDE;
-block_definitions[ 108 ].textures[ FACE_FRONT ] = TEX_BARREL_BOTTOM;
+block_definitions[ 108 ].textures[ FACE_FRONT ] = TEX_BARREL_SIDE;
 block_definitions[ 108 ].textures[ FACE_LEFT ] = TEX_BARREL_SIDE;
-block_definitions[ 108 ].textures[ FACE_BACK ] = TEX_BARREL_TOP;
+block_definitions[ 108 ].textures[ FACE_BACK ] = TEX_BARREL_SIDE;
 block_definitions[ 108 ].icon_texture = TEX_BARREL_SIDE;
+block_definitions[ 108 ].icon_is_isometric = false;
 block_definitions[ 108 ].mineable = MINEABLE_AXE;
 block_definitions[ 108 ].piston_immovable = true;
 
