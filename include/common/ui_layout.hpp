@@ -91,6 +91,9 @@ struct UiLayoutInput {
     float creative_panel_w = 0;
     float creative_panel_h = 0;
     float creative_stride = 0;
+    // Bevel ring thickness — how far the drawn slab edge reaches below
+    // the items rect's bottom.
+    float creative_bevel = 0;
     // Lowest y (centered coords) the creative panel bottom may sit at —
     // its bottom_reserved_percent floor.
     float creative_floor = 0;
@@ -108,6 +111,9 @@ struct UiSurvPin {
     float strip_h = 0;
     float pin_gap = 0;
     float creative_bottom = 0;
+    // in.creative_floor raised so the creative panel's bottom edge can
+    // never cover the item label floating above the hotbar.
+    float creative_floor = 0;
 };
 UiSurvPin ui_layout_surv_pin( const UiLayoutInput &in );
 
@@ -161,12 +167,13 @@ struct UiLayoutRects {
     // same 0.2-stride frame on every edge, so the window reads uniform
     // even where the upper group is narrower than the survival slab.
     // chest_backdrop2 is the paired (54-slot) variant covering both
-    // chest slabs.
+    // chest slabs. creative_backdrop frames the palette slab.
     UiRect surv_backdrop;
     UiRect chest_backdrop;
     UiRect chest_backdrop2;
     UiRect crafting_backdrop2, crafting_backdrop3;
     UiRect furnace_backdrop;
+    UiRect creative_backdrop;
 
     // Pause menu (modal, centered; always laid out, drawn/hit-tested only
     // while open). pause_rows[i] is the full-width band of line i;

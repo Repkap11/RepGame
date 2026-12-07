@@ -707,6 +707,8 @@ static bool exec_line( RepGameState &state, ChunkLoader &loader, const std::vect
                         "\"furnace\":{\"in\":\"%s\",\"fuel\":\"%s\",\"out\":\"%s\",\"in_slab\":\"%s\",\"fuel_slab\":\"%s\",\"out_slab\":\"%s\"},"
                         "\"craft3\":{\"grid\":\"%s\",\"grid_slab\":\"%s\"},"
                         "\"surv\":{\"rect\":\"%s\",\"slab\":\"%s\"},"
+                        "\"hotbar\":\"%s\",\"item_label\":\"%s\",\"item_label_low\":\"%s\","
+                        "\"creative\":{\"panel\":\"%s\",\"items\":\"%s\",\"slab\":\"%s\"},"
                         "\"chat\":{\"log\":\"%s\",\"input\":\"%s\",\"lines\":%d},"
                         "\"ai_status\":\"%s\","
                         "\"touch\":{\"joy\":\"%s\",\"jump\":\"%s\",\"sneak\":\"%s\",\"menu\":\"%s\",\"chat\":\"%s\",\"brk\":\"%s\",\"pick\":\"%s\",\"place\":\"%s\",\"inv\":\"%s\",\"close\":\"%s\",\"mode\":\"%s\",\"prev\":\"%s\",\"next\":\"%s\"}",
@@ -718,6 +720,8 @@ static bool exec_line( RepGameState &state, ChunkLoader &loader, const std::vect
                         slab( state.ui.furnace.input ).c_str( ), slab( state.ui.furnace.fuel ).c_str( ), slab( state.ui.furnace.output ).c_str( ),
                         urect( r.crafting_grid3 ).c_str( ), slab( state.ui.crafting.grid3 ).c_str( ),
                         urect( r.survival_items ).c_str( ), slab( state.survival_inventory.inventory_renderer ).c_str( ),
+                        urect( r.hotbar ).c_str( ), urect( r.item_label ).c_str( ), urect( r.item_label_low ).c_str( ),
+                        urect( r.creative_panel ).c_str( ), urect( r.creative_items ).c_str( ), slab( state.ui.creative.inventory_renderer ).c_str( ),
                         urect( r.chat_log ).c_str( ), urect( r.chat_input ).c_str( ), r.chat_lines,
                         urect( r.ai_status ).c_str( ),
                         urect( r.touch_joystick ).c_str( ), urect( r.touch_jump ).c_str( ), urect( r.touch_sneak ).c_str( ), urect( r.touch_menu ).c_str( ), urect( r.touch_chat ).c_str( ),

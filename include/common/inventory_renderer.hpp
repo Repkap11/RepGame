@@ -125,6 +125,11 @@ class InventoryRenderer {
     int getCellOffset( ) const {
         return this->inv_cell_offset;
     }
+    // How far the drawn slab's bevel ring extends past the items rect —
+    // the layout pass reads it so panel floors clear the drawn edge.
+    float getInvBevel( ) const {
+        return this->inv_bevel;
+    }
     int getItemsTop( ) const;
     int getItemsBottom( ) const {
         return this->inv_items_y;

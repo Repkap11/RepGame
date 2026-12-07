@@ -168,9 +168,17 @@ static void declare_sign( const UiLayoutInput &in, const FontRenderer &font, con
 
 UiSurvPin ui_layout_surv_pin( const UiLayoutInput &in ) {
     UiSurvPin p;
-    p.strip_h = 1.1f * in.cell_stride + in.hotbar_slab_h + in.label_h + 4.0f;
+    // Sum of the strip's FIXED children: hud_pad + gap_label + vitals +
+    // gap_vitals stride fractions, then label/hotbar/absolute terms.
+    p.strip_h = ( 0.3f + 0.08f + 1.0f / 3.0f + 0.08f ) * in.cell_stride + in.hotbar_slab_h + in.label_h;
     const float strip_top = -in.screen_h * 0.5f + p.strip_h; // centered coords
-    p.creative_bottom = in.creative_panel_h > 0.0f ? fmaxf( -in.creative_panel_h * 0.5f, in.creative_floor ) : -1.0e30f;
+    // The item label floats 0.08*stride + label_h over the hotbar slab in
+    // creative — keep the panel's bottom floor above its top edge. The
+    // drawn slab edge hangs one bevel below the declared items rect, and
+    // the 0.08*stride gap keeps the same air the strip uses.
+    const float label_top = -in.screen_h * 0.5f + in.hotbar_slab_h + 0.08f * in.cell_stride + in.label_h;
+    p.creative_floor = fmaxf( in.creative_floor, label_top + in.creative_bevel + 0.08f * in.cell_stride );
+    p.creative_bottom = in.creative_panel_h > 0.0f ? fmaxf( -in.creative_panel_h * 0.5f, p.creative_floor ) : -1.0e30f;
     p.pin_gap = fmaxf( 0.0f, p.creative_bottom - strip_top );
     return p;
 }
@@ -197,7 +205,7 @@ void UiLayout::compute( const UiLayoutInput &in ) {
     const float creative_bottom = surv_pin.creative_bottom;
     const float pin_gap = surv_pin.pin_gap;
     // The creative panel is screen-centered, lifted off its bottom floor.
-    const float creative_lift = fmaxf( 0.0f, in.creative_floor + in.creative_panel_h * 0.5f );
+    const float creative_lift = fmaxf( 0.0f, surv_pin.creative_floor + in.creative_panel_h * 0.5f );
     const float search_h = 0.55f * in.creative_stride;
     const float search_gap = 0.15f * in.creative_stride;
 
@@ -279,12 +287,13 @@ void UiLayout::compute( const UiLayoutInput &in ) {
                     // top edge at the survival grid's stride — every screen
                     // is declared unconditionally so its rect is always
                     // fresh (only the open one draws). stack_gap is the
-                    // slab-edge gap under each floating group: with the two
-                    // cell borders it makes the divider between a screen's
-                    // panels and the player inventory the same width as the
-                    // window's outer frame.
+                    // slab-edge gap under each floating group: the two
+                    // window frames each extend bpad (~0.13*stride) past
+                    // their slab, so 3*bpad leaves one bpad of clear space
+                    // between the frames — the same padding the window
+                    // border has.
                     const float s2 = in.surv_stride;
-                    const float stack_gap = 0.1f * s2;
+                    const float stack_gap = 0.4f * s2;
                     if ( s2 > 0.0f ) {
                         // Slab sizes are the panels' measured items dims —
                         // the renderer owns the stride+border math.
@@ -365,20 +374,24 @@ void UiLayout::compute( const UiLayoutInput &in ) {
                             .layoutDirection = CLAY_TOP_TO_BOTTOM } } ) {
             CLAY( { .id = CLAY_ID( "hud_pad" ), .layout = { .sizing = { CLAY_SIZING_FIXED( 0 ), CLAY_SIZING_FIXED( 0.3f * s ) } } } ) { }
             // Reservation slot; its bottom edge is the survival-mode label
-            // baseline (0.8*stride + 4 above the hotbar items top).
+            // baseline.
             CLAY( { .id = CLAY_ID( "item_label" ), .layout = { .sizing = { CLAY_SIZING_FIXED( 0 ), CLAY_SIZING_FIXED( in.label_h ) } } } ) { }
-            CLAY( { .id = CLAY_ID( "gap_label" ), .layout = { .sizing = { CLAY_SIZING_FIXED( 0 ), CLAY_SIZING_FIXED( 0.15f * s + 4.0f ) } } } ) { }
+            // Same pad as gap_vitals so the label sits as far off the
+            // hearts as the hearts sit off the hotbar.
+            CLAY( { .id = CLAY_ID( "gap_label" ), .layout = { .sizing = { CLAY_SIZING_FIXED( 0 ), CLAY_SIZING_FIXED( 0.08f * s ) } } } ) { }
             // Hearts row, same width as the hotbar slab so icon anchoring
-            // matches the slab's left/right edges.
-            CLAY( { .id = CLAY_ID( "vitals" ), .layout = { .sizing = { CLAY_SIZING_FIXED( in.hotbar_slab_w ), CLAY_SIZING_FIXED( 0.5f * s ) } } } ) { }
-            CLAY( { .id = CLAY_ID( "gap_vitals" ), .layout = { .sizing = { CLAY_SIZING_FIXED( 0 ), CLAY_SIZING_FIXED( 0.15f * s ) } } } ) { }
+            // matches the slab's left/right edges. Row height is the icon
+            // size (draw_vitals uses it directly).
+            CLAY( { .id = CLAY_ID( "vitals" ), .layout = { .sizing = { CLAY_SIZING_FIXED( in.hotbar_slab_w ), CLAY_SIZING_FIXED( s / 3.0f ) } } } ) { }
+            CLAY( { .id = CLAY_ID( "gap_vitals" ), .layout = { .sizing = { CLAY_SIZING_FIXED( 0 ), CLAY_SIZING_FIXED( 0.08f * s ) } } } ) { }
             CLAY( { .id = CLAY_ID( "hotbar" ), .layout = { .sizing = { CLAY_SIZING_FIXED( in.hotbar_slab_w ), CLAY_SIZING_FIXED( in.hotbar_slab_h ) } } } ) {
                 // Creative mode draws the item name snug above the hotbar
                 // (there's no hearts row); this marker's bottom edge is the
-                // label baseline there — 0.035*stride + 8 above the slab.
+                // label baseline there — the same 0.08*stride gap as
+                // survival's vitals row.
                 CLAY( { .id = CLAY_ID( "item_label_low" ),
                         .layout = { .sizing = { CLAY_SIZING_FIXED( 0 ), CLAY_SIZING_FIXED( in.label_h ) } },
-                        .floating = { .offset = { 0, -( 0.035f * s + 8.0f ) },
+                        .floating = { .offset = { 0, -( 0.08f * s ) },
                                       .attachPoints = { .element = CLAY_ATTACH_POINT_CENTER_BOTTOM, .parent = CLAY_ATTACH_POINT_CENTER_TOP },
                                       .attachTo = CLAY_ATTACH_TO_PARENT } } ) { }
             }
@@ -559,7 +572,7 @@ void UiLayout::compute( const UiLayoutInput &in ) {
     // furnace screens, so a single union rect would leave a wide empty
     // side pad; two padded unions keep the frame thickness uniform, and
     // the pad overlap across the stack_gap bridge keeps the pair joined.
-    const float bpad = 0.2f * in.surv_stride;
+    const float bpad = 0.2f * in.surv_stride * ( 2.0f / 3.0f );
     const auto uni = []( UiRect a, const UiRect &b ) {
         const float l = fminf( a.left, b.left ), r = fmaxf( a.right( ), b.right( ) );
         const float bt = fminf( a.bottom, b.bottom ), t = fmaxf( a.top( ), b.top( ) );
@@ -582,6 +595,9 @@ void UiLayout::compute( const UiLayoutInput &in ) {
     this->rects_.crafting_backdrop2 = inflate( uni( this->rects_.crafting_grid2, this->rects_.crafting_out2 ) );
     this->rects_.crafting_backdrop3 = inflate( uni( this->rects_.crafting_grid3, this->rects_.crafting_out3 ) );
     this->rects_.furnace_backdrop = inflate( uni( uni( this->rects_.furnace_input, this->rects_.furnace_output ), this->rects_.furnace_fuel ) );
+    // The creative window frames just the palette slab — the search bar is
+    // its own floating quad above it.
+    this->rects_.creative_backdrop = inflate( this->rects_.creative_items );
 
     this->rects_.sign_panel = rect_of( CLAY_ID( "sign_panel" ) );
     this->rects_.sign_title = rect_of( CLAY_ID( "sign_title" ) );
@@ -664,6 +680,7 @@ void UiLayout::validate( const UiLayoutInput &in, const float strip_h ) {
     // (the panel is undrawn bounds and may legitimately be screen-tall).
     screen( UI_OVERFLOW_CREATIVE, "creative_items", r.creative_items );
     screen( UI_OVERFLOW_CREATIVE, "search_box", r.search_box );
+    screen( UI_OVERFLOW_CREATIVE, "creative_backdrop", r.creative_backdrop );
     screen( UI_OVERFLOW_CHEST, "chest", r.chest_backdrop );
     screen( UI_OVERFLOW_CHEST, "chest2", r.chest_backdrop2 );
     screen( UI_OVERFLOW_CRAFTING2, "crafting2", r.crafting_backdrop2 );
@@ -781,6 +798,7 @@ UiLayoutInput ui_layout_input( const RepGameState &state ) {
     in.creative_panel_w = static_cast<float>( creative.getInvRight( ) - creative.getInvLeft( ) );
     in.creative_panel_h = static_cast<float>( creative.getInvTop( ) - creative.getInvBottom( ) );
     in.creative_stride = creative.getCellStride( );
+    in.creative_bevel = creative.getInvBevel( );
     // The panel's bottom floor: the reserved strip above the screen bottom
     // (one cell border of breathing room, mirroring compute_layout).
     in.creative_floor = -in.screen_h * 0.5f + static_cast<int>( ui_layout_height_basis( in.screen_w, in.screen_h ) * creative.options.bottom_reserved_percent ) + creative.getCellOffset( );

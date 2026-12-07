@@ -38,6 +38,7 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
     in.creative_panel_h = fminf( 0.75f * basis, h );
     in.creative_slab_h = fminf( 6.1f * 60.0f, 0.75f * in.creative_panel_h );
     in.creative_stride = in.creative_slab_h / 6.1f;
+    in.creative_bevel = 3.0f;
     in.creative_floor = -h * 0.5f + 0.1f * basis + 6.0f;
     layout.compute( in );
     const UiLayoutRects &r = layout.rects( );
@@ -74,15 +75,15 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
     snprintf( what, sizeof( what ), "%s: hotbar slab centered", name );
     near_to( what, r.hotbar.left, -in.hotbar_slab_w * 0.5f );
     snprintf( what, sizeof( what ), "%s: vitals row sits on the gap", name );
-    near_to( what, r.vitals.bottom, r.hotbar.top( ) + 0.15f * s );
-    snprintf( what, sizeof( what ), "%s: vitals icon height = 0.5 stride", name );
-    near_to( what, r.vitals.height, 0.5f * s );
+    near_to( what, r.vitals.bottom, r.hotbar.top( ) + 0.08f * s );
+    snprintf( what, sizeof( what ), "%s: vitals icon height = 1/3 stride", name );
+    near_to( what, r.vitals.height, s / 3.0f );
     snprintf( what, sizeof( what ), "%s: vitals spans the slab", name );
     near_to( what, r.vitals.left, r.hotbar.left );
     snprintf( what, sizeof( what ), "%s: label baseline over vitals + gap", name );
-    near_to( what, r.item_label.bottom, r.vitals.top( ) + 0.15f * s + 4.0f );
+    near_to( what, r.item_label.bottom, r.vitals.top( ) + 0.08f * s );
     snprintf( what, sizeof( what ), "%s: creative label hugs the hotbar", name );
-    near_to( what, r.item_label_low.bottom, r.hotbar.top( ) + 0.035f * s + 8.0f );
+    near_to( what, r.item_label_low.bottom, r.hotbar.top( ) + 0.08f * s );
     snprintf( what, sizeof( what ), "%s: strip top clears the label + pad", name );
     near_to( what, r.hud_strip.top( ), r.item_label.top( ) + 0.3f * s );
 
@@ -129,7 +130,11 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
     snprintf( what, sizeof( what ), "%s: creative panel centered", name );
     near_to( what, r.creative_panel.left, -in.creative_panel_w * 0.5f );
     snprintf( what, sizeof( what ), "%s: creative panel bottom = center+floor", name );
-    near_to( what, r.creative_panel.bottom, fmaxf( -in.creative_panel_h * 0.5f, in.creative_floor ) );
+    const float label_top = -in.screen_h * 0.5f + in.hotbar_slab_h + 0.08f * s + in.label_h;
+    const float label_floor = label_top + in.creative_bevel + 0.08f * s;
+    near_to( what, r.creative_panel.bottom, fmaxf( -in.creative_panel_h * 0.5f, fmaxf( in.creative_floor, label_floor ) ) );
+    snprintf( what, sizeof( what ), "%s: creative drawn edge clears item label", name );
+    is_true( what, r.creative_items.bottom - in.creative_bevel >= r.item_label_low.top( ) + 0.08f * s - eps );
     snprintf( what, sizeof( what ), "%s: creative slab hugs panel bottom", name );
     near_to( what, r.creative_items.bottom, r.creative_panel.bottom );
     snprintf( what, sizeof( what ), "%s: creative slab centered in panel", name );
@@ -144,13 +149,13 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
     near_to( what, r.search_box.left, r.creative_panel.left );
     near_to( what, r.search_box.width, r.creative_panel.width );
 
-    // Container screens float a stack_gap (0.1 stride) off the survival
+    // Container screens float a stack_gap (0.4 stride) off the survival
     // slab's top edge, all drawn at the survival stride (slab =
     // stride*dim + 0.1*stride border).
     const float s2 = in.surv_stride;
     const float surv_top = r.survival_items.top( );
     snprintf( what, sizeof( what ), "%s: chest bottom pins above survival", name );
-    near_to( what, r.chest_items.bottom, surv_top + 0.1f * s2 );
+    near_to( what, r.chest_items.bottom, surv_top + 0.4f * s2 );
     snprintf( what, sizeof( what ), "%s: chest slab centered", name );
     near_to( what, r.chest_items.center_x( ), r.survival_items.center_x( ) );
     snprintf( what, sizeof( what ), "%s: chest slab is 9x3 at stride", name );
@@ -175,7 +180,7 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
         snprintf( what, sizeof( what ), "%s: crafting %dx%d row centered", name, dim, dim );
         near_to( what, g.left, -group_w * 0.5f );
         snprintf( what, sizeof( what ), "%s: crafting %dx%d row above survival", name, dim, dim );
-        near_to( what, g.bottom, surv_top + 0.1f * s2 );
+        near_to( what, g.bottom, surv_top + 0.4f * s2 );
         snprintf( what, sizeof( what ), "%s: crafting %dx%d gap is one stride", name, dim, dim );
         near_to( what, gap.width, s2 );
         near_to( what, gap.left, g.right( ) );
@@ -188,10 +193,10 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
     // fuel cell's bottom at stack_gap like the other screens.
     snprintf( what, sizeof( what ), "%s: furnace fuel centered below", name );
     near_to( what, r.furnace_fuel.center_x( ), 0.0f );
-    near_to( what, r.furnace_fuel.bottom, surv_top + 0.1f * s2 );
+    near_to( what, r.furnace_fuel.bottom, surv_top + 0.4f * s2 );
     snprintf( what, sizeof( what ), "%s: furnace in/out row above fuel", name );
-    near_to( what, r.furnace_input.bottom, surv_top + 1.4f * s2 );
-    near_to( what, r.furnace_output.bottom, surv_top + 1.4f * s2 );
+    near_to( what, r.furnace_input.bottom, surv_top + 1.7f * s2 );
+    near_to( what, r.furnace_output.bottom, surv_top + 1.7f * s2 );
     snprintf( what, sizeof( what ), "%s: furnace input/output mirrored", name );
     near_to( what, r.furnace_input.center_x( ), -1.45f * s2 );
     near_to( what, r.furnace_output.center_x( ), 1.45f * s2 );
@@ -200,7 +205,7 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
     near_to( what, r.furnace_mid.right( ), r.furnace_output.left );
     // Backdrops: the shared survival-slab frame plus a per-screen frame
     // hugging the floating panel group, each padded by bpad on all edges.
-    const float bp = 0.2f * s2;
+    const float bp = 0.2f * s2 * ( 2.0f / 3.0f );
     snprintf( what, sizeof( what ), "%s: survival frame pads the slab", name );
     near_to( what, r.surv_backdrop.bottom, r.survival_items.bottom - bp );
     near_to( what, r.surv_backdrop.top( ), r.survival_items.top( ) + bp );
@@ -361,13 +366,13 @@ int test_ui_layout( ) {
     // (every container backdrop tops out above the viewport).
     failures += check_strip( layout, "tiny", 480.0f, 320.0f, 360.0f, 40.0f,
                            UI_OVERFLOW_CHEST | UI_OVERFLOW_CRAFTING2 | UI_OVERFLOW_CRAFTING3 | UI_OVERFLOW_FURNACE );
-    // 240x160 fits nothing but the creative screen (its screen-fraction
-    // sizing shrinks with the window); the chat scrollback tops out of
-    // the viewport too. Clay repositions rather than centers at
-    // degenerate sizes, so only the mask is asserted. The touch set
-    // just fits: the shorter 4:3 buttons stay inside even here.
+    // 240x160 fits nothing — the creative screen's label floor pushes it
+    // out of frame too; the chat scrollback tops out of the viewport as
+    // well. Clay repositions rather than centers at degenerate sizes, so
+    // only the mask is asserted. The touch set just fits: the shorter 4:3
+    // buttons stay inside even here.
     failures += check_strip( layout, "extreme", 240.0f, 160.0f, 360.0f, 40.0f,
-                           UI_OVERFLOW_HUD | UI_OVERFLOW_SURVIVAL | UI_OVERFLOW_CHEST |
+                           UI_OVERFLOW_HUD | UI_OVERFLOW_SURVIVAL | UI_OVERFLOW_CREATIVE | UI_OVERFLOW_CHEST |
                                UI_OVERFLOW_CRAFTING2 | UI_OVERFLOW_CRAFTING3 | UI_OVERFLOW_FURNACE | UI_OVERFLOW_PAUSE |
                                UI_OVERFLOW_CHAT,
                            false );

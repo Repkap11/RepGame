@@ -64,7 +64,8 @@ static bool off_inventory_panels( RepGameState &state ) {
     // instead (its backdrop check above already covers it).
     const bool creative_palette = state.game_mode == GameMode_Creative && !state.ui.chest.open && !state.ui.furnace.open && !state.ui.crafting.table_open;
     if ( creative_palette ) {
-        if ( state.ui.creative.inventory_renderer.containsItemsPoint( x, y ) || ( state.input.search_focused && state.ui.creative.searchBoxContainsPoint( x, y ) ) ) {
+        if ( state.ui.creative.inventory_renderer.containsItemsPoint( x, y ) || ( state.input.search_focused && state.ui.creative.searchBoxContainsPoint( x, y ) ) ||
+             ui_rects.creative_backdrop.contains( cx, cy ) ) {
             return false;
         }
     } else if ( state.survival_inventory.inventory_renderer.containsItemsPoint( x, y ) ) {
