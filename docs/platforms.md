@@ -194,7 +194,17 @@ builds share the checked-in `cmake/toolchains/steamframe.cmake`.
   separate output dirs so host and Docker artifacts don't clobber each
   other. `make appimage-portable-run` runs it;
   `make appimage-portable-deploy` rsyncs it to repkap11.com (this is what
-  `make deploy` does).
+  `make deploy` does). GPU mapgen ships enabled: CUDA links cudart
+  statically and needs only the host's NVIDIA driver. The HIP objects
+  bind to src/linux/hip/hip_shim.cpp, which dlopens libamdhip64 at first
+  use instead of linking it — HIP-built binaries still launch (CPU
+  fallback) with no ROCm install, and the .stamp rule copies the whole
+  ROCm runtime set (amdhip64, hsa-runtime64, rocprofiler-register, the
+  mandatory code-object manager amd_comgr, drm_amdgpu, numa, elf, zstd,
+  bsd, md, ffi, plus libhsakmt on ROCm≤6 builds) into usr/lib, resolved
+  via the exe's $ORIGIN/../lib RUNPATH. HIP still needs the host's
+  amdgpu/KFD kernel driver (/dev/kfd); with no usable GPU, mapgen falls
+  back to the CPU path.
 - `make flatpak` — build + install the flatpak (`flatpak run com.repkap11.repgame`).
   The flatpak `command:` is `flatpak/RepGameRun`, a wrapper like the AppImage's
   AppRun: no args → `RepGameBin World1 repkap11.com` (public server);

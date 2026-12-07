@@ -50,10 +50,11 @@ modules:
       # adds the default `World1 repkap11.com` args so a bare `flatpak run`
       # connects to the public server instead of starting single-player.
       - install -Dm755 flatpak/RepGameRun /app/bin/RepGame
-      # Install only the libs the freedesktop runtime lacks. The full set in
-      # prebuilt/gpu/lib is also needed for -rpath-link at link time, but
-      # bundling runtime-provided libs (libdrm_amdgpu, libelf, libzstd, libffi)
-      # shadows the GL extension's Mesa-matched copies and breaks EGL init.
+      # libamdhip64 and its dep tree are dlopened at runtime
+      # (src/linux/hip/hip_shim.cpp), never linked — install only the libs
+      # the freedesktop runtime lacks. Bundling runtime-provided libs
+      # (libdrm_amdgpu, libelf, libzstd, libffi) shadows the GL extension's
+      # Mesa-matched copies and breaks EGL init.
       - mkdir -p /app/lib
       - |
         for pat in 'libamdhip64.so*' 'libhsa-runtime64.so*' 'librocprofiler-register.so*' 'libamd_comgr.so*' 'libnuma.so*' 'libbsd.so*' 'libmd.so*' 'libcudart_static.a'; do

@@ -61,10 +61,10 @@ gpu-prebuilt: | docker-image
 
 #Runs inside the container. Objects land under $(GPU_PREBUILT_OUT)/linux and
 #libs under $(GPU_PREBUILT_OUT)/lib; the flatpak source copy picks both up.
-#The lib list mirrors what the AppImage bundles for libamdhip64's dependency
-#tree — the whole set is needed for -rpath-link at link time, but the flatpak
-#manifest installs only the ones the runtime lacks (see
-#flatpak/com.repkap11.repgame.yml).
+#The lib list mirrors what the AppImage bundles next to the binary (the
+#whole ROCm stack is dlopened by src/linux/hip/hip_shim.cpp, never NEEDED —
+#linuxdeploy can't see it); the flatpak manifest installs only the ones the
+#runtime lacks (see flatpak/com.repkap11.repgame.yml).
 gpu-prebuilt-in-docker:
 	$(MAKE) hip cuda LINUX_OUT=$(GPU_PREBUILT_OUT)
 	mkdir -p $(GPU_PREBUILT_OUT)/lib

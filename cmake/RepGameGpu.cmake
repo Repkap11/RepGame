@@ -132,6 +132,9 @@ endif()
 # repgame_gpu_link(<target>): add GPU objects, defines and runtime libs —
 # freshly built when a toolchain is present, otherwise the prebuilt objects
 # from REPGAME_GPU_PREBUILT_DIR (same else-branch flags as the old makefiles).
+# HIP never links -lamdhip64: hip_shim.cpp satisfies the objects' hip* calls
+# and dlopens libamdhip64 at first use, so the binary still launches (CPU
+# fallback) on machines without the ROCm runtime installed.
 function(repgame_gpu_link target)
 	if(REPGAME_CUDA_BUILT)
 		target_sources(${target} PRIVATE ${REPGAME_CUDA_LINK_OBJECTS})
@@ -154,22 +157,18 @@ function(repgame_gpu_link target)
 	endif()
 
 	if(REPGAME_HIP_BUILT)
-		target_sources(${target} PRIVATE ${REPGAME_HIP_LINK_OBJECTS})
+		target_sources(${target} PRIVATE ${REPGAME_HIP_LINK_OBJECTS}
+			${CMAKE_SOURCE_DIR}/src/linux/hip/hip_shim.cpp)
 		target_compile_definitions(${target} PRIVATE REPGAME_BUILD_WITH_HIP)
-		target_link_libraries(${target} PRIVATE -lamdhip64)
 	# No HIP toolchain (e.g. the flatpak sandbox): link objects prebuilt in
-	# the Docker image by `make gpu-prebuilt`. The ROCm runtime libs they
-	# need ship in $(GPU_PREBUILT_DIR)/lib; -rpath-link lets ld resolve their
-	# transitive deps without installing them.
+	# the Docker image by `make gpu-prebuilt`. The ROCm runtime libs are
+	# dlopened at runtime by hip_shim.cpp, not linked.
 	elseif(NOT "${REPGAME_GPU_PREBUILT_DIR}" STREQUAL "")
 		file(GLOB _hip_prebuilt ${REPGAME_GPU_PREBUILT_DIR}/linux/hip/*.o)
 		if(_hip_prebuilt)
-			target_sources(${target} PRIVATE ${_hip_prebuilt})
+			target_sources(${target} PRIVATE ${_hip_prebuilt}
+				${CMAKE_SOURCE_DIR}/src/linux/hip/hip_shim.cpp)
 			target_compile_definitions(${target} PRIVATE REPGAME_BUILD_WITH_HIP)
-			target_link_libraries(${target} PRIVATE
-				-L${REPGAME_GPU_PREBUILT_DIR}/lib
-				-Wl,-rpath-link,${REPGAME_GPU_PREBUILT_DIR}/lib
-				-lamdhip64)
 		endif()
 	endif()
 endfunction()
