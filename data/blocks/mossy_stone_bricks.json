@@ -1,6 +1,7 @@
 {
  "id": 789,
  "name": "MOSSY_STONE_BRICKS",
+ "creative": true,
  "textures": {
   "all": "stonebrick_mossy"
  }

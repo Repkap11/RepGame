@@ -287,7 +287,9 @@ group contributes one representative (prefer the block named after its
 material, then the lowest shape rank, then a pre-import id from
 `data/kept_block_ids.txt`, then lowest id); hidden duplicates stay real,
 placeable blocks. `"creative": true|false` in a block JSON forces listing
-on/off. The list is grouped by material — the name minus `STRIPPED_`/`WAXED_`
+on/off. Double-slab blocks (`DOUBLE` + `SLAB` in the name — the Bedrock
+top-half states and the legacy `DOUBLE_STONE_SLAB*` variants) are never
+listed unless forced on. The list is grouped by material — the name minus `STRIPPED_`/`WAXED_`
 prefixes and one shape suffix, with dye-coloured blocks grouped into colour
 families (WOOL, CONCRETE, STAINED_GLASS, ...) sorted in dye order.
 

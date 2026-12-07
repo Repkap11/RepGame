@@ -440,6 +440,11 @@ def compute_creative(blocks, resolved, kept_ids, layers):
         if b.get("creative") is True:
             forced.append(bid)
             continue
+        # Double slabs (top-half slab states, incl. legacy DOUBLE_STONE_SLAB*
+        # and DOUBLE_*_CUT_COPPER_SLAB names) stay placeable but are never
+        # palette-listed; "creative": true still forces one on.
+        if "DOUBLE" in b["name"] and "SLAB" in b["name"]:
+            continue
         groups.setdefault(creative_signature(b, resolved[bid], layers), []).append(bid)
     reps = []
     hidden = {}
