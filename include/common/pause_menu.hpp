@@ -78,11 +78,10 @@ class PauseMenu {
     // "You died!" title (set via set_dead from player_damage/respawn).
     bool dead_mode = false;
 
+    // Panel + button bevels, rebuilt each frame (the hovered button draws
+    // brighter, recessed while the left button is held — desktop pointer
+    // feedback; harmless on touch since absPosition only moves on touch).
     RenderChain<UIOverlayVertex, UIOverlayInstance> render_chain_quads;
-    // Single-instance chain redrawn each frame over the hovered button
-    // (desktop pointer feedback; harmless on touch since absPosition only
-    // moves on touch).
-    RenderChain<UIOverlayVertex, UIOverlayInstance> render_chain_hover;
 
   public:
     void init( const VertexBufferLayout &vbl_vertex, const VertexBufferLayout &vbl_instance );

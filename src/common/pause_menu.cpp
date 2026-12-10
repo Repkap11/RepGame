@@ -12,7 +12,6 @@
 // clears depth before the menu so these only order against each other).
 #define ORDER_Z_MENU_PANEL 0.6f
 #define ORDER_Z_MENU_BUTTON 0.7f
-#define ORDER_Z_MENU_HOVER 0.8f
 
 static const char *const quality_names[] = { "LOW", "MEDIUM", "HIGH", "X_HIGH" };
 
@@ -135,7 +134,6 @@ int PauseMenu::split_row( const Line &line, const UiRect &row, const float gap, 
 
 void PauseMenu::init( const VertexBufferLayout &vbl_vertex, const VertexBufferLayout &vbl_instance ) {
     this->render_chain_quads.init( vbl_vertex, vbl_instance, vb_isometric_quad_inventory, VB_ISOMETRIC_QUAD_SIZE, ib_isometric_quad, IB_ISOMETRIC_QUAD_SIZE );
-    this->render_chain_hover.init( vbl_vertex, vbl_instance, vb_isometric_quad_inventory, VB_ISOMETRIC_QUAD_SIZE, ib_isometric_quad, IB_ISOMETRIC_QUAD_SIZE );
 }
 
 static UIOverlayInstance &add_quad( RenderChain<UIOverlayVertex, UIOverlayInstance> &chain, //
@@ -268,46 +266,44 @@ void PauseMenu::draw( const Renderer &renderer, Shader &shader, const Texture &b
     glEnable( GL_DEPTH_TEST );
     glClear( GL_DEPTH_BUFFER_BIT );
 
+    // Same pixel-bevel look and palette as the inventory/hotbar
+    // (InventoryRenderer::beveled_quad), at the hotbar's bevel thickness:
+    // the panel is the items slab's raised bevel, buttons use the slot
+    // wells' grays with the bevel flipped so they stick out, brighten under
+    // the pointer, and sink into a recessed well while the click is held.
+    const float bevel = floorf( fmaxf( 1.0f, state.hotbar.inventory_renderer.getInvBevel( ) ) );
+    // The death screen keeps its blood tint by scaling green/blue down.
+    const float gb = this->dead_mode ? 0.45f : 1.0f;
+    const auto beveled = [ & ]( const UiRect &r, float z, float outer, float mid, float inner ) {
+        add_quad( this->render_chain_quads, r.left, r.bottom, r.width, r.height, z, outer, outer * gb, outer * gb, 1.0f );
+        add_quad( this->render_chain_quads, r.left, r.bottom + bevel, r.width - bevel, r.height - bevel, z + 0.001f, mid, mid * gb, mid * gb, 1.0f );
+        add_quad( this->render_chain_quads, r.left + bevel, r.bottom + bevel, r.width - 2.0f * bevel, r.height - 2.0f * bevel, z + 0.002f, inner, inner * gb, inner * gb, 1.0f );
+    };
+
     this->render_chain_quads.clear( );
     const UiRect &panel = rects.pause_panel;
-    if ( this->dead_mode ) {
-        // Slightly blood-tinged panel for the death screen.
-        add_quad( this->render_chain_quads, panel.left, panel.bottom, panel.width, panel.height, ORDER_Z_MENU_PANEL, 0.22f, 0.08f, 0.08f, 0.9f );
-    } else {
-        add_quad( this->render_chain_quads, panel.left, panel.bottom, panel.width, panel.height, ORDER_Z_MENU_PANEL, 0.1f, 0.1f, 0.1f, 0.85f );
-    }
+    beveled( panel, ORDER_Z_MENU_PANEL, 0.18f, 0.65f, 0.4f );
 
     Line lines[ MAX_ROWS ];
     const int nl = build_lines( this->dead_mode, lines, MAX_ROWS );
     const int nrows = nl < rects.pause_row_count ? nl : rects.pause_row_count;
+    const int hovered = this->hitTest( state, state.input.mouse.absPosition.x, state.input.mouse.absPosition.y );
+    const bool pressed = state.input.mouse.buttons.left != 0;
     for ( int i = 0; i < nrows; i++ ) {
         int ids[ 3 ];
         UiRect cells[ 3 ];
         const int n = split_row( lines[ i ], rects.pause_rows[ i ], rects.pause_gap, ids, cells );
         for ( int j = 0; j < n; j++ ) {
-            add_quad( this->render_chain_quads, cells[ j ].left, cells[ j ].bottom, cells[ j ].width, cells[ j ].height, ORDER_Z_MENU_BUTTON, 0.35f, 0.35f, 0.35f, 1.0f );
-        }
-    }
-    this->render_chain_quads.draw( renderer, shader );
-
-    // Hover highlight over whichever button the (unlocked) pointer is on.
-    this->render_chain_hover.clear( );
-    const int hovered = this->hitTest( state, state.input.mouse.absPosition.x, state.input.mouse.absPosition.y );
-    if ( hovered != BUTTON_NONE ) {
-        for ( int i = 0; i < nrows; i++ ) {
-            int ids[ 3 ];
-            UiRect cells[ 3 ];
-            const int n = split_row( lines[ i ], rects.pause_rows[ i ], rects.pause_gap, ids, cells );
-            for ( int j = 0; j < n; j++ ) {
-                if ( ids[ j ] == hovered ) {
-                    add_quad( this->render_chain_hover, cells[ j ].left, cells[ j ].bottom, cells[ j ].width, cells[ j ].height, ORDER_Z_MENU_HOVER, 1.0f, 1.0f, 1.0f, 0.15f );
-                    i = nrows;
-                    break;
-                }
+            if ( ids[ j ] == hovered && pressed ) {
+                beveled( cells[ j ], ORDER_Z_MENU_BUTTON, 0.7f, 0.12f, 0.35f );
+            } else if ( ids[ j ] == hovered ) {
+                beveled( cells[ j ], ORDER_Z_MENU_BUTTON, 0.15f, 0.85f, 0.5f );
+            } else {
+                beveled( cells[ j ], ORDER_Z_MENU_BUTTON, 0.12f, 0.7f, 0.35f );
             }
         }
     }
-    this->render_chain_hover.draw( renderer, shader );
+    this->render_chain_quads.draw( renderer, shader );
 
     const float white[ 4 ] = { 1.0f, 1.0f, 1.0f, 1.0f };
     char buf[ 64 ];
@@ -337,5 +333,4 @@ void PauseMenu::draw( const Renderer &renderer, Shader &shader, const Texture &b
 
 void PauseMenu::cleanup( ) {
     this->render_chain_quads.clear( );
-    this->render_chain_hover.clear( );
 }

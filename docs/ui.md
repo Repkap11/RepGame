@@ -341,7 +341,11 @@ matching and the output slot are documented with the item/recipe data in
   element (measured against real font metrics, fit-solved by shrinking
   the integer text scale `pause_k` until it fits), `pause_title` the
   title band, `pause_rows[i]` the row bands `hitTest`/`split_row` slice
-  into equal cells (`hitTest` returns `BUTTON_*`). Three `[-][label][+]`
+  into equal cells (`hitTest` returns `BUTTON_*`). It draws in the
+  inventory's pixel-bevel style and palette at the hotbar's bevel
+  thickness: the panel is the items slab's raised bevel, buttons are the
+  slot wells' grays with the bevel flipped to raised, brightening under
+  the pointer and sinking into a recessed well while the click is held (dead mode tints the same bevels red). Three `[-][label][+]`
   stepper rows cover render distance, cave brightness
   (`min_ambient_step`), and time of day (`input.time_skip_hours`, same
   path as PgUp/PgDn); a "Mobs: Peaceful/Hostile" button flips
