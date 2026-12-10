@@ -93,8 +93,9 @@ class Collision {
     // Returns true if the AABB [min,max] overlaps any colliding block box
     // (unloaded cells count as solid). move_box only clamps faces the leading
     // edge crosses, so a box that already overlaps is invisible to it — this
-    // is how a caller detects one.
-    static bool box_collides( World &world, const glm::dvec3 &min, const glm::dvec3 &max );
+    // is how a caller detects one. `projectile`: visual heights for
+    // fences/walls/gates (no 1.5 reach into the cell above).
+    static bool box_collides( World &world, const glm::dvec3 &min, const glm::dvec3 &max, bool projectile = false );
     // Depenetrates an arbitrary AABB already embedded in solid terrain —
     // e.g. a dropped-item box a block was placed onto, where move_box's
     // face-crossing clamps can never help. Prefers the cheapest horizontal
@@ -121,9 +122,11 @@ class Collision {
     // pistons), returns the count. Shared by oriented-hull collision.
     static int terrain_boxes( World &world, const glm::dvec3 &amin, const glm::dvec3 &amax,
                               glm::dvec3 *mins, glm::dvec3 *maxs, int max_boxes );
+    // `projectile`: visual heights for fences/walls/gates (no 1.5 reach into
+    // the cell above) — arrows/pearls/fireballs collide with what is drawn.
     static void move_box( World &world, glm::dvec3 &min, glm::dvec3 &max, const glm::dvec3 &delta,
                           const std::vector<BodyBox> &extra, bool hit_axis[3], int hit_extra_axis[3], bool *standing,
-                          int ignore_index = -1 );
+                          int ignore_index = -1, bool projectile = false );
     // Bounce (bouncy blocks — slime, Block::bounciness).
     // block_bounciness returns the bounciness of the cell's block, or 0 for
     // air/non-colliding/unloaded cells.

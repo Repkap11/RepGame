@@ -612,6 +612,80 @@ int test_arrows( ) {
         check_bool( "net disconnect: mirrors dropped, owned stay", arrows.count( ) == 1 && !arrows.debug_arrows( )[ 0 ].net.mirror );
     }
 
+    // --- projectile heights: arrows/pearls use the VISUAL height of fences,
+    // walls and closed gates (1 block), not the 1.5-tall actor boxes ----------
+    {
+        const BlockState fence = { OAK_FENCE, 0, 0, OAK_FENCE, 0 };
+        const BlockState wallblk = { COBBLESTONE_WALL, 0, 0, COBBLESTONE_WALL, 0 };
+
+        // A lone fence at (20,20,14): its visual top is y=21; the old 1.5
+        // collision box reached y=21.5 and stopped flat shots.
+        world.set_loaded_block( glm::ivec3( 20, 20, 14 ), fence );
+        {
+            ArrowEntities arrows;
+            arrows.spawn( glm::dvec3( 17.5, 21.25, 14.5 ), glm::dvec3( 0.35, 0.0, 0.0 ), ArrowEntities::ARROW_DAMAGE, 1 );
+            ArrowEntities::ArrowTickOutput out;
+            for ( int i = 0; i < 30; i++ ) {
+                gs.tick_number++;
+                arrows.tick( gs, &out );
+            }
+            const ArrowEntities::Arrow a = arrows.debug_arrows( )[ 0 ];
+            check_bool( "fence: flat shot at y+1.25 does not stick", a.stuck == 0 );
+            check_bool( "fence: shot passed the fence cell", a.pos.x > 20.5 );
+        }
+
+        // Same flat shot across a cobblestone wall at (24,20,14).
+        world.set_loaded_block( glm::ivec3( 24, 20, 14 ), wallblk );
+        {
+            ArrowEntities arrows;
+            arrows.spawn( glm::dvec3( 21.5, 21.25, 14.5 ), glm::dvec3( 0.35, 0.0, 0.0 ), ArrowEntities::ARROW_DAMAGE, 1 );
+            ArrowEntities::ArrowTickOutput out;
+            for ( int i = 0; i < 30; i++ ) {
+                gs.tick_number++;
+                arrows.tick( gs, &out );
+            }
+            const ArrowEntities::Arrow a = arrows.debug_arrows( )[ 0 ];
+            check_bool( "wall: flat shot at y+1.25 does not stick", a.stuck == 0 );
+            check_bool( "wall: shot passed the wall cell", a.pos.x > 24.5 );
+        }
+        world.set_loaded_block( glm::ivec3( 24, 20, 14 ), BLOCK_STATE_AIR );
+
+        // A shot straight down onto the same fence lands on the post top
+        // (y+1), not on the phantom 1.5 extension (y+1.5).
+        {
+            ArrowEntities arrows;
+            arrows.spawn( glm::dvec3( 20.5, 25.0, 14.5 ), glm::dvec3( 0.0, -0.3, 0.0 ), ArrowEntities::ARROW_DAMAGE, 1 );
+            ArrowEntities::ArrowTickOutput out;
+            for ( int i = 0; i < 50 && ( arrows.count( ) == 0 || !arrows.debug_arrows( )[ 0 ].stuck ); i++ ) {
+                gs.tick_number++;
+                arrows.tick( gs, &out );
+            }
+            check_bool( "fence: drop shot sticks", arrows.count( ) == 1 && arrows.debug_arrows( )[ 0 ].stuck == 1 );
+            const ArrowEntities::Arrow a = arrows.debug_arrows( )[ 0 ];
+            // Stuck seating: tip embeds ~0.1 into the face, so the center
+            // rests at face_top + ARROW_LEN/2 - 0.1 (the old 1.5 box gave +0.75).
+            check_near( "fence: lands at the post top, not +1.5", a.pos.y, 21.25, 0.1 );
+            check_bool( "fence: anchored on the fence cell", a.stuck_cell == glm::ivec3( 20, 20, 14 ) );
+        }
+
+        // An ender pearl lobbed at fence height +1.25 flies past and reports
+        // its landing beyond the fence, not on it.
+        {
+            ArrowEntities arrows;
+            arrows.spawn_ender_pearl( glm::dvec3( 17.5, 21.25, 14.5 ), glm::dvec3( 0.3, 0.0, 0.0 ), 1 );
+            ArrowEntities::ArrowTickOutput out;
+            for ( int i = 0; i < 200 && out.pearl_lands.empty( ); i++ ) {
+                gs.tick_number++;
+                arrows.tick( gs, &out );
+            }
+            check_bool( "pearl: impact reported", out.pearl_lands.size( ) == 1 );
+            if ( !out.pearl_lands.empty( ) ) {
+                check_bool( "pearl: landed beyond the fence", out.pearl_lands[ 0 ].pos.x > 20.5 );
+            }
+        }
+        world.set_loaded_block( glm::ivec3( 20, 20, 14 ), BLOCK_STATE_AIR );
+    }
+
     // Tidy the wall used across the cases.
     for ( int y = 15; y <= 25; y++ ) {
         for ( int z = 5; z <= 15; z++ ) {

@@ -187,7 +187,10 @@ apart along the wall — so on a hit the tick segment is re-marched with
 instead. move_box only clamps faces the leading edge crosses, so
 a spawn already inside a solid (a point-blank release into a wall) is
 settled as a block hit where it sits (`Collision::box_collides`) instead
-of tunnelling through. Lava/fire contact destroys the arrow with a `fizz`.
+of tunnelling through. All three calls run with `projectile=true`, so
+arrows/pearls/fireballs collide with the visual height of fences, walls and
+closed gates (they don't extend 1.5 into the cell above like actor boxes).
+Lava/fire contact destroys the arrow with a `fizz`.
 Arrows and ender pearls bounce off slime: when every face the box hit is
 bouncy and each reflected axis still clears `BOUNCE_MIN_SPEED`, the hit
 axes reflect at `speed * bounciness` and flight continues (tops and walls

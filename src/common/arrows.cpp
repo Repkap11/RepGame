@@ -371,7 +371,7 @@ void ArrowEntities::tick( RepGameState &state, ArrowTickOutput *out, const std::
         // move_box only clamps faces the leading edge crosses — a spawn
         // already inside a solid (a point-blank release into a wall) would
         // tunnel straight through. Settle it like a face hit where it sits.
-        if ( Collision::box_collides( world, amin, amax ) ) {
+        if ( Collision::box_collides( world, amin, amax, true ) ) {
             if ( a.ender_pearl ) {
                 ender_pearl_land( out, a, a.pos, glm::dvec3( 0.0 ) );
                 this->send_net_remove( a, NET_REMOVE_DIED );
@@ -404,7 +404,7 @@ void ArrowEntities::tick( RepGameState &state, ArrowTickOutput *out, const std::
         bool hit_axis[ 3 ];
         int hit_extra_axis[ 3 ];
         bool standing = false;
-        Collision::move_box( world, amin, amax, want, no_extra, hit_axis, hit_extra_axis, &standing );
+        Collision::move_box( world, amin, amax, want, no_extra, hit_axis, hit_extra_axis, &standing, -1, true );
         const bool box_hit = hit_axis[ 0 ] || hit_axis[ 1 ] || hit_axis[ 2 ];
         glm::dvec3 landed = amin + glm::dvec3( ARROW_HALF );
         if ( box_hit ) {
@@ -418,7 +418,7 @@ void ArrowEntities::tick( RepGameState &state, ArrowTickOutput *out, const std::
             for ( int it = 0; it < 12; it++ ) {
                 const double mid = ( lo + hi ) * 0.5;
                 const glm::dvec3 tmin = start_min + want * mid;
-                if ( Collision::box_collides( world, tmin, tmin + glm::dvec3( ARROW_HALF * 2 ) ) ) {
+                if ( Collision::box_collides( world, tmin, tmin + glm::dvec3( ARROW_HALF * 2 ), true ) ) {
                     hi = mid;
                 } else {
                     lo = mid;

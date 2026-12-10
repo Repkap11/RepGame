@@ -229,8 +229,9 @@ Pushed ordinary blocks stay unselectable.
   the player AABB (`check_collides_with_block` tests the placed state's
   own collision boxes — thin panes/fence posts place fine in a cell the
   player clips into, 1.5-tall fence/wall boxes still catch feet in the
-  cell above — including the cell a door's upper half or a bed's head
-  occupies) and runs `player_placement_valid` /
+  cell above, including the cell a door's upper half or a bed's head
+  occupies; projectiles see the visual height instead, see
+  `docs/entities.md`) and runs `player_placement_valid` /
   `can_be_placed_in` / `block_can_survive_at` rules; the write itself is
   a `PlayerBlockPlacedEvent` on the block-update queue
   (`docs/redstone.md`), which is also where debris spawns — and where an

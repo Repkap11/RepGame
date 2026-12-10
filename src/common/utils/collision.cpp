@@ -66,7 +66,8 @@ static BlockState collision_neighbor_state( World *world, const glm::ivec3 &cell
 // bars toward connected sides (fence_collision_boxes); stairs/pistons and
 // walls/bars can emit multiple boxes; every other type emits exactly one.
 static int collision_boxes_for_state_impl( World *world, const glm::dvec3 &origin, const glm::ivec3 &cell, const BlockState &blockState,
-                                           const BlockEmitNeighbors *neighbors, glm::dvec3 mins[ CHORUS_MAX_BOXES ], glm::dvec3 maxs[ CHORUS_MAX_BOXES ] ) {
+                                           const BlockEmitNeighbors *neighbors, glm::dvec3 mins[ CHORUS_MAX_BOXES ], glm::dvec3 maxs[ CHORUS_MAX_BOXES ],
+                                           bool projectile = false ) {
     BlockID blockID = blockState.id;
     if ( blockID >= LAST_BLOCK_ID ) {
         mins[ 0 ] = origin;
@@ -103,17 +104,23 @@ static int collision_boxes_for_state_impl( World *world, const glm::dvec3 &origi
         for ( int i = 0; i < num_boxes; i++ ) {
             mins[ i ] = origin + glm::dvec3( PIXEL_TO_FLOAT( boxes[ i ].offset[ 0 ] ), PIXEL_TO_FLOAT( boxes[ i ].offset[ 1 ] ), PIXEL_TO_FLOAT( boxes[ i ].offset[ 2 ] ) );
             maxs[ i ] = mins[ i ] + glm::dvec3( PIXEL_TO_FLOAT( boxes[ i ].scale[ 0 ] ), PIXEL_TO_FLOAT( boxes[ i ].scale[ 1 ] ), PIXEL_TO_FLOAT( boxes[ i ].scale[ 2 ] ) );
+            if ( projectile ) {
+                // Projectiles use the visual height: panels fill the cell, no 1.5 reach.
+                mins[ i ].y = origin.y;
+                maxs[ i ].y = origin.y + 1.0;
+            }
         }
         return num_boxes;
     }
     if ( block->is_wall ) {
         // The same mask gather as the mesher (wall_connection_mask), then the
-        // rendered boxes stretched to 1.5 blocks tall.
+        // rendered boxes stretched to 1.5 blocks tall. Projectiles use the
+        // rendered shape itself — walls don't reach into the cell above.
         const unsigned mask = wall_connection_mask( [ & ]( int dx, int dy, int dz ) {
             return collision_neighbor_state( world, cell, neighbors, dx, dy, dz );
         } );
         BlockBox boxes[ FENCE_MAX_BOXES ];
-        const int num_boxes = wall_collision_boxes( mask, boxes );
+        const int num_boxes = projectile ? wall_boxes( mask, boxes ) : wall_collision_boxes( mask, boxes );
         for ( int i = 0; i < num_boxes; i++ ) {
             mins[ i ] = origin + glm::dvec3( PIXEL_TO_FLOAT( boxes[ i ].offset[ 0 ] ), PIXEL_TO_FLOAT( boxes[ i ].offset[ 1 ] ), PIXEL_TO_FLOAT( boxes[ i ].offset[ 2 ] ) );
             maxs[ i ] = mins[ i ] + glm::dvec3( PIXEL_TO_FLOAT( boxes[ i ].scale[ 0 ] ), PIXEL_TO_FLOAT( boxes[ i ].scale[ 1 ] ), PIXEL_TO_FLOAT( boxes[ i ].scale[ 2 ] ) );
@@ -272,7 +279,7 @@ static int collision_boxes_for_state_impl( World *world, const glm::dvec3 &origi
     out_max.z = out_min.z + PIXEL_TO_FLOAT( scale_z );
     out_min.y = origin.y + PIXEL_TO_FLOAT( offset_y );
     out_max.y = out_min.y + PIXEL_TO_FLOAT( scale_y );
-    if ( block->is_fence_gate ) {
+    if ( block->is_fence_gate && !projectile ) {
         // Closed gates collide like fences: 1.5 blocks tall from the cell
         // floor, so nothing hops them or crawls under the 5px bottom gap.
         out_min.y = origin.y;
@@ -284,24 +291,25 @@ static int collision_boxes_for_state_impl( World *world, const glm::dvec3 &origi
 // Live-world form of collision_boxes_for_state_impl. `cell` is both the box
 // origin and the center cell for neighbor lookups.
 static int block_collision_boxes_for_state( World &world, const glm::ivec3 &block_pos, const BlockState &blockState,
-                                            glm::dvec3 mins[ CHORUS_MAX_BOXES ], glm::dvec3 maxs[ CHORUS_MAX_BOXES ] ) {
-    return collision_boxes_for_state_impl( &world, glm::dvec3( block_pos ), block_pos, blockState, nullptr, mins, maxs );
+                                            glm::dvec3 mins[ CHORUS_MAX_BOXES ], glm::dvec3 maxs[ CHORUS_MAX_BOXES ], bool projectile = false ) {
+    return collision_boxes_for_state_impl( &world, glm::dvec3( block_pos ), block_pos, blockState, nullptr, mins, maxs, projectile );
 }
 
 int Collision::shaped_boxes_for_state( const glm::dvec3 &origin, const glm::ivec3 &cell, const BlockState &blockState,
                                        const BlockEmitNeighbors &neighbors, glm::dvec3 *mins, glm::dvec3 *maxs ) {
-    return collision_boxes_for_state_impl( nullptr, origin, cell, blockState, &neighbors, mins, maxs );
+    return collision_boxes_for_state_impl( nullptr, origin, cell, blockState, &neighbors, mins, maxs, false );
 }
 
 // The collision AABBs of whatever the cell currently holds. A MOVING_PISTON
 // actively represented by a BODY_PISTON mover contributes no static full
 // cube; orphaned cells keep the fallback collision below.
-static int block_collision_boxes( World &world, const glm::ivec3 &block_pos, glm::dvec3 mins[ CHORUS_MAX_BOXES ], glm::dvec3 maxs[ CHORUS_MAX_BOXES ] ) {
+static int block_collision_boxes( World &world, const glm::ivec3 &block_pos, glm::dvec3 mins[ CHORUS_MAX_BOXES ], glm::dvec3 maxs[ CHORUS_MAX_BOXES ],
+                                  bool projectile = false ) {
     const BlockState state = world.get_loaded_block( block_pos );
     if ( state.id == MOVING_PISTON && world.bodies.piston_move_pending( block_pos ) ) {
         return 0;
     }
-    return block_collision_boxes_for_state( world, block_pos, state, mins, maxs );
+    return block_collision_boxes_for_state( world, block_pos, state, mins, maxs, projectile );
 }
 
 // A scaffold cell's lip box is skipped for a mover whose feet are below the
@@ -333,7 +341,7 @@ double Collision::block_collision_top( World &world, const glm::ivec3 &block_pos
 // box. `ignore_index` excludes one mover (the piston currently pushing the
 // actor, for example).
 static bool aabb_collides_world( World &world, const glm::dvec3 &amin, const glm::dvec3 &amax, double feet_y,
-                                 const BodyBox *extra = nullptr, size_t extra_count = 0, int ignore_index = -1 ) {
+                                 const BodyBox *extra = nullptr, size_t extra_count = 0, int ignore_index = -1, bool projectile = false ) {
     const double eps = 1e-4;
     const int x0 = static_cast<int>( floor( amin.x ) );
     const int x1 = static_cast<int>( floor( amax.x - eps ) );
@@ -347,7 +355,7 @@ static bool aabb_collides_world( World &world, const glm::dvec3 &amin, const glm
         for ( int y = y0; y <= y1; y++ ) {
             for ( int z = z0; z <= z1; z++ ) {
                 glm::dvec3 mins[ CHORUS_MAX_BOXES ], maxs[ CHORUS_MAX_BOXES ];
-                const int num_boxes = block_collision_boxes( world, glm::ivec3( x, y, z ), mins, maxs );
+                const int num_boxes = block_collision_boxes( world, glm::ivec3( x, y, z ), mins, maxs, projectile );
                 for ( int i = 0; i < num_boxes; i++ ) {
                     if ( !scaffold_box_active( world, glm::ivec3( x, y, z ), maxs[ i ], feet_y ) ) {
                         continue;
@@ -378,7 +386,7 @@ static bool aabb_collides_world( World &world, const glm::dvec3 &amin, const glm
 // fails, standing flickers every other tick, and the body never settles.
 static void resolve_axis( World &world, glm::dvec3 &amin, glm::dvec3 &amax, int axis, double delta, bool &hit, bool &standing,
                           const BodyBox *extra = nullptr, size_t extra_count = 0, const BodyBox **hit_extra = nullptr,
-                          bool resticky_down = false, int ignore_index = -1 ) {
+                          bool resticky_down = false, int ignore_index = -1, bool projectile = false ) {
     hit = false;
     if ( delta == 0.0 ) {
         return;
@@ -415,7 +423,7 @@ static void resolve_axis( World &world, glm::dvec3 &amin, glm::dvec3 &amax, int 
         for ( int y = y0; y <= y1; y++ ) {
             for ( int z = z0; z <= z1; z++ ) {
                 glm::dvec3 mins[ CHORUS_MAX_BOXES ], maxs[ CHORUS_MAX_BOXES ];
-                const int num_boxes = block_collision_boxes( world, glm::ivec3( x, y, z ), mins, maxs );
+                const int num_boxes = block_collision_boxes( world, glm::ivec3( x, y, z ), mins, maxs, projectile );
                 for ( int i = 0; i < num_boxes; i++ ) {
                     const glm::dvec3 &bmin = mins[ i ];
                     const glm::dvec3 &bmax = maxs[ i ];
@@ -732,8 +740,8 @@ bool Collision::unstick( World &world, glm::dvec3 &eye, double player_height, do
     return false;
 }
 
-bool Collision::box_collides( World &world, const glm::dvec3 &min, const glm::dvec3 &max ) {
-    return aabb_collides_world( world, min, max, min.y );
+bool Collision::box_collides( World &world, const glm::dvec3 &min, const glm::dvec3 &max, bool projectile ) {
+    return aabb_collides_world( world, min, max, min.y, nullptr, 0, -1, projectile );
 }
 
 bool Collision::unstick_box( World &world, glm::dvec3 &amin, glm::dvec3 &amax ) {
@@ -928,7 +936,7 @@ int Collision::terrain_boxes( World &world, const glm::dvec3 &amin, const glm::d
 
 void Collision::move_box( World &world, glm::dvec3 &min, glm::dvec3 &max, const glm::dvec3 &delta,
                           const std::vector<BodyBox> &extra, bool hit_axis[3], int hit_extra_axis[3], bool *standing,
-                          int ignore_index ) {
+                          int ignore_index, bool projectile ) {
     hit_axis[ 0 ] = hit_axis[ 1 ] = hit_axis[ 2 ] = false;
     hit_extra_axis[ 0 ] = hit_extra_axis[ 1 ] = hit_extra_axis[ 2 ] = -1;
     *standing = false;
@@ -947,7 +955,7 @@ void Collision::move_box( World &world, glm::dvec3 &min, glm::dvec3 &max, const 
         for ( const int axis : axis_order ) {
             bool hit = false;
             const BodyBox *hit_extra = nullptr;
-            resolve_axis( world, min, max, axis, step[ axis ], hit, *standing, extra.data( ), extra.size( ), &hit_extra, axis == 1, ignore_index );
+            resolve_axis( world, min, max, axis, step[ axis ], hit, *standing, extra.data( ), extra.size( ), &hit_extra, axis == 1, ignore_index, projectile );
             if ( hit ) {
                 hit_axis[ axis ] = true;
                 if ( hit_extra != nullptr ) {
