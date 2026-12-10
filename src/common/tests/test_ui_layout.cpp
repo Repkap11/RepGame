@@ -15,6 +15,8 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
     in.hotbar_slab_w = slab_w;
     in.hotbar_slab_h = stride + 5.0f;
     in.cell_stride = stride;
+    in.sel_overhang = 4.0f;
+    in.hotbar_bevel = 3.0f;
     in.label_h = 18.0f;
     // Inventory slabs mirror compute_layout's outputs: survival is a 9x3
     // grid at its own stride; the creative palette is screen-fraction
@@ -70,12 +72,14 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
         }
         return failures;
     }
-    snprintf( what, sizeof( what ), "%s: hotbar slab flush bottom-center", name );
-    near_to( what, r.hotbar.bottom, -h * 0.5f );
+    // The slab rides its shadow: the drawn bevel ring below the items
+    // rect lands flush at the screen bottom.
+    snprintf( what, sizeof( what ), "%s: hotbar slab over its shadow", name );
+    near_to( what, r.hotbar.bottom, -h * 0.5f + in.hotbar_bevel );
     snprintf( what, sizeof( what ), "%s: hotbar slab centered", name );
     near_to( what, r.hotbar.left, -in.hotbar_slab_w * 0.5f );
-    snprintf( what, sizeof( what ), "%s: vitals row sits on the gap", name );
-    near_to( what, r.vitals.bottom, r.hotbar.top( ) + 0.08f * s );
+    snprintf( what, sizeof( what ), "%s: vitals row clears frame + gap", name );
+    near_to( what, r.vitals.bottom, r.hotbar.top( ) + in.sel_overhang + 0.08f * s );
     snprintf( what, sizeof( what ), "%s: vitals icon height = 1/3 stride", name );
     near_to( what, r.vitals.height, s / 3.0f );
     snprintf( what, sizeof( what ), "%s: vitals spans the slab", name );
@@ -83,7 +87,7 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
     snprintf( what, sizeof( what ), "%s: label baseline over vitals + gap", name );
     near_to( what, r.item_label.bottom, r.vitals.top( ) + 0.08f * s );
     snprintf( what, sizeof( what ), "%s: creative label hugs the hotbar", name );
-    near_to( what, r.item_label_low.bottom, r.hotbar.top( ) + 0.08f * s );
+    near_to( what, r.item_label_low.bottom, r.hotbar.top( ) + in.sel_overhang + 0.08f * s );
     snprintf( what, sizeof( what ), "%s: strip top clears the label + pad", name );
     near_to( what, r.hud_strip.top( ), r.item_label.top( ) + 0.3f * s );
 
@@ -130,7 +134,7 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
     snprintf( what, sizeof( what ), "%s: creative panel centered", name );
     near_to( what, r.creative_panel.left, -in.creative_panel_w * 0.5f );
     snprintf( what, sizeof( what ), "%s: creative panel bottom = center+floor", name );
-    const float label_top = -in.screen_h * 0.5f + in.hotbar_slab_h + 0.08f * s + in.label_h;
+    const float label_top = -in.screen_h * 0.5f + in.hotbar_bevel + in.hotbar_slab_h + in.sel_overhang + 0.08f * s + in.label_h;
     const float label_floor = label_top + in.creative_bevel + 0.08f * s;
     near_to( what, r.creative_panel.bottom, fmaxf( -in.creative_panel_h * 0.5f, fmaxf( in.creative_floor, label_floor ) ) );
     snprintf( what, sizeof( what ), "%s: creative drawn edge clears item label", name );

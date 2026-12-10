@@ -60,6 +60,11 @@ class InventoryRenderer {
     // Bevel border thickness in px — the slot well's inner face is the cell
     // inset by this on all sides (see beveled_quad).
     float inv_bevel;
+    // How far the selection frame pokes past the cell on every side —
+    // sticks out over the slab's top/bottom edges; the layout pass reserves
+    // it above the hotbar and icons are padded in by it. Zero until compute_layout sizes it —
+    // init() can trigger an early repaint via setSelectedSlot.
+    float inv_sel_overhang = 0.0f;
 
     // Offset and size of blocks.
     int inv_block_size;
@@ -129,6 +134,12 @@ class InventoryRenderer {
     // the layout pass reads it so panel floors clear the drawn edge.
     float getInvBevel( ) const {
         return this->inv_bevel;
+    }
+    // How far the selection frame pokes past the cell on every side — the
+    // layout pass adds it to the vitals gap above the hotbar; below, it
+    // hangs past the slab's bevel off the screen edge.
+    float getSelOverhang( ) const {
+        return this->inv_sel_overhang;
     }
     int getItemsTop( ) const;
     int getItemsBottom( ) const {

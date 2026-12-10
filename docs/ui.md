@@ -35,7 +35,11 @@ overrides — and `set_items_pos` + `rebuild` place and repaint it once the
 shared layout pass decides where the slab goes. Cells draw as instanced
 `UIOverlayInstance`s through `RenderChain` — each slab and cell is a
 three-quad pixel bevel (`InventoryRenderer::beveled_quad`: slabs raised,
-slot wells recessed, selected slot a bright ring under the cells);
+slot wells recessed, the selected slot a white frame drawn above the icons
+just outside its cell — it pokes over the slab's top/bottom edges; the
+layout pass reserves that overhang above the hotbar, the slab sits flush on
+the screen bottom, and icons are padded in by the overhang so a neighbour's
+frame never covers them);
 block icons are projected
 isometrically in the ui_overlay shader using the same
 `Block::scale/offset` shape data the chunk mesh uses. Hit testing is

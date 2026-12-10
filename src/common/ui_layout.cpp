@@ -169,14 +169,17 @@ static void declare_sign( const UiLayoutInput &in, const FontRenderer &font, con
 UiSurvPin ui_layout_surv_pin( const UiLayoutInput &in ) {
     UiSurvPin p;
     // Sum of the strip's FIXED children: hud_pad + gap_label + vitals +
-    // gap_vitals stride fractions, then label/hotbar/absolute terms.
-    p.strip_h = ( 0.3f + 0.08f + 1.0f / 3.0f + 0.08f ) * in.cell_stride + in.hotbar_slab_h + in.label_h;
+    // gap_vitals stride fractions, then label/hotbar/absolute terms, the
+    // slab bevel (the shadow under the slab) and the selection overhang
+    // (the extra room in gap_vitals).
+    p.strip_h = ( 0.3f + 0.08f + 1.0f / 3.0f + 0.08f ) * in.cell_stride + in.hotbar_slab_h + in.label_h + in.hotbar_bevel + in.sel_overhang;
     const float strip_top = -in.screen_h * 0.5f + p.strip_h; // centered coords
-    // The item label floats 0.08*stride + label_h over the hotbar slab in
-    // creative — keep the panel's bottom floor above its top edge. The
-    // drawn slab edge hangs one bevel below the declared items rect, and
-    // the 0.08*stride gap keeps the same air the strip uses.
-    const float label_top = -in.screen_h * 0.5f + in.hotbar_slab_h + 0.08f * in.cell_stride + in.label_h;
+    // The item label floats overhang + 0.08*stride + label_h over the
+    // hotbar slab in creative — keep the panel's bottom floor above its
+    // top edge. The drawn slab edge hangs one bevel below the declared
+    // items rect, and the 0.08*stride gap keeps the same air the strip
+    // uses.
+    const float label_top = -in.screen_h * 0.5f + in.hotbar_bevel + in.hotbar_slab_h + in.sel_overhang + 0.08f * in.cell_stride + in.label_h;
     p.creative_floor = fmaxf( in.creative_floor, label_top + in.creative_bevel + 0.08f * in.cell_stride );
     p.creative_bottom = in.creative_panel_h > 0.0f ? fmaxf( -in.creative_panel_h * 0.5f, p.creative_floor ) : -1.0e30f;
     p.pin_gap = fmaxf( 0.0f, p.creative_bottom - strip_top );
@@ -383,18 +386,24 @@ void UiLayout::compute( const UiLayoutInput &in ) {
             // matches the slab's left/right edges. Row height is the icon
             // size (draw_vitals uses it directly).
             CLAY( { .id = CLAY_ID( "vitals" ), .layout = { .sizing = { CLAY_SIZING_FIXED( in.hotbar_slab_w ), CLAY_SIZING_FIXED( s / 3.0f ) } } } ) { }
-            CLAY( { .id = CLAY_ID( "gap_vitals" ), .layout = { .sizing = { CLAY_SIZING_FIXED( 0 ), CLAY_SIZING_FIXED( 0.08f * s ) } } } ) { }
+            // The selection frame sticks sel_overhang above the slab —
+            // the gap carries it plus the usual 0.08*stride of air.
+            CLAY( { .id = CLAY_ID( "gap_vitals" ), .layout = { .sizing = { CLAY_SIZING_FIXED( 0 ), CLAY_SIZING_FIXED( 0.08f * s + in.sel_overhang ) } } } ) { }
             CLAY( { .id = CLAY_ID( "hotbar" ), .layout = { .sizing = { CLAY_SIZING_FIXED( in.hotbar_slab_w ), CLAY_SIZING_FIXED( in.hotbar_slab_h ) } } } ) {
                 // Creative mode draws the item name snug above the hotbar
                 // (there's no hearts row); this marker's bottom edge is the
-                // label baseline there — the same 0.08*stride gap as
-                // survival's vitals row.
+                // label baseline there — the selection frame's overhang
+                // plus the same 0.08*stride gap as survival's vitals row.
                 CLAY( { .id = CLAY_ID( "item_label_low" ),
                         .layout = { .sizing = { CLAY_SIZING_FIXED( 0 ), CLAY_SIZING_FIXED( in.label_h ) } },
-                        .floating = { .offset = { 0, -( 0.08f * s ) },
+                        .floating = { .offset = { 0, -( in.sel_overhang + 0.08f * s ) },
                                       .attachPoints = { .element = CLAY_ATTACH_POINT_CENTER_BOTTOM, .parent = CLAY_ATTACH_POINT_CENTER_TOP },
                                       .attachTo = CLAY_ATTACH_TO_PARENT } } ) { }
             }
+            // The slab's bevel ring hangs below the items rect — this shadow
+            // lifts the bar so the drawn slab edge lands flush at the screen
+            // bottom (the selection frame's extra overhang goes off-screen).
+            CLAY( { .id = CLAY_ID( "hotbar_shadow" ), .layout = { .sizing = { CLAY_SIZING_FIXED( 0 ), CLAY_SIZING_FIXED( in.hotbar_bevel ) } } } ) { }
         }
         // The creative palette: a floating screen-centered panel (the old
         // max_width/max_height bounds), lifted off its bottom floor when
@@ -773,6 +782,8 @@ UiLayoutInput ui_layout_input( const RepGameState &state ) {
     in.hotbar_slab_w = static_cast<float>( hotbar.getItemsRight( ) - hotbar.getItemsLeft( ) );
     in.hotbar_slab_h = static_cast<float>( hotbar.getItemsTop( ) - hotbar.getItemsBottom( ) );
     in.cell_stride = hotbar.getCellStride( );
+    in.sel_overhang = hotbar.getSelOverhang( );
+    in.hotbar_bevel = hotbar.getInvBevel( );
     in.label_h = state.ui.font.getCapHeight( UI_ITEM_LABEL_SIZE );
     const InventoryRenderer &surv = state.survival_inventory.inventory_renderer;
     in.surv_slab_w = static_cast<float>( surv.getItemsRight( ) - surv.getItemsLeft( ) );

@@ -16,9 +16,12 @@ class Input;
 // it is being drawn before the panels it groups.
 #define ORDER_Z_PANEL_BACKDROP -0.1f
 #define ORDER_Z_INV_ITEMS_BG 0.0f
-#define ORDER_Z_INV_SELECTED_SLOT 0.1f
 #define ORDER_Z_INV_SLOT_BG 0.2f
 #define ORDER_Z_INV_BLOCKS 0.3f
+// The selection frame rides over everything else in its panel — it pokes
+// into the neighbour cells' wells (icons stack up to ICON_MAX_BOXES * 0.001
+// above ORDER_Z_INV_BLOCKS).
+#define ORDER_Z_INV_SELECTED_SLOT 0.35f
 // Vitals HUD row (hearts/air bubbles) drawn above the hotbar.
 #define ORDER_Z_VITALS_BG 0.4f
 #define ORDER_Z_VITALS 0.5f

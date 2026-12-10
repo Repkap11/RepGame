@@ -111,13 +111,16 @@ void InventoryRenderer::compute_layout( const int screen_width, const int screen
     // Bevel thickness ~1/22 of a cell, capped so degenerate tiny cells
     // still get a fill quad.
     this->inv_bevel = fminf( fmaxf( 1.0f, this->inv_cell_size * 0.045f ), this->inv_cell_size * 0.2f );
+    // The selection frame rides a bevel and a half past the cell — it pokes
+    // over the slab's edges and into the neighbour cells.
+    this->inv_sel_overhang = 1.5f * this->inv_bevel;
 
-    // Icons live inside the slot well's inner face (cell minus both bevel
-    // edges) with a small margin so they never paint over the border.
-    const float block_fraction = 0.95;
-    const float inner_cell = this->inv_cell_size - 2.0f * this->inv_bevel;
-    this->inv_block_size = inner_cell * block_fraction;
-    this->inv_block_offset = this->inv_cell_offset + ( this->inv_cell_size - this->inv_block_size ) / 2;
+    // Icons are padded in from the cell edge by the selection frame's
+    // overhang (the well's bevel plus half a bevel), so a selected
+    // neighbour's frame never paints over them.
+    const int icon_pad = static_cast<int>( ceilf( this->inv_sel_overhang ) );
+    this->inv_block_size = this->inv_cell_size - 2 * icon_pad;
+    this->inv_block_offset = this->inv_cell_offset + icon_pad;
 }
 
 void InventoryRenderer::set_items_pos( const int items_x, const int items_y ) {
@@ -155,7 +158,7 @@ void InventoryRenderer::setSelectedSlot( int slot_index ) {
         return;
     }
     this->selected_slot_index = slot_index;
-    // The highlight is the cell's own bevel colors — repaint the grid.
+    // The highlight is a frame quad in the same repaint — rebuild the grid.
     this->renderBackground( );
 }
 
@@ -257,21 +260,44 @@ void InventoryRenderer::renderBackground( ) {
                         0.18f, 0.65f, 0.4f, ORDER_Z_INV_ITEMS_BG );
 
     // Cells — recessed bevels so each slot reads as a well sunk into the
-    // slab; the selected cell's bevel brightens instead of a separate ring
-    // (the cells tile edge-to-edge, so an under-cell quad would be hidden).
+    // slab; the cells tile edge-to-edge with the bevels forming the grid.
     const float cell_start_x = this->inv_items_x + this->inv_cell_offset;
     const float cell_start_y = this->inv_items_y + this->inv_cell_offset;
     for ( int i = 0; i < this->height * this->width; ++i ) {
-        const bool selected = this->options.shows_selection_slot && i == this->selected_slot_index;
         const int block_grid_coord_x = i % this->width;
         const int block_grid_coord_y = i / this->width;
         this->beveled_quad( cell_start_x + block_grid_coord_x * this->inv_cell_stride, //
                             cell_start_y + block_grid_coord_y * this->inv_cell_stride, //
                             this->inv_cell_size, this->inv_cell_size, bevel,           //
-                            selected ? 0.9f : 0.7f,                                    //
-                            selected ? 0.4f : 0.12f,                                   //
-                            selected ? 0.45f : 0.35f,                                  //
-                            ORDER_Z_INV_SLOT_BG );
+                            0.7f, 0.12f, 0.35f, ORDER_Z_INV_SLOT_BG );
+    }
+
+    // The selected cell gets a frame a bevel and a half thick, entirely
+    // outside the cell (over the slab's top/bottom edges — the layout pass
+    // reserves that overhang around the hotbar), so the cell's own recessed
+    // bevel stays visible.
+    // Four solid white edge strips make the ring; the icon shows through
+    // the middle.
+    if ( this->options.shows_selection_slot && this->selected_slot_index >= 0 ) {
+        const int block_grid_coord_x = this->selected_slot_index % this->width;
+        const int block_grid_coord_y = this->selected_slot_index / this->width;
+        const float oh = this->inv_sel_overhang;
+        const float t = oh;
+        const float x = cell_start_x + block_grid_coord_x * this->inv_cell_stride - oh;
+        const float y = cell_start_y + block_grid_coord_y * this->inv_cell_stride - oh;
+        const float w = this->inv_cell_size + 2.0f * oh;
+        const struct {
+            float x, y, w, h;
+        } strips[] = {
+            { x, y + w - t, w - t, t },    // top
+            { x, y + t, t, w - 2.0f * t }, // left
+            { x, y, w, t },                // bottom
+            { x + w - t, y + t, t, w - t }, // right
+        };
+        for ( const auto &q : strips ) {
+            UIOverlayInstance &v = this->init_background_gray_cell( 0.95f );
+            setSize( v, q.x, q.y, q.w, q.h, ORDER_Z_INV_SELECTED_SLOT );
+        }
     }
 }
 

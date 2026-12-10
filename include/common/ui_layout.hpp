@@ -61,6 +61,14 @@ struct UiLayoutInput {
     float hotbar_slab_w = 0;
     float hotbar_slab_h = 0;
     float cell_stride = 0;
+    // How far the hotbar selection frame pokes past the items slab's top
+    // and bottom edges — the strip adds it to the gap above so the frame
+    // never clips there.
+    float sel_overhang = 0;
+    // The hotbar slab's drawn bevel ring past its items rect — the strip
+    // reserves it below (the bar's shadow) so the drawn slab edge sits on
+    // the screen bottom; the frame's extra overhang hangs off-screen.
+    float hotbar_bevel = 0;
     // Cap height of the selected-item label at its drawn size.
     float label_h = 0;
     // Survival inventory items-slab size (from its compute_layout).
