@@ -36,10 +36,13 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
     in.craft_out_slab = 1.1f * stride;
     in.furnace_slab = 1.1f * stride;
     // Survival screen: 1x4 armor column at the survival stride plus the
-    // ~2-cell paperdoll viewport matching its height.
+    // ~2.4-cell paperdoll viewport matching its height, capped to what
+    // fits left of the centred crafting row (mirrors compute_layout).
     in.armor_slab_w = 1.1f * stride;
     in.armor_slab_h = 4.1f * stride;
-    in.armor_doll_w = 1.8f * stride;
+    const float doll_room = w / 2.0f - ( in.craft_grid2_slab + stride + in.craft_out_slab ) / 2.0f -
+                            0.75f * stride - in.armor_slab_w - 10.0f;
+    in.armor_doll_w = fmaxf( stride, fminf( 2.4f * stride, doll_room ) );
     in.armor_doll_h = in.armor_slab_h;
     in.creative_slab_w = fminf( w * 0.7f, 720.0f );
     in.creative_panel_w = w * 0.75f;

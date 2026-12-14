@@ -868,8 +868,14 @@ UiLayoutInput ui_layout_input( const RepGameState &state ) {
     const InventoryRenderer &armor = state.ui.armor.inventory_renderer;
     in.armor_slab_w = slab_w( armor );
     in.armor_slab_h = static_cast<float>( armor.getItemsTop( ) - armor.getItemsBottom( ) );
-    // The paperdoll preview: ~2 cells wide, the armor column's height.
-    in.armor_doll_w = 1.8f * in.surv_stride;
+    // The paperdoll preview: ~2.4 cells wide (a held item reaches well
+    // right of the body), the armor column's height. The armor group
+    // hangs off the screen-centred 2x2 crafting row's left edge, so on
+    // narrow (portrait) viewports cap the doll at what still fits —
+    // row half-width + group gap + armor column + a small margin.
+    const float doll_room = in.screen_w / 2.0f - ( in.craft_grid2_slab + in.surv_stride + in.craft_out_slab ) / 2.0f -
+                            0.75f * in.surv_stride - in.armor_slab_w - 10.0f;
+    in.armor_doll_w = fmaxf( in.surv_stride, fminf( 2.4f * in.surv_stride, doll_room ) );
     in.armor_doll_h = in.armor_slab_h;
     const InventoryRenderer &creative = state.ui.creative.inventory_renderer;
     in.creative_slab_w = static_cast<float>( creative.getItemsRight( ) - creative.getItemsLeft( ) );

@@ -10,7 +10,7 @@ armor feet iron_boots
 inventory 1
 wait 20
 # Park the cursor over the doll's eyes so the head pose is near-rest.
-mouse 313 162
+mouse 294 162
 wait 5
 screenshot armor_inventory
 inventory 0
@@ -22,7 +22,7 @@ goto 5000 80 -3000
 wait_idle 20 6000
 inventory 1
 wait 20
-mouse 313 162
+mouse 294 162
 wait 5
 screenshot armor_inventory_far
 echo armor_inventory done
