@@ -710,7 +710,10 @@ void RepGame::draw_ui_pass( const glm::dvec3 &render_pos, float daylight, bool d
                 // Z is negated: ortho_center maps +z to the near side, and
                 // the model's face is -Z — without it the doll draws
                 // inside-out (the back of the head wins the depth test).
-                doll_m = glm::scale( doll_m, glm::vec3( doll_scale, doll_scale, -0.1f ) );
+                // A healthy z magnitude keeps overlapping parts (e.g. the
+                // two boots at a 3/4 turn) apart in depth — too flat and
+                // they z-fight.
+                doll_m = glm::scale( doll_m, glm::vec3( doll_scale, doll_scale, -0.5f ) );
                 doll_m = glm::rotate( doll_m, glm::radians( 30.0f ), glm::vec3( 0.0f, 1.0f, 0.0f ) );
                 // Neutral look = cursor over the eyes, not the rect centre:
                 // project the model-space eye point through the rest pose,

@@ -582,7 +582,11 @@ void MobManager::compose_parts( Mob &mob, const MobTypeDef &def, int model_i, co
         }
         for ( const MobArmorPart &p : mob.armor_parts ) {
             MobPartInstance &inst = chain.get_instance( p.entity );
-            inst.transform = base * bone_world[ p.player_bone ] * p.cube_mat;
+            // Mirrored limb armor boxes interpenetrate at the model's
+            // centre seam (inflated cubes overlap ~1px there), leaving
+            // coplanar front/back faces that z-fight — a sub-texel per-bone
+            // z bias gives the tie a deterministic winner.
+            inst.transform = base * bone_world[ p.player_bone ] * glm::translate( glm::mat4( 1.0f ), glm::vec3( 0.0f, 0.0f, p.player_bone * 0.001f ) ) * p.cube_mat;
             inst.light = light;
             inst.uv_a = p.uv_a;
             inst.uv_b = glm::vec4( p.depth, p.skin, p.mirror, mob.hurt_ticks > 0 ? -0.7f : 0.0f );
