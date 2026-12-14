@@ -47,6 +47,10 @@ class World;
 #define MOB_CROWD_PAIR_MAX 0.02
 #define MOB_CROWD_TOTAL_MAX 0.028
 #define MOB_CROWD_EPS 1e-4
+// A settled mob (standing, no walk/knockback/buoyancy input) skips its
+// check_move terrain sweep most ticks and re-runs it on this cadence, so a
+// floor edited out from under it re-grounds within ~1/18 s.
+#define MOB_SETTLE_RECHECK_TICKS 8
 // HeartParticles::now wraps with u_Time (3600 s) — wrapped-diff for the
 // per-mob emission cadence.
 #define HEART_TIME_WRAP 3600.0f

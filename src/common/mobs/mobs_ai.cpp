@@ -700,9 +700,23 @@ void MobManager::tick_mob( World &world, Mob &mob, const MobTypeDef &def, const 
     mob.kb *= 0.85;
     const glm::dvec3 want_move = mob.vel;
     const double fall_vy = move.y; // pre-collision impact speed for the slime bounce
+    // A mob already resting on the ground with no walk, knockback or
+    // buoyancy input can't change pose this tick — the sweep would just
+    // re-clamp it onto the same face. Skip it, but re-run every
+    // MOB_SETTLE_RECHECK_TICKS so a floor edited out from under a settled
+    // mob (or a crowd/piston shove past an edge) still drops it.
+    const bool settled = was_standing && speed == 0.0f && !in_water && def.hover_h <= 0.0f && mob.vel.y <= 0.0 &&
+                         glm::dot( mob.kb, mob.kb ) < 1e-6;
     int standing = 0;
-    Collision::check_move( world, move, eye, &standing, def.hitbox_h * box_scale, def.hitbox_h * box_scale, false, def.hitbox_w * box_scale / 2.0,
-                           &world.bodies.piston_collision_boxes( ) );
+    if ( settled && mob.settle_ticks < MOB_SETTLE_RECHECK_TICKS ) {
+        mob.settle_ticks++;
+        standing = 1;
+        move = glm::dvec3( 0.0 );
+    } else {
+        mob.settle_ticks = 0;
+        Collision::check_move( world, move, eye, &standing, def.hitbox_h * box_scale, def.hitbox_h * box_scale, false, def.hitbox_w * box_scale / 2.0,
+                               &world.bodies.piston_collision_boxes( ) );
+    }
     mob.pos += move;
     mob.standing = standing;
 
@@ -725,7 +739,7 @@ void MobManager::tick_mob( World &world, Mob &mob, const MobTypeDef &def, const 
         // of stopping. mob.pos is the feet, which is what
         // landing_bounciness probes from.
         mob.vel.y = 0.0;
-        if ( fall_vy < 0.0 ) {
+        if ( !was_standing && fall_vy < 0.0 ) {
             const double bounce = Collision::bounce_speed( fall_vy, Collision::landing_bounciness( world, mob.pos, def.hitbox_w * box_scale / 2.0 ) );
             if ( bounce > 0.0 ) {
                 mob.vel.y = bounce;

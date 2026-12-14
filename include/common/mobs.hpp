@@ -239,6 +239,10 @@ class MobManager {
         // hitbox is twice the baby's and may now overlap a block it was
         // pressed against — tick_mob pushes the mob back out next pass.
         int needs_unstick;
+        // Settled-mob physics skip: counts ticks since check_move last ran
+        // on a resting mob; reset by any unsettled tick, capped re-run at
+        // MOB_SETTLE_RECHECK_TICKS so removed floors still drop the mob.
+        int settle_ticks = 0;
         float fall_dist;
         // Heart particles (client-side visuals, update_render): feeding
         // opens a heart_ticks window (~5 s) puffing one heart every ~half
