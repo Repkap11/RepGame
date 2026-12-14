@@ -1129,6 +1129,67 @@ int test_mobs( ) {
         check_bool( "remote sneak: out-of-range eye height falls back", std::isfinite( mobs.mobs[ 0 ].pos.y ) && mobs.mobs[ 0 ].sneak_target == 0.0f );
     }
 
+    // --- 11c: remote arm swing (NET_PLAYER_FLAG_SWINGING) --------------------
+    {
+        MobManager mobs;
+        const uint32_t uid = mobs.spawn_remote( MOB_PLAYER );
+        mobs.set_remote_pose( uid, glm::dvec3( 10.5, 11.0 + PLAYER_EYE_HEIGHT, 10.5 ), 0.0f, 0.0f );
+        mobs.set_remote_swinging( uid, true );
+        for ( int i = 0; i < 4; i++ ) {
+            mobs.tick( world, player_pos );
+        }
+        check_bool( "remote swing: flag runs the chop", mobs.mobs[ 0 ].swing.held && mobs.mobs[ 0 ].swing.phase > 0.0f );
+        // Held past the wrap: the loop keeps going like HeldSwing does.
+        for ( int i = 0; i < 2 * ( int ) HeldSwing::PERIOD_TICKS; i++ ) {
+            mobs.tick( world, player_pos );
+        }
+        check_bool( "remote swing: held loops", mobs.mobs[ 0 ].swing.phase > 0.0f && mobs.mobs[ 0 ].swing.phase < 1.0f );
+        // Released: the in-flight chop finishes out, then parks at rest.
+        mobs.set_remote_swinging( uid, false );
+        while ( mobs.mobs[ 0 ].swing.phase > 0.0f ) {
+            mobs.tick( world, player_pos );
+        }
+        check_bool( "remote swing: release finishes and parks", mobs.mobs[ 0 ].swing.phase == 0.0f && mobs.mobs[ 0 ].swing.prev_phase > 0.0f );
+
+        // The chop poses the held arm bone (bone_arms[1] — the character's
+        // right hand); the free arm stays at its walk pose.
+        {
+            MobManager::Mob &mob = mobs.mobs[ 0 ];
+            const MobTypeDef &pdef = mob_types[ MOB_PLAYER ];
+            const MobModelDef &pmodel = mob_models[ pdef.model ];
+            int arm_i[ 2 ] = { -1, -1 };
+            for ( int i = 0; i < pmodel.bone_count; i++ ) {
+                for ( int k = 0; k < 2; k++ ) {
+                    if ( pdef.bone_arms[ k ] != NULL && strcmp( pmodel.bones[ i ].name, pdef.bone_arms[ k ] ) == 0 ) {
+                        arm_i[ k ] = i;
+                    }
+                }
+            }
+            check_bool( "remote swing: both arm bones found", arm_i[ 0 ] >= 0 && arm_i[ 1 ] >= 0 );
+            if ( arm_i[ 0 ] >= 0 && arm_i[ 1 ] >= 0 ) {
+                glm::mat4 w0[ 32 ], w1[ 32 ];
+                mob.swing.phase = mob.swing.prev_phase = 0.0f;
+                MobManager::bone_worlds( mob, pdef, 1.0f, w0 );
+                mob.swing.phase = mob.swing.prev_phase = 0.5f;
+                MobManager::bone_worlds( mob, pdef, 1.0f, w1 );
+                float held_diff = 0.0f, free_diff = 0.0f;
+                for ( int c = 0; c < 4; c++ ) {
+                    for ( int row = 0; row < 4; row++ ) {
+                        held_diff = fmaxf( held_diff, fabsf( w1[ arm_i[ 1 ] ][ c ][ row ] - w0[ arm_i[ 1 ] ][ c ][ row ] ) );
+                        free_diff = fmaxf( free_diff, fabsf( w1[ arm_i[ 0 ] ][ c ][ row ] - w0[ arm_i[ 0 ] ][ c ][ row ] ) );
+                    }
+                }
+                check_bool( "remote swing: held arm bone moves", held_diff > 1e-5f );
+                check_bool( "remote swing: free arm bone still", free_diff < 1e-5f );
+                // Direction: a point 8px below the shoulder pivot (the fist)
+                // swings forward toward the model's -Z front and up.
+                const glm::vec3 fist0 = glm::vec3( w0[ arm_i[ 1 ] ] * glm::vec4( 0.0f, -8.0f, 0.0f, 1.0f ) );
+                const glm::vec3 fist1 = glm::vec3( w1[ arm_i[ 1 ] ] * glm::vec4( 0.0f, -8.0f, 0.0f, 1.0f ) );
+                check_bool( "remote swing: fist chops forward", fist1.z < fist0.z - 1.0f && fist1.y > fist0.y + 1.0f );
+            }
+        }
+    }
+
     // --- 12: every named bone in every MobTypeDef exists in its model -------
     {
         bool all_ok = true;

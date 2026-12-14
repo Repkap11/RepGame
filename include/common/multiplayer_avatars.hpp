@@ -13,7 +13,8 @@ class Vehicles;
 class MultiplayerAvatars {
     MobManager *mobs;
     uint32_t uid_map[ MAX_CLIENT_FDS ];
-    // Last received NET_PLAYER_FLAG_* per player (targetable + no_clip).
+    // Last received NET_PLAYER_FLAG_* per player (targetable + no_clip +
+    // swinging).
     // Stored for the mob-sync phase.
     uint8_t flags_map[ MAX_CLIENT_FDS ];
     // Last received eye position/height per player, for hostile-AI remote

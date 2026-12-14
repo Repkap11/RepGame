@@ -78,6 +78,10 @@
 //                                  REPGAME_FLY pin can't undo it)
 //   peaceful on|off                off makes the player hostile-mob
 //                                  targetable (survival alone no longer does)
+//   swing on|off                   pin/release the held left button — the arm
+//                                  swing latches NET_PLAYER_FLAG_SWINGING and
+//                                  peers' avatars run the same chop; dumps
+//                                  carry per-mob "swinging"/"swing_phase"
 //   time <ticks>                   set world time (and broadcast it)
 //   dump [tag]                     force a state dump right now
 //   quit                           clean exit through the normal path

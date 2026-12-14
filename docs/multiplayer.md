@@ -126,9 +126,16 @@ The client's side after that is driven by data it already produces:
   receipt, other clients update the avatar
   (`world.multiplayer_avatars`, `src/common/multiplayer_avatars.cpp`).
   The `flags` byte carries `NET_PLAYER_FLAG_TARGETABLE` (not peaceful &&
-  !no_clip && !dead) for mob targeting and `NET_PLAYER_FLAG_NO_CLIP` so a
-  no-clipping avatar is excluded from soft entity crowding; zero health
-  excludes it too. `health` is client-authoritative: a drop between
+  !no_clip && !dead) for mob targeting, `NET_PLAYER_FLAG_NO_CLIP` so a
+  no-clipping avatar is excluded from soft entity crowding (zero health
+  excludes it too), and `NET_PLAYER_FLAG_SWINGING` — the sender's
+  `held_swing` input latch (any world-aimed left/right button hold:
+  mining, mob hits, placement, air swings). The receiver latches it onto
+  the avatar's `Mob::swing` (`set_remote_swinging`) and `tick_remote`
+  runs the same `HeldSwing` chop, posed on the held arm in
+  `bone_worlds` — the flag stays high for the whole hold, so remote
+  clients see a continuous swing loop rather than per-swing packets.
+  `health` is client-authoritative: a drop between
   updates flashes that player's avatar red
   (`MobManager::flash_remote_hurt`, the same `hurt_ticks` timer as local
   mobs) and plays a distance-faded hurt sound. `held_item` is the

@@ -180,6 +180,12 @@ void MobManager::bone_worlds( const Mob &mob, const MobTypeDef &def, float alpha
         bone_offset[ i ] = glm::vec3( 0.0f );
     }
     const float phase = glm::radians( mob.walk_dist * MOB_GAIT_UNITS_PER_BLOCK * 38.17f );
+    // Arm-swing phase interpolated like the first-person item's: the phase
+    // wraps 1->0 while held and both ends are the rest pose, so interpolating
+    // across the wrap keeps it seamless.
+    float swing_phase = mob.swing.phase < mob.swing.prev_phase ? mob.swing.phase + 1.0f : mob.swing.phase;
+    swing_phase = glm::mix( mob.swing.prev_phase, swing_phase, alpha );
+    swing_phase -= floorf( swing_phase );
     const MobTypeBindings &bind = mob_bone_bindings( mob.type, mob.sheared != 0 );
     for ( int i = 0; i < bone_count; i++ ) {
         const MobBoneBinding &bb = bind.bones[ i ];
@@ -247,6 +253,16 @@ void MobManager::bone_worlds( const Mob &mob, const MobTypeDef &def, float alpha
             }
             if ( bb.arm >= 0 ) {
                 bone_anim[ i ].x += ( bb.arm == 0 ? -1.0f : 1.0f ) * tcos0;
+            }
+            // Remote avatar's arm chop (NET_PLAYER_FLAG_SWINGING): raise the
+            // held arm forward — positive x swings a hanging arm toward the
+            // model's -Z front — with a slight inward roll, riding the same
+            // sqrt-shaped sine phase as the first-person item's strike.
+            if ( bb.arm == 1 && swing_phase > 0.0f ) {
+                const float chop = sinf( sqrtf( swing_phase ) * static_cast<float>( M_PI ) );
+                const float sweep = sinf( swing_phase * static_cast<float>( M_PI ) );
+                bone_anim[ i ].x += 110.0f * chop;
+                bone_anim[ i ].z += -12.0f * sweep;
             }
         }
     }

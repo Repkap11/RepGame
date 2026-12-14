@@ -196,13 +196,13 @@ void mp_test::dump_state( RepGameState &state, const char *tag ) {
               "\"ai_state\":%d,\"hurt_ticks\":%d,\"death_ticks\":%d,\"fuse_ticks\":%d,"
               "\"walk_dist\":%.4f,\"leg_amp\":%.4f,\"head_yaw\":%.3f,\"head_pitch\":%.3f,"
               "\"sneak\":%.3f,\"despawnable\":%d,\"targeting\":%d,\"sheared\":%d,\"net_flags\":%u,"
-              "\"held_item\":%d,\"seated\":%d,\"riding_vehicle\":",
+              "\"held_item\":%d,\"seated\":%d,\"swinging\":%d,\"swing_phase\":%.3f,\"riding_vehicle\":",
               m.net.mirror ? 1 : 0, m.uid, static_cast<int>( m.type ), mob_types[ m.type ].name, m.variant,
               m.pos.x, m.pos.y, m.pos.z, m.vel.x, m.vel.y, m.vel.z, m.yaw, m.health,
               m.ai_state, m.hurt_ticks, m.death_ticks, m.fuse_ticks,
               m.walk_dist, m.leg_amp, m.head_yaw, m.head_pitch,
               m.sneak, m.despawnable, m.targeting, m.sheared, m.net_flags,
-              static_cast<int>( m.held_item ), m.seated );
+              static_cast<int>( m.held_item ), m.seated, m.swing.held ? 1 : 0, m.swing.phase );
         jnet_id( state.world.avatar_riding_vehicle_of_uid( m.uid ) );
         // Remote avatars: the streamed armor pieces (item names per slot,
         // "" = empty) — what update_render draws on the avatar.
@@ -662,6 +662,14 @@ static void run_cmd( RepGameState &state, char *line ) {
     }
     if ( strcmp( cmd, "peaceful" ) == 0 && argc == 2 ) {
         if ( !dbgcmd::peaceful( state, argv[ 1 ], &err ) ) {
+            cmd_error( state, line );
+        }
+        return;
+    }
+    // swing on|off — pin/release the held left button: the arm swing latches
+    // onto NET_PLAYER_FLAG_SWINGING and the peer's avatar chops along.
+    if ( strcmp( cmd, "swing" ) == 0 && argc == 2 ) {
+        if ( !dbgcmd::swing( state, argv[ 1 ], &err ) ) {
             cmd_error( state, line );
         }
         return;

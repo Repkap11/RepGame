@@ -496,6 +496,15 @@ bool dbgcmd::fly( RepGameState &state, const char *name, std::string *err ) {
     return true;
 }
 
+bool dbgcmd::swing( RepGameState &state, const char *name, std::string *err ) {
+    if ( strcasecmp( name, "on" ) != 0 && strcasecmp( name, "off" ) != 0 ) {
+        *err = std::string( "swing: want on|off, got " ) + name;
+        return false;
+    }
+    state.input.mouse.buttons.left = strcasecmp( name, "on" ) == 0 ? 1 : 0;
+    return true;
+}
+
 void dbgcmd::set_time( RepGameState &state, const long ticks ) {
     state.world_time = ticks;
     state.multiplayer.send_world_time( state.world_time );

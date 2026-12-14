@@ -370,7 +370,11 @@ The camera rotation matrix is inverted by
 `mob_look_from_camera_rotation` (`mobs.hpp`). `MOB_AI_REMOTE` mobs skip
 physics/AI, ease toward the latest network pose, walk-animate from the
 horizontal delta (`MOB_ANIM_HUMANOID_WALK`), never persist, never
-raycast, and keep ticking in capture mode.
+raycast, and keep ticking in capture mode. `NET_PLAYER_FLAG_SWINGING`
+latches `Mob::swing.held` (`set_remote_swinging`), and `tick_remote`
+advances the same `HeldSwing` chop the sender's first-person item
+plays — `bone_worlds` poses it on the `bone_arms[1]` arm (the character's
+right hand) as a forward chop with a slight inward roll.
 
 `update_position` also carries the sender's selected hotbar item
 (`Mob::held_item`); `set_remote_held_item` stores it and `update_render`

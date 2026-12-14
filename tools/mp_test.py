@@ -1754,6 +1754,21 @@ def sc_armor(run, A, B):
         for m in avatar_mobs_of(B.dump.last_state())), timeout=60)
 
 
+def sc_avatar_swing(run, A, B):
+    """Arm swing: A pinning the left button (mine/attack hold) sends
+    NET_PLAYER_FLAG_SWINGING; B's avatar for A latches it and runs the
+    HeldSwing chop phase until release."""
+    settle(run, A, B)
+    A.cmd("swing on")
+    run.wait("B sees A swinging", lambda: any(
+        m.get("swinging", 0) == 1 for m in avatar_mobs_of(B.dump.last_state())), timeout=60)
+    run.wait("B avatar chop phase advances", lambda: any(
+        m.get("swing_phase", 0.0) > 0.0 for m in avatar_mobs_of(B.dump.last_state())), timeout=60)
+    A.cmd("swing off")
+    run.wait("B sees A stop", lambda: all(
+        m.get("swinging", 0) == 0 for m in avatar_mobs_of(B.dump.last_state())), timeout=60)
+
+
 def sc_dimension(run, A, B):
     """Cross-dimension isolation: a player in the nether band vanishes from
     an overworld peer's avatar list, but the streamed position still backs
@@ -2635,6 +2650,7 @@ SCENARIOS = [
     ("hostile_targets_remote", sc_hostile_targets_remote),
     ("health", sc_health),
     ("armor", sc_armor),
+    ("avatar_swing", sc_avatar_swing),
     ("falling_block", sc_falling_block),
     ("tnt_explosion", sc_tnt_explosion),
     ("tnt_handover", sc_tnt_handover),

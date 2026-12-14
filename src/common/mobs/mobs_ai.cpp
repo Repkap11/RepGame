@@ -89,6 +89,10 @@ void MobManager::tick_remote( Mob &mob ) {
     const float amp_target = static_cast<float>( fmin( hd * ( UPS_RATE / 20.0 ) * 4.0, 1.0 ) );
     mob.leg_amp += ( amp_target - mob.leg_amp ) * 0.2f;
     mob.sneak += ( mob.sneak_target - mob.sneak ) * 0.35f;
+    // Arm swing (NET_PLAYER_FLAG_SWINGING): the same HeldSwing chop the
+    // sender's first-person item plays — loops while held, finishes the
+    // in-flight swing after release.
+    mob.swing.tick( mob.swing.held );
 
     if ( mob.seated ) {
         // Seated in a minecart: the body faces the cart's yaw (head keeps

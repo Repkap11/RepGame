@@ -6,6 +6,7 @@
 
 #include "common/constants_player.hpp"
 #include "common/armor.hpp"
+#include "common/held_swing.hpp"
 #include "common/Particle.hpp"
 #include "common/RenderChain.hpp"
 #include "common/mob_types.hpp"
@@ -201,6 +202,10 @@ class MobManager {
         float sneak_target;
         int seated;         // remote avatar sits in a minecart (set_remote_seated)
         float seat_yaw;     // body yaw while seated = the cart's yaw
+        // Remote avatar's arm swing: set_remote_swinging latches the input
+        // (NET_PLAYER_FLAG_SWINGING) and tick_remote advances the same
+        // HeldSwing chop the sender's first-person item plays.
+        HeldSwing swing;
         // Hostile AI state.
         int despawnable;    // night-spawner mobs: removed on distance/unload, never persisted
         int targeting;      // currently chasing the player
@@ -455,6 +460,9 @@ class MobManager {
     // The remote player's selected hotbar item (from NetPlayerPayload);
     // drawn in the avatar's right hand when the model has arm bones.
     void set_remote_held_item( uint32_t uid, ItemID item );
+    // NET_PLAYER_FLAG_SWINGING: latches the avatar's arm-swing input —
+    // tick_remote advances Mob::swing while set.
+    void set_remote_swinging( uint32_t uid, bool swinging );
     // The remote player's equipped armor (NetPlayerPayload::armor — one
     // ItemID per ArmorSlot, LAST_BLOCK_ID for empty). update_render draws
     // each piece's cubes on the avatar's same-named bones.

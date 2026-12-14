@@ -414,6 +414,15 @@ void MobManager::set_remote_held_item( const uint32_t uid, const ItemID item ) {
     }
 }
 
+void MobManager::set_remote_swinging( const uint32_t uid, const bool swinging ) {
+    for ( Mob &mob : this->mobs ) {
+        if ( mob.uid == uid ) {
+            mob.swing.held = swinging;
+            return;
+        }
+    }
+}
+
 void MobManager::set_remote_armor( const uint32_t uid, const ItemID armor[ ARMOR_SLOT_COUNT ] ) {
     for ( Mob &mob : this->mobs ) {
         if ( mob.uid == uid ) {

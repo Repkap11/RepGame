@@ -1075,6 +1075,11 @@ int test_vitals( ) {
         // The streamed held item lands on the avatar's mob.
         avatars.update_position( 2, 1.0f, 10.0f, 1.0f, rot, PLAYER_EYE_HEIGHT, 0, 15.0f, STICK, listener );
         check_bool( "held item reaches the mob", mobs.mobs[ 0 ].held_item == STICK );
+        // NET_PLAYER_FLAG_SWINGING latches the avatar's arm-swing input.
+        avatars.update_position( 2, 1.0f, 10.0f, 1.0f, rot, PLAYER_EYE_HEIGHT, NET_PLAYER_FLAG_SWINGING, 15.0f, STICK, listener );
+        check_bool( "swing flag reaches the mob", mobs.mobs[ 0 ].swing.held );
+        avatars.update_position( 2, 1.0f, 10.0f, 1.0f, rot, PLAYER_EYE_HEIGHT, 0, 15.0f, STICK, listener );
+        check_bool( "swing flag clears", !mobs.mobs[ 0 ].swing.held );
     }
 
     return failures;
