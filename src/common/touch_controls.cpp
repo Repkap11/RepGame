@@ -112,8 +112,14 @@ void TouchControls::event( const TouchContext &ctx, const TouchPhase phase, cons
     if ( phase == TOUCH_DOWN ) {
         // While the pause menu (or modal text capture) owns the screen
         // every touch is a tap delivered through the same path as
-        // inventory clicks.
+        // inventory clicks. Exception: the Chat button stays live while
+        // a text capture is up, so a tap on it can toggle the chat box
+        // closed — the chat tick decides (a sign edit refuses it).
         if ( input.menu_open || input.text_input_active ) {
+            if ( !input.menu_open && r.touch_chat.contains( ux, uy ) ) {
+                input.chat_open_request = 1;
+                return;
+            }
             this->tap_id = id;
             this->tap_down_x = x;
             this->tap_down_y = y;
@@ -166,8 +172,8 @@ void TouchControls::event( const TouchContext &ctx, const TouchPhase phase, cons
             input.onInventoryClicked( );
         } else if ( r.touch_chat.contains( ux, uy ) ) {
             // Same down-edge arm the 't' key sets; the chat tick opens
-            // the box (refused on Android where repgame_open_chat is a
-            // no-op stub).
+            // the box (or toggles it closed when the box is already up —
+            // see the text_input_active branch above).
             input.chat_open_request = 1;
         } else if ( r.touch_menu.contains( ux, uy ) ) {
             input.onMenuClicked( );
@@ -299,7 +305,8 @@ void TouchControls::draw( const Renderer &renderer, Shader &shader, const Textur
         button( rects.touch_place, "Place", this->right_id != -1 );
         button( rects.touch_inventory, "Inv", false );
         button( rects.touch_menu, "Menu", false );
-        button( rects.touch_chat, "Chat", false );
+        // Held while the box is open — the button toggles it.
+        button( rects.touch_chat, "Chat", state.ui.chat.open );
     }
     this->quads.draw( renderer, shader );
     showErrors( );

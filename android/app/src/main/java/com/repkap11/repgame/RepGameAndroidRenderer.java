@@ -40,9 +40,18 @@ public class RepGameAndroidRenderer implements GLSurfaceView.Renderer {
         RepGameJNIWrapper.onSizeChanged(width, height);
     }
 
+    private boolean mTextCaptureActive = false;
+
     @Override
     public void onDrawFrame(GL10 gl) {
         RepGameJNIWrapper.onDrawFrame();
+        // A native text capture (chat / sign edit / creative search)
+        // opened or closed — show or hide the soft keyboard to match.
+        final boolean wantsText = RepGameJNIWrapper.wantsText();
+        if (wantsText != mTextCaptureActive) {
+            mTextCaptureActive = wantsText;
+            mActivity.runOnUiThread(() -> mActivity.setKeyboardVisible(wantsText));
+        }
         // The game asked to exit (the pause menu's Exit Game): finish the
         // activity once. finish() must run on the UI thread; the teardown
         // it triggers (onDestroy -> onSurfaceDestroyed -> repgame.cleanup)

@@ -19,9 +19,13 @@ counters, drained each tick by `repgame_tick_chat` into the pure
 sign editor, pause menu or inventory is up. Code lives in
 `src/common/game/chat_ui.cpp` (input) and `chat_commands.cpp`
 (dispatch); state is `state.ui.chat` (`ChatUi`,
-`include/common/game/ui_state.hpp`). Android/VR have no text-input path
-yet, so opening is compiled out there; the log and rendering compile
-everywhere.
+`include/common/game/ui_state.hpp`). On touch platforms the on-screen
+Chat button toggles the box (a tap while it's open closes it, like
+Escape) and the platform's soft-keyboard bridge feeds the same
+`input.text_*` counters — on Android that's the
+`wantsText`/`text`/`textKey` JNI trio (docs/platforms.md), on WASM the
+hidden-`<input>` `repgame_wasm_*` exports. VR has no text-input path, so
+opening is compiled out there.
 
 ## The log
 

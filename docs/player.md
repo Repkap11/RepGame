@@ -68,12 +68,12 @@ menu's "Touch Controls" button elsewhere). Geometry is the layout pass's
 | Break / Place (bottom-right corner row, hold) + Pick (top, right of Menu) | `setButtonState` left / middle / right |
 | Inv (right edge, directly above Place, tap) | `onInventoryClicked` |
 | Menu (top-center, tap) | `onMenuClicked` (close inventory, else pause menu); opening the menu releases every held control |
-| Chat (left edge, directly under Sneak, tap) | `chat_open_request` → `repgame_open_chat` — chat uses the shared `text_input_active` capture; on Android the box opens but there's no IME bridge yet |
+| Chat (left edge, directly under Sneak, tap) | `chat_open_request` → `repgame_tick_chat` toggles the box open/closed (the button stays live and held-looking while it's up). Chat uses the shared `text_input_active` capture — on Android the soft keyboard comes up via the `wantsText`/`text`/`textKey` JNI bridge |
 | System back (Android) / browser back (WASM) | `Input::backPressed()`: text field → `text_escape`, focused creative search → `search_close`, else `onMenuClicked` |
 | Drag anywhere else | Look — `lookMove(dx, dy)` at `TOUCH_LOOK_SENSITIVITY` (1.25×) per move |
 | Short tap anywhere else | Tap — `screen_tap_pending` at `absPosition`: hotbar slot select with the inventory closed, a UI click when it's open (slop = `TOUCH_TAP_SLOP_FRACTION` × short screen edge) |
 | Inventory open: Close / `<` `>` | Close the inventory / page the creative palette (wheel counter, creative only); other touches tap-track like the menu case |
-| `menu_open` or `text_input_active` | Every touch is a tap: `absPosition` tracks the finger, `screen_tap_pending` on a within-slop release |
+| `menu_open` or `text_input_active` | Every touch is a tap: `absPosition` tracks the finger, `screen_tap_pending` on a within-slop release — except a tap on the Chat button, which re-arms `chat_open_request` to toggle the box closed |
 
 Multi-touch tracks one pointer id per control (a second finger on a held
 control is ignored); `TOUCH_CANCEL` releases without a tap. Controls sit

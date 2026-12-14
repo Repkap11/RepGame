@@ -212,11 +212,17 @@ void repgame_close_chat( RepGameState &state ) {
 void repgame_tick_chat( RepGameState &state ) {
     Input &in = state.input;
     // The key handler arms chat_open_request on a down edge; the open is
-    // refused (dropped, not deferred) while another screen is up.
+    // refused (dropped, not deferred) while another screen is up. The
+    // touch Chat button re-arms it while the box is open, which toggles
+    // the box closed like Escape.
     if ( in.chat_open_request != 0 ) {
-        const std::string prefix = in.chat_open_request == 2 ? "/" : "";
+        const int request = in.chat_open_request;
         in.chat_open_request = 0;
-        repgame_open_chat( state, prefix );
+        if ( state.ui.chat.open ) {
+            repgame_close_chat( state );
+        } else {
+            repgame_open_chat( state, request == 2 ? "/" : "" );
+        }
     }
     if ( !state.ui.chat.open ) {
         return;

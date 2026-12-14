@@ -34,6 +34,18 @@ void Input::backPressed( ) {
     }
 }
 
+void Input::textInput( const char *utf8 ) {
+    if ( !this->text_input_active || utf8 == nullptr ) {
+        return;
+    }
+    for ( const unsigned char *p = reinterpret_cast<const unsigned char *>( utf8 ); *p != 0 && this->text_chars_len < ( int )sizeof( this->text_chars ); p++ ) {
+        // Printable ASCII only — UTF-8 multibyte bytes (>= 0x80) drop here.
+        if ( *p >= 32 && *p <= 126 ) {
+            this->text_chars[ this->text_chars_len++ ] = static_cast<char>( *p );
+        }
+    }
+}
+
 void Input::setButtonState( int left, int middle, int right ) {
     // Record each press's source on the rising edge and clear it on
     // release, mirroring Input::mouseInput on the SDL platforms.

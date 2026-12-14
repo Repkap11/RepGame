@@ -203,6 +203,19 @@ int test_touch( ) {
     touch.tick( input );
     is_true( "touch_ui off: buttons released", input.mouse.buttons.left == 0 );
 
+    // --- Text capture: touches tap, but the Chat button re-arms the
+    // request so the chat tick can toggle the box closed --------------
+    input.text_input_active = true;
+    touch.event( ctx, TOUCH_DOWN, 16, 500.0f, 500.0f );
+    touch.event( ctx, TOUCH_UP, 16, 501.0f, 501.0f );
+    is_true( "text capture: touch taps", input.screen_tap_pending );
+    input.screen_tap_pending = false;
+    win_xy( rects.touch_chat, &px, &py );
+    touch.event( ctx, TOUCH_DOWN, 17, px, py );
+    is_true( "text capture: chat button re-arms request", input.chat_open_request == 1 );
+    input.chat_open_request = 0;
+    input.text_input_active = false;
+
     layout.destroy( );
     return failures;
 }

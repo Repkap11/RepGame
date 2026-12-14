@@ -4,17 +4,17 @@ import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ConfigurationInfo;
-import android.opengl.GLSurfaceView;
 import android.support.v7.app.AppCompatActivity;
 import android.os.Bundle;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Toast;
 
 public class RepGameActivity extends AppCompatActivity {
 
     private static final String TAG = RepGameActivity.class.getSimpleName();
-    private GLSurfaceView glSurfaceView;
+    private RepGameSurfaceView glSurfaceView;
     private boolean mRendererSet;
     private RepGameAndroidRenderer mRenderWrapper;
 
@@ -135,6 +135,20 @@ public class RepGameActivity extends AppCompatActivity {
         }
     }
 
+
+    // Driven by the renderer's per-frame wantsText() poll (called on the
+    // UI thread via runOnUiThread): a native text capture — chat, sign
+    // edit, creative search — opened, so the IME comes up, or closed and
+    // it goes away.
+    void setKeyboardVisible(boolean visible) {
+        InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (visible) {
+            glSurfaceView.requestFocus();
+            imm.showSoftInput(glSurfaceView, InputMethodManager.SHOW_IMPLICIT);
+        } else {
+            imm.hideSoftInputFromWindow(glSurfaceView.getWindowToken(), 0);
+        }
+    }
 
     // The engine is init-once: when a second GL surface is created in a
     // live process the native side saves and shuts down instead, and we

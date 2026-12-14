@@ -7,7 +7,7 @@
     android:layout_height="match_parent"
     tools:context="com.repkap11.repgame.RepGameActivity">
 
-    <android.opengl.GLSurfaceView
+    <com.repkap11.repgame.RepGameSurfaceView
         android:id="@+id/repgame_surfaceview"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />

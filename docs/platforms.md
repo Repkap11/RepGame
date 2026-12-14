@@ -168,8 +168,16 @@ builds share the checked-in `cmake/toolchains/steamframe.cmake`.
   (text field → escape, creative search → close, else pause-menu toggle).
   Exit is polled once per `onDrawFrame` via `shouldExit()` and finishes
   the Activity on the UI thread.
-- Chat opens through the touch Chat button (`text_input_active`), but
-  there is no IME bridge yet — text can be escaped with back, not typed.
+- Soft keyboard: the renderer polls `wantsText()` once per frame
+  (`text_input_active || search_focused`); on an edge the activity
+  shows/hides the IME on the UI thread. `RepGameSurfaceView` reports as
+  a text editor and its `BaseInputConnection` queues committed text and
+  DEL/ENTER onto the GL thread as `text()`/`textKey()` JNI calls feeding
+  the same `text_chars`/`text_*` counters as SDL text input (the WASM
+  `repgame_wasm_*` bridge is the same shape).
+  `windowSoftInputMode=adjustPan` pans the surface so the chat bar stays
+  above the keyboard. The touch Chat button toggles the box open and
+  closed.
 - The engine is init-once (`globalGameState` is process-global): the
   manifest pins `RepGameActivity` to `singleTask` + `configChanges` so
   it isn't recreated, and if a second GL surface still appears in a

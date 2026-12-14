@@ -35,6 +35,23 @@ class RepGameJNIWrapper {
     // search first, otherwise acts like Menu/Escape).
     public static native void backPressed();
 
+    // Soft-keyboard bridge — mirrors repgame_wasm_wants_text /
+    // repgame_wasm_text / repgame_wasm_text_key on the WASM build. The
+    // renderer polls wantsText() once per frame; on an edge the activity
+    // shows or hides the IME on the UI thread. The InputConnection feeds
+    // committed text and editing keys back through text()/textKey() —
+    // always on the GL thread via GLSurfaceView.queueEvent.
+    public static native boolean wantsText();
+
+    public static native void text(String utf8);
+
+    // TEXT_KEY_BACKSPACE deletes before the cursor; TEXT_KEY_ENTER
+    // submits the line (chat) / closes the field (search).
+    public static native void textKey(int k);
+
+    public static final int TEXT_KEY_BACKSPACE = 0;
+    public static final int TEXT_KEY_ENTER = 1;
+
     public static native boolean shouldExit();
 
 }

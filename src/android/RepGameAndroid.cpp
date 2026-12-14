@@ -195,6 +195,64 @@ JNIEXPORT void JNICALL Java_com_repkap11_repgame_RepGameJNIWrapper_backPressed( 
     repgame.getInputState( ).backPressed( );
 }
 
+// Soft-keyboard state, polled once per frame by the renderer: on an edge
+// the activity shows or hides the IME on the UI thread. The WASM build
+// does the same for its hidden <input> via repgame_wasm_wants_text.
+JNIEXPORT jboolean JNICALL Java_com_repkap11_repgame_RepGameJNIWrapper_wantsText( JNIEnv *env, jobject obj ) {
+    if ( g_engine_state.load( ) != ENGINE_READY ) {
+        return JNI_FALSE;
+    }
+    const Input &in = repgame.getInputState( );
+    return ( in.text_input_active || in.search_focused ) ? JNI_TRUE : JNI_FALSE;
+}
+
+// Committed text from the IME — the same routing as WASM's
+// repgame_wasm_text: the modal capture (chat / sign edit) drains
+// text_chars; the focused creative search box takes printable ASCII.
+// Called on the GL thread (the InputConnection posts via queueEvent).
+JNIEXPORT void JNICALL Java_com_repkap11_repgame_RepGameJNIWrapper_text( JNIEnv *env, jobject obj, jstring utf8 ) {
+    if ( g_engine_state.load( ) != ENGINE_READY ) {
+        return;
+    }
+    const char *chars = env->GetStringUTFChars( utf8, nullptr );
+    if ( chars == nullptr ) {
+        return;
+    }
+    Input &in = repgame.getInputState( );
+    if ( in.text_input_active ) {
+        in.textInput( chars );
+    } else if ( in.search_focused ) {
+        for ( const unsigned char *p = reinterpret_cast<const unsigned char *>( chars ); //
+              *p >= 32 && *p <= 126 && in.search_chars_len < ( int )sizeof( in.search_chars ); p++ ) {
+            in.search_chars[ in.search_chars_len++ ] = static_cast<char>( *p );
+        }
+    }
+    env->ReleaseStringUTFChars( utf8, chars );
+}
+
+// Soft-keyboard editing keys: k=0 backspace, k=1 enter — the same codes
+// as WASM's repgame_wasm_text_key. Whichever capture owns the keyboard
+// drains the matching counter.
+JNIEXPORT void JNICALL Java_com_repkap11_repgame_RepGameJNIWrapper_textKey( JNIEnv *env, jobject obj, jint k ) {
+    if ( g_engine_state.load( ) != ENGINE_READY ) {
+        return;
+    }
+    Input &in = repgame.getInputState( );
+    if ( k == 0 ) {
+        if ( in.text_input_active ) {
+            in.text_backspaces++;
+        } else if ( in.search_focused && in.search_backspaces < ( int )sizeof( in.search_chars ) ) {
+            in.search_backspaces++;
+        }
+    } else if ( k == 1 ) {
+        if ( in.text_input_active ) {
+            in.text_enters++;
+        } else if ( in.search_focused ) {
+            in.search_close = true;
+        }
+    }
+}
+
 JNIEXPORT jboolean JNICALL Java_com_repkap11_repgame_RepGameJNIWrapper_shouldExit( JNIEnv *env, jobject obj ) {
     return repgame.shouldExit( ) ? JNI_TRUE : JNI_FALSE;
 }

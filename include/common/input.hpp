@@ -143,7 +143,9 @@ class Input {
     int text_tabs = 0;    // Tab: chat command completion (sign editor ignores it)
     bool text_escape = false;
     // Armed on the chat-open key down edge ('t'/Tab = 1, '/' = 2 for a
-    // slash-prefilled box); the chat tick consumes it. Down edge only so
+    // slash-prefilled box) or a tap on the touch Chat button; the chat
+    // tick consumes it — opening the box, or toggling it closed when the
+    // button is tapped while the box is already up. Down edge only so
     // key-repeat can't reopen the box after Escape.
     int chat_open_request = 0;
 
@@ -153,8 +155,6 @@ class Input {
     void keysInput( const SDL_Keycode key, const bool pressed );
     void mouseWheel( const int x_delta, const int y_delta );
     void mousePosition( int x, int y );
-    // SDL text event payload (UTF-8); queues the printable-ASCII bytes.
-    void textInput( const char *utf8 );
 #endif
     // Touch-path input (shared input_touch.cpp): driven by the C++ touch
     // controls on every platform — Android JNI and WASM forward to it.
@@ -162,9 +162,13 @@ class Input {
     void setJumpPressed( int jumpPressed );
     void setButtonState( int left, int middle, int right );
     void onInventoryClicked( );
+    // Text event payload (UTF-8) from the platform — SDL text events, the
+    // WASM hidden <input>, or Android's IME InputConnection; queues the
+    // printable-ASCII bytes into text_chars.
+    void textInput( const char *utf8 );
     // Enter/leave modal text capture. begin clears held movement keys so a
-    // key held across the open doesn't keep the player moving. No text
-    // editing exists on Android/VR, so those builds never call these.
+    // key held across the open doesn't keep the player moving. VR has no
+    // text editing, so that build never calls these.
     void text_input_begin( );
     void text_input_end( );
     // Escape (desktop) / Menu button (Android): closes the inventory if it's
