@@ -69,9 +69,9 @@ struct ImGuiDebugVars {
     // bone_arms[1] bone world in MobManager::update_render. Same
     // translate/euler/scale layout as the first-person fields; sprite and
     // isometric-block poses tune separately.
-    glm::vec3 avatar_held_pos = glm::vec3( 6.0f, 15.0f, -5.5f );
+    glm::vec3 avatar_held_pos = glm::vec3( 6.0f, 16.5f, -7.0f );
     glm::vec3 avatar_held_rot = glm::vec3( 0.0f, -90.0f, 25.0f ); // pitch, yaw, roll
-    float avatar_held_scale = 10.0f;
+    float avatar_held_scale = 13.0f;
     // Bow-only override for the avatar grip (same fields, plus spin — the
     // in-plane icon rotation the first-person bow_spin also applies, so
     // the icon's diagonal reads as the bow's limbs instead of a slash).
