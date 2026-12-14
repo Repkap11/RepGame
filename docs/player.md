@@ -148,7 +148,12 @@ Tick-rate physics at `UPS_RATE` (144 Hz). The player is an AABB
   past `SKIN` on the axes perpendicular to the motion — a resting actor
   micro-penetrating its support by float noise must not turn the floor
   into a wall at every cell boundary (walking masked that through
-  step-up; `move_box` bodies and piston pushes glued in place). The same
+  step-up; `move_box` bodies and piston pushes glued in place). The
+  overlap queries (`collides_at`, `box_collides`, `unstick`,
+  `unstick_box`) share the move scan's boundary reach: the cell a +side
+  edge only just enters is included, so any strictly positive overlap
+  counts — forgiving a sub-margin sliver left depenetrated teleports
+  standing on a wall face the solver still treats as solid. The same
   move-box core
   (`Collision::move_box`) collides mobs/items against voxels *and*
   `BlockBodies` AABBs (`docs/entities.md`), and `check_move` takes the

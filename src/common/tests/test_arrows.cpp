@@ -477,6 +477,71 @@ int test_arrows( ) {
         gs.camera.riding_vehicle = 0;
     }
 
+    // --- ender pearl into a wall: no deadband ledge -----------------------------
+    // Depenetration must leave the box clear the way the movement solver sees
+    // it: resolve_axis scans the AABB's +side boundary cell with no epsilon
+    // margin, so a sliver of residual +side overlap still reads as support —
+    // the player stood on a wall block's top mid-wall (a ledge that isn't
+    // there) and could then sink nearly a block into the wall before a face
+    // clamped them. The -x/-z faces were always strict, which is why only
+    // half the throw orientations bugged out.
+    {
+        // The x=15 wall from the stick test serves both x directions (-x
+        // face at 15, +x face at 16); add a z wall for the z pair.
+        for ( int y = 15; y <= 25; y++ ) {
+            for ( int x = 5; x <= 15; x++ ) {
+                world.set_loaded_block( glm::ivec3( x, y, 20 ), stone );
+            }
+        }
+        const struct {
+            glm::dvec3 from;
+            glm::dvec3 dir;
+            int axis;      // travel axis: 0 = x, 2 = z
+            double face;   // wall plane the pearl hits on that axis
+            double side;   // +1: wall past the AABB's max edge, -1: min edge
+            const char *name;
+        } wall_cases[] = {
+            { glm::dvec3( 10.5, 21.5, 10.5 ), glm::dvec3( 1.0, 0.0, 0.0 ), 0, 15.0, 1.0, "+x" },
+            { glm::dvec3( 20.5, 21.5, 10.5 ), glm::dvec3( -1.0, 0.0, 0.0 ), 0, 16.0, -1.0, "-x" },
+            { glm::dvec3( 10.5, 21.5, 15.5 ), glm::dvec3( 0.0, 0.0, 1.0 ), 2, 20.0, 1.0, "+z" },
+            { glm::dvec3( 10.5, 21.5, 24.5 ), glm::dvec3( 0.0, 0.0, -1.0 ), 2, 21.0, -1.0, "-z" },
+        };
+        for ( const auto &c : wall_cases ) {
+            ArrowEntities arrows;
+            arrows.spawn_ender_pearl( c.from, c.dir * ArrowEntities::ENDER_PEARL_SPEED, 0 );
+            ArrowEntities::ArrowTickOutput out;
+            for ( int i = 0; i < 200 && out.pearl_lands.empty( ); i++ ) {
+                gs.tick_number++;
+                arrows.tick( gs, &out );
+            }
+            char name[ 96 ];
+            snprintf( name, sizeof( name ), "pearl wall %s: impact reported", c.name );
+            check_bool( name, out.pearl_lands.size( ) == 1 );
+            if ( out.pearl_lands.empty( ) ) {
+                continue;
+            }
+            repgame_ender_pearl_teleport( gs, out.pearl_lands[ 0 ].pos, out.pearl_lands[ 0 ].normal );
+            glm::dvec3 eye = gs.camera.pos;
+            // Not even a sliver past the hit face: the box edge toward the
+            // wall must end flush with or outside the face plane.
+            snprintf( name, sizeof( name ), "pearl wall %s: clear of the face", c.name );
+            const double edge = eye[ c.axis ] + c.side * ( PLAYER_WIDTH / 2.0 );
+            check_bool( name, c.side > 0.0 ? edge <= c.face + 1e-9 : edge >= c.face - 1e-9 );
+            // Falling: a clean teleport slides down the wall to the floor
+            // (unloaded cells below the chunk are solid, floor top y=0); a
+            // sliver of penetration instead stands on a wall block's top.
+            int standing = 0;
+            for ( int i = 0; i < 300 && eye.y - PLAYER_EYE_HEIGHT > 0.01; i++ ) {
+                glm::dvec3 vec( 0.0, -0.4, 0.0 );
+                Collision::check_move( world, vec, eye, &standing, PLAYER_HEIGHT, PLAYER_EYE_HEIGHT, false );
+                eye += vec;
+            }
+            snprintf( name, sizeof( name ), "pearl wall %s: slides down to the floor", c.name );
+            check_near( name, eye.y - PLAYER_EYE_HEIGHT, 0.0, 0.01 );
+        }
+        gs.camera.pos = glm::dvec3( 1.5, 60.0, 1.5 );
+    }
+
     // --- multiplayer: mirror spawn/state/remove, transfer, disconnect -------------
     {
         Multiplayer mp;

@@ -342,15 +342,19 @@ double Collision::block_collision_top( World &world, const glm::ivec3 &block_pos
 // actor, for example).
 static bool aabb_collides_world( World &world, const glm::dvec3 &amin, const glm::dvec3 &amax, double feet_y,
                                  const BodyBox *extra = nullptr, size_t extra_count = 0, int ignore_index = -1, bool projectile = false ) {
-    const double eps = 1e-4;
     const int x0 = static_cast<int>( floor( amin.x ) );
-    const int x1 = static_cast<int>( floor( amax.x - eps ) );
+    // The +side boundary cell is scanned without an epsilon margin, the same
+    // reach resolve_axis uses: a sliver of penetration past the face is a
+    // real overlap there (strict aabb_overlap still spares flush contact),
+    // so forgiving it here would leave depenetrated boxes embedded in the
+    // movement solver's eyes.
+    const int x1 = static_cast<int>( floor( amax.x ) );
     // Fence/gate collision reaches 0.5 into the cell above, so also scan the
     // layer below the AABB; ordinary boxes there never overlap.
     const int y0 = static_cast<int>( floor( amin.y ) ) - 1;
-    const int y1 = static_cast<int>( floor( amax.y - eps ) );
+    const int y1 = static_cast<int>( floor( amax.y ) );
     const int z0 = static_cast<int>( floor( amin.z ) );
-    const int z1 = static_cast<int>( floor( amax.z - eps ) );
+    const int z1 = static_cast<int>( floor( amax.z ) );
     for ( int x = x0; x <= x1; x++ ) {
         for ( int y = y0; y <= y1; y++ ) {
             for ( int z = z0; z <= z1; z++ ) {
@@ -681,7 +685,6 @@ bool Collision::on_climbable( World &world, const glm::dvec3 &eye, double player
 bool Collision::unstick( World &world, glm::dvec3 &eye, double player_height, double eye_height, double half_width ) {
     glm::dvec3 amin, amax;
     player_aabb( eye, player_height, eye_height, half_width, amin, amax );
-    const double eps = 1e-4;
     for ( int iter = 0; iter < 8; iter++ ) {
         // The overlapping box with the shallowest escape: for each axis the
         // cheaper of pushing the min edge up past the box's max face or the
@@ -689,13 +692,16 @@ bool Collision::unstick( World &world, glm::dvec3 &eye, double player_height, do
         double best_push = 1e9;
         int best_axis = -1;
         int best_sign = 0;
+        // Same no-margin +side boundary reach as aabb_collides_world: the
+        // loop is only done once no cell with a strictly-overlapping box is
+        // left out of the scan.
         const int x0 = static_cast<int>( floor( amin.x ) );
-        const int x1 = static_cast<int>( floor( amax.x - eps ) );
+        const int x1 = static_cast<int>( floor( amax.x ) );
         // One extra layer below: fence/gate collision reaches above its cell.
         const int y0 = static_cast<int>( floor( amin.y ) ) - 1;
-        const int y1 = static_cast<int>( floor( amax.y - eps ) );
+        const int y1 = static_cast<int>( floor( amax.y ) );
         const int z0 = static_cast<int>( floor( amin.z ) );
-        const int z1 = static_cast<int>( floor( amax.z - eps ) );
+        const int z1 = static_cast<int>( floor( amax.z ) );
         for ( int x = x0; x <= x1; x++ ) {
             for ( int y = y0; y <= y1; y++ ) {
                 for ( int z = z0; z <= z1; z++ ) {
@@ -748,14 +754,14 @@ bool Collision::unstick_box( World &world, glm::dvec3 &amin, glm::dvec3 &amax ) 
     if ( !aabb_collides_world( world, amin, amax, amin.y ) ) {
         return true;
     }
-    const double eps = 1e-4;
+    // Same no-margin +side boundary reach as aabb_collides_world.
     const int x0 = static_cast<int>( floor( amin.x ) );
-    const int x1 = static_cast<int>( floor( amax.x - eps ) );
+    const int x1 = static_cast<int>( floor( amax.x ) );
     // One extra layer below: fence/gate collision reaches above its cell.
     const int y0 = static_cast<int>( floor( amin.y ) ) - 1;
-    const int y1 = static_cast<int>( floor( amax.y - eps ) );
+    const int y1 = static_cast<int>( floor( amax.y ) );
     const int z0 = static_cast<int>( floor( amin.z ) );
-    const int z1 = static_cast<int>( floor( amax.z - eps ) );
+    const int z1 = static_cast<int>( floor( amax.z ) );
     // Per horizontal direction (+x, -x, +z, -z) the shift that clears every
     // overlapping box on that axis; `top` is the highest overlapping box's
     // top face — the float-up target.
