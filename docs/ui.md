@@ -359,12 +359,13 @@ matching and the output slot are documented with the item/recipe data in
   port of Android's `UIOverlayView` — a joystick plus
   Jump/Sneak/Break/Pick/Place/Inv/Menu buttons while playing (a
   `touch_chat` button under Sneak opens chat via
-  `input.chat_open_request`), and Close/game-mode/creative-page-arrow
-  buttons while `inventory_open`.
+  `input.chat_open_request`), and Close/creative-page-arrow
+  buttons while `inventory_open` (game mode toggles on the pause menu).
   Geometry comes from the layout pass (`UiLayoutRects::touch_*`: fixed
   screen positions — a `2r` joystick bottom-left, Break+Place
-  bottom-right, Jump/Sneak/Menu on the top corners/edge, Chat under
-  Sneak on the left, Inv under Jump on the right, Pick top-aligned
+  bottom-right with Inv stacked directly above Place, Jump/Sneak/Menu
+  on the top corners/edge, Chat under
+  Sneak on the left, Pick top-aligned
   right of Menu; buttons are `r` wide × `0.75r` tall with
   `r = min(w/4, h/2)/2`, separated by a `0.04r` gap (edge-anchored
   sides stay flush to the screen), page arrows in the margins beside

@@ -178,7 +178,7 @@ async function run() {
         const touchRects = async () =>
             page.evaluate(() => {
                 const names = ["joystick", "jump", "sneak", "menu", "chat", "break", "pick", "place", "inv",
-                               "close", "mode", "prev", "next"];
+                               "close", "prev", "next"];
                 const out = {};
                 names.forEach((n, i) => {
                     out[n] = {

@@ -66,13 +66,13 @@ menu's "Touch Controls" button elsewhere). Geometry is the layout pass's
 | Jump (top-right, hold) | `movement.jumpPressed` |
 | Sneak (top-left, tap) | Toggle `movement.sneakPressed` — a toggle because holding it while aiming is impractical |
 | Break / Place (bottom-right corner row, hold) + Pick (top, right of Menu) | `setButtonState` left / middle / right |
-| Inv (right edge, directly under Jump, tap) | `onInventoryClicked` |
+| Inv (right edge, directly above Place, tap) | `onInventoryClicked` |
 | Menu (top-center, tap) | `onMenuClicked` (close inventory, else pause menu); opening the menu releases every held control |
 | Chat (left edge, directly under Sneak, tap) | `chat_open_request` → `repgame_open_chat` — chat uses the shared `text_input_active` capture; on Android the box opens but there's no IME bridge yet |
 | System back (Android) / browser back (WASM) | `Input::backPressed()`: text field → `text_escape`, focused creative search → `search_close`, else `onMenuClicked` |
 | Drag anywhere else | Look — `lookMove(dx, dy)` at `TOUCH_LOOK_SENSITIVITY` (1.25×) per move |
 | Short tap anywhere else | Tap — `screen_tap_pending` at `absPosition`: hotbar slot select with the inventory closed, a UI click when it's open (slop = `TOUCH_TAP_SLOP_FRACTION` × short screen edge) |
-| Inventory open: Close / Creative\|Survival / `<` `>` | Close the inventory / arm `toggle_game_mode` / page the creative palette (wheel counter, creative only); other touches tap-track like the menu case |
+| Inventory open: Close / `<` `>` | Close the inventory / page the creative palette (wheel counter, creative only); other touches tap-track like the menu case |
 | `menu_open` or `text_input_active` | Every touch is a tap: `absPosition` tracks the finger, `screen_tap_pending` on a within-slop release |
 
 Multi-touch tracks one pointer id per control (a second finger on a held

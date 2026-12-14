@@ -353,18 +353,18 @@ extern "C" EMSCRIPTEN_KEEPALIVE double repgame_wasm_player_z( ) {
 }
 
 // Touch-control rects for the touch-capture harness, in window pixels
-// (top-left origin, y down). index 0..12 follows UiLayoutRects order:
+// (top-left origin, y down). index 0..11 follows UiLayoutRects order:
 // joystick, jump, sneak, menu, chat, break, pick, place, inventory,
-// inv_close, inv_mode, page_prev, page_next; component 0..3 -> x,y,w,h.
+// inv_close, page_prev, page_next; component 0..3 -> x,y,w,h.
 // (Scalar-returning because HEAPF32 isn't an exported runtime method.)
 extern "C" EMSCRIPTEN_KEEPALIVE float repgame_wasm_touch_rect( int index, int component ) {
-    if ( !globalGameState || index < 0 || index >= 13 || component < 0 || component >= 4 ) {
+    if ( !globalGameState || index < 0 || index >= 12 || component < 0 || component >= 4 ) {
         return 0.0f;
     }
     const UiLayoutRects &r = globalGameState->ui.layout.rects( );
-    const UiRect rects[ 13 ] = { r.touch_joystick, r.touch_jump, r.touch_sneak, r.touch_menu, r.touch_chat,
+    const UiRect rects[ 12 ] = { r.touch_joystick, r.touch_jump, r.touch_sneak, r.touch_menu, r.touch_chat,
                                  r.touch_break, r.touch_pick, r.touch_place, r.touch_inventory,
-                                 r.touch_inv_close, r.touch_inv_mode, r.touch_page_prev, r.touch_page_next };
+                                 r.touch_inv_close, r.touch_page_prev, r.touch_page_next };
     const float w = globalGameState->screen.width;
     const float h = globalGameState->screen.height;
     switch ( component ) {

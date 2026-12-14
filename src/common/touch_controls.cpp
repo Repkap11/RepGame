@@ -124,8 +124,6 @@ void TouchControls::event( const TouchContext &ctx, const TouchPhase phase, cons
         if ( input.inventory_open ) {
             if ( r.touch_inv_close.contains( ux, uy ) ) {
                 input.onInventoryClicked( );
-            } else if ( r.touch_inv_mode.contains( ux, uy ) ) {
-                input.toggle_game_mode = true;
             } else if ( ctx.creative && r.touch_page_prev.contains( ux, uy ) ) {
                 // Feeds the wheel counter so the tick applies the same
                 // page logic as a desktop scroll (JNI's
@@ -281,9 +279,7 @@ void TouchControls::draw( const Renderer &renderer, Shader &shader, const Textur
     };
     if ( input.inventory_open ) {
         button( rects.touch_inv_close, "Close", false );
-        const bool creative = state.game_mode == GameMode_Creative;
-        button( rects.touch_inv_mode, creative ? "Creative" : "Survival", false );
-        if ( creative ) {
+        if ( state.game_mode == GameMode_Creative ) {
             button( rects.touch_page_prev, "<", false );
             button( rects.touch_page_next, ">", false );
         }

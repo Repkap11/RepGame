@@ -156,12 +156,7 @@ int test_touch( ) {
     touch.event( ctx, TOUCH_DOWN, 10, px, py );
     is_true( "inv button: inventory opens", input.inventory_open );
 
-    // Inventory set: Close at the same spot closes it; the mode button
-    // arms the game-mode toggle.
-    win_xy( rects.touch_inv_mode, &px, &py );
-    touch.event( ctx, TOUCH_DOWN, 10, px, py );
-    is_true( "mode button: toggle_game_mode", input.toggle_game_mode );
-    input.toggle_game_mode = false;
+    // Inventory set: Close at the same spot closes it.
     win_xy( rects.touch_inv_close, &px, &py );
     touch.event( ctx, TOUCH_DOWN, 10, px, py );
     is_true( "close button: inventory closes", !input.inventory_open );

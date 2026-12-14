@@ -227,9 +227,9 @@ struct UiLayoutRects {
     UiRect touch_joystick, touch_jump, touch_sneak, touch_menu, touch_chat;
     UiRect touch_break, touch_pick, touch_place, touch_inventory;
     // Inventory-open variants: Close at the inventory button's spot,
-    // game-mode at Jump's, and the creative page arrows in the side
-    // margins beside the creative panel.
-    UiRect touch_inv_close, touch_inv_mode, touch_page_prev, touch_page_next;
+    // and the creative page arrows in the side margins beside the
+    // creative panel.
+    UiRect touch_inv_close, touch_page_prev, touch_page_next;
 
     // Bitmask of UiOverflow — which screens exceeded the viewport this
     // pass. Overflow is possible (a window can be smaller than a screen

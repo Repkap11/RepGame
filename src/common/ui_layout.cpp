@@ -240,12 +240,12 @@ void UiLayout::compute( const UiLayoutInput &in ) {
     // Touch controls: button unit r = min(w/4, h/2)/2 (UIOverlayView's
     // lookMaxRadius), buttons 4:3 (r wide, bh tall). Anchored to fixed
     // screen positions — the joystick is a 2r square bottom-left,
-    // Break+Place a row bottom-right, Jump/Sneak/Menu on the top
-    // corners/edge with Chat hanging under Sneak on the left and Inv
-    // mirroring under Jump on the right, Pick right of Menu. On
+    // Break+Place a row bottom-right with Inv stacked directly above
+    // Place, Jump/Sneak/Menu on the top corners/edge with Chat hanging
+    // under Sneak on the left, Pick right of Menu. On
     // narrow screens the bottom set may cover the hotbar; no lift
-    // fallback. The inventory set mirrors Inv/Jump with the creative
-    // page arrows floating in the margins.
+    // fallback. The inventory set keeps Close at Inv's spot with the
+    // creative page arrows floating in the margins.
     const float touch_r = fminf( in.screen_w * 0.25f, in.screen_h * 0.5f ) * 0.5f;
     const float touch_bh = touch_r * 0.75f;
     // Spacing between neighbouring buttons; edge-anchored sides stay
@@ -255,13 +255,13 @@ void UiLayout::compute( const UiLayoutInput &in ) {
     const float touch_page_s = fmaxf( 0.0f, fminf( in.screen_w * 0.09f, touch_margin - 8.0f ) );
     const float touch_page_off = fmaxf( 0.0f, ( touch_margin - touch_page_s ) * 0.5f );
     // Page arrows: vertically centered on the creative panel when that
-    // already clears Close (Close's bottom edge = h/2 - 2*bh - gap, it
-    // hangs under Mode on the right edge); otherwise pushed flush below
+    // already clears Close (Close's top edge = -h/2 + 2*bh + gap, it
+    // sits above Place on the right edge); otherwise pushed flush above
     // it. Both arrows share the y so the pair stays level.
-    const float touch_close_bottom = in.screen_h * 0.5f - 2.0f * touch_bh - touch_gap;
+    const float touch_close_top = -in.screen_h * 0.5f + 2.0f * touch_bh + touch_gap;
     const float creative_center_y = creative_bottom + in.creative_panel_h * 0.5f;
-    const float touch_page_top = fminf( creative_center_y + touch_page_s * 0.5f, touch_close_bottom );
-    const float touch_page_center_off = -( touch_page_top - touch_page_s * 0.5f ); // y-down offset from screen center
+    const float touch_page_bottom = fmaxf( creative_center_y - touch_page_s * 0.5f, touch_close_top );
+    const float touch_page_center_off = -( touch_page_bottom + touch_page_s * 0.5f ); // y-down offset from screen center
 
     // Fit-solve the pause menu's integer text scale k: shrink it until the
     // panel fits the viewport caps (same rule the old k-- loop applied).
@@ -487,11 +487,11 @@ void UiLayout::compute( const UiLayoutInput &in ) {
                 .floating = { .offset = { touch_r * 0.5f + touch_gap, 0 },
                               .attachPoints = { .element = CLAY_ATTACH_POINT_LEFT_TOP, .parent = CLAY_ATTACH_POINT_CENTER_TOP },
                               .attachTo = CLAY_ATTACH_TO_ROOT } } ) { }
-        // Inv hangs off the right edge under Jump with a touch_gap.
+        // Inv stacks above Place on the right edge with a touch_gap.
         CLAY( { .id = CLAY_ID( "touch_inventory" ),
                 .layout = { .sizing = { CLAY_SIZING_FIXED( touch_r ), CLAY_SIZING_FIXED( touch_bh ) } },
-                .floating = { .offset = { 0, touch_bh + touch_gap },
-                              .attachPoints = { .element = CLAY_ATTACH_POINT_RIGHT_TOP, .parent = CLAY_ATTACH_POINT_RIGHT_TOP },
+                .floating = { .offset = { 0, -( touch_bh + touch_gap ) },
+                              .attachPoints = { .element = CLAY_ATTACH_POINT_RIGHT_BOTTOM, .parent = CLAY_ATTACH_POINT_RIGHT_BOTTOM },
                               .attachTo = CLAY_ATTACH_TO_ROOT } } ) { }
         // Break left of Place with a touch_gap; Place stays flush on
         // the right edge.
@@ -504,18 +504,14 @@ void UiLayout::compute( const UiLayoutInput &in ) {
                 .layout = { .sizing = { CLAY_SIZING_FIXED( touch_r ), CLAY_SIZING_FIXED( touch_bh ) } },
                 .floating = { .attachPoints = { .element = CLAY_ATTACH_POINT_RIGHT_BOTTOM, .parent = CLAY_ATTACH_POINT_RIGHT_BOTTOM },
                               .attachTo = CLAY_ATTACH_TO_ROOT } } ) { }
-        // Inventory-open set: Close at Inv's spot (under Mode with a
-        // touch_gap), mode at Jump's, page arrows vertically centered
-        // in the margins beside the creative panel (shrunk to fit when
-        // the margin is tight).
+        // Inventory-open set: Close at Inv's spot (above Place with a
+        // touch_gap — game mode toggles on the pause menu), page arrows
+        // vertically centered in the margins beside the creative panel
+        // (shrunk to fit when the margin is tight).
         CLAY( { .id = CLAY_ID( "touch_inv_close" ),
                 .layout = { .sizing = { CLAY_SIZING_FIXED( touch_r ), CLAY_SIZING_FIXED( touch_bh ) } },
-                .floating = { .offset = { 0, touch_bh + touch_gap },
-                              .attachPoints = { .element = CLAY_ATTACH_POINT_RIGHT_TOP, .parent = CLAY_ATTACH_POINT_RIGHT_TOP },
-                              .attachTo = CLAY_ATTACH_TO_ROOT } } ) { }
-        CLAY( { .id = CLAY_ID( "touch_inv_mode" ),
-                .layout = { .sizing = { CLAY_SIZING_FIXED( touch_r ), CLAY_SIZING_FIXED( touch_bh ) } },
-                .floating = { .attachPoints = { .element = CLAY_ATTACH_POINT_RIGHT_TOP, .parent = CLAY_ATTACH_POINT_RIGHT_TOP },
+                .floating = { .offset = { 0, -( touch_bh + touch_gap ) },
+                              .attachPoints = { .element = CLAY_ATTACH_POINT_RIGHT_BOTTOM, .parent = CLAY_ATTACH_POINT_RIGHT_BOTTOM },
                               .attachTo = CLAY_ATTACH_TO_ROOT } } ) { }
         CLAY( { .id = CLAY_ID( "touch_page_prev" ),
                 .layout = { .sizing = { CLAY_SIZING_FIXED( touch_page_s ), CLAY_SIZING_FIXED( touch_page_s ) } },
@@ -626,7 +622,6 @@ void UiLayout::compute( const UiLayoutInput &in ) {
     this->rects_.touch_pick = rect_of( CLAY_ID( "touch_pick" ) );
     this->rects_.touch_place = rect_of( CLAY_ID( "touch_place" ) );
     this->rects_.touch_inv_close = rect_of( CLAY_ID( "touch_inv_close" ) );
-    this->rects_.touch_inv_mode = rect_of( CLAY_ID( "touch_inv_mode" ) );
     this->rects_.touch_page_prev = rect_of( CLAY_ID( "touch_page_prev" ) );
     this->rects_.touch_page_next = rect_of( CLAY_ID( "touch_page_next" ) );
 
@@ -709,7 +704,6 @@ void UiLayout::validate( const UiLayoutInput &in, const float strip_h ) {
     screen( UI_OVERFLOW_TOUCH, "touch_pick", r.touch_pick );
     screen( UI_OVERFLOW_TOUCH, "touch_place", r.touch_place );
     screen( UI_OVERFLOW_TOUCH, "touch_inv_close", r.touch_inv_close );
-    screen( UI_OVERFLOW_TOUCH, "touch_inv_mode", r.touch_inv_mode );
     screen( UI_OVERFLOW_TOUCH, "touch_page_prev", r.touch_page_prev );
     screen( UI_OVERFLOW_TOUCH, "touch_page_next", r.touch_page_next );
 

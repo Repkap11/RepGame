@@ -266,14 +266,14 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
     // Every other button is r wide, bh tall.
     const UiRect *btns[] = { &r.touch_jump, &r.touch_sneak, &r.touch_menu, &r.touch_chat,
                              &r.touch_break, &r.touch_pick, &r.touch_place, &r.touch_inventory,
-                             &r.touch_inv_close, &r.touch_inv_mode };
-    for ( int i = 0; i < 10; i++ ) {
+                             &r.touch_inv_close };
+    for ( int i = 0; i < 9; i++ ) {
         snprintf( what, sizeof( what ), "%s: touch button %d is r x 0.75r", name, i );
         near_to( what, btns[ i ]->width, touch_r );
         near_to( what, btns[ i ]->height, touch_bh );
     }
     // Top row: Jump/Sneak in the corners, Menu centered, Pick right of
-    // Menu, Chat under Sneak (left edge), Inv under Jump (right edge).
+    // Menu, Chat under Sneak (left edge).
     snprintf( what, sizeof( what ), "%s: touch jump top-right", name );
     near_to( what, r.touch_jump.right( ), w * 0.5f );
     near_to( what, r.touch_jump.top( ), h * 0.5f );
@@ -288,8 +288,8 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
     near_to( what, r.touch_chat.top( ), r.touch_sneak.bottom - touch_gap );
     snprintf( what, sizeof( what ), "%s: touch chat at left edge", name );
     near_to( what, r.touch_chat.left, -w * 0.5f );
-    snprintf( what, sizeof( what ), "%s: touch inv under jump", name );
-    near_to( what, r.touch_inventory.top( ), r.touch_jump.bottom - touch_gap );
+    snprintf( what, sizeof( what ), "%s: touch inv above place", name );
+    near_to( what, r.touch_inventory.bottom, r.touch_place.top( ) + touch_gap );
     snprintf( what, sizeof( what ), "%s: touch inv at right edge", name );
     near_to( what, r.touch_inventory.right( ), w * 0.5f );
     // Bottom-right: Break left of Place, both on the screen's bottom.
@@ -303,30 +303,26 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
     snprintf( what, sizeof( what ), "%s: touch close at inv spot", name );
     near_to( what, r.touch_inv_close.left, r.touch_inventory.left );
     near_to( what, r.touch_inv_close.bottom, r.touch_inventory.bottom );
-    snprintf( what, sizeof( what ), "%s: touch mode at jump spot", name );
-    near_to( what, r.touch_inv_mode.left, r.touch_jump.left );
-    near_to( what, r.touch_inv_mode.bottom, r.touch_jump.bottom );
-    // The inventory-open set is pairwise disjoint: Close hangs under
-    // Mode on the right edge, the page arrows share one y low enough
-    // to clear Close.
-    const UiRect *is[] = { &r.touch_inv_close, &r.touch_inv_mode, &r.touch_page_prev, &r.touch_page_next };
-    const char *isn[] = { "close", "mode", "prev", "next" };
-    for ( int i = 0; i < 4; i++ ) {
-        for ( int j = i + 1; j < 4; j++ ) {
+    // The inventory-open set is pairwise disjoint: Close sits above
+    // Place on the right edge, the page arrows share one y high enough
+    // to clear it.
+    const UiRect *is[] = { &r.touch_inv_close, &r.touch_page_prev, &r.touch_page_next };
+    const char *isn[] = { "close", "prev", "next" };
+    for ( int i = 0; i < 3; i++ ) {
+        for ( int j = i + 1; j < 3; j++ ) {
             snprintf( what, sizeof( what ), "%s: touch inv-set %s/%s disjoint", name, isn[ i ], isn[ j ] );
             is_true( what, !overlaps( *is[ i ], *is[ j ], eps ) );
         }
     }
     // The inventory set vs the inventory panels: the page arrows must
-    // not cover the creative palette; Mode sits on the strip/corner
-    // where the survival slab can't quite reach (a sub-3px edge graze at
-    // narrow aspects is inherent to the bounding-square geometry the
-    // Java circles were drawn inside). Close sits directly under Mode —
-    // top-right like it, clear of the panels at every tested aspect.
+    // not cover the creative palette; Close rides above Place on the
+    // right edge, clear of the panels at every tested aspect (a sub-3px
+    // edge graze at narrow aspects is inherent to the bounding-square
+    // geometry the Java circles were drawn inside).
     snprintf( what, sizeof( what ), "%s: page prev/next clear creative", name );
     is_true( what, !overlaps( r.touch_page_prev, r.creative_panel, eps ) && !overlaps( r.touch_page_next, r.creative_panel, eps ) );
-    snprintf( what, sizeof( what ), "%s: inventory mode ~clears panels", name );
-    is_true( what, !overlaps( r.touch_inv_mode, r.creative_panel, 3.0f ) && !overlaps( r.touch_inv_mode, r.survival_items, 3.0f ) );
+    snprintf( what, sizeof( what ), "%s: inventory close ~clears panels", name );
+    is_true( what, !overlaps( r.touch_inv_close, r.creative_panel, 3.0f ) && !overlaps( r.touch_inv_close, r.survival_items, 3.0f ) );
 
     // Pause menu: floating centered panel of stacked rows.
     snprintf( what, sizeof( what ), "%s: pause panel centered", name );
