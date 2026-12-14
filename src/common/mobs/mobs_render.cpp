@@ -696,14 +696,17 @@ void MobManager::draw_preview( const Renderer &renderer, const Shader &mob_shade
         return;
     }
     // Same part draw as the world pass (double-sided skins), plus a fresh
-    // depth buffer so the model's own faces sort.
+    // depth buffer so the model's own faces sort. Culling stays off for
+    // the held draws too: the doll MVP negates z (game_render.cpp's
+    // doll_m), which flips triangle winding — a culled cube would draw
+    // inside-out.
     glEnable( GL_DEPTH_TEST );
     glClear( GL_DEPTH_BUFFER_BIT );
     glDisable( GL_CULL_FACE );
     this->render_chain_preview.draw( renderer, mob_shader );
-    glEnable( GL_CULL_FACE );
     this->render_chain_preview_held_cube.draw( renderer, block_object_shader );
     this->render_chain_preview_held_sprite.draw( renderer, item_sprite_shader );
+    glEnable( GL_CULL_FACE );
 }
 
 void MobManager::cleanup( ) {
