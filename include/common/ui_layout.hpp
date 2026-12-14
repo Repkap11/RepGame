@@ -108,6 +108,11 @@ struct UiLayoutInput {
     // Pause-menu content variant: the death screen collapses to
     // Respawn + Exit under "You died!".
     bool pause_dead = false;
+    // The on-screen touch controls are up (input.touch_ui): the chat
+    // console hangs from the top band right of the Sneak/Chat buttons
+    // instead of above the HUD strip — the soft keyboard covers the
+    // bottom half while typing.
+    bool touch_ui = false;
 };
 
 // The survival slab's vertical pin, solved from the input alone: the HUD
@@ -207,7 +212,8 @@ struct UiLayoutRects {
     int sign_k = 0;
 
     // Chat console: the scrollback region (chat_lines rows tall) stacked
-    // directly over the input bar, left-anchored above the HUD strip.
+    // directly over the input bar — left-anchored above the HUD strip,
+    // or on touch layouts top-anchored right of the Sneak/Chat buttons.
     // Always laid out; drawn only where the draw pass allows it. chat_k
     // is the integer text scale (rows draw at 13*chat_k px).
     UiRect chat_log;

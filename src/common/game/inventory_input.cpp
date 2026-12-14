@@ -297,6 +297,9 @@ void RepGame::process_inventory_events( ) {
                     if ( !globalGameState.input.touch_ui ) {
                         globalGameState.ui.touch.cancel_all( globalGameState.input );
                     }
+                    // The chat column moves between the top band (touch)
+                    // and above the HUD strip — relayout like a resize.
+                    globalGameState.ui.layout.compute( ui_layout_input( globalGameState ) );
                     break;
                 case PauseMenu::BUTTON_EXIT:
                     globalGameState.input.exitGame = true;

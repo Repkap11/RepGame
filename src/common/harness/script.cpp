@@ -574,9 +574,11 @@ static bool exec_line( RepGameState &state, ChunkLoader &loader, const std::vect
         return false;
     }
     // touchui 0|1 — the touch-controls master switch (same flag the
-    // pause menu's "Touch Controls" button toggles).
+    // pause menu's "Touch Controls" button toggles). The chat column
+    // moves for touch layouts — relayout like a resize.
     if ( strcmp( cmd, "touchui" ) == 0 && argc == 2 ) {
         state.input.touch_ui = ivec_arg( 1 ) != 0;
+        state.ui.layout.compute( ui_layout_input( state ) );
         return false;
     }
     // touch down|move|up|cancel <id> <x> <y> — one touch event in window

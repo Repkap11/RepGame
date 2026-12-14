@@ -430,18 +430,38 @@ void UiLayout::compute( const UiLayoutInput &in ) {
         }
         // The chat console floats off the screen's bottom-left corner
         // (attachTo ROOT): left-anchored, the input bar a small pad above
-        // the HUD strip's top edge, the scrollback stacked over it. Laid
-        // out unconditionally — only the draw pass decides visibility.
-        CLAY( { .id = CLAY_ID( "chat_input" ),
-                .layout = { .sizing = { CLAY_SIZING_FIXED( chat_w ), CLAY_SIZING_FIXED( chat_input_h ) } },
-                .floating = { .offset = { chat_pad, -( strip_h + chat_pad ) },
-                              .attachPoints = { .element = CLAY_ATTACH_POINT_LEFT_BOTTOM, .parent = CLAY_ATTACH_POINT_LEFT_BOTTOM },
-                              .attachTo = CLAY_ATTACH_TO_ROOT } } ) { }
-        CLAY( { .id = CLAY_ID( "chat_log" ),
-                .layout = { .sizing = { CLAY_SIZING_FIXED( chat_w ), CLAY_SIZING_FIXED( chat_lines * chat_line_h ) } },
-                .floating = { .offset = { chat_pad, -( strip_h + 2.0f * chat_pad + chat_input_h ) },
-                              .attachPoints = { .element = CLAY_ATTACH_POINT_LEFT_BOTTOM, .parent = CLAY_ATTACH_POINT_LEFT_BOTTOM },
-                              .attachTo = CLAY_ATTACH_TO_ROOT } } ) { }
+        // the HUD strip's top edge, the scrollback stacked over it. On
+        // touch layouts it hangs from the top band instead — the IME
+        // covers the bottom half while typing — right of the Sneak/Chat
+        // buttons and short of the centered Menu button. Laid out
+        // unconditionally — only the draw pass decides visibility.
+        if ( in.touch_ui ) {
+            const float chat_x = touch_r + chat_pad;
+            // Menu's left edge minus its gap: chat stays short of it.
+            const float chat_max_w = fmaxf( 0.25f * in.screen_w, in.screen_w * 0.5f - touch_r * 0.5f - touch_gap - chat_x );
+            const float chat_w_touch = fminf( chat_w, chat_max_w );
+            CLAY( { .id = CLAY_ID( "chat_log" ),
+                    .layout = { .sizing = { CLAY_SIZING_FIXED( chat_w_touch ), CLAY_SIZING_FIXED( chat_lines * chat_line_h ) } },
+                    .floating = { .offset = { chat_x, chat_pad },
+                                  .attachPoints = { .element = CLAY_ATTACH_POINT_LEFT_TOP, .parent = CLAY_ATTACH_POINT_LEFT_TOP },
+                                  .attachTo = CLAY_ATTACH_TO_ROOT } } ) { }
+            CLAY( { .id = CLAY_ID( "chat_input" ),
+                    .layout = { .sizing = { CLAY_SIZING_FIXED( chat_w_touch ), CLAY_SIZING_FIXED( chat_input_h ) } },
+                    .floating = { .offset = { chat_x, chat_pad + chat_lines * chat_line_h + chat_pad },
+                                  .attachPoints = { .element = CLAY_ATTACH_POINT_LEFT_TOP, .parent = CLAY_ATTACH_POINT_LEFT_TOP },
+                                  .attachTo = CLAY_ATTACH_TO_ROOT } } ) { }
+        } else {
+            CLAY( { .id = CLAY_ID( "chat_input" ),
+                    .layout = { .sizing = { CLAY_SIZING_FIXED( chat_w ), CLAY_SIZING_FIXED( chat_input_h ) } },
+                    .floating = { .offset = { chat_pad, -( strip_h + chat_pad ) },
+                                  .attachPoints = { .element = CLAY_ATTACH_POINT_LEFT_BOTTOM, .parent = CLAY_ATTACH_POINT_LEFT_BOTTOM },
+                                  .attachTo = CLAY_ATTACH_TO_ROOT } } ) { }
+            CLAY( { .id = CLAY_ID( "chat_log" ),
+                    .layout = { .sizing = { CLAY_SIZING_FIXED( chat_w ), CLAY_SIZING_FIXED( chat_lines * chat_line_h ) } },
+                    .floating = { .offset = { chat_pad, -( strip_h + 2.0f * chat_pad + chat_input_h ) },
+                                  .attachPoints = { .element = CLAY_ATTACH_POINT_LEFT_BOTTOM, .parent = CLAY_ATTACH_POINT_LEFT_BOTTOM },
+                                  .attachTo = CLAY_ATTACH_TO_ROOT } } ) { }
+        }
         // The MCP agent badge: one badge row tucked under the top-right
         // edge (the console's pad; top-left is the debug overlay) — 1.6x cap height of leading per row;
         // the draw pass stacks wrapped rows downward at this pitch.
@@ -764,6 +784,13 @@ void UiLayout::validate( const UiLayoutInput &in, const float strip_h ) {
     // input bar — never inside either.
     overlap( 1ull << 48, "chat_input/hud_strip", r.chat_input, r.hud_strip );
     overlap( 1ull << 49, "chat_log/chat_input", r.chat_log, r.chat_input );
+    // On touch layouts the column hangs top-left: right of the Sneak/Chat
+    // button column, short of the centered Menu button.
+    if ( in.touch_ui ) {
+        overlap( 1ull << 52, "chat_log/touch_sneak", r.chat_log, r.touch_sneak );
+        overlap( 1ull << 53, "chat_log/touch_menu", r.chat_log, r.touch_menu );
+        overlap( 1ull << 54, "chat_input/touch_chat", r.chat_input, r.touch_chat );
+    }
     this->last_overlap_ = overlap_mask;
     this->last_overflow_ = r.overflow;
 }
@@ -808,5 +835,6 @@ UiLayoutInput ui_layout_input( const RepGameState &state ) {
     // (one cell border of breathing room, mirroring compute_layout).
     in.creative_floor = -in.screen_h * 0.5f + static_cast<int>( ui_layout_height_basis( in.screen_w, in.screen_h ) * creative.options.bottom_reserved_percent ) + creative.getCellOffset( );
     in.pause_dead = state.ui.pause.is_dead( );
+    in.touch_ui = state.input.touch_ui;
     return in;
 }

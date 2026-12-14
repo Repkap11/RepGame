@@ -284,7 +284,11 @@ recalls `ChatUi::sent` history. Messages themselves live in
 Like the sign panel, the chat panel is Clay-declared
 (`chat_panel`/`chat_input`/`chat_lines` rects, `UI_OVERFLOW_CHAT`):
 a left-anchored scrollback region over a one-line input bar, bottom edge
-above the hotbar strip. `repgame_draw_chat` draws backdrop quads through
+above the hotbar strip. On touch layouts (`input.touch_ui` in
+`UiLayoutInput`) the column instead hangs from the top-left edge, right
+of the Sneak/Chat buttons and short of the centered Menu button — the
+soft keyboard covers the bottom half while typing; `touch_ui` toggles
+(pause-menu button, `touchui` verb, WASM init) relayout like a resize. `repgame_draw_chat` draws backdrop quads through
 the shared ui_overlay shader before the first HUD text flush in
 `draw_ui_pass`, wraps each visible message to the panel width, and is
 skipped under `capture` and while menu/inventory/sign screens are up.

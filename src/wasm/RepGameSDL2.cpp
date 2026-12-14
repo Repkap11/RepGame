@@ -238,13 +238,11 @@ int repgame_sdl2_main( const char *world_path, const char *host, const bool conn
 #if SUPPORTS_IMGUI_OVERLAY
     imgui_overlay_attach_to_window( &globalGameState->ui.imgui, sdl_window, sdl_context );
 #endif
-    // Same as the native init path: seed screen size/proj explicitly so the
-    // first frame is correct even if no SDL_WINDOWEVENT_RESIZED arrives
-    // (headless browsers may never fire one).
-    repgame.changeSize( default_width, default_height );
     // Enable the on-screen touch controls on coarse-pointer (mobile)
     // devices; ?touch=0|1 overrides (touch=1 lets a desktop browser test
-    // the touch UI, touch=0 keeps mouse controls on a touch laptop).
+    // the touch UI, touch=0 keeps mouse controls on a touch laptop). Set
+    // before the initial changeSize: the layout pass reads touch_ui to
+    // pick the chat column's position.
     globalGameState->input.touch_ui = EM_ASM_INT( {
         var t = new URLSearchParams( location.search ).get( 'touch' );
         if ( t === '0' ) {
@@ -255,6 +253,10 @@ int repgame_sdl2_main( const char *world_path, const char *host, const bool conn
         }
         return window.matchMedia && matchMedia( '(pointer: coarse)' ).matches ? 1 : 0;
     } ) != 0;
+    // Same as the native init path: seed screen size/proj explicitly so the
+    // first frame is correct even if no SDL_WINDOWEVENT_RESIZED arrives
+    // (headless browsers may never fire one).
+    repgame.changeSize( default_width, default_height );
     emscripten_set_main_loop_arg( main_loop_wasm, ( void * )&repgame, 0, 1 );
     return 0;
 }

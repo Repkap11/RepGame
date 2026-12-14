@@ -7,11 +7,12 @@
 #include "common/font_renderer.hpp"
 #include "common/ui_layout.hpp"
 
-static int check_strip( UiLayout &layout, const char *name, float w, float h, float slab_w, float stride, unsigned want_overflow, bool check_positions = true ) {
+static int check_strip( UiLayout &layout, const char *name, float w, float h, float slab_w, float stride, unsigned want_overflow, bool check_positions = true, bool touch_ui = false ) {
     int failures = 0;
     UiLayoutInput in;
     in.screen_w = w;
     in.screen_h = h;
+    in.touch_ui = touch_ui;
     in.hotbar_slab_w = slab_w;
     in.hotbar_slab_h = stride + 5.0f;
     in.cell_stride = stride;
@@ -98,17 +99,37 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
     snprintf( what, sizeof( what ), "%s: strip inside viewport", name );
     is_true( what, r.hud_strip.bottom >= -h * 0.5f - eps && r.hud_strip.left >= -w * 0.5f - eps && r.hud_strip.right( ) <= w * 0.5f + eps );
 
-    // Chat console: left-anchored above the HUD strip, the scrollback
-    // stacked over the input bar, at least three visible rows.
-    snprintf( what, sizeof( what ), "%s: chat input left-anchored", name );
-    near_to( what, r.chat_input.left, -w * 0.5f + 8.0f );
-    snprintf( what, sizeof( what ), "%s: chat input above HUD strip", name );
-    near_to( what, r.chat_input.bottom, r.hud_strip.top( ) + 8.0f );
-    snprintf( what, sizeof( what ), "%s: chat log above input bar", name );
-    near_to( what, r.chat_log.bottom, r.chat_input.top( ) + 8.0f );
-    snprintf( what, sizeof( what ), "%s: chat log matches input width", name );
-    near_to( what, r.chat_log.left, r.chat_input.left );
-    near_to( what, r.chat_log.width, r.chat_input.width );
+    // Chat console: the scrollback stacked over the input bar, at least
+    // three visible rows. Off touch it's left-anchored above the HUD
+    // strip; on touch it hangs from the top edge right of the Sneak/Chat
+    // buttons (the IME covers the bottom half).
+    if ( touch_ui ) {
+        const float touch_r = fminf( w * 0.25f, h * 0.5f ) * 0.5f;
+        const float touch_gap = touch_r * 0.04f;
+        snprintf( what, sizeof( what ), "%s: chat log top-anchored", name );
+        near_to( what, r.chat_log.top( ), h * 0.5f - 8.0f );
+        snprintf( what, sizeof( what ), "%s: chat log right of Sneak/Chat buttons", name );
+        near_to( what, r.chat_log.left, -w * 0.5f + touch_r + 8.0f );
+        snprintf( what, sizeof( what ), "%s: chat input under the log", name );
+        near_to( what, r.chat_input.top( ), r.chat_log.bottom - 8.0f );
+        snprintf( what, sizeof( what ), "%s: chat log matches input width", name );
+        near_to( what, r.chat_log.left, r.chat_input.left );
+        near_to( what, r.chat_log.width, r.chat_input.width );
+        snprintf( what, sizeof( what ), "%s: chat clears the Menu button", name );
+        is_true( what, r.chat_log.right( ) <= -touch_r * 0.5f - touch_gap + eps );
+        snprintf( what, sizeof( what ), "%s: chat column in the upper half", name );
+        is_true( what, r.chat_input.bottom > 0.0f );
+    } else {
+        snprintf( what, sizeof( what ), "%s: chat input left-anchored", name );
+        near_to( what, r.chat_input.left, -w * 0.5f + 8.0f );
+        snprintf( what, sizeof( what ), "%s: chat input above HUD strip", name );
+        near_to( what, r.chat_input.bottom, r.hud_strip.top( ) + 8.0f );
+        snprintf( what, sizeof( what ), "%s: chat log above input bar", name );
+        near_to( what, r.chat_log.bottom, r.chat_input.top( ) + 8.0f );
+        snprintf( what, sizeof( what ), "%s: chat log matches input width", name );
+        near_to( what, r.chat_log.left, r.chat_input.left );
+        near_to( what, r.chat_log.width, r.chat_input.width );
+    }
     snprintf( what, sizeof( what ), "%s: chat shows 3+ lines", name );
     is_true( what, r.chat_lines >= 3 );
     snprintf( what, sizeof( what ), "%s: chat log height = lines*row", name );
@@ -362,6 +383,11 @@ int test_ui_layout( ) {
     failures += check_strip( layout, "21:9", 2560.0f, 1080.0f, 500.0f, 55.0f, UI_OVERFLOW_NONE );
     failures += check_strip( layout, "32:9", 3840.0f, 1080.0f, 500.0f, 55.0f, UI_OVERFLOW_NONE );
     failures += check_strip( layout, "9:16", 600.0f, 1080.0f, 460.0f, 50.0f, UI_OVERFLOW_NONE );
+    // Touch layouts: the chat column moves to the top band, right of the
+    // Sneak/Chat buttons and short of Menu — phone sizes and portrait.
+    failures += check_strip( layout, "phone-touch", 2400.0f, 1080.0f, 500.0f, 55.0f, UI_OVERFLOW_NONE, true, true );
+    failures += check_strip( layout, "21:9-touch", 2560.0f, 1080.0f, 500.0f, 55.0f, UI_OVERFLOW_NONE, true, true );
+    failures += check_strip( layout, "9:16-touch", 600.0f, 1080.0f, 460.0f, 50.0f, UI_OVERFLOW_NONE, true, true );
     // A 480x320 window fits the HUD + survival but not the tall screens
     // (every container backdrop tops out above the viewport).
     failures += check_strip( layout, "tiny", 480.0f, 320.0f, 360.0f, 40.0f,

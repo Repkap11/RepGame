@@ -68,7 +68,7 @@ menu's "Touch Controls" button elsewhere). Geometry is the layout pass's
 | Break / Place (bottom-right corner row, hold) + Pick (top, right of Menu) | `setButtonState` left / middle / right |
 | Inv (right edge, directly above Place, tap) | `onInventoryClicked` |
 | Menu (top-center, tap) | `onMenuClicked` (close inventory, else pause menu); opening the menu releases every held control |
-| Chat (left edge, directly under Sneak, tap) | `chat_open_request` → `repgame_tick_chat` toggles the box open/closed (the button stays live and held-looking while it's up). Chat uses the shared `text_input_active` capture — on Android the soft keyboard comes up via the `wantsText`/`text`/`textKey` JNI bridge |
+| Chat (left edge, directly under Sneak, tap) | `chat_open_request` → `repgame_tick_chat` toggles the box open/closed (the button stays live and held-looking while it's up). Chat uses the shared `text_input_active` capture — on Android the soft keyboard comes up via the `wantsText`/`text`/`textKey` JNI bridge, and the chat panel moves to the top band right of the Sneak/Chat buttons so the keyboard doesn't cover it (`UiLayoutInput::touch_ui`) |
 | System back (Android) / browser back (WASM) | `Input::backPressed()`: text field → `text_escape`, focused creative search → `search_close`, else `onMenuClicked` |
 | Drag anywhere else | Look — `lookMove(dx, dy)` at `TOUCH_LOOK_SENSITIVITY` (1.25×) per move |
 | Short tap anywhere else | Tap — `screen_tap_pending` at `absPosition`: hotbar slot select with the inventory closed, a UI click when it's open (slop = `TOUCH_TAP_SLOP_FRACTION` × short screen edge) |
