@@ -127,6 +127,10 @@ class UIOverlay {
     // full/half/empty like the hearts. `row` is the layout pass's
     // armor_bar rect; points is armor_total_points.
     void draw_armor_bar( int points, const UiRect &row, const Renderer &renderer, const Texture &blocksTexture, const glm::mat4 &mvp_ui );
+    // Recessed well behind the paperdoll — the same three-quad bevel the
+    // inventory cells use, so the doll reads sunk into the panel rather
+    // than floating over it. `bevel` is the armor renderer's inv_bevel.
+    void draw_doll_backdrop( const UiRect &rect, float bevel, const Renderer &renderer, const glm::mat4 &mvp_ui );
     // Exposes the shared ui_overlay shader so the pause menu (drawn from
     // RepGame::draw_ui_pass) uses the same program.
     Shader &get_shader( ) {

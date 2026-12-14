@@ -697,16 +697,18 @@ void RepGame::draw_ui_pass( const glm::dvec3 &render_pos, float daylight, bool d
 
                 // The paperdoll: the local player's avatar standing in the
                 // armor_doll rect — a slight 3/4 turn, head tracking the
-                // cursor like MC's inventory screen.
+                // cursor like MC's inventory screen. The recessed well
+                // behind it matches the inventory cells' bevel so the doll
+                // reads as sunk into the panel.
                 const UiRect &doll = ui_rects.armor_doll;
+                globalGameState.ui.overlay.draw_doll_backdrop( doll, globalGameState.ui.armor.inventory_renderer.getInvBevel( ), globalGameState.world.renderer, globalGameState.screen.ortho_center );
                 const float mx = static_cast<float>( globalGameState.input.mouse.absPosition.x ) - globalGameState.screen.width / 2.0f;
                 const float my = -( static_cast<float>( globalGameState.input.mouse.absPosition.y ) - globalGameState.screen.height / 2.0f );
-                const float doll_scale = doll.height / 2.4f;
+                // ~2.7 model-heights leaves headroom so a pitched-up head
+                // or swung arm stays inside the recessed well.
+                const float doll_scale = doll.height / 2.7f;
                 glm::mat4 doll_m( 1.0f );
-                // +0.2u on x: the model's mass sits -Z of the origin (head
-                // centre z=-2px), so the 3/4 turn drags the figure left of
-                // the rect — push it back to centred.
-                doll_m = glm::translate( doll_m, glm::vec3( doll.center_x( ) + doll_scale * 0.2f, doll.bottom + doll.height * 0.08f, 0.25f ) );
+                doll_m = glm::translate( doll_m, glm::vec3( doll.center_x( ), doll.bottom + doll.height * 0.08f, 0.25f ) );
                 // Z is negated: ortho_center maps +z to the near side, and
                 // the model's face is -Z — without it the doll draws
                 // inside-out (the back of the head wins the depth test).

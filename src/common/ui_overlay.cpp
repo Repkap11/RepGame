@@ -346,6 +346,32 @@ void UIOverlay::draw_armor_placeholders( InventoryRenderer &panel, const Invento
     showErrors( );
 }
 
+void UIOverlay::draw_doll_backdrop( const UiRect &rect, float bevel, const Renderer &renderer, const glm::mat4 &mvp_ui ) {
+    this->shader.set_uniform_mat4f( "u_MVP", mvp_ui );
+    this->render_chain_panel_backdrop.clear( );
+    // Recessed well — the same construction as InventoryRenderer's cell
+    // bevels: light outer (bottom/right), dark top/left, well floor.
+    const float grays[ 3 ] = { 0.7f, 0.12f, 0.35f };
+    const float xs[ 3 ] = { rect.left, rect.left, rect.left + bevel };
+    const float ys[ 3 ] = { rect.bottom, rect.bottom + bevel, rect.bottom + bevel };
+    for ( int i = 0; i < 3; i++ ) {
+        auto pair = this->render_chain_panel_backdrop.create_instance( );
+        UIOverlayInstance &ui_vertex = pair.second;
+        ui_vertex.screen_x = xs[ i ];
+        ui_vertex.screen_y = ys[ i ];
+        ui_vertex.screen_z = ORDER_Z_PANEL_BACKDROP + i * 0.001f;
+        ui_vertex.width = rect.width - ( i == 0 ? 0.0f : ( i == 1 ? bevel : 2.0f * bevel ) );
+        ui_vertex.height = rect.height - ( i == 0 ? 0.0f : ( i == 1 ? bevel : 2.0f * bevel ) );
+        ui_vertex.is_block = 0;
+        ui_vertex.is_isometric = 0;
+        ui_vertex.tint[ 0 ] = grays[ i ];
+        ui_vertex.tint[ 1 ] = grays[ i ];
+        ui_vertex.tint[ 2 ] = grays[ i ];
+        ui_vertex.tint[ 3 ] = 1.0f;
+    }
+    this->render_chain_panel_backdrop.draw( renderer, this->shader );
+}
+
 void UIOverlay::draw_armor_bar( int points, const UiRect &row, const Renderer &renderer, const Texture &blocksTexture, const glm::mat4 &mvp_ui ) {
     this->shader.set_uniform_mat4f( "u_MVP", mvp_ui );
     this->shader.set_uniform1i_texture( "u_Texture", blocksTexture );
