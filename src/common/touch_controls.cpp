@@ -76,8 +76,8 @@ void TouchControls::hmove( const TouchContext &ctx, const float x, const float y
 
 void TouchControls::cancel_all( Input &input ) {
     // Java's releaseAllControls: recenter the stick and drop every held
-    // pointer. Sneak is a toggle mirrored in movement.sneakPressed —
-    // deliberately untouched.
+    // pointer. A toggled sneak is mirrored in movement.sneakPressed —
+    // deliberately untouched; a held fly-mode sneak releases like jump.
     this->move_id = -1;
     this->look_id = -1;
     this->tap_id = -1;
@@ -85,6 +85,10 @@ void TouchControls::cancel_all( Input &input ) {
     if ( this->jump_id != -1 ) {
         this->jump_id = -1;
         input.setJumpPressed( 0 );
+    }
+    if ( this->sneak_id != -1 ) {
+        this->sneak_id = -1;
+        input.movement.sneakPressed = false;
     }
     if ( this->left_id != -1 || this->mid_id != -1 || this->right_id != -1 ) {
         this->left_id = this->mid_id = this->right_id = -1;
@@ -155,10 +159,17 @@ void TouchControls::event( const TouchContext &ctx, const TouchPhase phase, cons
         } else if ( this->jump_id == -1 && r.touch_jump.contains( ux, uy ) ) {
             this->jump_id = id;
             input.setJumpPressed( 1 );
-        } else if ( r.touch_sneak.contains( ux, uy ) ) {
-            // Sneak toggles on touch — holding it while aiming is
-            // impractical (Java's mSneakOn).
-            input.movement.sneakPressed = !input.movement.sneakPressed;
+        } else if ( this->sneak_id == -1 && r.touch_sneak.contains( ux, uy ) ) {
+            if ( input.player_flying ) {
+                // Flying: sneak is descend — a normal hold button, like
+                // the desktop shift key (player_movement's fly branch).
+                this->sneak_id = id;
+                input.movement.sneakPressed = true;
+            } else {
+                // On foot sneak toggles on touch — holding it while
+                // aiming is impractical (Java's mSneakOn).
+                input.movement.sneakPressed = !input.movement.sneakPressed;
+            }
         } else if ( this->left_id == -1 && r.touch_break.contains( ux, uy ) ) {
             this->left_id = id;
             this->apply_buttons( input );
@@ -230,6 +241,10 @@ void TouchControls::event( const TouchContext &ctx, const TouchPhase phase, cons
     if ( id == this->jump_id ) {
         this->jump_id = -1;
         input.setJumpPressed( 0 );
+    }
+    if ( id == this->sneak_id ) {
+        this->sneak_id = -1;
+        input.movement.sneakPressed = false;
     }
     if ( id == this->left_id ) {
         this->left_id = -1;

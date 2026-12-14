@@ -151,6 +151,28 @@ int test_touch( ) {
     touch.event( ctx, TOUCH_UP, 9, px, py );
     is_true( "sneak tap: toggled off", !input.movement.sneakPressed );
 
+    // --- Sneak while flying: a normal hold button (descend) ------------
+    input.player_flying = true;
+    touch.event( ctx, TOUCH_DOWN, 9, px, py );
+    is_true( "fly sneak down: held", input.movement.sneakPressed );
+    touch.event( ctx, TOUCH_UP, 9, px, py );
+    is_true( "fly sneak up: released (no toggle)", !input.movement.sneakPressed );
+
+    // A sneak toggled on before flying clears on the fly-release edge.
+    input.movement.sneakPressed = true;
+    touch.event( ctx, TOUCH_DOWN, 9, px, py );
+    touch.event( ctx, TOUCH_UP, 9, px, py );
+    is_true( "fly sneak tap clears prior toggle", !input.movement.sneakPressed );
+
+    // A held fly-sneak drops with the other controls on the menu edge.
+    touch.event( ctx, TOUCH_DOWN, 9, px, py );
+    input.menu_open = true;
+    touch.tick( input );
+    is_true( "menu edge: fly sneak released", !input.movement.sneakPressed );
+    input.menu_open = false;
+    input.player_flying = false;
+    touch.tick( input );
+
     // --- Inventory button -> inventory_open toggle ----------------------
     win_xy( rects.touch_inventory, &px, &py );
     touch.event( ctx, TOUCH_DOWN, 10, px, py );

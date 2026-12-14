@@ -61,7 +61,8 @@ class TouchControls {
     // touch UI switched off, window lost the gesture).
     void cancel_all( Input &input );
     // Once per frame: if the menu just opened or touch_ui turned off,
-    // cancel_all. Sneak is a UI toggle, deliberately left alone.
+    // cancel_all. A toggled sneak is deliberately left alone (a held
+    // fly-mode sneak releases like the other buttons).
     void tick( Input &input );
     // The control quads + labels, drawn in draw_ui_pass before the pause
     // menu's text layer. Hidden while !touch_ui or menu_open; the
@@ -73,6 +74,7 @@ class TouchControls {
     int64_t move_id = -1;  // joystick pointer
     int64_t look_id = -1;  // look-drag pointer (tap on short release)
     int64_t jump_id = -1;
+    int64_t sneak_id = -1; // held only while flying; on foot Sneak toggles
     int64_t left_id = -1;  // Break
     int64_t mid_id = -1;   // Pick
     int64_t right_id = -1; // Place

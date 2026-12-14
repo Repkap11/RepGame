@@ -64,7 +64,7 @@ menu's "Touch Controls" button elsewhere). Geometry is the layout pass's
 |---|---|
 | Joystick (bottom-left corner, hold + drag) | Move — `positionHMove(dist/maxDist, angleH)` with the same convention as WASD (drag up = 0 forward, right = +90); release resets `sizeH` to 0 |
 | Jump (top-right, hold) | `movement.jumpPressed` |
-| Sneak (top-left, tap) | Toggle `movement.sneakPressed` — a toggle because holding it while aiming is impractical |
+| Sneak (top-left, tap / hold while flying) | On foot: toggle `movement.sneakPressed` — a toggle because holding it while aiming is impractical. While `player_flying`: a normal hold button (fly descend, like desktop Shift) |
 | Break / Place (bottom-right corner row, hold) + Pick (top, right of Menu) | `setButtonState` left / middle / right |
 | Inv (right edge, directly above Place, tap) | `onInventoryClicked` |
 | Menu (top-center, tap) | `onMenuClicked` (close inventory, else pause menu); opening the menu releases every held control |
