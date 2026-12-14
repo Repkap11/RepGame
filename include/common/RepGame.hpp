@@ -154,9 +154,11 @@ class RepGame {
     static void player_hurt( RepGameState &state, const glm::dvec3 &from, float damage );
     // Applies `hp` damage (half-hearts) to the local player in survival:
     // gated by dead/creative and the hurt-cooldown i-frame window that
-    // paces every periodic source. Returns whether damage landed — callers
-    // play their sound only then. Reaching 0 opens the death screen.
-    static bool player_damage( RepGameState &state, float hp );
+    // paces every periodic source. Equipped armor absorbs 4% per point
+    // unless bypass_armor (fall damage, drowning — armor doesn't help).
+    // Returns whether damage landed — callers play their sound only then.
+    // Reaching 0 opens the death screen.
+    static bool player_damage( RepGameState &state, float hp, bool bypass_armor = false );
     // Heals the local player by `hp` half-hearts (clamped to max), e.g. food.
     static void player_heal( RepGameState &state, float hp );
     // Death screen -> respawn at the world spawn with full vitals,
@@ -255,6 +257,13 @@ void repgame_ender_pearl_teleport( RepGameState &state, const glm::dvec3 &feet_t
 // when the held item isn't food or health is already full. A free
 // function so rep_tests and the mp-test harness can drive it.
 bool repgame_eat_food( RepGameState &state );
+
+// Right-click with an armor item held (item_armor_slot >= 0): equips it
+// into its armor slot — the piece that was there swaps into the held
+// hotbar slot (survival and creative). False when the held item isn't
+// armor (or the survival stack is empty). A free function so rep_tests
+// and the mp-test harness can drive it.
+bool repgame_equip_armor( RepGameState &state );
 
 // Right-click a button: powers it for its press duration (stone ~1 s,
 // wood ~1.5 s on the redstone clock), then releases it. The press write is

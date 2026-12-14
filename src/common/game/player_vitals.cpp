@@ -4,6 +4,7 @@
 #include <stdlib.h>
 
 #include "common/RepGame.hpp"
+#include "common/armor.hpp"
 #include "common/audio.hpp"
 #include "common/block_definitions.hpp"
 #include "common/dimension_profile.hpp"
@@ -40,12 +41,13 @@
 // Applies `hp` damage (half-hearts) to the local player — survival only
 // (creative is invulnerable), gated by the shared post-hit i-frame window
 // that also paces the periodic sources (lava, fire, drowning) to ~2/s.
-// Reaching 0 raises the death screen via dead + menu_open.
-bool RepGame::player_damage( RepGameState &state, const float hp ) {
+// Equipped armor reduces the hit unless bypass_armor (fall damage,
+// drowning). Reaching 0 raises the death screen via dead + menu_open.
+bool RepGame::player_damage( RepGameState &state, const float hp, const bool bypass_armor ) {
     if ( hp <= 0.0f || state.game_mode != GameMode_Survival || state.vitals.dead || state.vitals.hurt_cooldown > 0 ) {
         return false;
     }
-    state.vitals.health -= hp;
+    state.vitals.health -= bypass_armor ? hp : armor_reduce_damage( hp, armor_total_points( state.armor ) );
     state.vitals.hurt_cooldown = PLAYER_HURT_COOLDOWN_TICKS;
     if ( state.vitals.health <= 0.0f ) {
         state.vitals.health = 0.0f;
@@ -119,6 +121,28 @@ bool repgame_eat_food( RepGameState &state ) {
         audio_play_sfx( "burp" );
     }
     state.vr.haptic_pending = true;
+    return true;
+}
+
+// Right-click equip: a held armor piece swaps into its equipment slot —
+// the replaced piece lands in the held hotbar slot (MC equip-on-use).
+// Returns false when the held item isn't armor (or the survival stack is
+// empty).
+bool repgame_equip_armor( RepGameState &state ) {
+    const ItemID held = state.hotbar.getSelectedItem( );
+    const int slot = item_armor_slot( held );
+    if ( slot < 0 || ( state.game_mode == GameMode_Survival && state.hotbar.getSelectedQuantity( ) <= 0 ) ) {
+        return false;
+    }
+    InventorySlot replaced = state.armor[ slot ];
+    state.armor[ slot ].item_id = held;
+    state.armor[ slot ].quantity = 1;
+    if ( replaced.quantity <= 0 ) {
+        replaced.item_id = LAST_BLOCK_ID;
+        replaced.quantity = 0;
+    }
+    state.hotbar.setSlotContents( state.hotbar.getSelectedSlot( ), replaced );
+    state.ui.overlay.set_holding_item( state.hotbar.getSelectedItem( ) );
     return true;
 }
 
@@ -233,7 +257,7 @@ void repgame_tick_vitals( RepGameState &state ) {
     if ( fluid_in_cell( eye_block ) == WATER ) {
         if ( v.air_ticks > 0 ) {
             v.air_ticks--;
-        } else if ( RepGame::player_damage( state, PLAYER_DROWN_DAMAGE ) ) {
+        } else if ( RepGame::player_damage( state, PLAYER_DROWN_DAMAGE, true ) ) {
             audio_play_sfx( "drown" );
         }
     } else {

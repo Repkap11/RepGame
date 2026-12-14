@@ -330,6 +330,17 @@ itself), and drowning once `air_ticks` runs out under water
 tick after movement; breath drains while the head is under water and
 refills at the surface.
 
+Equipped armor (`RepGameState::armor`, four `InventorySlot`s in head/
+chest/legs/feet `ArmorSlot` order) reduces every hit through the funnel:
+`player_damage` applies `armor_reduce_damage(hp, armor_total_points)`
+— the MC model, 4% absorbed per armor point capped at 20 points (80%)
+— unless the call passes `bypass_armor` (fall damage and drowning
+currently do). Equipping: right-click with a held armor piece swaps it
+into its slot (`repgame_equip_armor`), or click/shift-click in the
+survival inventory's armor column (`docs/ui.md` "Armor"). The gear is
+persisted in `player.dat` and broadcast to other players
+(`docs/multiplayer.md`).
+
 Right-click with a food item (`"food"` in `data/items`,
 `item_food_heal`) eats it: `repgame_eat_food` heals the item's value
 instantly (beta-MC style, no eating animation) and consumes one item in

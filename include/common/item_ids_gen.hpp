@@ -100,14 +100,26 @@ typedef enum {
     ENDERMAN_SPAWN_EGG = 2143,
     BLAZE_POWDER = 2144,
     ENDER_EYE = 2145,
+    GOLD_HELMET = 2146,
+    GOLD_CHESTPLATE = 2147,
+    GOLD_LEGGINGS = 2148,
+    GOLD_BOOTS = 2149,
+    IRON_HELMET = 2150,
+    IRON_CHESTPLATE = 2151,
+    IRON_LEGGINGS = 2152,
+    IRON_BOOTS = 2153,
+    DIAMOND_HELMET = 2154,
+    DIAMOND_CHESTPLATE = 2155,
+    DIAMOND_LEGGINGS = 2156,
+    DIAMOND_BOOTS = 2157,
 
     ITEM_ID_BASE = 2048,
-    ITEM_ID_END = 2146,
+    ITEM_ID_END = 2158,
 } ItemEnum;
 
-#define ITEM_DEFINED_BITS_LEN 13
+#define ITEM_DEFINED_BITS_LEN 14
 static const unsigned char ITEM_DEFINED_BITS[ITEM_DEFINED_BITS_LEN] = {
-0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0x03,
+0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0x3f,
 };
 static inline int item_id_defined( unsigned int id ) {
     return id >= (unsigned int)ITEM_ID_BASE && id < (unsigned int)ITEM_ID_END && ( ITEM_DEFINED_BITS[ ( id - ITEM_ID_BASE ) >> 3 ] & ( 1u << ( ( id - ITEM_ID_BASE ) & 7 ) ) ) != 0;

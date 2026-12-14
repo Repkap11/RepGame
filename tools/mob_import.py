@@ -94,6 +94,9 @@ def parse_bone(b, cube_rot=False):
     cubes = []
     bone_mirror = bool(b.get("mirror", False))
     bone_pivot = [float(v) for v in b.get("pivot", [0.0, 0.0, 0.0])]
+    # A cube's own "inflate" overrides the bone's; the bone value is only the
+    # default (the armor-layer geos re-inflate inherited cubes this way).
+    bone_inflate = float(b.get("inflate", 0.0))
     for c in b.get("cubes", []):
         uv = c.get("uv")
         if not isinstance(uv, list) or len(uv) != 2:
@@ -119,7 +122,7 @@ def parse_bone(b, cube_rot=False):
                 "origin": origin,
                 "size": size,
                 "uv": [float(v) for v in uv],
-                "inflate": float(c.get("inflate", 0.0)),
+                "inflate": float(c.get("inflate", bone_inflate)),
                 "rot": rot,
                 "mirror": bool(c.get("mirror", bone_mirror)),
             }

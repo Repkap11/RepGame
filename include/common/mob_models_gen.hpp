@@ -34,8 +34,8 @@ typedef struct {
     int tex_h;
 } MobModelDef;
 
-enum MobModel { MOB_MODEL_PIG, MOB_MODEL_PLAYER, MOB_MODEL_COW, MOB_MODEL_CHICKEN, MOB_MODEL_SHEEP, MOB_MODEL_SHEEP_SHEARED, MOB_MODEL_ZOMBIE, MOB_MODEL_SKELETON, MOB_MODEL_CREEPER, MOB_MODEL_BEE, MOB_MODEL_CAT, MOB_MODEL_MINECART, MOB_MODEL_BOAT, MOB_MODEL_ZOMBIFIED_PIGLIN, MOB_MODEL_WITHER_SKELETON, MOB_MODEL_BLAZE, MOB_MODEL_GHAST, MOB_MODEL_ENDERMAN, MOB_MODEL_COUNT };
-enum MobSkin { MOB_SKIN_PIG, MOB_SKIN_PLAYER_STEVE, MOB_SKIN_COW, MOB_SKIN_CHICKEN, MOB_SKIN_SHEEP, MOB_SKIN_SHEEP_SHEARED_SHEEP, MOB_SKIN_ZOMBIE, MOB_SKIN_SKELETON, MOB_SKIN_CREEPER, MOB_SKIN_BEE, MOB_SKIN_CAT_TABBY, MOB_SKIN_CAT_TUXEDO, MOB_SKIN_CAT_RED, MOB_SKIN_CAT_SIAMESECAT, MOB_SKIN_MINECART, MOB_SKIN_BOAT_BOAT_OAK, MOB_SKIN_BOAT_BOAT_SPRUCE, MOB_SKIN_BOAT_BOAT_BIRCH, MOB_SKIN_BOAT_BOAT_JUNGLE, MOB_SKIN_BOAT_BOAT_ACACIA, MOB_SKIN_BOAT_BOAT_DARKOAK, MOB_SKIN_BOAT_MANGROVE_BOAT, MOB_SKIN_BOAT_CHERRY_BOAT, MOB_SKIN_BOAT_PALE_OAK_BOAT, MOB_SKIN_BOAT_POPLAR_BOAT, MOB_SKIN_ZOMBIFIED_PIGLIN_ZOMBIE_PIGLIN, MOB_SKIN_WITHER_SKELETON, MOB_SKIN_BLAZE, MOB_SKIN_GHAST, MOB_SKIN_GHAST_GHAST_SHOOTING, MOB_SKIN_ENDERMAN, MOB_SKIN_COUNT };
+enum MobModel { MOB_MODEL_PIG, MOB_MODEL_PLAYER, MOB_MODEL_ARMOR1, MOB_MODEL_ARMOR2, MOB_MODEL_COW, MOB_MODEL_CHICKEN, MOB_MODEL_SHEEP, MOB_MODEL_SHEEP_SHEARED, MOB_MODEL_ZOMBIE, MOB_MODEL_SKELETON, MOB_MODEL_CREEPER, MOB_MODEL_BEE, MOB_MODEL_CAT, MOB_MODEL_MINECART, MOB_MODEL_BOAT, MOB_MODEL_ZOMBIFIED_PIGLIN, MOB_MODEL_WITHER_SKELETON, MOB_MODEL_BLAZE, MOB_MODEL_GHAST, MOB_MODEL_ENDERMAN, MOB_MODEL_COUNT };
+enum MobSkin { MOB_SKIN_PIG, MOB_SKIN_PLAYER_STEVE, MOB_SKIN_ARMOR1_GOLD_1, MOB_SKIN_ARMOR1_IRON_1, MOB_SKIN_ARMOR1_DIAMOND_1, MOB_SKIN_ARMOR2_GOLD_2, MOB_SKIN_ARMOR2_IRON_2, MOB_SKIN_ARMOR2_DIAMOND_2, MOB_SKIN_COW, MOB_SKIN_CHICKEN, MOB_SKIN_SHEEP, MOB_SKIN_SHEEP_SHEARED_SHEEP, MOB_SKIN_ZOMBIE, MOB_SKIN_SKELETON, MOB_SKIN_CREEPER, MOB_SKIN_BEE, MOB_SKIN_CAT_TABBY, MOB_SKIN_CAT_TUXEDO, MOB_SKIN_CAT_RED, MOB_SKIN_CAT_SIAMESECAT, MOB_SKIN_MINECART, MOB_SKIN_BOAT_BOAT_OAK, MOB_SKIN_BOAT_BOAT_SPRUCE, MOB_SKIN_BOAT_BOAT_BIRCH, MOB_SKIN_BOAT_BOAT_JUNGLE, MOB_SKIN_BOAT_BOAT_ACACIA, MOB_SKIN_BOAT_BOAT_DARKOAK, MOB_SKIN_BOAT_MANGROVE_BOAT, MOB_SKIN_BOAT_CHERRY_BOAT, MOB_SKIN_BOAT_PALE_OAK_BOAT, MOB_SKIN_BOAT_POPLAR_BOAT, MOB_SKIN_ZOMBIFIED_PIGLIN_ZOMBIE_PIGLIN, MOB_SKIN_WITHER_SKELETON, MOB_SKIN_BLAZE, MOB_SKIN_GHAST, MOB_SKIN_GHAST_GHAST_SHOOTING, MOB_SKIN_ENDERMAN, MOB_SKIN_COUNT };
 
 static const MobCubeDef mob_cubes_pig[] = {
     { { -5.0f, 7.0f, -5.0f }, { 10.0f, 16.0f, 8.0f }, { 28.0f, 8.0f }, 0.0f, { 0.0f, 0.0f, 0.0f }, 0 },
@@ -83,6 +83,42 @@ static const MobBoneDef mob_bones_player[] = {
     { "leftPants", 7, { 1.9f, 12.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 0, 9, 1 },
     { "rightPants", 6, { -1.9f, 12.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 0, 10, 1 },
     { "jacket", 1, { 0.0f, 24.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 0, 11, 1 },
+};
+
+static const MobCubeDef mob_cubes_armor1[] = {
+    { { -4.0f, 12.0f, -2.0f }, { 8.0f, 12.0f, 4.0f }, { 16.0f, 16.0f }, 1.01f, { 0.0f, 0.0f, 0.0f }, 0 },
+    { { -4.0f, 24.0f, -4.0f }, { 8.0f, 8.0f, 8.0f }, { 0.0f, 0.0f }, 1.0f, { 0.0f, 0.0f, 0.0f }, 0 },
+    { { -4.0f, 24.0f, -4.0f }, { 8.0f, 8.0f, 8.0f }, { 32.0f, 0.0f }, 0.5f, { 0.0f, 0.0f, 0.0f }, 0 },
+    { { -8.0f, 12.0f, -2.0f }, { 4.0f, 12.0f, 4.0f }, { 40.0f, 16.0f }, 1.0f, { 0.0f, 0.0f, 0.0f }, 0 },
+    { { 4.0f, 12.0f, -2.0f }, { 4.0f, 12.0f, 4.0f }, { 40.0f, 16.0f }, 1.0f, { 0.0f, 0.0f, 0.0f }, 1 },
+    { { -3.9f, 0.0f, -2.0f }, { 4.0f, 12.0f, 4.0f }, { 0.0f, 16.0f }, 1.0f, { 0.0f, 0.0f, 0.0f }, 0 },
+    { { -0.1f, 0.0f, -2.0f }, { 4.0f, 12.0f, 4.0f }, { 0.0f, 16.0f }, 1.0f, { 0.0f, 0.0f, 0.0f }, 1 },
+};
+static const MobBoneDef mob_bones_armor1[] = {
+    { "body", -1, { 0.0f, 24.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 0, 0, 1 },
+    { "head", 0, { 0.0f, 24.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 0, 1, 1 },
+    { "hat", 1, { 0.0f, 24.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 0, 2, 1 },
+    { "rightArm", 0, { -5.0f, 22.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 0, 3, 1 },
+    { "leftArm", 0, { 5.0f, 22.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 1, 4, 1 },
+    { "rightLeg", 0, { -1.9f, 12.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 0, 5, 1 },
+    { "leftLeg", 0, { 1.9f, 12.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 1, 6, 1 },
+};
+
+static const MobCubeDef mob_cubes_armor2[] = {
+    { { -4.0f, 12.0f, -2.0f }, { 8.0f, 12.0f, 4.0f }, { 16.0f, 16.0f }, 0.5f, { 0.0f, 0.0f, 0.0f }, 0 },
+    { { -4.0f, 24.0f, -4.0f }, { 8.0f, 8.0f, 8.0f }, { 0.0f, 0.0f }, 0.5f, { 0.0f, 0.0f, 0.0f }, 0 },
+    { { -8.0f, 12.0f, -2.0f }, { 4.0f, 12.0f, 4.0f }, { 40.0f, 16.0f }, 0.5f, { 0.0f, 0.0f, 0.0f }, 0 },
+    { { 4.0f, 12.0f, -2.0f }, { 4.0f, 12.0f, 4.0f }, { 40.0f, 16.0f }, 0.5f, { 0.0f, 0.0f, 0.0f }, 1 },
+    { { -3.9f, 0.0f, -2.0f }, { 4.0f, 12.0f, 4.0f }, { 0.0f, 16.0f }, 0.49f, { 0.0f, 0.0f, 0.0f }, 0 },
+    { { -0.1f, 0.0f, -2.0f }, { 4.0f, 12.0f, 4.0f }, { 0.0f, 16.0f }, 0.49f, { 0.0f, 0.0f, 0.0f }, 1 },
+};
+static const MobBoneDef mob_bones_armor2[] = {
+    { "body", -1, { 0.0f, 24.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 0, 0, 1 },
+    { "head", 0, { 0.0f, 24.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 0, 1, 1 },
+    { "rightArm", 0, { -5.0f, 22.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 0, 2, 1 },
+    { "leftArm", 0, { 5.0f, 22.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 1, 3, 1 },
+    { "rightLeg", 0, { -1.9f, 12.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 0, 4, 1 },
+    { "leftLeg", 0, { 1.9f, 12.0f, 0.0f }, { 0.0f, 0.0f, 0.0f }, 1, 5, 1 },
 };
 
 static const MobCubeDef mob_cubes_cow[] = {
@@ -302,9 +338,9 @@ static const MobCubeDef mob_cubes_zombified_piglin[] = {
     { { -4.0f, 12.0f, -2.0f }, { 8.0f, 12.0f, 4.0f }, { 16.0f, 16.0f }, 0.0f, { 0.0f, 0.0f, 0.0f }, 0 },
     { { -4.0f, 12.0f, -2.0f }, { 8.0f, 12.0f, 4.0f }, { 16.0f, 32.0f }, 0.25f, { 0.0f, 0.0f, 0.0f }, 0 },
     { { -5.0f, 24.0f, -4.0f }, { 10.0f, 8.0f, 8.0f }, { 0.0f, 0.0f }, -0.02f, { 0.0f, 0.0f, 0.0f }, 0 },
-    { { -2.0f, 24.0f, -5.0f }, { 4.0f, 4.0f, 1.0f }, { 31.0f, 1.0f }, 0.0f, { 0.0f, 0.0f, 0.0f }, 0 },
-    { { 2.0f, 24.0f, -5.0f }, { 1.0f, 2.0f, 1.0f }, { 2.0f, 4.0f }, 0.0f, { 0.0f, 0.0f, 0.0f }, 0 },
-    { { -3.0f, 24.0f, -5.0f }, { 1.0f, 2.0f, 1.0f }, { 2.0f, 0.0f }, 0.0f, { 0.0f, 0.0f, 0.0f }, 0 },
+    { { -2.0f, 24.0f, -5.0f }, { 4.0f, 4.0f, 1.0f }, { 31.0f, 1.0f }, -0.02f, { 0.0f, 0.0f, 0.0f }, 0 },
+    { { 2.0f, 24.0f, -5.0f }, { 1.0f, 2.0f, 1.0f }, { 2.0f, 4.0f }, -0.02f, { 0.0f, 0.0f, 0.0f }, 0 },
+    { { -3.0f, 24.0f, -5.0f }, { 1.0f, 2.0f, 1.0f }, { 2.0f, 0.0f }, -0.02f, { 0.0f, 0.0f, 0.0f }, 0 },
     { { 4.0f, 25.0f, -2.0f }, { 1.0f, 5.0f, 4.0f }, { 51.0f, 6.0f }, 0.0f, { 0.0f, 0.0f, 0.0f }, 0 },
     { { -5.0f, 25.0f, -2.0f }, { 1.0f, 5.0f, 4.0f }, { 39.0f, 6.0f }, 0.0f, { 0.0f, 0.0f, 0.0f }, 0 },
     { { -8.0f, 12.0f, -2.0f }, { 4.0f, 12.0f, 4.0f }, { 40.0f, 16.0f }, 0.0f, { 0.0f, 0.0f, 0.0f }, 0 },
@@ -423,6 +459,8 @@ static const MobBoneDef mob_bones_enderman[] = {
 static const MobModelDef mob_models[ MOB_MODEL_COUNT ] = {
     { mob_bones_pig, mob_cubes_pig, 6, 7, 64, 32 },
     { mob_bones_player, mob_cubes_player, 13, 12, 64, 64 },
+    { mob_bones_armor1, mob_cubes_armor1, 7, 7, 64, 32 },
+    { mob_bones_armor2, mob_cubes_armor2, 6, 6, 64, 32 },
     { mob_bones_cow, mob_cubes_cow, 6, 9, 64, 32 },
     { mob_bones_chicken, mob_cubes_chicken, 8, 8, 64, 32 },
     { mob_bones_sheep, mob_cubes_sheep, 6, 11, 64, 64 },

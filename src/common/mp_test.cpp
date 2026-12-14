@@ -10,6 +10,7 @@
 #include <map>
 
 #include "common/RepGame.hpp"
+#include "common/armor.hpp"
 #include "common/chunk.hpp"
 #include "common/item.hpp"
 #include "common/vehicles.hpp"
@@ -135,6 +136,14 @@ void mp_test::dump_state( RepGameState &state, const char *tag ) {
     }
     jput( "]" );
 
+    // Equipped armor per slot (head, chest, legs, feet) — "" when empty.
+    jput( ",\"armor\":[" );
+    for ( int i = 0; i < ARMOR_SLOT_COUNT; i++ ) {
+        const char *n = state.armor[ i ].quantity > 0 ? item_name( state.armor[ i ].item_id ) : nullptr;
+        jput( "%s\"%s\"", i == 0 ? "" : ",", n != nullptr ? n : "" );
+    }
+    jput( "]" );
+
     // Inventory totals (hotbar + survival) keyed by item name.
     std::map<ItemID, int> inv;
     InventorySlot bar[ HOTBAR_WIDTH * HOTBAR_HEIGHT ];
@@ -195,6 +204,16 @@ void mp_test::dump_state( RepGameState &state, const char *tag ) {
               m.sneak, m.despawnable, m.targeting, m.sheared, m.net_flags,
               static_cast<int>( m.held_item ), m.seated );
         jnet_id( state.world.avatar_riding_vehicle_of_uid( m.uid ) );
+        // Remote avatars: the streamed armor pieces (item names per slot,
+        // "" = empty) — what update_render draws on the avatar.
+        if ( m.uid != 0 ) {
+            jput( ",\"armor\":[" );
+            for ( int i = 0; i < ARMOR_SLOT_COUNT; i++ ) {
+                const char *n = item_id_valid( m.armor_items[ i ] ) ? item_name( m.armor_items[ i ] ) : nullptr;
+                jput( "%s\"%s\"", i == 0 ? "" : ",", n != nullptr ? n : "" );
+            }
+            jput( "]" );
+        }
         jput( "}" );
         first = false;
     }
@@ -604,6 +623,14 @@ static void run_cmd( RepGameState &state, char *line ) {
         if ( !dbgcmd::give( state, argv[ 1 ], argc == 3 ? atoi( argv[ 2 ] ) : 1, &err ) ) {
             cmd_error( state, line );
         }
+        return;
+    }
+    if ( strcmp( cmd, "armor" ) == 0 && argc == 3 ) {
+        if ( !dbgcmd::armor( state, argv[ 1 ], argv[ 2 ], &err ) ) {
+            cmd_error( state, line );
+        }
+        mp_test::event( &state, "armor_result", "\"head\":%u,\"chest\":%u,\"legs\":%u,\"feet\":%u",
+                        state.armor[ 0 ].item_id, state.armor[ 1 ].item_id, state.armor[ 2 ].item_id, state.armor[ 3 ].item_id );
         return;
     }
     if ( strcmp( cmd, "damage" ) == 0 && argc == 2 ) {

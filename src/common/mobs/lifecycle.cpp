@@ -55,6 +55,11 @@ void MobManager::init( const VertexBufferLayout &vbl_object_vertex, const Vertex
     const ParticleVertex *sprite_vb = item_sprite_mesh_vertices( &sv );
     const unsigned int *sprite_ib = item_sprite_mesh_indices( &si );
     this->render_held_sprite.init( vbl_object_vertex, vbl_item_instance, sprite_vb, sv, sprite_ib, si );
+    // The paperdoll's chains — same layouts, separate instance pools so the
+    // world draw never picks them up.
+    this->render_chain_preview.init( vbl_object_vertex, vbl_mob_instance, vd_data_player_object, VB_DATA_SIZE_PARTICLE, ib_data_solid, IB_SOLID_SIZE );
+    this->render_chain_preview_held_cube.init( vbl_object_vertex, vbl_block_object_instance, vd_data_player_object, VB_DATA_SIZE_PARTICLE, ib_data_solid, IB_SOLID_SIZE );
+    this->render_chain_preview_held_sprite.init( vbl_object_vertex, vbl_item_instance, sprite_vb, sv, sprite_ib, si );
     this->render_inited = true;
 
     // REPGAME_MOB_TEST="pig,x,y,z,yaw;..." — exact spawns for deterministic
@@ -225,6 +230,10 @@ bool MobManager::spawn_any( MobType type, const glm::dvec3 &pos, float yaw, int 
     // Type-fixed held item (the skeleton's bow); remote players get theirs
     // per-avatar from NetPlayerPayload instead.
     mob.held_item = def.held_item;
+    for ( int slot = 0; slot < ARMOR_SLOT_COUNT; slot++ ) {
+        mob.armor_items[ slot ] = LAST_BLOCK_ID;
+        mob.armor_drawn[ slot ] = LAST_BLOCK_ID;
+    }
     if ( this->render_inited ) {
         // One render entity per cube; a shearable type allocates for the
         // larger of its two models so a wool-swap never reallocates.
@@ -400,6 +409,15 @@ void MobManager::set_remote_held_item( const uint32_t uid, const ItemID item ) {
     for ( Mob &mob : this->mobs ) {
         if ( mob.uid == uid ) {
             mob.held_item = item;
+            return;
+        }
+    }
+}
+
+void MobManager::set_remote_armor( const uint32_t uid, const ItemID armor[ ARMOR_SLOT_COUNT ] ) {
+    for ( Mob &mob : this->mobs ) {
+        if ( mob.uid == uid ) {
+            memcpy( mob.armor_items, armor, sizeof( mob.armor_items ) );
             return;
         }
     }

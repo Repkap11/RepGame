@@ -1,5 +1,6 @@
 // Player movement/interaction tests — split out of rep_tests.cpp.
 #include "test_util.hpp"
+#include "common/armor.hpp"
 #include "common/block_update_events/BlockNextToChangeEvent.hpp"
 #include "common/constants_sim.hpp"
 #include "common/constants_physics.hpp"
@@ -884,6 +885,46 @@ int test_vitals( ) {
     gs.vitals.hurt_cooldown = 0;
     check_bool( "creative is invulnerable", !RepGame::player_damage( gs, 5.0f ) && gs.vitals.health == 12.0f );
     gs.game_mode = GameMode_Survival;
+
+    // Armor: equipped points absorb 4% each off a normal hit; bypassed
+    // sources (fall, drowning) ignore it.
+    gs.armor[ ARMOR_CHEST ] = { DIAMOND_CHESTPLATE, 1 }; // 8 points
+    gs.vitals.hurt_cooldown = 0;
+    gs.vitals.health = 20.0f;
+    check_bool( "armored hit lands reduced", RepGame::player_damage( gs, 10.0f ) );
+    check_near( "armor absorbs 4%/point", gs.vitals.health, 20.0 - 10.0 * 0.68 );
+    gs.vitals.hurt_cooldown = 0;
+    gs.vitals.health = 20.0f;
+    check_bool( "bypassed hit ignores armor", RepGame::player_damage( gs, 10.0f, true ) );
+    check_near( "bypass lands full damage", gs.vitals.health, 10.0 );
+    gs.armor[ ARMOR_HEAD ] = { DIAMOND_HELMET, 1 };
+    gs.armor[ ARMOR_LEGS ] = { DIAMOND_LEGGINGS, 1 };
+    gs.armor[ ARMOR_FEET ] = { DIAMOND_BOOTS, 1 };
+    gs.vitals.hurt_cooldown = 0;
+    check_bool( "full diamond absorbs 80%", RepGame::player_damage( gs, 10.0f ) );
+    check_near( "full diamond absorbs 80% (health)", gs.vitals.health, 8.0 );
+    for ( InventorySlot &s : gs.armor ) {
+        s = { LAST_BLOCK_ID, 0 };
+    }
+    gs.vitals.hurt_cooldown = 0;
+    check_bool( "unarmored hit lands", RepGame::player_damage( gs, 4.0f ) );
+    check_near( "unarmored hit lands full", gs.vitals.health, 4.0 );
+    gs.vitals.hurt_cooldown = 0;
+    gs.vitals.health = 12.0f;
+
+    // Equip: a held armor piece swaps into its slot — the replaced piece
+    // lands in the held hotbar slot; non-armor refuses.
+    gs.hotbar.setSlotContents( 0, { STONE, 4 } );
+    check_bool( "equip refuses non-armor", !repgame_equip_armor( gs ) && gs.armor[ ARMOR_HEAD ].quantity == 0 );
+    gs.hotbar.setSlotContents( 0, { IRON_HELMET, 1 } );
+    check_bool( "equip moves held piece to the slot",
+                repgame_equip_armor( gs ) && gs.armor[ ARMOR_HEAD ].item_id == IRON_HELMET && gs.armor[ ARMOR_HEAD ].quantity == 1 &&
+                    gs.hotbar.getSelectedItem( ) == LAST_BLOCK_ID );
+    gs.hotbar.setSlotContents( 0, { GOLD_HELMET, 1 } );
+    check_bool( "equip swaps the old piece back to the hand",
+                repgame_equip_armor( gs ) && gs.armor[ ARMOR_HEAD ].item_id == GOLD_HELMET && gs.hotbar.getSelectedItem( ) == IRON_HELMET );
+    gs.armor[ ARMOR_HEAD ] = { LAST_BLOCK_ID, 0 };
+    gs.hotbar.setSlotContents( 0, { APPLE, 4 } );
 
     // Heal clamps at max.
     gs.vitals.health = 19.0f;

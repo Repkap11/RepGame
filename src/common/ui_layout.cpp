@@ -168,11 +168,11 @@ static void declare_sign( const UiLayoutInput &in, const FontRenderer &font, con
 
 UiSurvPin ui_layout_surv_pin( const UiLayoutInput &in ) {
     UiSurvPin p;
-    // Sum of the strip's FIXED children: hud_pad + gap_label + vitals +
-    // gap_vitals stride fractions, then label/hotbar/absolute terms, the
-    // slab bevel (the shadow under the slab) and the selection overhang
-    // (the extra room in gap_vitals).
-    p.strip_h = ( 0.3f + 0.08f + 1.0f / 3.0f + 0.08f ) * in.cell_stride + in.hotbar_slab_h + in.label_h + in.hotbar_bevel + in.sel_overhang;
+    // Sum of the strip's FIXED children: hud_pad + gap_label + armor_bar +
+    // vitals + gap_vitals stride fractions, then label/hotbar/absolute
+    // terms, the slab bevel (the shadow under the slab) and the selection
+    // overhang (the extra room in gap_vitals).
+    p.strip_h = ( 0.3f + 0.08f + 2.0f / 3.0f + 0.08f ) * in.cell_stride + in.hotbar_slab_h + in.label_h + in.hotbar_bevel + in.sel_overhang;
     const float strip_top = -in.screen_h * 0.5f + p.strip_h; // centered coords
     // The item label floats overhang + 0.08*stride + label_h over the
     // hotbar slab in creative — keep the panel's bottom floor above its
@@ -336,6 +336,28 @@ void UiLayout::compute( const UiLayoutInput &in ) {
                                         .layout = { .sizing = { CLAY_SIZING_FIXED( s2 ), CLAY_SIZING_FIXED( in.craft_out_slab ) } } } ) { }
                                 CLAY( { .id = CLAY_IDI( "crafting_out", dim ),
                                         .layout = { .sizing = { CLAY_SIZING_FIXED( in.craft_out_slab ), CLAY_SIZING_FIXED( in.craft_out_slab ) } } } ) { }
+                                // The survival screen's armor column +
+                                // paperdoll hang off the 2x2 row's left
+                                // edge (only that screen shows them).
+                                // Bottom-aligned: the 4-cell column is
+                                // taller than the grid, so it reaches up
+                                // like MC's window while both stay clear
+                                // of the slab (a top align would dip in).
+                                if ( dim == 2 && in.armor_slab_w > 0.0f ) {
+                                    CLAY( { .id = CLAY_ID( "armor_group" ),
+                                            .layout = { .sizing = { CLAY_SIZING_FIT( ), CLAY_SIZING_FIT( ) },
+                                                        .childGap = static_cast<uint16_t>( lroundf( 0.15f * s2 ) ),
+                                                        .childAlignment = { .y = CLAY_ALIGN_Y_BOTTOM },
+                                                        .layoutDirection = CLAY_LEFT_TO_RIGHT },
+                                            .floating = { .offset = { -0.6f * s2, 0 },
+                                                          .attachPoints = { .element = CLAY_ATTACH_POINT_RIGHT_BOTTOM, .parent = CLAY_ATTACH_POINT_LEFT_BOTTOM },
+                                                          .attachTo = CLAY_ATTACH_TO_PARENT } } ) {
+                                        CLAY( { .id = CLAY_ID( "armor_items" ),
+                                                .layout = { .sizing = { CLAY_SIZING_FIXED( in.armor_slab_w ), CLAY_SIZING_FIXED( in.armor_slab_h ) } } } ) { }
+                                        CLAY( { .id = CLAY_ID( "armor_doll" ),
+                                                .layout = { .sizing = { CLAY_SIZING_FIXED( in.armor_doll_w ), CLAY_SIZING_FIXED( in.armor_doll_h ) } } } ) { }
+                                    }
+                                }
                             }
                         }
                         // Furnace: input | mid gap | output on the top
@@ -382,6 +404,9 @@ void UiLayout::compute( const UiLayoutInput &in ) {
             // Same pad as gap_vitals so the label sits as far off the
             // hearts as the hearts sit off the hotbar.
             CLAY( { .id = CLAY_ID( "gap_label" ), .layout = { .sizing = { CLAY_SIZING_FIXED( 0 ), CLAY_SIZING_FIXED( 0.08f * s ) } } } ) { }
+            // Armor-icon row directly above the hearts, same footprint —
+            // always reserved (drawn only in survival with armor on).
+            CLAY( { .id = CLAY_ID( "armor_bar" ), .layout = { .sizing = { CLAY_SIZING_FIXED( in.hotbar_slab_w ), CLAY_SIZING_FIXED( s / 3.0f ) } } } ) { }
             // Hearts row, same width as the hotbar slab so icon anchoring
             // matches the slab's left/right edges. Row height is the icon
             // size (draw_vitals uses it directly).
@@ -569,6 +594,7 @@ void UiLayout::compute( const UiLayoutInput &in ) {
     };
     this->rects_.hotbar = rect_of( CLAY_ID( "hotbar" ) );
     this->rects_.vitals = rect_of( CLAY_ID( "vitals" ) );
+    this->rects_.armor_bar = rect_of( CLAY_ID( "armor_bar" ) );
     this->rects_.item_label = rect_of( CLAY_ID( "item_label" ) );
     this->rects_.item_label_low = rect_of( CLAY_ID( "item_label_low" ) );
     this->rects_.hud_strip = rect_of( CLAY_ID( "hud_strip" ) );
@@ -585,6 +611,8 @@ void UiLayout::compute( const UiLayoutInput &in ) {
     this->rects_.crafting_grid3 = rect_of( CLAY_IDI( "crafting_grid", 3 ) );
     this->rects_.crafting_out3 = rect_of( CLAY_IDI( "crafting_out", 3 ) );
     this->rects_.crafting_gap3 = rect_of( CLAY_IDI( "crafting_gap", 3 ) );
+    this->rects_.armor_items = rect_of( CLAY_ID( "armor_items" ) );
+    this->rects_.armor_doll = rect_of( CLAY_ID( "armor_doll" ) );
     this->rects_.furnace_input = rect_of( CLAY_ID( "furnace_input" ) );
     this->rects_.furnace_mid = rect_of( CLAY_ID( "furnace_mid" ) );
     this->rects_.furnace_output = rect_of( CLAY_ID( "furnace_output" ) );
@@ -617,7 +645,10 @@ void UiLayout::compute( const UiLayoutInput &in ) {
     this->rects_.surv_backdrop = inflate( this->rects_.survival_items );
     this->rects_.chest_backdrop = inflate( this->rects_.chest_items );
     this->rects_.chest_backdrop2 = inflate( uni( this->rects_.chest_items2, this->rects_.chest_items ) );
-    this->rects_.crafting_backdrop2 = inflate( uni( this->rects_.crafting_grid2, this->rects_.crafting_out2 ) );
+    // The survival screen's frame covers the armor column and paperdoll
+    // too — they hang left of the 2x2 crafting row inside the same window.
+    this->rects_.crafting_backdrop2 = inflate( uni( uni( this->rects_.crafting_grid2, this->rects_.crafting_out2 ),
+                                                    uni( this->rects_.armor_items, this->rects_.armor_doll ) ) );
     this->rects_.crafting_backdrop3 = inflate( uni( this->rects_.crafting_grid3, this->rects_.crafting_out3 ) );
     this->rects_.furnace_backdrop = inflate( uni( uni( this->rects_.furnace_input, this->rects_.furnace_output ), this->rects_.furnace_fuel ) );
     // The creative window frames just the palette slab — the search bar is
@@ -708,6 +739,8 @@ void UiLayout::validate( const UiLayoutInput &in, const float strip_h ) {
     screen( UI_OVERFLOW_CHEST, "chest", r.chest_backdrop );
     screen( UI_OVERFLOW_CHEST, "chest2", r.chest_backdrop2 );
     screen( UI_OVERFLOW_CRAFTING2, "crafting2", r.crafting_backdrop2 );
+    screen( UI_OVERFLOW_ARMOR, "armor_items", r.armor_items );
+    screen( UI_OVERFLOW_ARMOR, "armor_doll", r.armor_doll );
     screen( UI_OVERFLOW_CRAFTING3, "crafting3", r.crafting_backdrop3 );
     screen( UI_OVERFLOW_FURNACE, "furnace", r.furnace_backdrop );
     screen( UI_OVERFLOW_PAUSE, "pause_panel", r.pause_panel );
@@ -765,6 +798,14 @@ void UiLayout::validate( const UiLayoutInput &in, const float strip_h ) {
         overlap( 1ull << 9, "furnace_input/fuel", r.furnace_input, r.furnace_fuel );
         overlap( 1ull << 10, "furnace_output/fuel", r.furnace_output, r.furnace_fuel );
         overlap( 1ull << 11, "furnace_input/output", r.furnace_input, r.furnace_output );
+        // Armor column + paperdoll hang left of the 2x2 crafting row,
+        // clear of each other, the grid and the survival slab.
+        if ( in.armor_slab_w > 0.0f ) {
+            overlap( 1ull << 55, "armor_items/armor_doll", r.armor_items, r.armor_doll );
+            overlap( 1ull << 56, "armor_doll/crafting_grid2", r.armor_doll, r.crafting_grid2 );
+            overlap( 1ull << 57, "armor_items/survival_items", r.armor_items, r.survival_items );
+            overlap( 1ull << 58, "armor_doll/survival_items", r.armor_doll, r.survival_items );
+        }
     }
     // Search bar floats above the panel's items slab, never inside it.
     overlap( 1ull << 12, "search_box/creative_items", r.search_box, r.creative_items );
@@ -824,6 +865,12 @@ UiLayoutInput ui_layout_input( const RepGameState &state ) {
     in.craft_grid3_slab = slab_w( state.ui.crafting.grid3 );
     in.craft_out_slab = slab_w( state.ui.crafting.output );
     in.furnace_slab = slab_w( state.ui.furnace.input );
+    const InventoryRenderer &armor = state.ui.armor.inventory_renderer;
+    in.armor_slab_w = slab_w( armor );
+    in.armor_slab_h = static_cast<float>( armor.getItemsTop( ) - armor.getItemsBottom( ) );
+    // The paperdoll preview: ~2 cells wide, the armor column's height.
+    in.armor_doll_w = 1.8f * in.surv_stride;
+    in.armor_doll_h = in.armor_slab_h;
     const InventoryRenderer &creative = state.ui.creative.inventory_renderer;
     in.creative_slab_w = static_cast<float>( creative.getItemsRight( ) - creative.getItemsLeft( ) );
     in.creative_slab_h = static_cast<float>( creative.getItemsTop( ) - creative.getItemsBottom( ) );

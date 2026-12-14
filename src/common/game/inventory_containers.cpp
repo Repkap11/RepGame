@@ -704,3 +704,121 @@ void RepGame::close_furnace( RepGameState &state ) {
     }
 }
 
+
+// ---- Armor cells (the 1x4 column on the 2x2 survival screen) ----
+// state.armor[i] is the equipped piece in ArmorSlot order; the renderer's
+// slot 0 is the bottom cell, so the column runs feet-up.
+
+static int armor_renderer_slot( int armor_slot ) {
+    return ARMOR_SLOT_COUNT - 1 - armor_slot;
+}
+
+// Repaints the one armor cell after a mutation.
+static void armor_sync_slot( RepGameState &state, int armor_slot ) {
+    const InventorySlot &slot = state.armor[ armor_slot ];
+    state.ui.armor.inventory_renderer.changeSlotItem( armor_renderer_slot( armor_slot ), slot );
+    state.ui.armor.drawn[ armor_renderer_slot( armor_slot ) ] = slot;
+}
+
+// Repaints armor cells whose equipped piece changed since the last push —
+// equip paths outside the click handlers (right-click use, dbgcmd,
+// player.dat load) mutate state.armor directly.
+void repgame_armor_sync_icons( RepGameState &state ) {
+    for ( int i = 0; i < ARMOR_SLOT_COUNT; i++ ) {
+        const InventorySlot &slot = state.armor[ ARMOR_SLOT_COUNT - 1 - i ];
+        if ( slot.item_id != state.ui.armor.drawn[ i ].item_id || slot.quantity != state.ui.armor.drawn[ i ].quantity ) {
+            state.ui.armor.inventory_renderer.changeSlotItem( i, slot );
+            state.ui.armor.drawn[ i ] = slot;
+        }
+    }
+}
+
+// The armor cell under the cursor, in ArmorSlot order, or -1. The column
+// only exists on the 2x2 screen (no crafting table open).
+int armor_slot_at_point( RepGameState &state, int x, int y ) {
+    if ( repgame_crafting_dim( state ) != 2 ) {
+        return -1;
+    }
+    const int i = state.ui.armor.inventory_renderer.whichSlotClicked( x, y );
+    return i >= 0 ? armor_renderer_slot( i ) : -1;
+}
+
+// Click on an armor cell: an empty cursor picks the equipped piece up; a
+// held piece belonging to this slot swaps with the equipped one (the
+// displaced piece rides the cursor). Held items for other slots — and
+// non-armor — don't move, matching MC.
+void armor_slot_pickup_or_swap( RepGameState &state, int slot ) {
+    InventorySlot &equipped = state.armor[ slot ];
+    if ( state.ui.holding_slot ) {
+        if ( item_armor_slot( state.ui.held_slot.item_id ) != slot ) {
+            return;
+        }
+        const InventorySlot replaced = equipped;
+        equipped.item_id = state.ui.held_slot.item_id;
+        equipped.quantity = 1;
+        if ( replaced.item_id == LAST_BLOCK_ID || replaced.quantity <= 0 ) {
+            state.ui.held_slot.item_id = LAST_BLOCK_ID;
+            state.ui.held_slot.quantity = 0;
+            state.ui.holding_slot = false;
+        } else {
+            state.ui.held_slot = replaced;
+        }
+    } else {
+        if ( equipped.item_id == LAST_BLOCK_ID || equipped.quantity <= 0 ) {
+            return;
+        }
+        state.ui.held_slot = equipped;
+        equipped.item_id = LAST_BLOCK_ID;
+        equipped.quantity = 0;
+        state.ui.holding_slot = true;
+    }
+    armor_sync_slot( state, slot );
+}
+
+// Shift-click on an armor cell moves the piece back into the player
+// inventory (survival grid first, then the hotbar).
+void armor_slot_to_player( RepGameState &state, int slot ) {
+    InventorySlot &equipped = state.armor[ slot ];
+    if ( equipped.item_id == LAST_BLOCK_ID || equipped.quantity <= 0 ) {
+        return;
+    }
+    int leftover = state.survival_inventory.addItem( equipped.item_id, equipped.quantity );
+    if ( leftover > 0 ) {
+        const int hotbar_space = state.hotbar.spaceFor( equipped.item_id );
+        const int to_hotbar = leftover < hotbar_space ? leftover : hotbar_space;
+        if ( to_hotbar > 0 ) {
+            state.hotbar.addItemWithQuantity( equipped.item_id, to_hotbar, false );
+            leftover -= to_hotbar;
+        }
+    }
+    if ( leftover <= 0 ) {
+        equipped.item_id = LAST_BLOCK_ID;
+        equipped.quantity = 0;
+    } else {
+        equipped.quantity = leftover;
+    }
+    armor_sync_slot( state, slot );
+}
+
+// Shift-click on an armor piece in the player inventory equips it into
+// its slot when empty. Returns true whenever the item is armor — the
+// click is consumed even when the slot is occupied (the piece stays put,
+// matching MC). The caller repaints `from`'s own slot afterwards.
+bool armor_item_equip( RepGameState &state, InventorySlot &from ) {
+    const int slot = item_armor_slot( from.item_id );
+    if ( slot < 0 || from.quantity <= 0 ) {
+        return false;
+    }
+    InventorySlot &equipped = state.armor[ slot ];
+    if ( equipped.item_id != LAST_BLOCK_ID && equipped.quantity > 0 ) {
+        return true;
+    }
+    equipped.item_id = from.item_id;
+    equipped.quantity = 1;
+    if ( --from.quantity <= 0 ) {
+        from.item_id = LAST_BLOCK_ID;
+        from.quantity = 0;
+    }
+    armor_sync_slot( state, slot );
+    return true;
+}

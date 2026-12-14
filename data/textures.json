@@ -32,6 +32,15 @@
   "anvil_top_damaged_2": {
     "source": "textures/blocks/anvil_top_damaged_2"
   },
+  "armor_empty": {
+    "keep": true
+  },
+  "armor_full": {
+    "keep": true
+  },
+  "armor_half": {
+    "keep": true
+  },
   "azalea_leaves": {
     "random_rotate": true,
     "source": "textures/blocks/azalea_leaves"
@@ -1258,6 +1267,22 @@
   },
   "emerald_ore": {
     "source": "textures/blocks/emerald_ore"
+  },
+  "empty_armor_slot_boots": {
+    "keep": true,
+    "source": "textures/items/empty_armor_slot_boots"
+  },
+  "empty_armor_slot_chestplate": {
+    "keep": true,
+    "source": "textures/items/empty_armor_slot_chestplate"
+  },
+  "empty_armor_slot_helmet": {
+    "keep": true,
+    "source": "textures/items/empty_armor_slot_helmet"
+  },
+  "empty_armor_slot_leggings": {
+    "keep": true,
+    "source": "textures/items/empty_armor_slot_leggings"
   },
   "enchanting_table_bottom": {
     "source": "textures/blocks/enchanting_table_bottom"

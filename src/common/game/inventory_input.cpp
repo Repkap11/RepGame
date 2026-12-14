@@ -55,6 +55,7 @@ static bool off_inventory_panels( RepGameState &state ) {
     }
     if ( repgame_crafting_grid_visible( state ) &&
          ( repgame_crafting_grid( state ).containsItemsPoint( x, y ) || state.ui.crafting.output.containsItemsPoint( x, y ) ||
+           ( repgame_crafting_dim( state ) == 2 && state.ui.armor.inventory_renderer.containsItemsPoint( x, y ) ) ||
            ui_rects.surv_backdrop.contains( cx, cy ) ||
            ( repgame_crafting_dim( state ) == 3 ? ui_rects.crafting_backdrop3 : ui_rects.crafting_backdrop2 ).contains( cx, cy ) ) ) {
         return false;
@@ -362,12 +363,23 @@ void RepGame::process_inventory_events( ) {
         const int furnace_slot = globalGameState.ui.furnace.open
                                      ? furnace_slot_clicked( globalGameState, globalGameState.input.mouse.absPosition.x, globalGameState.input.mouse.absPosition.y )
                                      : -1;
+        // The armor column only exists on the 2x2 (non-table) survival
+        // screen; armor_slot_at_point also gates on the dim.
+        const int armor_slot = craft_ui ? armor_slot_at_point( globalGameState, globalGameState.input.mouse.absPosition.x, globalGameState.input.mouse.absPosition.y ) : -1;
         if ( ( globalGameState.input.mouse.buttons.left && globalGameState.input.mouse.buttons.left_pressed_in_ui && globalGameState.input.mouse.buttons.left_click_handled == false ) || screen_tap ) {
             globalGameState.input.mouse.buttons.left_click_handled = true;
             if ( !screen_tap && globalGameState.ui.holding_slot && off_inventory_panels( globalGameState ) ) {
                 // Left-click outside every panel while holding a stack throws
                 // the whole stack as an item entity.
                 throw_held_cursor_stack( globalGameState, true );
+            } else if ( armor_slot >= 0 ) {
+                // Armor cell: shift-click unequips into the inventory;
+                // otherwise cursor-swap (a held piece must fit the slot).
+                if ( globalGameState.input.shift_held ) {
+                    armor_slot_to_player( globalGameState, armor_slot );
+                } else {
+                    armor_slot_pickup_or_swap( globalGameState, armor_slot );
+                }
             } else if ( craft_slot >= 0 ) {
                 // Grid slot: shift-click moves the stack to the player;
                 // otherwise pick up / merge / swap.
@@ -468,7 +480,14 @@ void RepGame::process_inventory_events( ) {
                         if ( to_crafting ) {
                             survival_slot_to_crafting( globalGameState, slot, false );
                         } else {
-                            globalGameState.survival_inventory.moveToHotbar( slot, globalGameState.hotbar, false );
+                            // Shift-click on an armor piece equips it; other
+                            // stacks move to the hotbar as usual.
+                            InventorySlot &from = globalGameState.survival_inventory.getSlotsMut( )[ slot ];
+                            if ( armor_item_equip( globalGameState, from ) ) {
+                                globalGameState.survival_inventory.inventory_renderer.changeSlotItem( slot, from );
+                            } else {
+                                globalGameState.survival_inventory.moveToHotbar( slot, globalGameState.hotbar, false );
+                            }
                         }
                         ItemID selectedBlock = globalGameState.hotbar.getSelectedItem( );
                         globalGameState.ui.overlay.set_holding_item( selectedBlock );
@@ -478,7 +497,12 @@ void RepGame::process_inventory_events( ) {
                             if ( to_crafting ) {
                                 hotbar_slot_to_crafting( globalGameState, hotbar_slot, false );
                             } else {
-                                globalGameState.hotbar.moveToSurvivalInventory( hotbar_slot, globalGameState.survival_inventory );
+                                InventorySlot from = globalGameState.hotbar.getSlotContents( hotbar_slot );
+                                if ( armor_item_equip( globalGameState, from ) ) {
+                                    globalGameState.hotbar.setSlotContents( hotbar_slot, from );
+                                } else {
+                                    globalGameState.hotbar.moveToSurvivalInventory( hotbar_slot, globalGameState.survival_inventory );
+                                }
                             }
                             ItemID selectedBlock = globalGameState.hotbar.getSelectedItem( );
                             globalGameState.ui.overlay.set_holding_item( selectedBlock );
@@ -547,6 +571,10 @@ void RepGame::process_inventory_events( ) {
                 } else {
                     crafting_take_result( globalGameState );
                 }
+            } else if ( armor_slot >= 0 ) {
+                // Right-click on an armor cell: same pickup/swap — a
+                // piece's stack is always 1, so there's no half-click.
+                armor_slot_pickup_or_swap( globalGameState, armor_slot );
             } else if ( globalGameState.ui.chest.open ) {
                 const int chest_slot = chest_slot_at_point( globalGameState, globalGameState.input.mouse.absPosition.x, globalGameState.input.mouse.absPosition.y );
                 if ( chest_slot >= 0 && chest_slot < DOUBLE_CHEST_SLOTS ) {

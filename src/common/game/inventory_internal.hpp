@@ -43,6 +43,13 @@ void hotbar_slot_to_crafting( RepGameState &state, int slot_index, bool half );
 void crafting_drag_apply( RepGameState &state );
 void crafting_drag_start( RepGameState &state, int craft_slot, bool right );
 
+// Armor-cell interaction helpers (inventory_containers.cpp): the 1x4
+// column on the 2x2 survival screen, bound to RepGameState::armor.
+int armor_slot_at_point( RepGameState &state, int x, int y );
+void armor_slot_pickup_or_swap( RepGameState &state, int armor_slot );
+void armor_slot_to_player( RepGameState &state, int armor_slot );
+bool armor_item_equip( RepGameState &state, InventorySlot &from );
+
 // Item throwing (inventory_items.cpp), shared by crafting-grid cleanup and
 // inventory input.
 void throw_item( RepGameState &state, const ItemID item, const int count );

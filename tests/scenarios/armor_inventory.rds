@@ -1,0 +1,28 @@
+# Armor UI: equip a mixed-material set through the debug command, open the
+# survival inventory, and capture the armor column (silhouettes + pieces),
+# the paperdoll preview wearing it, and the HUD armor bar over the hearts.
+wait_idle 20 6000
+mode survival
+armor head iron_helmet
+armor chest diamond_chestplate
+armor legs gold_leggings
+armor feet iron_boots
+inventory 1
+wait 20
+# Park the cursor over the doll's eyes so the head pose is near-rest.
+mouse 313 162
+wait 5
+screenshot armor_inventory
+inventory 0
+wait 10
+screenshot armor_hud
+# Far from the world origin the render origin rebase is large — the doll's
+# screen-space MVP must ignore it or the paperdoll draws off-screen.
+goto 5000 80 -3000
+wait_idle 20 6000
+inventory 1
+wait 20
+mouse 313 162
+wait 5
+screenshot armor_inventory_far
+echo armor_inventory done

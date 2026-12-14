@@ -302,6 +302,37 @@ skipped under `capture` and while menu/inventory/sign screens are up.
 matching and the output slot are documented with the item/recipe data in
 `docs/items-crafting.md`.
 
+## Armor
+
+The survival screen carries the equipment column: `ui.armor`
+(`ArmorUi`), a 1×4 `InventoryRenderer` bound to `state.armor` —
+renderer slot 0 is the bottom (boots) cell, so panel index i maps to
+`armor[ARMOR_SLOT_COUNT-1-i]`. The layout pass places it left of the 2×2
+grid, bottom-aligned to the grid's bottom row, and the paperdoll rect
+(`armor_doll`) sits between the column and the grid; both live inside
+the survival window's backdrop. Click rules
+(`armor_slot_pickup_or_swap`/`armor_item_equip`/`armor_slot_to_player`
+in `inventory_containers.cpp`): a click picks the equipped piece up or
+swaps a held piece in when it belongs to that slot (held items for other
+slots — and non-armor — don't move, matching MC); shift-click on an
+armor cell unequips into the player inventory, and shift-click on an
+armor piece in the survival grid or hotbar equips it into an empty
+matching slot (occupied → the click does nothing). Empty cells draw the
+`empty_armor_slot_*` atlas silhouettes via
+`UIOverlay::draw_armor_placeholders`, and
+`repgame_armor_sync_icons` repaints cells whose gear changed outside
+the click handlers (right-click use, `dbgcmd::armor`, `player.dat`
+load) from the `ArmorUi::drawn` snapshot each tick.
+
+The paperdoll is `MobManager`'s preview path: a private `MOB_PLAYER`
+(never in `mobs`) whose part instances live in the `render_chain_preview*`
+chains, rebuilt per frame by `update_preview` (head follows the cursor,
+sneak mirrors the player's stance, gear/held come from the live
+inventory; the doll MVP's body yaw drags the head's 50° lead cap like
+`tick_avatar_anim` does for world mobs) and drawn by `draw_preview`
+under a doll MVP the UI pass builds from the rect — `compose_parts` shares the world pass's
+cube/held/armor math (see `docs/mobs.md`).
+
 ## HUD & menus
 
 - `UIOverlay` draws the crosshair, the in-hand block (shaded by
@@ -334,6 +365,9 @@ matching and the output slot are documented with the item/recipe data in
   `TEX_HEART_HALF` filled by `vitals.health` (half-hearts), plus a
   `TEX_BUBBLE` breath row while `air_ticks` is below max underwater —
   through the same ui_overlay shader atlas path as the crosshair.
+  `UIOverlay::draw_armor_bar` draws the matching armor strip over the
+  hearts — `TEX_ARMOR_EMPTY`/`_FULL`/`_HALF` icons per two points of
+  `armor_total_points` — only while a piece is worn.
   The layout pass keeps the survival inventory slab's bottom edge above
   the HUD strip (label reservation + vitals + hotbar), and the
   chest/crafting/furnace screens follow since they float off the

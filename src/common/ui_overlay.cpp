@@ -1,6 +1,7 @@
 #include <math.h>
 
 #include "common/RepGame.hpp"
+#include "common/armor.hpp"
 #include "common/ui_overlay.hpp"
 #include "common/ui_layout.hpp"
 #include "common/ui_overlay_buffers.hpp"
@@ -315,6 +316,54 @@ void UIOverlay::draw_vitals( float health, float max_health, int air_ticks, int 
         }
     }
 
+    this->render_chain_vitals.draw( renderer, this->shader );
+    showErrors( );
+}
+
+void UIOverlay::draw_armor_placeholders( InventoryRenderer &panel, const InventorySlot *slots, const Renderer &renderer, const Texture &blocksTexture, const glm::mat4 &mvp_ui ) {
+    this->shader.set_uniform_mat4f( "u_MVP", mvp_ui );
+    this->shader.set_uniform1i_texture( "u_Texture", blocksTexture );
+    this->render_chain_vitals.clear( );
+    // Renderer slot 0 is the bottom cell — boots up through the helmet.
+    static const float slot_icons[ ARMOR_SLOT_COUNT ] = { TEX_EMPTY_ARMOR_SLOT_BOOTS, TEX_EMPTY_ARMOR_SLOT_LEGGINGS,
+                                                        TEX_EMPTY_ARMOR_SLOT_CHESTPLATE, TEX_EMPTY_ARMOR_SLOT_HELMET };
+    int block_size, cell_size;
+    panel.getBlockMetrics( block_size, cell_size );
+    for ( int i = 0; i < ARMOR_SLOT_COUNT; i++ ) {
+        if ( slots[ i ].item_id != LAST_BLOCK_ID && slots[ i ].quantity > 0 ) {
+            continue;
+        }
+        float slot_x, slot_y;
+        if ( !panel.getSlotPosition( i, slot_x, slot_y ) ) {
+            continue;
+        }
+        // getSlotPosition anchors the icon's bottom-right corner; the
+        // silhouette fills the same icon box, below any item icon.
+        auto pair = this->render_chain_vitals.create_instance( );
+        vitals_icon( pair.second, slot_x - block_size, slot_y, ORDER_Z_INV_SLOT_BG + 0.05f, block_size, slot_icons[ i ] );
+    }
+    this->render_chain_vitals.draw( renderer, this->shader );
+    showErrors( );
+}
+
+void UIOverlay::draw_armor_bar( int points, const UiRect &row, const Renderer &renderer, const Texture &blocksTexture, const glm::mat4 &mvp_ui ) {
+    this->shader.set_uniform_mat4f( "u_MVP", mvp_ui );
+    this->shader.set_uniform1i_texture( "u_Texture", blocksTexture );
+    this->render_chain_vitals.clear( );
+
+    const float icon = row.height;
+    const float dx = icon * 1.1f;
+    const float base_y = row.bottom;
+    const float left = row.left;
+    for ( int i = 0; i < 10; i++ ) {
+        auto pair = this->render_chain_vitals.create_instance( );
+        vitals_icon( pair.second, left + i * dx, base_y, ORDER_Z_VITALS_BG, icon, TEX_ARMOR_EMPTY );
+        const int p = points - i * 2;
+        if ( p > 0 ) {
+            auto fill = this->render_chain_vitals.create_instance( );
+            vitals_icon( fill.second, left + i * dx, base_y, ORDER_Z_VITALS, icon, p > 1 ? TEX_ARMOR_FULL : TEX_ARMOR_HALF );
+        }
+    }
     this->render_chain_vitals.draw( renderer, this->shader );
     showErrors( );
 }

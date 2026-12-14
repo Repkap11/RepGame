@@ -35,6 +35,12 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
     in.craft_grid3_slab = 3.1f * stride;
     in.craft_out_slab = 1.1f * stride;
     in.furnace_slab = 1.1f * stride;
+    // Survival screen: 1x4 armor column at the survival stride plus the
+    // ~2-cell paperdoll viewport matching its height.
+    in.armor_slab_w = 1.1f * stride;
+    in.armor_slab_h = 4.1f * stride;
+    in.armor_doll_w = 1.8f * stride;
+    in.armor_doll_h = in.armor_slab_h;
     in.creative_slab_w = fminf( w * 0.7f, 720.0f );
     in.creative_panel_w = w * 0.75f;
     const float basis = fmaxf( h, w * ( 9.0f / 16.0f ) );
@@ -85,8 +91,16 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
     near_to( what, r.vitals.height, s / 3.0f );
     snprintf( what, sizeof( what ), "%s: vitals spans the slab", name );
     near_to( what, r.vitals.left, r.hotbar.left );
-    snprintf( what, sizeof( what ), "%s: label baseline over vitals + gap", name );
-    near_to( what, r.item_label.bottom, r.vitals.top( ) + 0.08f * s );
+    // The armor bar is an always-reserved icon row directly above the
+    // hearts; the item label floats over it with the same gap.
+    snprintf( what, sizeof( what ), "%s: armor bar over vitals", name );
+    near_to( what, r.armor_bar.bottom, r.vitals.top( ) );
+    snprintf( what, sizeof( what ), "%s: armor bar icon height = 1/3 stride", name );
+    near_to( what, r.armor_bar.height, s / 3.0f );
+    snprintf( what, sizeof( what ), "%s: armor bar spans the slab", name );
+    near_to( what, r.armor_bar.left, r.hotbar.left );
+    snprintf( what, sizeof( what ), "%s: label baseline over armor bar + gap", name );
+    near_to( what, r.item_label.bottom, r.armor_bar.top( ) + 0.08f * s );
     snprintf( what, sizeof( what ), "%s: creative label hugs the hotbar", name );
     near_to( what, r.item_label_low.bottom, r.hotbar.top( ) + in.sel_overhang + 0.08f * s );
     snprintf( what, sizeof( what ), "%s: strip top clears the label + pad", name );
@@ -214,6 +228,22 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
         snprintf( what, sizeof( what ), "%s: crafting %dx%d output centers on grid", name, dim, dim );
         near_to( what, out.center_y( ), g.center_y( ) );
     }
+    // The armor column + paperdoll hang off the 2x2 row's left edge,
+    // bottom-aligned (the 4-cell column rises above the grid like MC).
+    snprintf( what, sizeof( what ), "%s: armor column bottom-aligned to grid", name );
+    near_to( what, r.armor_items.bottom, r.crafting_grid2.bottom );
+    snprintf( what, sizeof( what ), "%s: armor column rises above grid", name );
+    is_true( what, r.armor_items.top( ) > r.crafting_grid2.top( ) + eps );
+    snprintf( what, sizeof( what ), "%s: armor column clears the slab", name );
+    is_true( what, r.armor_items.bottom > surv_top + eps );
+    snprintf( what, sizeof( what ), "%s: paperdoll between column and grid", name );
+    near_to( what, r.armor_doll.left, r.armor_items.right( ) + lroundf( 0.15f * s2 ) );
+    snprintf( what, sizeof( what ), "%s: paperdoll left of the 2x2 grid", name );
+    near_to( what, r.armor_doll.right( ), r.crafting_grid2.left - 0.6f * s2 );
+    snprintf( what, sizeof( what ), "%s: paperdoll bottom-aligned to grid", name );
+    near_to( what, r.armor_doll.bottom, r.crafting_grid2.bottom );
+    snprintf( what, sizeof( what ), "%s: paperdoll matches column height", name );
+    near_to( what, r.armor_doll.height, r.armor_items.height );
     // Furnace: input | mid | output row with fuel centered below, the
     // fuel cell's bottom at stack_gap like the other screens.
     snprintf( what, sizeof( what ), "%s: furnace fuel centered below", name );
@@ -391,7 +421,8 @@ int test_ui_layout( ) {
     // A 480x320 window fits the HUD + survival but not the tall screens
     // (every container backdrop tops out above the viewport).
     failures += check_strip( layout, "tiny", 480.0f, 320.0f, 360.0f, 40.0f,
-                           UI_OVERFLOW_CHEST | UI_OVERFLOW_CRAFTING2 | UI_OVERFLOW_CRAFTING3 | UI_OVERFLOW_FURNACE );
+                           UI_OVERFLOW_CHEST | UI_OVERFLOW_CRAFTING2 | UI_OVERFLOW_CRAFTING3 | UI_OVERFLOW_FURNACE |
+                               UI_OVERFLOW_ARMOR );
     // 240x160 fits nothing — the creative screen's label floor pushes it
     // out of frame too; the chat scrollback tops out of the viewport as
     // well. Clay repositions rather than centers at degenerate sizes, so
@@ -400,7 +431,7 @@ int test_ui_layout( ) {
     failures += check_strip( layout, "extreme", 240.0f, 160.0f, 360.0f, 40.0f,
                            UI_OVERFLOW_HUD | UI_OVERFLOW_SURVIVAL | UI_OVERFLOW_CREATIVE | UI_OVERFLOW_CHEST |
                                UI_OVERFLOW_CRAFTING2 | UI_OVERFLOW_CRAFTING3 | UI_OVERFLOW_FURNACE | UI_OVERFLOW_PAUSE |
-                               UI_OVERFLOW_CHAT,
+                               UI_OVERFLOW_CHAT | UI_OVERFLOW_ARMOR,
                            false );
 
     // Death screen: the menu collapses to Respawn + Exit.

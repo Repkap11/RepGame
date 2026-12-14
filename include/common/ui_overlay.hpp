@@ -78,8 +78,8 @@ class UIOverlay {
     // grid + output) + the survival inventory they sit over. Three bevel
     // quads per draw_panel_backdrop call (the call clears the chain first).
     RenderChain<UIOverlayVertex, UIOverlayInstance> render_chain_panel_backdrop;
-    // Flat icon instances for the hearts/air-bubble row above the hotbar —
-    // cleared and rebuilt each draw_vitals call.
+    // Flat atlas-icon instances (hearts/bubbles, armor slot silhouettes,
+    // the HUD armor bar) — cleared and rebuilt per draw call.
     RenderChain<UIOverlayVertex, UIOverlayInstance> render_chain_vitals;
     ItemID heldItemID = LAST_BLOCK_ID;
     int screen_width;
@@ -119,6 +119,14 @@ class UIOverlay {
     // layout pass's vitals rect — hotbar-slab width, icon-height tall —
     // so the row tracks the strip it belongs to.
     void draw_vitals( float health, float max_health, int air_ticks, int max_air_ticks, const UiRect &row, const Renderer &renderer, const Texture &blocksTexture, const glm::mat4 &mvp_ui );
+    // Faded silhouette icons inside the armor column's empty cells (the
+    // MC paperdoll look). `slots` is the panel's own slot order — index 0
+    // is the bottom (boots) cell.
+    void draw_armor_placeholders( InventoryRenderer &panel, const InventorySlot *slots, const Renderer &renderer, const Texture &blocksTexture, const glm::mat4 &mvp_ui );
+    // Armor icons above the hearts — one icon per two protection points,
+    // full/half/empty like the hearts. `row` is the layout pass's
+    // armor_bar rect; points is armor_total_points.
+    void draw_armor_bar( int points, const UiRect &row, const Renderer &renderer, const Texture &blocksTexture, const glm::mat4 &mvp_ui );
     // Exposes the shared ui_overlay shader so the pause menu (drawn from
     // RepGame::draw_ui_pass) uses the same program.
     Shader &get_shader( ) {

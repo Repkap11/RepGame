@@ -229,6 +229,9 @@ void net_serialize_player( PacketWriter &w, const NetPlayerPayload &p ) {
     w.write_f32( p.health );
     w.write_u32( p.held_item );
     w.write_u64( p.riding_vehicle );
+    for ( int i = 0; i < 4; i++ ) {
+        w.write_u32( p.armor[ i ] );
+    }
 }
 
 bool net_deserialize_player( PacketReader &r, NetPlayerPayload &p ) {
@@ -247,6 +250,10 @@ bool net_deserialize_player( PacketReader &r, NetPlayerPayload &p ) {
     r.read_u32( p.held_item );
     p.riding_vehicle = 0; // not riding: peer predates riding_vehicle
     r.read_u64( p.riding_vehicle );
+    for ( int i = 0; i < 4; i++ ) {
+        p.armor[ i ] = LAST_BLOCK_ID; // bare: peer predates armor
+        r.read_u32( p.armor[ i ] );
+    }
     return true;
 }
 
@@ -1010,6 +1017,9 @@ void NetCodec<NetPlayerPayload>::fill( NetPlayerPayload &p ) {
     p.health = 17.5f;
     p.held_item = STICK;
     p.riding_vehicle = 0x123456789ULL;
+    for ( int i = 0; i < 4; i++ ) {
+        p.armor[ i ] = static_cast<uint32_t>( IRON_HELMET + i );
+    }
 }
 void NetCodec<NetBlockUpdatePayload>::fill( NetBlockUpdatePayload &p ) {
     p.x = 100;

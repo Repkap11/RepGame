@@ -43,6 +43,12 @@ typedef struct {
     // Block this item plants on farmland ("plants" in data/items);
     // LAST_BLOCK_ID when the item plants nothing.
     BlockID plant_block;
+    // Armor fields derived from the item name (see tools/blocks_import.py):
+    // equipment slot stored as ArmorSlot+1 (0 = not armor), material tier
+    // (ArmorMaterial) and protection points per piece.
+    unsigned char armor_slot;
+    unsigned char armor_material;
+    unsigned char armor_points;
 } ItemGenDef;
 
 // The generated table lives in item.cpp (item_definitions_gen.inc) so

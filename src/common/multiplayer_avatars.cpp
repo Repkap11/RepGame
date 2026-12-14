@@ -25,7 +25,7 @@ void MultiplayerAvatars::add( const unsigned int player_id ) {
     this->health_map[ player_id ] = -1.0f;
 }
 
-void MultiplayerAvatars::update_position( const int player_id, const float x, const float y, const float z, const glm::mat4 &rotation, const float eye_height, const uint8_t flags, const float health, const ItemID held_item, const glm::dvec3 &listener_pos, const uint64_t riding_vehicle ) {
+void MultiplayerAvatars::update_position( const int player_id, const float x, const float y, const float z, const glm::mat4 &rotation, const float eye_height, const uint8_t flags, const float health, const ItemID held_item, const glm::dvec3 &listener_pos, const uint64_t riding_vehicle, const ItemID armor[ 4 ] ) {
     this->flags_map[ player_id ] = flags;
     this->eye_pos_map[ player_id ] = glm::dvec3( x, y, z );
     this->eye_height_map[ player_id ] = eye_height;
@@ -58,6 +58,9 @@ void MultiplayerAvatars::update_position( const int player_id, const float x, co
     this->mobs->set_remote_pose( uid, glm::dvec3( x, y, z ), yaw, pitch, eye_height );
     this->mobs->set_remote_crowd_collides( uid, ( flags & NET_PLAYER_FLAG_NO_CLIP ) == 0 && health != 0.0f );
     this->mobs->set_remote_held_item( uid, held_item );
+    if ( armor != nullptr ) {
+        this->mobs->set_remote_armor( uid, armor );
+    }
 }
 
 bool MultiplayerAvatars::position_of( const int player_id, glm::dvec3 &feet ) const {

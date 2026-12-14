@@ -92,6 +92,12 @@ struct UiLayoutInput {
     float craft_grid3_slab = 0;
     float craft_out_slab = 0;
     float furnace_slab = 0;
+    // The survival screen's armor column (1x4 slab at the survival stride)
+    // and the paperdoll preview viewport beside it.
+    float armor_slab_w = 0;
+    float armor_slab_h = 0;
+    float armor_doll_w = 0;
+    float armor_doll_h = 0;
     // Creative palette: items slab, the (undrawn) panel bounds the search
     // bar anchors to, and the cell stride that sizes the search bar.
     float creative_slab_w = 0;
@@ -137,6 +143,9 @@ struct UiLayoutRects {
     // Hearts/bubbles strip; always reserved so panel pins survive a
     // game-mode toggle without a resize, drawn only in survival.
     UiRect vitals;
+    // Armor-icon row directly above vitals; always reserved like vitals,
+    // drawn only in survival while any armor piece is equipped.
+    UiRect armor_bar;
     // Reservation slot for the selected-item name — its bottom edge is
     // the text baseline in survival.
     UiRect item_label;
@@ -168,9 +177,14 @@ struct UiLayoutRects {
     UiRect chest_items;
     UiRect chest_items2;
     // Crafting: the 2x2 and 3x3 variants side by side — grid, the
-    // one-stride arrow gap, the output cell.
+    // one-stride arrow gap, the output cell. The 2x2 (survival screen)
+    // row carries the armor column + paperdoll preview on its left.
     UiRect crafting_grid2, crafting_out2, crafting_gap2;
     UiRect crafting_grid3, crafting_out3, crafting_gap3;
+    // Survival screen armor column (1x4, head on top) and the paperdoll
+    // preview viewport between it and the 2x2 crafting grid.
+    UiRect armor_items;
+    UiRect armor_doll;
     // Furnace: input + output on the top row (furnace_mid is the text
     // gap between them), fuel centered below.
     UiRect furnace_input, furnace_mid, furnace_output, furnace_fuel;
@@ -258,6 +272,7 @@ enum UiOverflow : unsigned {
     UI_OVERFLOW_SIGN = 1u << 8,
     UI_OVERFLOW_CHAT = 1u << 9,
     UI_OVERFLOW_TOUCH = 1u << 10,
+    UI_OVERFLOW_ARMOR = 1u << 11,
 };
 
 // 16:9-normalized height basis shared by UI sizing: the UI stays a

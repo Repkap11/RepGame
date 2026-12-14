@@ -124,8 +124,12 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
     if ( !globalGameState.spawn_pending ) {
         const Vehicles::Vehicle *ridden =
             globalGameState.camera.riding_vehicle != 0 ? globalGameState.world.vehicles.find( globalGameState.camera.riding_vehicle ) : nullptr;
+        ItemID armor_ids[ ARMOR_SLOT_COUNT ];
+        for ( int i = 0; i < ARMOR_SLOT_COUNT; i++ ) {
+            armor_ids[ i ] = static_cast<ItemID>( globalGameState.armor[ i ].item_id );
+        }
         globalGameState.multiplayer.update_players_position( glm::vec3( render_pos ), render_rotation, send_eye_height, send_flags, globalGameState.vitals.health,
-                                                           globalGameState.hotbar.getSelectedItem( ), ridden != nullptr ? ridden->net.id : 0 );
+                                                           globalGameState.hotbar.getSelectedItem( ), ridden != nullptr ? ridden->net.id : 0, armor_ids );
     }
 
 #if defined( REPGAME_WASM )
@@ -662,6 +666,11 @@ void RepGame::draw_ui_pass( const glm::dvec3 &render_pos, float daylight, bool d
         // row rect comes from the layout pass.
         if ( globalGameState.game_mode == GameMode_Survival && !globalGameState.vitals.dead ) {
             globalGameState.ui.overlay.draw_vitals( globalGameState.vitals.health, PLAYER_MAX_HEALTH, globalGameState.vitals.air_ticks, PLAYER_AIR_MAX_TICKS, globalGameState.ui.layout.rects( ).vitals, globalGameState.world.renderer, globalGameState.blocksTexture, globalGameState.screen.ortho_center );
+            // MC only shows the armor strip while a piece is worn.
+            const int armor_points = armor_total_points( globalGameState.armor );
+            if ( armor_points > 0 ) {
+                globalGameState.ui.overlay.draw_armor_bar( armor_points, ui_rects.armor_bar, globalGameState.world.renderer, globalGameState.blocksTexture, globalGameState.screen.ortho_center );
+            }
         }
         if ( repgame_crafting_grid_visible( globalGameState ) ) {
             const int dim = repgame_crafting_dim( globalGameState );
@@ -675,6 +684,76 @@ void RepGame::draw_ui_pass( const glm::dvec3 &render_pos, float daylight, bool d
             const float arrow_y = gap.center_y( ) - arrow_size / 2.0f;
             const float white[ 4 ] = { 1.0f, 1.0f, 1.0f, 1.0f };
             globalGameState.ui.font.text_append( "->", arrow_x, arrow_y, arrow_size, white );
+            if ( dim == 2 ) {
+                // The armor column rides the 2x2 screen: cells + equipped
+                // pieces (no count text — a piece's stack is always 1),
+                // then faded silhouettes in the empty cells.
+                InventorySlot armor_rev[ ARMOR_SLOT_COUNT ];
+                for ( int i = 0; i < ARMOR_SLOT_COUNT; i++ ) {
+                    armor_rev[ i ] = globalGameState.armor[ ARMOR_SLOT_COUNT - 1 - i ];
+                }
+                globalGameState.ui.armor.inventory_renderer.draw( globalGameState.world.renderer, globalGameState.blocksTexture, globalGameState.ui.overlay.get_shader( ) );
+                globalGameState.ui.overlay.draw_armor_placeholders( globalGameState.ui.armor.inventory_renderer, armor_rev, globalGameState.world.renderer, globalGameState.blocksTexture, globalGameState.screen.ortho_center );
+
+                // The paperdoll: the local player's avatar standing in the
+                // armor_doll rect — a slight 3/4 turn, head tracking the
+                // cursor like MC's inventory screen.
+                const UiRect &doll = ui_rects.armor_doll;
+                const float mx = static_cast<float>( globalGameState.input.mouse.absPosition.x ) - globalGameState.screen.width / 2.0f;
+                const float my = -( static_cast<float>( globalGameState.input.mouse.absPosition.y ) - globalGameState.screen.height / 2.0f );
+                const float doll_scale = doll.height / 2.4f;
+                glm::mat4 doll_m( 1.0f );
+                // +0.2u on x: the model's mass sits -Z of the origin (head
+                // centre z=-2px), so the 3/4 turn drags the figure left of
+                // the rect — push it back to centred.
+                doll_m = glm::translate( doll_m, glm::vec3( doll.center_x( ) + doll_scale * 0.2f, doll.bottom + doll.height * 0.08f, 0.25f ) );
+                // Z is negated: ortho_center maps +z to the near side, and
+                // the model's face is -Z — without it the doll draws
+                // inside-out (the back of the head wins the depth test).
+                doll_m = glm::scale( doll_m, glm::vec3( doll_scale, doll_scale, -0.1f ) );
+                doll_m = glm::rotate( doll_m, glm::radians( 30.0f ), glm::vec3( 0.0f, 1.0f, 0.0f ) );
+                // Neutral look = cursor over the eyes, not the rect centre:
+                // project the model-space eye point through the rest pose,
+                // nudged a touch right onto the rendered between-eyes
+                // midpoint (the head yaws ~30° toward the camera in the
+                // straight pose, dragging the face off the projection).
+                glm::vec3 eye = glm::vec3( doll_m * glm::vec4( 0.0f, 1.7f, -0.25f, 1.0f ) );
+                eye.x += doll_scale * 0.16f;
+                // look/pitch aim the face AT the cursor: atan(offset /
+                // distance), with half the doll height as the virtual
+                // viewing distance — so the angle tracks cursor distance,
+                // not a fixed gain. look is clamped so the eyes stay
+                // visible; the body trails the face at 80% so the head
+                // leads by ~10° at the extremes — and both are straight-on
+                // when the cursor is over the face.
+                const float view_d = doll.height * 0.5f;
+                const float look = glm::clamp( glm::degrees( glm::atan( ( mx - eye.x ) / view_d ) ), -50.0f, 50.0f );
+                const float body_az = look * 0.8f;
+                const float head_yaw = look - body_az;
+                const float head_pitch = glm::clamp( glm::degrees( glm::atan( ( my - eye.y ) / view_d ) ), -30.0f, 30.0f );
+                ItemID armor_ids[ ARMOR_SLOT_COUNT ];
+                for ( int i = 0; i < ARMOR_SLOT_COUNT; i++ ) {
+                    armor_ids[ i ] = globalGameState.armor[ i ].item_id;
+                }
+                globalGameState.world.mobs.update_preview( armor_ids, globalGameState.hotbar.getSelectedItem( ), head_yaw, head_pitch, globalGameState.camera.sneaking != 0 ? 1.0f : 0.0f );
+                doll_m = glm::rotate( doll_m, glm::radians( -( body_az + 30.0f ) ), glm::vec3( 0.0f, 1.0f, 0.0f ) );
+                const glm::mat4 doll_mvp = globalGameState.screen.ortho_center * doll_m;
+                // The doll's MVP is screen-space: pin u_Origin at 0 or the
+                // world pass's camera rebase shoves the doll off the frustum,
+                // and u_ReflectionHeight at 0 or the reflection pass's clip
+                // plane can discard it.
+                globalGameState.world.mob_shader.set_uniform_mat4f( "u_MVP", doll_mvp );
+                globalGameState.world.mob_shader.set_uniform3f( "u_Origin", 0.0f, 0.0f, 0.0f );
+                globalGameState.world.mob_shader.set_uniform1f( "u_ReflectionHeight", 0.0f );
+                globalGameState.world.mob_shader.set_uniform1i_texture( "u_Texture", globalGameState.world.mobsTexture );
+                globalGameState.world.block_object_shader.set_uniform_mat4f( "u_MVP", doll_mvp );
+                globalGameState.world.block_object_shader.set_uniform3f( "u_Origin", 0.0f, 0.0f, 0.0f );
+                globalGameState.world.block_object_shader.set_uniform1f( "u_ReflectionHeight", 0.0f );
+                globalGameState.world.item_sprite_shader.set_uniform_mat4f( "u_MVP", doll_mvp );
+                globalGameState.world.item_sprite_shader.set_uniform3f( "u_Origin", 0.0f, 0.0f, 0.0f );
+                globalGameState.world.item_sprite_shader.set_uniform1f( "u_ReflectionHeight", 0.0f );
+                globalGameState.world.mobs.draw_preview( globalGameState.world.renderer, globalGameState.world.mob_shader, globalGameState.world.block_object_shader, globalGameState.world.item_sprite_shader );
+            }
         }
         if ( globalGameState.ui.furnace.open ) {
             const FurnaceContents *contents = globalGameState.world.get_furnace_contents( globalGameState.ui.furnace.pos );

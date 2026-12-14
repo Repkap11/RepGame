@@ -151,7 +151,8 @@ void RepGame::initializeGameState( const char *world_name ) {
     globalGameState.ui.chest.inventory_renderer.options.fixed_cell_stride = 0.0f;
 
     for ( InventoryRenderer *r : { &globalGameState.ui.chest.inventory_renderer2, &globalGameState.ui.crafting.grid2, &globalGameState.ui.crafting.grid3, &globalGameState.ui.crafting.output,
-                                   &globalGameState.ui.furnace.input, &globalGameState.ui.furnace.fuel, &globalGameState.ui.furnace.output } ) {
+                                   &globalGameState.ui.furnace.input, &globalGameState.ui.furnace.fuel, &globalGameState.ui.furnace.output,
+                                   &globalGameState.ui.armor.inventory_renderer } ) {
         r->options.shows_selection_slot = false;
         r->options.fixed_cell_stride = 0.0f;
     }
@@ -201,6 +202,7 @@ void RepGame::initializeGameState( const char *world_name ) {
         globalGameState.game_mode = saved_data.game_mode;
         globalGameState.peaceful = saved_data.peaceful;
         globalGameState.survival_inventory.applySavedInventory( saved_data.survival_inventory );
+        memcpy( globalGameState.armor, saved_data.armor, sizeof( saved_data.armor ) );
         globalGameState.world_time = saved_data.world_time;
         globalGameState.spawn_point_set = saved_data.has_spawn;
         globalGameState.spawn_point = glm::ivec3( saved_data.spawn_x, saved_data.spawn_y, saved_data.spawn_z );
@@ -346,6 +348,7 @@ RepGameState *RepGame::init( const char *world_name, const bool connect_multi, c
     globalGameState.ui.crafting.grid2.init( vbl_ui_overlay_vertex, vbl_ui_overlay_instance, 2, 2 );
     globalGameState.ui.crafting.grid3.init( vbl_ui_overlay_vertex, vbl_ui_overlay_instance, 3, 3 );
     globalGameState.ui.crafting.output.init( vbl_ui_overlay_vertex, vbl_ui_overlay_instance, 1, 1 );
+    globalGameState.ui.armor.inventory_renderer.init( vbl_ui_overlay_vertex, vbl_ui_overlay_instance, 1, ARMOR_SLOT_COUNT );
     globalGameState.game_mode = GameMode_Creative;
     // Fresh worlds (and block/flat worlds) default to peaceful; a save may
     // overwrite this below.
@@ -403,6 +406,7 @@ void RepGame::save_player_data( ) {
     saved_data.game_mode = globalGameState.game_mode;
     saved_data.peaceful = globalGameState.peaceful;
     globalGameState.survival_inventory.saveInventory( saved_data.survival_inventory );
+    memcpy( saved_data.armor, globalGameState.armor, sizeof( saved_data.armor ) );
     saved_data.world_time = globalGameState.world_time;
     saved_data.render_distance = globalGameState.input.render_distance;
     saved_data.min_ambient = imgui_overlay_get_imgui_debug_vars( ).min_ambient;
@@ -470,6 +474,7 @@ void RepGame::cleanup( ) {
     globalGameState.ui.crafting.grid2.cleanup( );
     globalGameState.ui.crafting.grid3.cleanup( );
     globalGameState.ui.crafting.output.cleanup( );
+    globalGameState.ui.armor.inventory_renderer.cleanup( );
     globalGameState.ui.pause.cleanup( );
     globalGameState.ui.touch.cleanup( );
     imgui_overlay_cleanup( &globalGameState.ui.imgui );

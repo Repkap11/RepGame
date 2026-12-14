@@ -1727,6 +1727,33 @@ def sc_health(run, A, B):
              (A.dump.last_state() or {}).get("dead") == 0, timeout=30)
 
 
+def sc_armor(run, A, B):
+    """Equipped armor: A's pieces ride the player-location payload and B's
+    avatar for A reports the same gear; unequipping propagates back too."""
+    settle(run, A, B)
+    A.cmd("armor head DIAMOND_HELMET")
+    A.cmd("armor chest IRON_CHESTPLATE")
+    A.cmd("armor legs GOLD_LEGGINGS")
+    A.cmd("armor feet DIAMOND_BOOTS")
+    run.wait("A equipped",
+             lambda: (A.dump.last_state() or {}).get("armor") ==
+             ["DIAMOND_HELMET", "IRON_CHESTPLATE", "GOLD_LEGGINGS", "DIAMOND_BOOTS"],
+             timeout=30)
+    # The gear rides NetPlayerPayload::armor — B's avatar for A carries it.
+    run.wait("B sees A's armor", lambda: any(
+        m.get("armor") == ["DIAMOND_HELMET", "IRON_CHESTPLATE", "GOLD_LEGGINGS", "DIAMOND_BOOTS"]
+        for m in avatar_mobs_of(B.dump.last_state())), timeout=60)
+    # Unequipping one slot propagates through the same path.
+    A.cmd("armor feet none")
+    run.wait("A boots off",
+             lambda: (A.dump.last_state() or {}).get("armor") ==
+             ["DIAMOND_HELMET", "IRON_CHESTPLATE", "GOLD_LEGGINGS", ""],
+             timeout=30)
+    run.wait("B sees boots off", lambda: any(
+        m.get("armor") == ["DIAMOND_HELMET", "IRON_CHESTPLATE", "GOLD_LEGGINGS", ""]
+        for m in avatar_mobs_of(B.dump.last_state())), timeout=60)
+
+
 def sc_dimension(run, A, B):
     """Cross-dimension isolation: a player in the nether band vanishes from
     an overworld peer's avatar list, but the streamed position still backs
@@ -2607,6 +2634,7 @@ SCENARIOS = [
     ("boat_ride", sc_boat_ride),
     ("hostile_targets_remote", sc_hostile_targets_remote),
     ("health", sc_health),
+    ("armor", sc_armor),
     ("falling_block", sc_falling_block),
     ("tnt_explosion", sc_tnt_explosion),
     ("tnt_handover", sc_tnt_handover),

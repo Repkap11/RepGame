@@ -35,7 +35,7 @@ class MultiplayerAvatars {
     // held_item is the sender's selected hotbar item (ItemID) — the avatar
     // draws it in its right hand. riding_vehicle is the sender's ridden cart
     // net id (0 = not riding).
-    void update_position( int player_id, float x, float y, float z, const glm::mat4 &rotation, float eye_height, uint8_t flags, float health, ItemID held_item, const glm::dvec3 &listener_pos, uint64_t riding_vehicle = 0 );
+    void update_position( int player_id, float x, float y, float z, const glm::mat4 &rotation, float eye_height, uint8_t flags, float health, ItemID held_item, const glm::dvec3 &listener_pos, uint64_t riding_vehicle = 0, const ItemID armor[ 4 ] = nullptr );
     bool targetable( int player_id ) const;
     // The remote player's feet position (eye_pos_map - its eye height) in
     // `feet` — false when no update for player_id has arrived yet. Used by

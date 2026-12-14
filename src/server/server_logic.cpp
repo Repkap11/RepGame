@@ -113,6 +113,8 @@ void ServerLogic::on_client_connected( Server &server, int client_fd ) {
             p.flags = playerData->flags;
             p.health = playerData->health;
             p.held_item = playerData->held_item;
+            p.riding_vehicle = playerData->riding_vehicle;
+            memcpy( p.armor, playerData->armor, sizeof( p.armor ) );
             PacketWriter w;
             net_serialize_player( w, p );
             server.queue_message( client_fd, NetMsgType::CLIENT_INIT, online_id, w.take_buf( ) );

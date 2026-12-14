@@ -28,6 +28,7 @@
 #include "common/BlockUpdateQueue.hpp"
 #include "common/crafting.hpp"
 #include "common/input.hpp"
+#include "common/armor.hpp"
 #include "common/game/ui_state.hpp"
 #include "common/hotbar.hpp"
 #include "common/survival_inventory.hpp"
@@ -172,6 +173,9 @@ struct RepGameState {
     PortalState portal;
     Hotbar hotbar;
     SurvivalInventory survival_inventory;
+    // Equipped armor pieces, one slot per ArmorSlot (armor.hpp); reduces
+    // incoming damage in player_damage, persisted in player.dat.
+    InventorySlot armor[ ARMOR_SLOT_COUNT ];
     BlockSelection block_selection;
     BlockMining block_mining;
     HeldSwing held_swing;

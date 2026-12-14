@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "common/constants_player.hpp"
+#include "common/armor.hpp"
 #include "common/Particle.hpp"
 #include "common/RenderChain.hpp"
 #include "common/mob_types.hpp"
@@ -56,6 +57,21 @@ struct MobTickInput {
     // Remote players (multiplayer): hostile targeting and despawn distance
     // consider these alongside the local player.
     std::vector<MobRemoteTarget> remote_targets = {};
+};
+
+// One armor cube riding a same-named player bone: set_remote_armor rebuilds
+// this list per equipped piece (ARMOR_PIECES in mobs_render.cpp picks model,
+// bones and skin by ArmorSlot/ArmorMaterial) and update_render composes
+// base * player_bone_world * cube_mat each frame. cube_mat/uv/mirror are
+// baked at rebuild; skin is the MobSkin layer index as float for uv_b.y.
+struct MobArmorPart {
+    entt::entity entity;
+    glm::mat4 cube_mat;
+    glm::vec4 uv_a;
+    float depth;      // uv_b.x — the cube's un-inflated z size
+    float mirror;     // uv_b.z
+    float skin;       // uv_b.y
+    int player_bone;  // bone index in the mob's own model
 };
 
 // A hostile mob's melee hit on the player (damage is informational — there is
@@ -259,6 +275,12 @@ class MobManager {
         ItemID held_drawn = LAST_BLOCK_ID;
         bool held_cube = false;
         std::vector<entt::entity> held_parts;
+        // Equipped armor, one ItemID per ArmorSlot (LAST_BLOCK_ID = empty) —
+        // remote players stream it in NetPlayerPayload. armor_drawn is what
+        // armor_parts was built for; a diff triggers a rebuild.
+        ItemID armor_items[ ARMOR_SLOT_COUNT ];
+        ItemID armor_drawn[ ARMOR_SLOT_COUNT ];
+        std::vector<MobArmorPart> armor_parts;
     };
     // A chunk this manager took ownership of via adopt_chunk: its mobs file
     // was loaded (or the natural-spawn roll ran) and its mobs persist back to
@@ -289,6 +311,14 @@ class MobManager {
     // mob (held_parts) so they die with it.
     RenderChain<ParticleVertex, BlockObjectInstance> render_held_cube;
     RenderChain<ParticleVertex, ItemSpriteInstance> render_held_sprite;
+    // Inventory paperdoll: a private Mob (never in `mobs`, never ticked)
+    // whose parts live in the preview chains, so the world draw can't see
+    // it and draw_preview can draw it screen-space.
+    Mob preview_mob;
+    bool preview_spawned = false;
+    RenderChain<ParticleVertex, MobPartInstance> render_chain_preview;
+    RenderChain<ParticleVertex, BlockObjectInstance> render_chain_preview_held_cube;
+    RenderChain<ParticleVertex, ItemSpriteInstance> render_chain_preview_held_sprite;
     // Multiplayer sync hub; bound while multiplayer_mode (hostname given).
     NetEntities *net = nullptr;
     bool mp_mode = false;
@@ -344,8 +374,21 @@ class MobManager {
     std::vector<Mob>::iterator remove_mob( std::vector<Mob>::iterator it );
     static void stop_say( Mob &mob );
     // Releases the mob's held-item render instances (item changed or mob
-    // going away).
-    void drop_held_parts( Mob &mob );
+    // going away) from the given chains — the world chains for live mobs,
+    // the preview chains for the inventory paperdoll.
+    void drop_held_parts( Mob &mob, RenderChain<ParticleVertex, BlockObjectInstance> &cube, RenderChain<ParticleVertex, ItemSpriteInstance> &sprite );
+    // Releases the mob's armor render instances (gear changed or mob
+    // going away) from `chain`.
+    void drop_armor_parts( Mob &mob, RenderChain<ParticleVertex, MobPartInstance> &chain );
+    // Fills one mob's part-instance transforms — body cubes, held item,
+    // equipped armor — into the given chains (world chains for live
+    // mobs, preview chains for the paperdoll).
+    void compose_parts( Mob &mob, const MobTypeDef &def, int model_i, const glm::mat4 &base, const glm::mat4 *bone_world, const glm::vec2 &light, float fuse_f,
+                        RenderChain<ParticleVertex, MobPartInstance> &chain, RenderChain<ParticleVertex, BlockObjectInstance> &held_cube,
+                        RenderChain<ParticleVertex, ItemSpriteInstance> &held_sprite );
+    // Allocates the paperdoll's private Mob + part entities (lazy, on the
+    // first update_preview).
+    void spawn_preview( );
     bool spawn_any( MobType type, const glm::dvec3 &pos, float yaw, int persistent );
     // True while locally owned non-natural world mobs (uid == 0 &&
     // !net.mirror && natural_id == 0 — not avatars, not mirrors, not
@@ -412,6 +455,10 @@ class MobManager {
     // The remote player's selected hotbar item (from NetPlayerPayload);
     // drawn in the avatar's right hand when the model has arm bones.
     void set_remote_held_item( uint32_t uid, ItemID item );
+    // The remote player's equipped armor (NetPlayerPayload::armor — one
+    // ItemID per ArmorSlot, LAST_BLOCK_ID for empty). update_render draws
+    // each piece's cubes on the avatar's same-named bones.
+    void set_remote_armor( uint32_t uid, const ItemID armor[ ARMOR_SLOT_COUNT ] );
     // Seat/unseat a remote avatar in a minecart: seated=true pins its feet
     // to `seat_pos` (Vehicles::seat_pos — a leg-length below the cart's
     // seat so the hips rest inside the cart), faces the body along
@@ -491,6 +538,14 @@ class MobManager {
     // Held items: the item_sprite/block_object shaders carry the same world
     // uniforms as the dropped-item draw — call wherever mobs.draw runs.
     void draw_held( const Renderer &renderer, const Shader &block_object_shader, const Shader &item_sprite_shader );
+    // Inventory paperdoll: rebuilds the preview mob's part transforms —
+    // the local player standing at the model origin, head tracking the
+    // cursor — then draw_preview renders the preview chains under the
+    // caller's doll MVP (ortho space, the armor_doll layout rect). The
+    // shaders need the usual object uniforms (u_MVP + u_Texture at least;
+    // the rest carry over from the world draw).
+    void update_preview( const ItemID armor[ ARMOR_SLOT_COUNT ], ItemID held_item, float head_yaw, float head_pitch, float sneak );
+    void draw_preview( const Renderer &renderer, const Shader &mob_shader, const Shader &block_object_shader, const Shader &item_sprite_shader );
     // Persist every owned chunk's mobs (World::cleanup).
     void persist_all( );
 

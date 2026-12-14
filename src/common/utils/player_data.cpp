@@ -19,6 +19,8 @@
 //   hotbar_selected <int>
 //   hotbar <slot> <item_id> <quantity>     (one line per non-empty slot)
 //   survival <slot> <item_id> <quantity>
+//   armor <slot> <item_id> <quantity>       (0-3 head..feet; only armor
+//                                           valid for the slot is kept)
 //
 // One `key value` line per field; '#' lines are comments, blank lines are
 // skipped and '\r' is tolerated. Unknown keys are ignored (forward
@@ -143,6 +145,10 @@ PlayerData::PlayerData( ) {
         slot.item_id = LAST_BLOCK_ID;
         slot.quantity = 0;
     }
+    for ( InventorySlot &slot : this->armor ) {
+        slot.item_id = LAST_BLOCK_ID;
+        slot.quantity = 0;
+    }
 }
 
 // Shared prefix of every binary layout — pos/angles/flags/quality, both
@@ -222,6 +228,7 @@ std::string player_data_serialize( const PlayerData &data ) {
     out += line;
     write_slots( out, "hotbar", data.hotbar_inventory, HOTBAR_WIDTH * HOTBAR_HEIGHT );
     write_slots( out, "survival", data.survival_inventory, SURVIVAL_INVENTORY_WIDTH * SURVIVAL_INVENTORY_HEIGHT );
+    write_slots( out, "armor", data.armor, ARMOR_SLOT_COUNT );
     return out;
 }
 
@@ -410,6 +417,16 @@ static bool player_data_parse_text( const char *buf, size_t len, PlayerData &out
             parse_slot_line( v, out.hotbar_inventory, HOTBAR_WIDTH * HOTBAR_HEIGHT );
         } else if ( key_len == 8 && memcmp( s, "survival", 8 ) == 0 ) {
             parse_slot_line( v, out.survival_inventory, SURVIVAL_INVENTORY_WIDTH * SURVIVAL_INVENTORY_HEIGHT );
+        } else if ( key_len == 5 && memcmp( s, "armor", 5 ) == 0 ) {
+            // Only keep armor valid for its slot — a hand-edited or
+            // downgraded save can name anything.
+            long long slot = -1, item_id = -1, quantity = 0;
+            if ( parse_int( v, &v, slot ) && parse_int( v, &v, item_id ) && parse_int( v, &v, quantity ) && //
+                 slot >= 0 && slot < ARMOR_SLOT_COUNT && quantity > 0 &&
+                 item_armor_slot( static_cast<ItemID>( item_id ) ) == slot ) {
+                out.armor[ slot ].item_id = static_cast<uint32_t>( item_id );
+                out.armor[ slot ].quantity = static_cast<int>( quantity );
+            }
         } else {
             pr_debug( "player.dat: ignoring unknown key %.*s", static_cast<int>( key_len ), s );
         }

@@ -458,7 +458,7 @@ void RepGame::process_movement( ) {
                 // MC's rule: floor(distance) - 3 half-hearts. No damage on
                 // slime (on_bouncy) — the bounce reset fall_dist each hop.
                 const float fall_damage = static_cast<float>( floor( fall_dist ) ) - static_cast<float>( PLAYER_FALL_SAFE_DISTANCE );
-                if ( !on_bouncy && RepGame::player_damage( globalGameState, fall_damage ) ) {
+                if ( !on_bouncy && RepGame::player_damage( globalGameState, fall_damage, true ) ) {
                     audio_play_sfx( fall_damage >= 8.0f ? "fall_big" : "fall_small" );
                 }
             }

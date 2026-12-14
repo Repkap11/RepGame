@@ -457,6 +457,7 @@ no length limit:
 | `ignite x y z` | light the obsidian/gold portal frame containing the cell (the real `portal_ignite` path) |
 | `eye x y z` | seat an eye of ender into the END_PORTAL_FRAME at the cell + run the ring-completion check (the `end_portal_insert_eye` + `end_portal_complete_ring` pair the right-click path drives) |
 | `give <item> [count]`, `slot N` | hotbar add + slot select, refreshing the held-item overlay |
+| `armor <slot> <item>` | write one `state.armor` slot directly (`dbgcmd::armor`; `<slot>` = head/chest/legs/feet or 0–3, `<item>` an armor piece or `none`; emits `armor_result` with the four slot ids) |
 | `damage <hp>`, `eat`, `respawn` | player vitals (docs/player.md); each emits a `*_result` event with `applied`/`health`/`dead` |
 | `sleep x y z` | `repgame_try_sleep` on the bed cell; emits `sleep_result {slept,time}` |
 | `inventory <0|1>` | toggle `input.inventory_open` (shows the survival grid + 2x2 crafting UI in survival) |
@@ -465,6 +466,7 @@ no length limit:
 | `imgui <0|1>` | show/hide the ImGui debug overlay (rep-dbg runs start with it hidden — `REPGAME_IMGUI`; use `imgui 1` to include it in a shot) |
 | `resize <w> <h>` | run the full screen-size chain (`repgame_set_screen_size`: layout pass, slab adoption, projections) at an arbitrary size — `uistate` is faithful; `screenshot` is clipped to the real framebuffer, so pair with `REPGAME_WINDOW_SIZE` for exact-size shots |
 | `touch down\|move\|up\|cancel <id> <x> <y>` | one touch event in window pixels through `repgame_touch_event` (a no-op while `touch_ui` is off); button rects come from `uistate`'s `touch` dump |
+| `mouse <x> <y>` | set `input.mouse.absPosition` in window pixels (top-left origin — the same space as `touch`); drives cursor-following UI like the inventory paperdoll's head |
 | `assert_pos x y z <tol>` | assert the camera is within `tol` of the point |
 | `assert_ui_open inventory\|menu <0|1>` | assert `input.inventory_open` / `input.menu_open` |
 | `container chest\|furnace\|table x y z`, `container none` | open the container UI at the block as a right-click would (offline path; the block must be placed already — `setblock` lands on the next tick), or close any open container screen |

@@ -387,6 +387,26 @@ tip-over all carry the item. `MobManager::draw_held` draws both chains
 after the parts pass (`world.cpp` calls it in the normal and reflection
 passes). An invalid/`LAST_BLOCK_ID` item holds nothing.
 
+Equipped armor renders the same way. `Mob::armor_parts` is a per-mob
+table of `MobArmorPart` — one `MobType` lookup (`armor1`/`armor2`
+manifest entries under `ARMOR_PIECES` in `mobs_render.cpp`), the overlay
+cube set that geometry adds (paired bone-name matching against the
+character model), the attachment bone id, and a `BlockObjectInstance` —
+rebuilt alongside `held_parts` whenever the piece changes. The local
+player's gear comes from `state.armor`; remote avatars carry theirs on
+`Mob::armor` (set by `set_remote_armor` from the `PLAYER_LOCATION`
+payload) — either way the pieces ride `bone_world`, so walk swing,
+sneak and the death tip-over carry the gear.
+
+The same `compose_parts` math drives the survival-inventory paperdoll:
+`MobManager::spawn_preview` creates a private `MOB_PLAYER` (never in
+`mobs`), `update_preview` poses it from the live game state each frame
+(cursor-tracked head yaw) and rebuilds its parts into the dedicated
+`render_chain_preview`/`render_chain_held_preview` chains, and
+`draw_preview` issues those chains under a doll-space MVP built from the
+layout's `armor_doll` rect — the preview never enters the world draw
+(`docs/ui.md` "Armor").
+
 Adding a mob:
 
 1. Add a line to `tools/mobs_manifest.txt`:

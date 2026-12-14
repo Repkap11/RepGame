@@ -5,6 +5,7 @@
 #include <strings.h>
 
 #include "common/RepGame.hpp"
+#include "common/armor.hpp"
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
 #include "common/block_update_events/schedule.hpp"
 #include "common/block_update_events/TntExplodeEvent.hpp"
@@ -92,6 +93,45 @@ bool dbgcmd::slot( RepGameState &state, int slot, std::string *err ) {
     }
     state.hotbar.setSelectedSlot( slot );
     state.ui.overlay.set_holding_item( state.hotbar.getSelectedItem( ) );
+    return true;
+}
+
+// `armor <head|chest|legs|feet|0-3> <item|none>` — writes an equipment
+// slot directly (scripts/mp-test set the local player's gear; "none" or
+// "air" clears it). Only items that actually belong in the slot are kept.
+bool dbgcmd::armor( RepGameState &state, const char *slot_name, const char *item_name, std::string *err ) {
+    static const char *SLOT_NAMES[ ARMOR_SLOT_COUNT ] = { "head", "chest", "legs", "feet" };
+    int slot = -1;
+    char *end = nullptr;
+    const long v = strtol( slot_name, &end, 10 );
+    if ( end != slot_name && *end == '\0' && v >= 0 && v < ARMOR_SLOT_COUNT ) {
+        slot = static_cast<int>( v );
+    }
+    for ( int i = 0; slot < 0 && i < ARMOR_SLOT_COUNT; i++ ) {
+        if ( strcasecmp( slot_name, SLOT_NAMES[ i ] ) == 0 ) {
+            slot = i;
+        }
+    }
+    if ( slot < 0 ) {
+        *err = std::string( "armor: bad slot " ) + slot_name;
+        return false;
+    }
+    if ( strcasecmp( item_name, "none" ) == 0 || strcasecmp( item_name, "air" ) == 0 ) {
+        state.armor[ slot ].item_id = LAST_BLOCK_ID;
+        state.armor[ slot ].quantity = 0;
+        return true;
+    }
+    const ItemID id = item_from_name( item_name );
+    if ( id == LAST_BLOCK_ID ) {
+        *err = std::string( "armor: unknown item " ) + item_name;
+        return false;
+    }
+    if ( item_armor_slot( id ) != slot ) {
+        *err = std::string( "armor: " ) + item_name + " doesn't go in the " + SLOT_NAMES[ slot ] + " slot";
+        return false;
+    }
+    state.armor[ slot ].item_id = id;
+    state.armor[ slot ].quantity = 1;
     return true;
 }
 

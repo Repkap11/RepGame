@@ -14,6 +14,7 @@
 #include "common/constants_inventory.hpp"
 #include "common/constants_render.hpp"
 #include "common/block_definitions.hpp"
+#include "common/armor.hpp"
 
 typedef enum {
     GameMode_Creative = 0,
@@ -63,6 +64,8 @@ struct PlayerData {
     bool show_imgui = SHOW_IMGUI != 0;
     // The /mcp on|off toggle (docs/mcp.md). Absent in old saves -> off.
     bool mcp_enabled = false;
+    // Equipped armor, one slot per ArmorSlot. Absent in old saves -> empty.
+    InventorySlot armor[ ARMOR_SLOT_COUNT ];
 };
 
 // Serializes player data to the text format written to player.dat.

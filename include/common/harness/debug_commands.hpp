@@ -82,4 +82,7 @@ void set_time( RepGameState &state, long ticks );
 // selects a hotbar slot. Both refresh the held-item overlay.
 bool give( RepGameState &state, const char *item_name, int count, std::string *err );
 bool slot( RepGameState &state, int slot, std::string *err );
+// `armor <head|chest|legs|feet|0-3> <item|none>` writes an equipment slot
+// directly; only items valid for the slot are accepted.
+bool armor( RepGameState &state, const char *slot_name, const char *item_name, std::string *err );
 } // namespace dbgcmd

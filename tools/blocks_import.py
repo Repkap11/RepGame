@@ -201,6 +201,33 @@ def item_tool(it):
                     speed = s
                     break
     return cls, float(speed)
+
+# Item armor derivation (MC): a *_HELMET/_CHESTPLATE/_LEGGINGS/_BOOTS suffix
+# picks the equipment slot (stored as ArmorSlot+1 so 0 = not armor) and the
+# GOLD_/IRON_/DIAMOND_ prefix the tier. Points are the MC protection values —
+# a full set gives 11 (gold) / 15 (iron) / 20 (diamond).
+ARMOR_SLOTS = {"HELMET": 1, "CHESTPLATE": 2, "LEGGINGS": 3, "BOOTS": 4}
+ARMOR_MATERIALS = {"GOLD": 1, "IRON": 2, "DIAMOND": 3}
+ARMOR_POINTS = {
+    "GOLD": {"HELMET": 2, "CHESTPLATE": 5, "LEGGINGS": 3, "BOOTS": 1},
+    "IRON": {"HELMET": 2, "CHESTPLATE": 6, "LEGGINGS": 5, "BOOTS": 2},
+    "DIAMOND": {"HELMET": 3, "CHESTPLATE": 8, "LEGGINGS": 6, "BOOTS": 3},
+}
+
+
+def item_armor(it):
+    """(armor_slot, armor_material, armor_points) for a data/items entry;
+    all zero when the item isn't armor."""
+    name = it["name"]
+    for slot_name, slot in ARMOR_SLOTS.items():
+        if not name.endswith("_" + slot_name):
+            continue
+        for mat, mid in ARMOR_MATERIALS.items():
+            if name.startswith(mat + "_"):
+                return slot, mid, ARMOR_POINTS[mat][slot_name]
+    return 0, 0, 0
+
+
 DROP_KEYS = {"item", "min", "max", "chance"}
 RECIPE_KEYS = {"pattern", "key", "ingredients", "result", "count"}
 
@@ -1659,20 +1686,23 @@ def main():
     out.append("}\n")
     write_if_changed(OUT_ITEM_IDS, "".join(out))
 
-    # src/common/item_definitions_gen.inc — icon layer, max stack and tool
-    # class/speed per item, indexed by id - ITEM_ID_BASE.
+    # src/common/item_definitions_gen.inc — icon layer, max stack, tool
+    # class/speed, food, plant and armor fields per item, indexed by
+    # id - ITEM_ID_BASE.
     out = [HEADER]
     for iid in range(ITEM_ID_BASE, item_id_end):
         it = items.get(iid)
         if it is None:
-            out.append("    { TEX_AIR, 0, MINEABLE_NONE, 0, 1.0f, LAST_BLOCK_ID },\n")
+            out.append("    { TEX_AIR, 0, MINEABLE_NONE, 0, 1.0f, LAST_BLOCK_ID, 0, 0, 0 },\n")
             continue
         cls, speed = item_tool(it)
         cls_enum = "MINEABLE_" + cls.upper()
-        out.append("    { TEX_%s, %d, %s, %d, %sf, %s },\n" %
+        aslot, amat, apts = item_armor(it)
+        out.append("    { TEX_%s, %d, %s, %d, %sf, %s, %d, %d, %d },\n" %
                    (it["icon"].upper(), it.get("max_stack", 64), cls_enum,
                     it.get("food", 0),
-                    fmt_float(speed), it.get("plants", "LAST_BLOCK_ID")))
+                    fmt_float(speed), it.get("plants", "LAST_BLOCK_ID"),
+                    aslot, amat, apts))
     write_if_changed(OUT_ITEM_INC, "".join(out))
 
     # src/common/item_names_gen.inc — per-item name table.

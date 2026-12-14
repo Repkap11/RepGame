@@ -67,6 +67,18 @@ struct CraftingUi {
     } drag;
 };
 
+// The four equipped-armor slots in the survival inventory window: a 1x4
+// column of cells left of the paperdoll preview (ui_layout's armor_items
+// rect), bound to RepGameState::armor — head at the top, so renderer slot
+// i maps to armor[ARMOR_SLOT_COUNT-1-i] (slot 0 is the bottom cell).
+struct ArmorUi {
+    InventoryRenderer inventory_renderer;
+    // Last slot values pushed to the renderer — repgame_armor_sync_icons
+    // repaints on diff, so equip paths outside the click handlers
+    // (right-click use, dbgcmd, player.dat load) refresh too.
+    InventorySlot drawn[ ARMOR_SLOT_COUNT ];
+};
+
 // Furnace container the player currently has open (at most one). Contents
 // live in the owning chunk (World::get_furnace_contents); the three 1x1
 // renderers draw the input/fuel/output slots in a triangle above the
@@ -146,6 +158,7 @@ struct UiState {
     ChestUi chest;
     CraftingUi crafting;
     FurnaceUi furnace;
+    ArmorUi armor;
     SignEditUi sign_edit;
     ChatUi chat;
 };

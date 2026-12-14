@@ -344,6 +344,7 @@ mcp_enabled <0|1>
 hotbar_selected <int>
 hotbar <slot> <item_id> <quantity>
 survival <slot> <item_id> <quantity>
+armor <slot> <item_id> <quantity>
 ```
 
 Rules: `#` comments and blank lines skipped, unknown keys ignored,

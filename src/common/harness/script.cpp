@@ -395,6 +395,21 @@ static bool exec_line( RepGameState &state, ChunkLoader &loader, const std::vect
         }
         return false;
     }
+    if ( strcmp( cmd, "mouse" ) == 0 && argc == 3 ) {
+        // Window pixels, top-left origin — same space as
+        // input.mouse.absPosition and the `touch` verb.
+        state.input.mouse.absPosition.x = ivec_arg( 1 );
+        state.input.mouse.absPosition.y = ivec_arg( 2 );
+        return false;
+    }
+    if ( strcmp( cmd, "armor" ) == 0 && argc == 3 ) {
+        if ( !dbgcmd::armor( state, argv[ 1 ].c_str( ), argv[ 2 ].c_str( ), &err ) ) {
+            cmd_error( state, line, err.c_str( ) );
+        }
+        results::event( state.tick_number, "armor_result", "\"head\":%u,\"chest\":%u,\"legs\":%u,\"feet\":%u",
+                        state.armor[ 0 ].item_id, state.armor[ 1 ].item_id, state.armor[ 2 ].item_id, state.armor[ 3 ].item_id );
+        return false;
+    }
     if ( strcmp( cmd, "mob" ) == 0 && argc == 5 ) {
         if ( !dbgcmd::mob( state, argv[ 1 ].c_str( ), glm::dvec3( farg( 2 ), farg( 3 ), farg( 4 ) ), &err ) ) {
             cmd_error( state, line, err.c_str( ) );
@@ -708,6 +723,7 @@ static bool exec_line( RepGameState &state, ChunkLoader &loader, const std::vect
                         "\"chest\":{\"rect\":\"%s\",\"slab\":\"%s\",\"paired\":%d,\"rect2\":\"%s\",\"slab2\":\"%s\"},"
                         "\"furnace\":{\"in\":\"%s\",\"fuel\":\"%s\",\"out\":\"%s\",\"in_slab\":\"%s\",\"fuel_slab\":\"%s\",\"out_slab\":\"%s\"},"
                         "\"craft3\":{\"grid\":\"%s\",\"grid_slab\":\"%s\"},"
+                        "\"armor\":{\"rect\":\"%s\",\"slab\":\"%s\",\"doll\":\"%s\",\"bar\":\"%s\"},"
                         "\"surv\":{\"rect\":\"%s\",\"slab\":\"%s\"},"
                         "\"hotbar\":\"%s\",\"item_label\":\"%s\",\"item_label_low\":\"%s\","
                         "\"creative\":{\"panel\":\"%s\",\"items\":\"%s\",\"slab\":\"%s\"},"
@@ -721,6 +737,8 @@ static bool exec_line( RepGameState &state, ChunkLoader &loader, const std::vect
                         urect( r.furnace_input ).c_str( ), urect( r.furnace_fuel ).c_str( ), urect( r.furnace_output ).c_str( ),
                         slab( state.ui.furnace.input ).c_str( ), slab( state.ui.furnace.fuel ).c_str( ), slab( state.ui.furnace.output ).c_str( ),
                         urect( r.crafting_grid3 ).c_str( ), slab( state.ui.crafting.grid3 ).c_str( ),
+                        urect( r.armor_items ).c_str( ), slab( state.ui.armor.inventory_renderer ).c_str( ),
+                        urect( r.armor_doll ).c_str( ), urect( r.armor_bar ).c_str( ),
                         urect( r.survival_items ).c_str( ), slab( state.survival_inventory.inventory_renderer ).c_str( ),
                         urect( r.hotbar ).c_str( ), urect( r.item_label ).c_str( ), urect( r.item_label_low ).c_str( ),
                         urect( r.creative_panel ).c_str( ), urect( r.creative_items ).c_str( ), slab( state.ui.creative.inventory_renderer ).c_str( ),

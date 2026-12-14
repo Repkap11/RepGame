@@ -311,6 +311,23 @@ void MobManager::bone_worlds( const Mob &mob, const MobTypeDef &def, float alpha
     }
 }
 
+// Equipped armor: which armor-model bones each piece draws, indexed by
+// ArmorSlot. Cubes ride the same-named bone of the mob's own model (walk
+// swing, the sneak pose and the death tip-over carry them); skin_base +
+// material - 1 picks the gold/iron/diamond layer since the MOB_SKIN_ARMOR*
+// enums are contiguous per material.
+struct ArmorPieceDef {
+    int model;              // MOB_MODEL_ARMOR1/ARMOR2
+    const char *bones[ 4 ]; // armor bones to draw (NULL-terminated)
+    MobSkin skin_base;
+};
+static const ArmorPieceDef ARMOR_PIECES[ ARMOR_SLOT_COUNT ] = {
+    { MOB_MODEL_ARMOR1, { "head", "hat", NULL, NULL }, MOB_SKIN_ARMOR1_GOLD_1 },           // ARMOR_HEAD (helmet)
+    { MOB_MODEL_ARMOR1, { "body", "rightArm", "leftArm", NULL }, MOB_SKIN_ARMOR1_GOLD_1 }, // ARMOR_CHEST
+    { MOB_MODEL_ARMOR2, { "body", "rightLeg", "leftLeg", NULL }, MOB_SKIN_ARMOR2_GOLD_2 }, // ARMOR_LEGS
+    { MOB_MODEL_ARMOR1, { "rightLeg", "leftLeg", NULL, NULL }, MOB_SKIN_ARMOR1_GOLD_1 },   // ARMOR_FEET (boots)
+};
+
 void MobManager::update_render( float alpha, const ChunkLoader &chunk_loader, HeartParticles *hearts, float time_s ) {
     PROFILE_SCOPE( "mobs_render" );
     if ( !this->render_inited ) {
@@ -387,7 +404,18 @@ void MobManager::update_render( float alpha, const ChunkLoader &chunk_loader, He
 
         glm::mat4 bone_world[ 32 ];
         bone_worlds( mob, def, alpha, bone_world );
+        this->compose_parts( mob, def, model_i, base, bone_world, light, fuse_f, this->render_chain, this->render_held_cube, this->render_held_sprite );
+    }
+}
 
+// Fills one mob's part-instance transforms — body cubes, held item,
+// equipped armor — into the given chains (world chains for live mobs,
+// preview chains for the paperdoll).
+void MobManager::compose_parts( Mob &mob, const MobTypeDef &def, int model_i, const glm::mat4 &base, const glm::mat4 *bone_world, const glm::vec2 &light, float fuse_f,
+                                RenderChain<ParticleVertex, MobPartInstance> &chain, RenderChain<ParticleVertex, BlockObjectInstance> &held_cube,
+                                RenderChain<ParticleVertex, ItemSpriteInstance> &held_sprite ) {
+    {
+        const MobModelDef &model = mob_models[ model_i ];
         int part = 0;
         const int bone_count = model.bone_count < 32 ? model.bone_count : 32;
         const std::vector<std::vector<glm::mat4>> &cube_mats = mob_cube_mats( model_i );
@@ -401,7 +429,7 @@ void MobManager::update_render( float alpha, const ChunkLoader &chunk_loader, He
             }
             for ( int c = 0; c < bone.cube_count; c++ ) {
                 const MobCubeDef &cube = model.cubes[ bone.cube_start + c ];
-                MobPartInstance &inst = this->render_chain.get_instance( mob.parts[ part++ ] );
+                MobPartInstance &inst = chain.get_instance( mob.parts[ part++ ] );
                 inst.transform = bone_m * cube_mats[ i ][ c ];
                 inst.light = light;
                 inst.uv_a = glm::vec4( cube.uv[ 0 ], cube.uv[ 1 ], cube.size[ 0 ], cube.size[ 1 ] );
@@ -421,7 +449,7 @@ void MobManager::update_render( float alpha, const ChunkLoader &chunk_loader, He
         // Parts allocated beyond the active model's cubes (the woolly model
         // is bigger than the sheared one) render nothing.
         while ( part < static_cast<int>( mob.parts.size( ) ) ) {
-            MobPartInstance &inst = this->render_chain.get_instance( mob.parts[ part++ ] );
+            MobPartInstance &inst = chain.get_instance( mob.parts[ part++ ] );
             inst.transform = glm::mat4( 0.0f );
         }
 
@@ -429,7 +457,7 @@ void MobManager::update_render( float alpha, const ChunkLoader &chunk_loader, He
         // then ride the right-arm bone so walk swing, the sneak pose and the
         // death tip-over all carry it (bone_world is in model pixels).
         if ( mob.held_drawn != mob.held_item ) {
-            this->drop_held_parts( mob );
+            this->drop_held_parts( mob, held_cube, held_sprite );
             mob.held_drawn = mob.held_item;
             if ( item_id_valid( mob.held_item ) ) {
                 mob.held_cube = item_is_block( mob.held_item ) && item_icon_is_isometric( mob.held_item );
@@ -439,7 +467,7 @@ void MobManager::update_render( float alpha, const ChunkLoader &chunk_loader, He
                     unsigned short face[ NUM_FACES_IN_CUBE ];
                     resolve_item_faces( mob.held_item, face );
                     for ( int i = 0; i < nboxes; i++ ) {
-                        const std::pair<entt::entity, BlockObjectInstance &> data = this->render_held_cube.create_instance( );
+                        const std::pair<entt::entity, BlockObjectInstance &> data = held_cube.create_instance( );
                         mob.held_parts.push_back( data.first );
                         for ( int f = 0; f < NUM_FACES_IN_CUBE; f++ ) {
                             data.second.face[ f ] = face[ f ];
@@ -449,7 +477,7 @@ void MobManager::update_render( float alpha, const ChunkLoader &chunk_loader, He
                         data.second.transform = glm::mat4( 0.0f );
                     }
                 } else {
-                    const std::pair<entt::entity, ItemSpriteInstance &> data = this->render_held_sprite.create_instance( );
+                    const std::pair<entt::entity, ItemSpriteInstance &> data = held_sprite.create_instance( );
                     mob.held_parts.push_back( data.first );
                     data.second.tex_layer = item_icon_texture( mob.held_item );
                     data.second.transform = glm::mat4( 0.0f );
@@ -482,7 +510,7 @@ void MobManager::update_render( float alpha, const ChunkLoader &chunk_loader, He
                 if ( mob.held_cube ) {
                     const glm::mat4 m = held_m * glm::translate( glm::mat4( 1.0f ), glm::vec3( -0.5f ) );
                     for ( entt::entity e : mob.held_parts ) {
-                        BlockObjectInstance &inst = this->render_held_cube.get_instance( e );
+                        BlockObjectInstance &inst = held_cube.get_instance( e );
                         inst.transform = m;
                         inst.light = light;
                     }
@@ -492,16 +520,77 @@ void MobManager::update_render( float alpha, const ChunkLoader &chunk_loader, He
                         m = m * glm::rotate( glm::mat4( 1.0f ), glm::radians( dv.avatar_bow_spin ), glm::vec3( 0.0f, 0.0f, 1.0f ) );
                     }
                     m = m * glm::translate( glm::mat4( 1.0f ), glm::vec3( -0.5f, -0.5f, -0.5f / 16.0f ) );
-                    ItemSpriteInstance &inst = this->render_held_sprite.get_instance( mob.held_parts[ 0 ] );
+                    ItemSpriteInstance &inst = held_sprite.get_instance( mob.held_parts[ 0 ] );
                     inst.transform = m;
                     inst.light = light;
                 }
             }
         }
+
+        // Equipped armor (remote players stream it in NetPlayerPayload):
+        // each piece's cubes ride the same-named bone of the mob's own
+        // model, so bone_world already carries walk swing, sneak and the
+        // death tip-over. Rebuild the part list when the gear changes.
+        if ( memcmp( mob.armor_items, mob.armor_drawn, sizeof( mob.armor_items ) ) != 0 ) {
+            this->drop_armor_parts( mob, chain );
+            memcpy( mob.armor_drawn, mob.armor_items, sizeof( mob.armor_drawn ) );
+            for ( int slot = 0; slot < ARMOR_SLOT_COUNT; slot++ ) {
+                const ItemID piece = mob.armor_items[ slot ];
+                const ArmorMaterial mat = item_armor_material( piece );
+                if ( item_armor_slot( piece ) != slot || mat == ARMOR_MAT_NONE ) {
+                    continue;
+                }
+                const ArmorPieceDef &pd = ARMOR_PIECES[ slot ];
+                const MobModelDef &am = mob_models[ pd.model ];
+                const std::vector<std::vector<glm::mat4>> &am_mats = mob_cube_mats( pd.model );
+                for ( int b = 0; b < am.bone_count; b++ ) {
+                    const MobBoneDef &abone = am.bones[ b ];
+                    bool wanted = false;
+                    for ( int k = 0; pd.bones[ k ] != NULL; k++ ) {
+                        wanted |= strcmp( abone.name, pd.bones[ k ] ) == 0;
+                    }
+                    if ( !wanted ) {
+                        continue;
+                    }
+                    // The same-named bone of the mob's own model carries
+                    // the pose; unmatched models just skip the cube.
+                    int player_bone = -1;
+                    for ( int pb = 0; pb < bone_count; pb++ ) {
+                        if ( strcmp( model.bones[ pb ].name, abone.name ) == 0 ) {
+                            player_bone = pb;
+                            break;
+                        }
+                    }
+                    if ( player_bone < 0 ) {
+                        continue;
+                    }
+                    for ( int c = 0; c < abone.cube_count; c++ ) {
+                        const MobCubeDef &cube = am.cubes[ abone.cube_start + c ];
+                        const std::pair<entt::entity, MobPartInstance &> data = chain.create_instance( );
+                        MobArmorPart part;
+                        part.entity = data.first;
+                        part.cube_mat = am_mats[ b ][ c ];
+                        part.uv_a = glm::vec4( cube.uv[ 0 ], cube.uv[ 1 ], cube.size[ 0 ], cube.size[ 1 ] );
+                        part.depth = cube.size[ 2 ];
+                        part.mirror = ( abone.mirror || cube.mirror ) ? 1.0f : 0.0f;
+                        part.skin = static_cast<float>( pd.skin_base + mat - 1 );
+                        part.player_bone = player_bone;
+                        mob.armor_parts.push_back( part );
+                    }
+                }
+            }
+        }
+        for ( const MobArmorPart &p : mob.armor_parts ) {
+            MobPartInstance &inst = chain.get_instance( p.entity );
+            inst.transform = base * bone_world[ p.player_bone ] * p.cube_mat;
+            inst.light = light;
+            inst.uv_a = p.uv_a;
+            inst.uv_b = glm::vec4( p.depth, p.skin, p.mirror, mob.hurt_ticks > 0 ? -0.7f : 0.0f );
+        }
     }
-    this->render_chain.invalidate_all( );
-    this->render_held_cube.invalidate_all( );
-    this->render_held_sprite.invalidate_all( );
+    chain.invalidate_all( );
+    held_cube.invalidate_all( );
+    held_sprite.invalidate_all( );
 }
 
 void MobManager::draw( const Renderer &renderer, const Shader &shader ) {
@@ -535,10 +624,76 @@ void MobManager::draw_held( const Renderer &renderer, const Shader &block_object
     this->render_held_sprite.draw( renderer, item_sprite_shader );
 }
 
+// Allocates the paperdoll's private Mob: a MOB_PLAYER at the model origin
+// with one part entity per cube, all in the preview chains (never in
+// `mobs`, so the world pass can't see or tick it).
+void MobManager::spawn_preview( ) {
+    Mob mob = { };
+    const MobTypeDef &def = mob_types[ MOB_PLAYER ];
+    mob.type = MOB_PLAYER;
+    mob.health = def.max_health;
+    mob.held_item = LAST_BLOCK_ID;
+    mob.held_drawn = LAST_BLOCK_ID;
+    for ( int slot = 0; slot < ARMOR_SLOT_COUNT; slot++ ) {
+        mob.armor_items[ slot ] = LAST_BLOCK_ID;
+        mob.armor_drawn[ slot ] = LAST_BLOCK_ID;
+    }
+    const int cube_count = mob_models[ def.model ].cube_count;
+    for ( int i = 0; i < cube_count; i++ ) {
+        mob.parts.push_back( this->render_chain_preview.create_instance( ).first );
+    }
+    this->preview_mob = mob;
+    this->preview_spawned = true;
+}
+
+void MobManager::update_preview( const ItemID armor[ ARMOR_SLOT_COUNT ], ItemID held_item, float head_yaw, float head_pitch, float sneak ) {
+    if ( !this->render_inited ) {
+        return;
+    }
+    if ( !this->preview_spawned ) {
+        this->spawn_preview( );
+    }
+    Mob &mob = this->preview_mob;
+    const MobTypeDef &def = mob_types[ mob.type ];
+    mob.sneak = sneak;
+    mob.prev_sneak = sneak;
+    mob.head_yaw = head_yaw;
+    mob.head_pitch = head_pitch;
+    mob.held_item = held_item;
+    memcpy( mob.armor_items, armor, sizeof( mob.armor_items ) );
+
+    // The world pass's unit-cube base minus position/yaw — the doll's own
+    // MVP carries the stage transform instead.
+    const glm::mat4 base = glm::scale( glm::mat4( 1.0f ), glm::vec3( scale_of( mob ) * def.model_scale / 16.0f ) );
+    glm::mat4 bone_world[ 32 ];
+    bone_worlds( mob, def, 1.0f, bone_world );
+    this->compose_parts( mob, def, def.model, base, bone_world, glm::vec2( 1.0f, 1.0f ), 0.0f,
+                         this->render_chain_preview, this->render_chain_preview_held_cube, this->render_chain_preview_held_sprite );
+}
+
+void MobManager::draw_preview( const Renderer &renderer, const Shader &mob_shader, const Shader &block_object_shader, const Shader &item_sprite_shader ) {
+    if ( !this->preview_spawned ) {
+        return;
+    }
+    // Same part draw as the world pass (double-sided skins), plus a fresh
+    // depth buffer so the model's own faces sort.
+    glEnable( GL_DEPTH_TEST );
+    glClear( GL_DEPTH_BUFFER_BIT );
+    glDisable( GL_CULL_FACE );
+    this->render_chain_preview.draw( renderer, mob_shader );
+    glEnable( GL_CULL_FACE );
+    this->render_chain_preview_held_cube.draw( renderer, block_object_shader );
+    this->render_chain_preview_held_sprite.draw( renderer, item_sprite_shader );
+}
+
 void MobManager::cleanup( ) {
     this->render_chain.clear( );
     this->render_held_cube.clear( );
     this->render_held_sprite.clear( );
+    this->render_chain_preview.clear( );
+    this->render_chain_preview_held_cube.clear( );
+    this->render_chain_preview_held_sprite.clear( );
+    this->preview_spawned = false;
     for ( Mob &mob : this->mobs ) {
         stop_say( mob );
     }

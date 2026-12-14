@@ -66,7 +66,7 @@ static constexpr uint32_t NET_MAGIC = 0x52475054u; // 'R','G','P','T' little-end
 // departing owner's in-flight redstone-queue records through the server
 // to the next owner, CHUNK_ROLE's OWNER grant piggybacks the stored
 // records, and the server persists them in the timers_* sidecar.
-static constexpr uint8_t NET_PROTOCOL_VERSION = 26;
+static constexpr uint8_t NET_PROTOCOL_VERSION = 27;
 // Largest payload we will accept. Chunk diffs dominate; a chunk can have at
 // most CHUNK_BLOCK_SIZE (~35k) diffs, each ~12 bytes -> ~420KB. Round up.
 static constexpr uint32_t NET_MAX_PAYLOAD_LEN = 1u << 20; // 1 MiB
@@ -379,6 +379,10 @@ struct NetPlayerPayload {
     // NetEntityId of the vehicle the sender rides, 0 = not riding — remote
     // avatars seat themselves in that vehicle's mirror.
     uint64_t riding_vehicle;
+    // Optional trailing field (absent on old peers reads all LAST_BLOCK_ID):
+    // the sender's equipped armor pieces, one ItemID per ArmorSlot
+    // (LAST_BLOCK_ID = empty) — drawn on the remote avatar.
+    uint32_t armor[ 4 ];
 };
 void net_serialize_player( PacketWriter &w, const NetPlayerPayload &p );
 bool net_deserialize_player( PacketReader &r, NetPlayerPayload &p );

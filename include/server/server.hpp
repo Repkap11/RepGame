@@ -27,6 +27,11 @@ struct PacketType_DataPlayer {
     // Last selected-hotbar item reported by the client (ItemID;
     // LAST_BLOCK_ID = empty hand / older peer) — CLIENT_INIT replay too.
     ItemID held_item = LAST_BLOCK_ID;
+    // Vehicle the client rides (NetEntityId, 0 = not riding) and its
+    // equipped armor (ItemID per ArmorSlot, LAST_BLOCK_ID = empty) —
+    // CLIENT_INIT replay too.
+    uint64_t riding_vehicle = 0;
+    uint32_t armor[ 4 ] = { LAST_BLOCK_ID, LAST_BLOCK_ID, LAST_BLOCK_ID, LAST_BLOCK_ID };
 };
 
 struct ClientData {

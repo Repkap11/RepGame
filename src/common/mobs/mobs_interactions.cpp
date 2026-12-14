@@ -30,16 +30,26 @@
 
 #include "mob_internal.hpp"
 
-void MobManager::drop_held_parts( Mob &mob ) {
+void MobManager::drop_held_parts( Mob &mob, RenderChain<ParticleVertex, BlockObjectInstance> &cube, RenderChain<ParticleVertex, ItemSpriteInstance> &sprite ) {
     for ( entt::entity e : mob.held_parts ) {
         if ( mob.held_cube ) {
-            this->render_held_cube.remove( e );
+            cube.remove( e );
         } else {
-            this->render_held_sprite.remove( e );
+            sprite.remove( e );
         }
     }
     mob.held_parts.clear( );
     mob.held_drawn = LAST_BLOCK_ID;
+}
+
+void MobManager::drop_armor_parts( Mob &mob, RenderChain<ParticleVertex, MobPartInstance> &chain ) {
+    for ( const MobArmorPart &part : mob.armor_parts ) {
+        chain.remove( part.entity );
+    }
+    mob.armor_parts.clear( );
+    for ( int slot = 0; slot < ARMOR_SLOT_COUNT; slot++ ) {
+        mob.armor_drawn[ slot ] = LAST_BLOCK_ID;
+    }
 }
 
 void MobManager::stop_say( Mob &mob ) {
@@ -49,7 +59,8 @@ void MobManager::stop_say( Mob &mob ) {
 
 std::vector<MobManager::Mob>::iterator MobManager::remove_mob( std::vector<Mob>::iterator it ) {
     stop_say( *it );
-    this->drop_held_parts( *it );
+    this->drop_held_parts( *it, this->render_held_cube, this->render_held_sprite );
+    this->drop_armor_parts( *it, this->render_chain );
     for ( entt::entity part : it->parts ) {
         this->render_chain.remove( part );
     }

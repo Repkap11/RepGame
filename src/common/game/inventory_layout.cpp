@@ -29,7 +29,7 @@ void repgame_layout_containers( RepGameState &state ) {
     const float stride = state.survival_inventory.inventory_renderer.getCellStride( );
     for ( InventoryRenderer *r : { &state.ui.chest.inventory_renderer, &state.ui.chest.inventory_renderer2, &state.ui.crafting.grid2,
                                    &state.ui.crafting.grid3, &state.ui.crafting.output, &state.ui.furnace.input, &state.ui.furnace.fuel,
-                                   &state.ui.furnace.output } ) {
+                                   &state.ui.furnace.output, &state.ui.armor.inventory_renderer } ) {
         r->options.fixed_cell_stride = stride;
         r->compute_layout( w, h );
     }
@@ -93,6 +93,15 @@ void repgame_apply_ui_layout( RepGameState &state ) {
     place( state.ui.crafting.grid2, r.crafting_grid2, state.ui.crafting.slots );
     place( state.ui.crafting.grid3, r.crafting_grid3, state.ui.crafting.slots );
     place( state.ui.crafting.output, state.ui.crafting.table_open ? r.crafting_out3 : r.crafting_out2, &state.ui.crafting.output_slot );
+
+    // The armor column: renderer slot 0 is the bottom cell, so the
+    // ArmorSlot order (head first) runs bottom-up — reverse it.
+    InventorySlot armor_rev[ ARMOR_SLOT_COUNT ];
+    for ( int i = 0; i < ARMOR_SLOT_COUNT; i++ ) {
+        armor_rev[ i ] = state.armor[ ARMOR_SLOT_COUNT - 1 - i ];
+    }
+    place( state.ui.armor.inventory_renderer, r.armor_items, armor_rev );
+    memcpy( state.ui.armor.drawn, armor_rev, sizeof( armor_rev ) );
 
     // Furnace panels: live contents when open, empty furnace otherwise.
     static const FurnaceContents empty_furnace;

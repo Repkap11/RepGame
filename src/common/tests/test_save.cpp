@@ -81,6 +81,10 @@ int test_player_data( ) {
     in.spawn_z = 45;
     in.show_imgui = true;
     in.mcp_enabled = true;
+    in.armor[ 0 ].item_id = DIAMOND_HELMET;
+    in.armor[ 0 ].quantity = 1;
+    in.armor[ 3 ].item_id = IRON_BOOTS;
+    in.armor[ 3 ].quantity = 1;
     const std::string text = player_data_serialize( in );
     PlayerData out;
     check_bool( "player: text parses", player_data_parse( reinterpret_cast<const unsigned char *>( text.data( ) ), text.size( ), out ) );
@@ -98,6 +102,29 @@ int test_player_data( ) {
                 out.hotbar_inventory[ 3 ].item_id == STICK && out.hotbar_inventory[ 3 ].quantity == 17 &&
                     out.survival_inventory[ 20 ].item_id == APPLE && out.survival_inventory[ 20 ].quantity == 3 );
     check_bool( "player: empty slots stay empty", out.hotbar_inventory[ 0 ].item_id == LAST_BLOCK_ID && out.selected_hotbar_slot == 5 );
+    check_bool( "player: armor round trips", out.armor[ 0 ].item_id == DIAMOND_HELMET && out.armor[ 3 ].item_id == IRON_BOOTS &&
+                                                 out.armor[ 1 ].item_id == LAST_BLOCK_ID && out.armor[ 2 ].item_id == LAST_BLOCK_ID );
+
+    // Armor lines only keep armor valid for the slot — a wrong-slot piece,
+    // a non-armor item and an out-of-range slot all drop on parse.
+    const char *bad_armor = "# RepGame player data\n"
+                            "format 1\n"
+                            "pos 1 2 3\n"
+                            "armor 0 2147 1\n"   // GOLD_CHESTPLATE in the head slot
+                            "armor 1 2048 1\n"   // a non-armor item id (STICK)
+                            "armor 9 2146 1\n";  // slot out of range
+    PlayerData bad_out;
+    check_bool( "player: bad armor file parses", player_data_parse( reinterpret_cast<const unsigned char *>( bad_armor ), strlen( bad_armor ), bad_out ) );
+    check_bool( "player: invalid armor lines dropped",
+                bad_out.armor[ 0 ].item_id == LAST_BLOCK_ID && bad_out.armor[ 1 ].item_id == LAST_BLOCK_ID );
+    const char *good_armor = "# RepGame player data\n"
+                             "format 1\n"
+                             "pos 1 2 3\n"
+                             "armor 2 2152 1\n"; // IRON_LEGGINGS in the legs slot
+    PlayerData good_out;
+    check_bool( "player: valid armor line kept",
+                player_data_parse( reinterpret_cast<const unsigned char *>( good_armor ), strlen( good_armor ), good_out ) &&
+                    good_out.armor[ 2 ].item_id == IRON_LEGGINGS && good_out.armor[ 2 ].quantity == 1 );
 
     // --- tolerance: comments, CRLF, unknown keys, malformed + oob lines -----
     const char *loose = "# RepGame player data\n"

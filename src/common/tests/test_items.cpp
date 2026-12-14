@@ -1,5 +1,6 @@
 // Item/inventory/crafting tests — split out of rep_tests.cpp.
 #include "test_util.hpp"
+#include "common/armor.hpp"
 #include "common/fluid.hpp"
 #include "common/creative_order_gen.hpp"
 #include "common/constants_inventory.hpp"
@@ -125,6 +126,46 @@ int test_items( ) {
     check_bool( "tool speed: sword = 1", item_mining_speed( IRON_SWORD, STONE ) == 1.0f );
     check_bool( "tool speed: block item = 1", item_mining_speed( STONE, STONE ) == 1.0f );
     check_bool( "tool speed: empty hand = 1", item_mining_speed( LAST_BLOCK_ID, STONE ) == 1.0f );
+
+    // Armor: slot/material/points are importer-derived from the item name
+    // (armor.hpp); non-armor items report no slot. The MC point table gives
+    // a full set 11 gold / 15 iron / 20 diamond.
+    {
+        const ItemID pieces[ 12 ] = { GOLD_HELMET, GOLD_CHESTPLATE, GOLD_LEGGINGS, GOLD_BOOTS,
+                                      IRON_HELMET, IRON_CHESTPLATE, IRON_LEGGINGS, IRON_BOOTS,
+                                      DIAMOND_HELMET, DIAMOND_CHESTPLATE, DIAMOND_LEGGINGS, DIAMOND_BOOTS };
+        const int want_points[ 12 ] = { 2, 5, 3, 1, 2, 6, 5, 2, 3, 8, 6, 3 };
+        const ArmorMaterial want_mat[ 12 ] = { ARMOR_MAT_GOLD, ARMOR_MAT_GOLD, ARMOR_MAT_GOLD, ARMOR_MAT_GOLD,
+                                               ARMOR_MAT_IRON, ARMOR_MAT_IRON, ARMOR_MAT_IRON, ARMOR_MAT_IRON,
+                                               ARMOR_MAT_DIAMOND, ARMOR_MAT_DIAMOND, ARMOR_MAT_DIAMOND, ARMOR_MAT_DIAMOND };
+        bool all_ok = true;
+        for ( int i = 0; i < 12; i++ ) {
+            all_ok = all_ok && item_armor_slot( pieces[ i ] ) == i % ARMOR_SLOT_COUNT && item_armor_material( pieces[ i ] ) == want_mat[ i ] &&
+                     item_armor_points( pieces[ i ] ) == want_points[ i ] && item_max_stack( pieces[ i ] ) == 1;
+        }
+        check_bool( "armor: all 12 pieces slot/material/points", all_ok );
+        check_bool( "armor: non-armor has no slot",
+                    item_armor_slot( STICK ) == -1 && item_armor_slot( STONE ) == -1 && item_armor_slot( IRON_INGOT ) == -1 &&
+                        item_armor_slot( LAST_BLOCK_ID ) == -1 );
+        check_bool( "armor: non-armor reports none/0",
+                    item_armor_material( STICK ) == ARMOR_MAT_NONE && item_armor_points( STICK ) == 0 );
+    }
+    // armor_total_points only counts pieces in their matching slot;
+    // armor_reduce_damage is MC's 4%-per-point model capped at 20.
+    {
+        InventorySlot eq[ ARMOR_SLOT_COUNT ] = { { DIAMOND_HELMET, 1 }, { LAST_BLOCK_ID, 0 }, { IRON_LEGGINGS, 1 }, { GOLD_BOOTS, 1 } };
+        check_bool( "armor: mixed set sums points", armor_total_points( eq ) == 3 + 5 + 1 );
+        InventorySlot misplaced[ ARMOR_SLOT_COUNT ] = { { DIAMOND_BOOTS, 1 }, { LAST_BLOCK_ID, 0 }, { LAST_BLOCK_ID, 0 }, { LAST_BLOCK_ID, 0 } };
+        check_bool( "armor: piece in wrong slot doesn't count", armor_total_points( misplaced ) == 0 );
+        InventorySlot empty[ ARMOR_SLOT_COUNT ] = { { LAST_BLOCK_ID, 0 }, { LAST_BLOCK_ID, 0 }, { LAST_BLOCK_ID, 0 }, { LAST_BLOCK_ID, 0 } };
+        check_bool( "armor: empty set is 0", armor_total_points( empty ) == 0 );
+        InventorySlot full_diamond[ ARMOR_SLOT_COUNT ] = { { DIAMOND_HELMET, 1 }, { DIAMOND_CHESTPLATE, 1 }, { DIAMOND_LEGGINGS, 1 }, { DIAMOND_BOOTS, 1 } };
+        check_bool( "armor: full diamond is 20", armor_total_points( full_diamond ) == 20 );
+        check_bool( "armor: 20 points absorb 80%", fabsf( armor_reduce_damage( 10.0f, 20 ) - 2.0f ) < 1e-6f );
+        check_bool( "armor: over-cap clamps to 20", fabsf( armor_reduce_damage( 10.0f, 30 ) - 2.0f ) < 1e-6f );
+        check_bool( "armor: 8 points absorb 32%", fabsf( armor_reduce_damage( 10.0f, 8 ) - 6.8f ) < 1e-6f );
+        check_bool( "armor: no points passes through", armor_reduce_damage( 7.0f, 0 ) == 7.0f );
+    }
     return failures;
 }
 
@@ -1001,6 +1042,48 @@ int test_crafting( ) {
         expect( "diamond hoe, right columns", grid, 3, DIAMOND_HOE, 1 );
     }
     report( "tools stack to 1", item_max_stack( WOODEN_PICKAXE ) == 1 && item_max_stack( DIAMOND_SWORD ) == 1 );
+
+    // Armor: the MC shapes per piece, one per material — helmet ###/# #,
+    // chestplate # #/###/###, leggings ###/# #/# #, boots # #/# #.
+    {
+        const ItemID ingots[ 3 ] = { GOLD_INGOT, IRON_INGOT, DIAMOND };
+        const ItemID results[ 3 ][ 4 ] = {
+            { GOLD_HELMET, GOLD_CHESTPLATE, GOLD_LEGGINGS, GOLD_BOOTS },
+            { IRON_HELMET, IRON_CHESTPLATE, IRON_LEGGINGS, IRON_BOOTS },
+            { DIAMOND_HELMET, DIAMOND_CHESTPLATE, DIAMOND_LEGGINGS, DIAMOND_BOOTS },
+        };
+        const char *piece_names[ 4 ] = { "helmet", "chestplate", "leggings", "boots" };
+        const char *shapes[ 4 ][ 3 ] = {
+            { "###", "# #", nullptr },
+            { "# #", "###", "###" },
+            { "###", "# #", "# #" },
+            { "# #", "# #", nullptr },
+        };
+        const char *mat_names[ 3 ] = { "gold", "iron", "diamond" };
+        for ( int m = 0; m < 3; m++ ) {
+            for ( int p = 0; p < 4; p++ ) {
+                ItemID grid[ 9 ];
+                for ( ItemID &g : grid ) {
+                    g = LAST_BLOCK_ID;
+                }
+                for ( int r = 0; r < 3 && shapes[ p ][ r ] != nullptr; r++ ) {
+                    for ( int c = 0; c < 3; c++ ) {
+                        if ( shapes[ p ][ r ][ c ] == '#' ) {
+                            grid[ r * 3 + c ] = ingots[ m ];
+                        }
+                    }
+                }
+                char name[ 80 ];
+                snprintf( name, sizeof( name ), "%s %s recipe", mat_names[ m ], piece_names[ p ] );
+                expect( name, grid, 3, results[ m ][ p ], 1 );
+            }
+        }
+        // A mixed-material shape matches nothing (key is one item).
+        ItemID mixed[ 9 ] = { IRON_INGOT, IRON_INGOT, IRON_INGOT,
+                              GOLD_INGOT, LAST_BLOCK_ID, IRON_INGOT,
+                              LAST_BLOCK_ID, LAST_BLOCK_ID, LAST_BLOCK_ID };
+        expect_none( "mixed-material helmet -> no match", mixed, 3 );
+    }
 
     // Drag crafting: distribute a held stack over the dragged slots.
     {

@@ -355,6 +355,9 @@ void send_player_location( Server &server, SimClient &c, float x, float y, float
     NetPlayerPayload p;
     memset( &p, 0, sizeof( p ) );
     p.held_item = LAST_BLOCK_ID;
+    for ( int i = 0; i < 4; i++ ) {
+        p.armor[ i ] = LAST_BLOCK_ID;
+    }
     p.x = x;
     p.y = y;
     p.z = z;

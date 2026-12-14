@@ -555,6 +555,13 @@ void RepGame::process_mouse_events( ) {
         if ( repgame_eat_food( globalGameState ) ) {
             globalGameState.input.click_delay_right = 30;
         }
+        // Right-click with armor held equips it into its slot — the
+        // swapped-out piece lands in the held hotbar slot. Same tier as
+        // eat: after the block interactions (a chest aimed at still
+        // opens), works at air too.
+        if ( repgame_equip_armor( globalGameState ) ) {
+            globalGameState.input.click_delay_right = 30;
+        }
     }
     if ( ( globalGameState.block_selection.selectionInBounds || globalGameState.block_selection.floatSelectionInBounds ) && globalGameState.input.mouse.buttons.right && !globalGameState.input.mouse.buttons.right_pressed_in_ui && globalGameState.input.click_delay_right == 0 ) {
         // Placing a block — non-block items can't be placed, but "plants"

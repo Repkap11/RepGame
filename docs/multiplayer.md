@@ -67,7 +67,10 @@ generate bedrock where new clients generate the nether band
 (`docs/dimensions.md`); protocol 19 dropped the nether floor
 heightfield's mid-frequency octave; protocol 20 added `CHUNK_DIFF_DONE`
 — one empty frame closing each `CHUNK_DIFF_REQUEST` box (see "Chunk
-diffs").
+diffs"). Protocol 27 added the optional trailing
+`uint32_t armor[4]` to `NetPlayerPayload` — one `ItemID` per `ArmorSlot`
+(`docs/player.md` "Health & food"); old peers that omit it decode as
+empty slots (see "Session handshake").
 
 ## Transports
 
@@ -132,9 +135,17 @@ The client's side after that is driven by data it already produces:
   sender's selected hotbar item (`hotbar.getSelectedItem()`): the avatar
   is drawn holding it in the right hand — flat items and non-isometric
   block icons as an extruded sprite, isometric block icons as their
-  `block_icon_box_count` shape boxes (see `docs/mobs.md`). The server
-  also stores the last health and held item in `PacketType_DataPlayer`
-  so `CLIENT_INIT` replays them to late joiners. A final optional
+  `block_icon_box_count` shape boxes (see `docs/mobs.md`). A trailing
+  `uint32_t armor[4]` (protocol 27) carries the sender's equipped armor
+  as one `ItemID` per `ArmorSlot` —
+  `MultiplayerAvatars::update_position` hands it to
+  `MobManager::set_remote_armor`, and `update_render` rebuilds the
+  avatar's armor part instances on change (see `docs/mobs.md` "Equipped
+  armor"). The server
+  also stores the last health, held item and armor in
+  `PacketType_DataPlayer` so `CLIENT_INIT` replays them to late joiners
+  (it now replays `riding_vehicle` too — the field was stored but never
+  sent until protocol 27). A final optional
   `uint64_t riding_vehicle` (protocol 16 added it as `riding_cart`,
   17 renamed it) carries the net id of the vehicle the sender rides —
   receivers seat that avatar in the vehicle (`docs/entities.md`,

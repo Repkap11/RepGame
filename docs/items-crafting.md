@@ -127,6 +127,16 @@ matches the target's `Block::mineable`, else 1 — see "Mining" in
 Mob drops live in `MobTypeDef::drops` (`MobDrop[2]` of
 `{ ItemID item; int min; int max; }`, `LAST_BLOCK_ID` = unused slot).
 
+Armor: `GOLD_/IRON_/DIAMOND_` × `HELMET`/`CHESTPLATE`/`LEGGINGS`/`BOOTS`
+(`max_stack` 1, MC's 5/8/7/4-ingot patterns). `ItemGenDef` carries the
+name-derived `armor_slot` (which body slot the piece equips into),
+`armor_points` (protection) and `armor_material` — read through
+`item_armor_slot`/`item_armor_points`/`item_armor_material` in
+`include/common/armor.hpp`. Equipping, the inventory click rules and the
+empty-slot silhouettes are in `docs/ui.md` "Armor"; the damage-reduction
+model is in `docs/player.md` "Health & food"; the avatar/paperdoll
+rendering in `docs/mobs.md`.
+
 ## Dropped items
 
 `ItemEntities` (`include/common/item_entities.hpp`), owned by `World` as

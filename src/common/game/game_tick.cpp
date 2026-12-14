@@ -104,6 +104,7 @@ void RepGame::tick( ) {
     // the net layer never touches UI state directly.
     repgame_chest_sync_icons( globalGameState );
     repgame_furnace_sync_icons( globalGameState );
+    repgame_armor_sync_icons( globalGameState );
     RepGame::process_pressure_plates( );
     tick_fly_flight( );
     tick_input_latches( );
