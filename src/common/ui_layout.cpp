@@ -321,13 +321,21 @@ void UiLayout::compute( const UiLayoutInput &in ) {
                         // Crafting rows: grid | one-stride arrow gap |
                         // output, the output cell vertically centered on
                         // the grid. Bottom edge pinned like the chest's.
+                        // The 2x2 row's floating armour column + doll
+                        // hang off its left edge and don't join the row's
+                        // fit-sizing — centre the COMBINED span by
+                        // nudging the row's centre anchor right by half
+                        // the armour overhang.
                         for ( int dim = 2; dim <= 3; dim++ ) {
                             const float grid_slab = dim == 2 ? in.craft_grid2_slab : in.craft_grid3_slab;
+                            const float armor_overhang = ( dim == 2 && in.armor_slab_w > 0.0f )
+                                                             ? in.armor_slab_w + lroundf( 0.15f * s2 ) + in.armor_doll_w + 0.6f * s2
+                                                             : 0.0f;
                             CLAY( { .id = CLAY_IDI( "crafting_row", dim ),
                                     .layout = { .sizing = { CLAY_SIZING_FIT( ), CLAY_SIZING_FIT( ) },
                                                 .childAlignment = { .y = CLAY_ALIGN_Y_CENTER },
                                                 .layoutDirection = CLAY_LEFT_TO_RIGHT },
-                                    .floating = { .offset = { 0, -stack_gap },
+                                    .floating = { .offset = { armor_overhang * 0.5f, -stack_gap },
                                                   .attachPoints = { .element = CLAY_ATTACH_POINT_CENTER_BOTTOM, .parent = CLAY_ATTACH_POINT_CENTER_TOP },
                                                   .attachTo = CLAY_ATTACH_TO_PARENT } } ) {
                                 CLAY( { .id = CLAY_IDI( "crafting_grid", dim ),
@@ -869,12 +877,13 @@ UiLayoutInput ui_layout_input( const RepGameState &state ) {
     in.armor_slab_w = slab_w( armor );
     in.armor_slab_h = static_cast<float>( armor.getItemsTop( ) - armor.getItemsBottom( ) );
     // The paperdoll preview: ~2.4 cells wide (a held item reaches well
-    // right of the body), the armor column's height. The armor group
-    // hangs off the screen-centred 2x2 crafting row's left edge, so on
-    // narrow (portrait) viewports cap the doll at what still fits —
-    // row half-width + group gap + armor column + a small margin.
-    const float doll_room = in.screen_w / 2.0f - ( in.craft_grid2_slab + in.surv_stride + in.craft_out_slab ) / 2.0f -
-                            0.75f * in.surv_stride - in.armor_slab_w - 10.0f;
+    // right of the body), the armor column's height. The armor|doll|
+    // grid|out band centres as a unit on the 2x2 screen, so on narrow
+    // viewports cap the doll at what keeps the whole band onscreen —
+    // screen width minus the row, the column, the two group gaps and a
+    // margin on both sides.
+    const float doll_room = in.screen_w - ( in.craft_grid2_slab + in.surv_stride + in.craft_out_slab ) -
+                            in.armor_slab_w - 0.75f * in.surv_stride - 20.0f;
     in.armor_doll_w = fmaxf( in.surv_stride, fminf( 2.4f * in.surv_stride, doll_room ) );
     in.armor_doll_h = in.armor_slab_h;
     const InventoryRenderer &creative = state.ui.creative.inventory_renderer;

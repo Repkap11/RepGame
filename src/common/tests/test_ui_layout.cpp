@@ -36,12 +36,13 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
     in.craft_out_slab = 1.1f * stride;
     in.furnace_slab = 1.1f * stride;
     // Survival screen: 1x4 armor column at the survival stride plus the
-    // ~2.4-cell paperdoll viewport matching its height, capped to what
-    // fits left of the centred crafting row (mirrors compute_layout).
+    // ~2.4-cell paperdoll viewport matching its height, capped to keep
+    // the centred armor|doll|grid|out band onscreen (mirrors
+    // compute_layout).
     in.armor_slab_w = 1.1f * stride;
     in.armor_slab_h = 4.1f * stride;
-    const float doll_room = w / 2.0f - ( in.craft_grid2_slab + stride + in.craft_out_slab ) / 2.0f -
-                            0.75f * stride - in.armor_slab_w - 10.0f;
+    const float doll_room = w - ( in.craft_grid2_slab + stride + in.craft_out_slab ) -
+                            in.armor_slab_w - 0.75f * stride - 20.0f;
     in.armor_doll_w = fmaxf( stride, fminf( 2.4f * stride, doll_room ) );
     in.armor_doll_h = in.armor_slab_h;
     in.creative_slab_w = fminf( w * 0.7f, 720.0f );
@@ -213,14 +214,17 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
     near_to( what, r.chest_items2.height, r.chest_items.height );
     snprintf( what, sizeof( what ), "%s: chest2 slab centered", name );
     near_to( what, r.chest_items2.center_x( ), r.chest_items.center_x( ) );
-    // Crafting rows: grid | 1-stride arrow gap | output, row centered.
+    // Crafting rows: grid | 1-stride arrow gap | output. The 2x2 row's
+    // floating armor column + doll hang off its left edge, so the whole
+    // armor|doll|row span centres — not the bare row.
     for ( int dim = 2; dim <= 3; dim++ ) {
         const UiRect &g = dim == 2 ? r.crafting_grid2 : r.crafting_grid3;
         const UiRect &gap = dim == 2 ? r.crafting_gap2 : r.crafting_gap3;
         const UiRect &out = dim == 2 ? r.crafting_out2 : r.crafting_out3;
         const float group_w = ( dim + 0.1f ) * s2 + s2 + 1.1f * s2;
+        const float overhang = dim == 2 ? in.armor_slab_w + lroundf( 0.15f * s2 ) + in.armor_doll_w + 0.6f * s2 : 0.0f;
         snprintf( what, sizeof( what ), "%s: crafting %dx%d row centered", name, dim, dim );
-        near_to( what, g.left, -group_w * 0.5f );
+        near_to( what, g.left, -group_w * 0.5f + overhang * 0.5f );
         snprintf( what, sizeof( what ), "%s: crafting %dx%d row above survival", name, dim, dim );
         near_to( what, g.bottom, surv_top + 0.4f * s2 );
         snprintf( what, sizeof( what ), "%s: crafting %dx%d gap is one stride", name, dim, dim );
@@ -247,6 +251,8 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
     near_to( what, r.armor_doll.bottom, r.crafting_grid2.bottom );
     snprintf( what, sizeof( what ), "%s: paperdoll matches column height", name );
     near_to( what, r.armor_doll.height, r.armor_items.height );
+    snprintf( what, sizeof( what ), "%s: armor|doll|row span centred", name );
+    near_to( what, r.armor_items.left, -r.crafting_out2.right( ) );
     // Furnace: input | mid | output row with fuel centered below, the
     // fuel cell's bottom at stack_gap like the other screens.
     snprintf( what, sizeof( what ), "%s: furnace fuel centered below", name );

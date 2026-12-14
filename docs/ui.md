@@ -310,7 +310,11 @@ renderer slot 0 is the bottom (boots) cell, so panel index i maps to
 `armor[ARMOR_SLOT_COUNT-1-i]`. The layout pass places it left of the 2×2
 grid, bottom-aligned to the grid's bottom row, and the paperdoll rect
 (`armor_doll`) sits between the column and the grid; both live inside
-the survival window's backdrop. Click rules
+the survival window's backdrop. The column+doll are floating children of
+the crafting row (floaters don't join its fit-sizing), so the row's
+centre anchor is offset by half their overhang to centre the whole
+armor|doll|grid|out span; `armor_doll_w` caps at what keeps that span
+onscreen on narrow viewports. Click rules
 (`armor_slot_pickup_or_swap`/`armor_item_equip`/`armor_slot_to_player`
 in `inventory_containers.cpp`): a click picks the equipped piece up or
 swaps a held piece in when it belongs to that slot (held items for other
@@ -331,7 +335,10 @@ sneak mirrors the player's stance, gear/held come from the live
 inventory; the doll MVP's body yaw drags the head's 50° lead cap like
 `tick_avatar_anim` does for world mobs) and drawn by `draw_preview`
 under a doll MVP the UI pass builds from the rect — `compose_parts` shares the world pass's
-cube/held/armor math (see `docs/mobs.md`).
+cube/held/armor math (see `docs/mobs.md`). The doll region is drawn as a
+recessed bevel well (`UIOverlay::draw_doll_backdrop`, same construction
+as the inventory cells) and the doll is scaled/centred to stay inside
+its bevels at every tracked pose.
 
 ## HUD & menus
 
