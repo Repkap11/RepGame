@@ -244,7 +244,9 @@ standable
 (non-colliding, non-liquid) cells above — re-checked to `ceil(hitbox_h)`
 cells for the rolled type so tall mobs don't spawn into ceilings —
 inside a `CHUNK_LIVE` chunk, and
-spawn where `hostile_spawn_light_ok` (`max(sky * daylight, block) < 7/15`)
+spawn where `hostile_spawn_light_ok` (Java 1.18+ rule, raw light units:
+block light must be level 0, and `max(sky * daylight, block)` must floor
+to a level <= a per-attempt roll uniform in [0,7])
 holds — `persistent=0` + `despawnable=1`. The type picked is a weighted
 roll over `MobTypeDef::night_spawn_weight` among types whose `spawn_dims`
 bit covers the player's dimension: zombie .4 / skeleton .3 / creeper .3 in
@@ -259,8 +261,10 @@ the piglin's list covers the whole natural nether floor family
 nyliums) — nether brick deliberately excluded so fortress floors stay
 wither-only — while overworld picks and the night-only hostiles' empty
 list accept any dark surface. In
-the nether sky light is always 0, so only block light < 7/15 gates the
-spawn — dark cavern floors work, lava-lit ground doesn't. Wander picks and
+the nether sky light is always 0, so the gate reduces to block light
+level 0 — only fully dark floors spawn (torch-lit or lava-lit ground
+doesn't). The gate reads the exact feet cell's light
+(`ChunkLoader::light_raw`), not a bilinear sample. Wander picks and
 both spawn paths veto liquid cells, so mobs don't spawn or path into
 oceans and lava seas.
 Despawnables are removed > 64 blocks out, randomly at

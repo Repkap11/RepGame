@@ -403,12 +403,12 @@ around the top face of every block a hostile mob could spawn on at
 night.
 
 The test is the night worst case of the spawner gate
-(`hostile_spawn_light_ok` in `mobs.hpp`): `sky*daylight` is 0 at
-midnight (`mobs_tick.cpp` passes `light_daylight_factor`, no
-`night_ambient` floor), so only the BLOCK channel keeps spawns out —
-`block < 7/15`. Light bytes are 17/level, which lands 7/15 exactly on
-raw 119; the shader compares against `118.5/255` to dodge float
-equality. The sky channel is ignored on purpose: marks stay put during
+(`hostile_spawn_light_ok` in `mobs.hpp`, the Java 1.18+ rule):
+`sky*daylight` is 0 at midnight (`mobs_tick.cpp` passes
+`light_daylight_factor`, no `night_ambient` floor) and the per-attempt
+roll can be 0, so only a BLOCK light level of exactly 0 keeps spawns
+out. Light bytes are 17/level; the shader compares against
+`16.5/255` (raw < 17) to dodge float equality. The sky channel is ignored on purpose: marks stay put during
 the day. `v_light_pos` is already the face position + 0.5·normal — the
 air cell a mob would occupy — and the overlay samples the light volume
 at the snapped cell centre (`floor(v_light_pos) + 0.5`, lod 0) so the

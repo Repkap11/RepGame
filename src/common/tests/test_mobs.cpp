@@ -1398,11 +1398,15 @@ int test_mobs( ) {
         check_bool( "burn: shaded head does not", !mob_burns_in_daylight( 1.0f, 0.94f ) );
         check_bool( "burn: dusk does not", !mob_burns_in_daylight( 0.5f, 1.0f ) );
         check_bool( "burn: night does not", !mob_burns_in_daylight( 0.0f, 1.0f ) );
-        check_bool( "spawn light: dark night cell ok", hostile_spawn_light_ok( 1.0f, 0.0f, 0.0f ) );
-        check_bool( "spawn light: moonlit sky*daylight low ok", hostile_spawn_light_ok( 1.0f, 0.0f, 0.2f ) );
-        check_bool( "spawn light: torch-lit cell fails", !hostile_spawn_light_ok( 0.0f, 0.5f, 0.0f ) );
-        check_bool( "spawn light: day sky fails", !hostile_spawn_light_ok( 1.0f, 0.0f, 1.0f ) );
-        check_bool( "spawn light: exactly 7/15 fails", !hostile_spawn_light_ok( 7.0f / 15.0f, 0.0f, 1.0f ) );
+        // Java 1.18+ gate: block light must be raw 0; overall light
+        // max(sky*daylight, block) must floor to a level <= roll.
+        check_bool( "spawn light: dark cave ok", hostile_spawn_light_ok( 0, 0, 1.0f, 0 ) );
+        check_bool( "spawn light: midnight open sky ok", hostile_spawn_light_ok( 255, 0, 0.0f, 0 ) );
+        check_bool( "spawn light: block raw 16 at night ok", hostile_spawn_light_ok( 0, 16, 0.0f, 0 ) );
+        check_bool( "spawn light: block level 1 fails", !hostile_spawn_light_ok( 0, 17, 0.0f, 7 ) );
+        check_bool( "spawn light: noon open sky fails", !hostile_spawn_light_ok( 255, 0, 1.0f, 7 ) );
+        check_bool( "spawn light: sky level 7 passes the roll", hostile_spawn_light_ok( 119, 0, 1.0f, 7 ) );
+        check_bool( "spawn light: sky level 7 fails low roll", !hostile_spawn_light_ok( 119, 0, 1.0f, 6 ) );
     }
 
     // --- 16: zombie chase + melee hit ---------------------------------------

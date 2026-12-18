@@ -506,6 +506,12 @@ class ChunkLoader {
         const int v = this->light_get( pos, channel );
         return v < 0 ? v : v / LIGHT_RAW_PER_LEVEL;
     }
+    // Raw channel value at a world cell (light_get's 0..255 units, -1 when
+    // the cell isn't loaded) — the mob spawn gate needs raw precision,
+    // light_probe's floored levels would hide it.
+    int light_raw( const glm::ivec3 &pos, int channel ) const {
+        return this->light_get( pos, channel );
+    }
     BlockID light_probe_id( const glm::ivec3 &pos ) { return this->light_block_id_at( pos ); }
     // Trilinear (sky, block) light sample at a world position, normalized to
     // [0,1]. For dynamic objects baked into instance data (avatars, debris).

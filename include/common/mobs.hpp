@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <random>
 #include <set>
 #include <vector>
@@ -14,6 +15,7 @@
 #include "common/net/packet.hpp"
 #include "common/net/net_sync.hpp"
 #include "common/utils/map_storage.hpp"
+#include "common/light.hpp" // LIGHT_RAW_PER_LEVEL for the spawn light gate
 
 class World;
 class Chunk;
@@ -115,11 +117,16 @@ inline bool mob_burns_in_daylight( float daylight, float sky ) {
     return daylight > 0.5f && sky >= 0.95f;
 }
 
-// Night-spawner light gate: max(sky*daylight, block) must be below level 7
-// (fractions of 15) — pure helper for rep_tests.
-inline bool hostile_spawn_light_ok( float sky, float block, float daylight ) {
-    const float v = sky * daylight > block ? sky * daylight : block;
-    return v < 7.0f / 15.0f;
+// Java 1.18+ night-spawner light gate, in raw light units (17/level): block
+// light must be level 0, and max(sky*daylight, block) must floor to a level
+// <= roll — the roll is uniform in [0,7] drawn per attempt by the caller.
+// Pure helper for rep_tests.
+inline bool hostile_spawn_light_ok( int sky_raw, int block_raw, float daylight, int roll ) {
+    if ( block_raw >= LIGHT_RAW_PER_LEVEL ) {
+        return false;
+    }
+    const float v = std::max( static_cast<float>( sky_raw ) * daylight, static_cast<float>( block_raw ) );
+    return v < static_cast<float>( ( roll + 1 ) * LIGHT_RAW_PER_LEVEL );
 }
 
 // Debug-overlay tally of the live mob list by provenance/ownership: owned

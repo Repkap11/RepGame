@@ -655,11 +655,12 @@ void main() {
 
     // Spawn Marks overlay: red ~1.5px outline around the top face of each
     // block whose spawn cell could take a hostile mob at night. The gate is
-    // the night worst case of mobs.cpp hostile_spawn_light_ok — sky*daylight
-    // goes to 0 at midnight, so only BLOCK light keeps spawns out:
-    // block < 7/15. Light bytes are 17/level, so 7/15 lands exactly on raw
-    // 119 — tested at 118.5 to dodge float equality. The sky channel is
-    // ignored on purpose: marks must not vanish during the day.
+    // the night worst case of mobs.hpp hostile_spawn_light_ok (Java 1.18+):
+    // sky*daylight goes to 0 at midnight, and the per-attempt roll can be 0,
+    // so only a BLOCK level of exactly 0 keeps spawns out. Light bytes are
+    // 17/level, so the test is raw < 17 — evaluated at 16.5 to dodge float
+    // equality. The sky channel is ignored on purpose: marks must not vanish
+    // during the day.
     // v_light_pos is the face position + 0.5*normal, i.e. the air cell a mob
     // would spawn in; snapping to the cell centre and sampling lod 0 keeps
     // the mark per-block instead of GL_LINEAR-blended across the boundary.
@@ -678,7 +679,7 @@ void main() {
                              floor(v_quad_xz.xy + 1e-3),
                              ceil(v_quad_xz.zw - 1e-3) - 1.0) + 0.5;
         float mark_block = textureLod(u_LightTex, (mark_cell - u_LightBase + 1.0) / LIGHT_VOLUME_DIM, 0.0).g;
-        if(mark_block < 118.5 / 255.0) {
+        if(mark_block < 16.5 / 255.0) {
             vec2 cellf = fract(v_world_coords.xz + u_Origin.xz);
             vec2 edge = min(cellf, 1.0 - cellf) / fwidth(v_world_coords.xz);
             float mark = clamp(1.5 - min(edge.x, edge.y), 0.0, 1.0);

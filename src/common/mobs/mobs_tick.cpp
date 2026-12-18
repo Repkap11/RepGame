@@ -227,6 +227,7 @@ void MobManager::tick_spawner( World &world, const glm::dvec3 &player_feet, cons
     std::uniform_real_distribution<double> dist_pick( 24.0, 44.0 );
     std::uniform_real_distribution<float> yaw_pick( 0.0f, 360.0f );
     std::uniform_real_distribution<double> type_roll( 0.0, 1.0 );
+    std::uniform_int_distribution<int> light_gate_roll( 0, 7 );
     const glm::dvec3 csize( CHUNK_SIZE_X, CHUNK_SIZE_Y, CHUNK_SIZE_Z );
     for ( int attempt = 0; attempt < 4; attempt++ ) {
         MobSpawnDiag &diag = this->spawn_diag;
@@ -273,8 +274,20 @@ void MobManager::tick_spawner( World &world, const glm::dvec3 &player_feet, cons
             diag.not_owned++;
             continue;
         }
-        const glm::vec2 light = world.chunkLoader.light_sample( glm::vec3( feet_pos ) + glm::vec3( 0.0f, 0.5f, 0.0f ) );
-        if ( !hostile_spawn_light_ok( light.x, light.y, daylight ) ) {
+        // Java 1.18+ gate: the exact feet cell (integer block position —
+        // the same cell the Spawn Marks overlay tests), not a bilinear
+        // light_sample. Missing cells default like light_sample does: full
+        // sky where the dimension has one, zero block light.
+        const glm::ivec3 light_cell( bx, top + 1, bz );
+        int sky = world.chunkLoader.light_raw( light_cell, LIGHT_CHANNEL_SKY );
+        int blk = world.chunkLoader.light_raw( light_cell, LIGHT_CHANNEL_BLOCK );
+        if ( sky < 0 ) {
+            sky = dimension_has_sky( dimension_of_block_y( light_cell.y ) ) ? LIGHT_RAW_MAX : 0;
+        }
+        if ( blk < 0 ) {
+            blk = 0;
+        }
+        if ( !hostile_spawn_light_ok( sky, blk, daylight, light_gate_roll( this->rng ) ) ) {
             diag.too_bright++;
             continue;
         }
