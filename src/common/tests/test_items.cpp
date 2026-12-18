@@ -705,19 +705,44 @@ int test_creative( ) {
         }
 
         ci.load_blocks_for_selected_page( );
-        // The fill loops y from height-1 down, so the common list's first
-        // entry (GRASS) lands on the top-left cell — slot (h-1)*w.
-        check_bool( "search: page 0 still starts at GRASS", ci.slots[ ( ci.height - 1 ) * ci.width ].item_id == GRASS );
+        // The fill writes slots in reading order, so the common list's
+        // first entry (GRASS) lands on the top-left cell — slot 0.
+        check_bool( "search: page 0 still starts at GRASS", ci.slots[ 0 ].item_id == GRASS );
+
+        // Renderer geometry: slot order is reading order — slot 0 is the
+        // top-left cell, so in centered y-up coords row 0 sits ABOVE row 1.
+        {
+            cir.inv_cell_size = 1;
+            cir.inv_cell_offset = 0;
+            float x0 = 0, y0 = 0, xw = 0, yw = 0;
+            check_bool( "renderer: getSlotPosition in bounds",
+                        cir.getSlotPosition( 0, x0, y0 ) && cir.getSlotPosition( ci.width, xw, yw ) );
+            check_bool( "renderer: slot 0 is the top-left cell", y0 > yw );
+            // whichSlotClicked inverts getSlotPosition: clicking a cell's
+            // center returns its slot index.
+            bool roundtrip = true;
+            for ( int s = 0; s < ci.num_blocks_max; s++ ) {
+                float sx, sy;
+                cir.getSlotPosition( s, sx, sy );
+                // getSlotPosition anchors the icon's bottom-right corner;
+                // the cell's own bottom-left corner is a block_size to the
+                // left and lands exactly on the cell boundary (remaining 0).
+                const int cx = ( int )lroundf( sx - cir.inv_block_size ) + cir.screen_width / 2;
+                const int cy = cir.screen_height / 2 - ( int )lroundf( sy );
+                roundtrip = roundtrip && cir.whichSlotClicked( cx, cy ) == s;
+            }
+            check_bool( "renderer: whichSlotClicked round-trips", roundtrip );
+        }
 
         for ( const char c : { 't', 'o', 'r', 'c', 'h' } ) {
             ci.searchAppendChar( c );
         }
         // The first page of matches must be the leading 'torch' matches in
-        // CREATIVE_BLOCKS order, in the same top-row-first slot order the
-        // fill uses (y from height-1 down, x left to right).
+        // CREATIVE_BLOCKS order, in the same top-left-first slot order the
+        // fill uses.
         int expected_i = 0;
         bool order_ok = true;
-        for ( int y = ci.height - 1; y >= 0; y-- ) {
+        for ( int y = 0; y < ci.height; y++ ) {
             for ( int x = 0; x < ci.width; x++ ) {
                 ItemID want = LAST_BLOCK_ID;
                 for ( ; expected_i < ( int )CREATIVE_BLOCK_COUNT; expected_i++ ) {
@@ -731,12 +756,12 @@ int test_creative( ) {
             }
         }
         check_bool( "search: 'torch' page is the leading matches", order_ok );
-        check_bool( "search: 'torch' page has TORCH", ci.slots[ ( ci.height - 1 ) * ci.width ].item_id == BLACK_TORCH );
+        check_bool( "search: 'torch' page has TORCH", ci.slots[ 0 ].item_id == BLACK_TORCH );
 
         ci.searchBackspace( );
         check_bool( "search: backspace shortens", ci.search_len == 4 );
         ci.searchClear( );
-        check_bool( "search: clear restores page 0", ci.search_len == 0 && ci.slots[ ( ci.height - 1 ) * ci.width ].item_id == GRASS );
+        check_bool( "search: clear restores page 0", ci.search_len == 0 && ci.slots[ 0 ].item_id == GRASS );
 
         free( cir.slots_entities );
         free( ci.slots );

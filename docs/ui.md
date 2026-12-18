@@ -96,10 +96,10 @@ fixed order — crafting grid/output, chest panel, survival grid, hotbar,
 creative palette — via each panel's `whichSlotClicked`. Pickup semantics
 are shared with chests (`chest_pickup_or_swap`/`chest_right_click`):
 left click picks up / merges / swaps, right click picks half or places
-one. Shift-moves fill the destination in top-left-first reading order —
-`SurvivalInventory::addItem` and `chest_add` both walk rows top-down
-because renderer slot 0 is the bottom-left cell (`crafting_grid_add`
-does the same for the 3x3 grid). `ui.held_slot` + `holding_slot` is the dragged stack;
+one. Slot storage order is reading order — renderer slot 0 is the
+top-left cell, so `SurvivalInventory::addItem`, `chest_add` and
+`crafting_grid_add` all fill their destinations in plain index order,
+while hopper inserts (`container_ops.cpp`) use MC's single first-fit pass in the same slot order. `ui.held_slot` + `holding_slot` is the dragged stack;
 `ui.crafting.drag` snapshots the grid so a button-drag re-splits from
 scratch across each new target cell. Mouse presses remember where they
 began (`input.mouse.buttons.*_pressed_in_ui`) so drags crossing the
@@ -338,8 +338,8 @@ matching and the output slot are documented with the item/recipe data in
 
 The survival screen carries the equipment column: `ui.armor`
 (`ArmorUi`), a 1×4 `InventoryRenderer` bound to `state.armor` —
-renderer slot 0 is the bottom (boots) cell, so panel index i maps to
-`armor[ARMOR_SLOT_COUNT-1-i]`. The layout pass places it left of the 2×2
+renderer slot 0 is the top (helmet) cell, so panel index i maps to
+`armor[i]` — the column reads head-to-feet. The layout pass places it left of the 2×2
 grid, bottom-aligned to the grid's bottom row, and the paperdoll rect
 (`armor_doll`) sits between the column and the grid; both live inside
 the survival window's backdrop. The column+doll are floating children of

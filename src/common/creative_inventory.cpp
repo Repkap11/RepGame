@@ -164,7 +164,7 @@ void CreativeInventory::load_blocks_for_selected_page( ) {
     int i_creative = 0;
     int i_match = 0;
     const int match_skip = this->selected_page * this->num_blocks_max;
-    for ( int y = this->height - 1; y >= 0; y-- ) {
+    for ( int y = 0; y < this->height; y++ ) {
         for ( int x = 0; x < this->width; x++ ) {
             const int i_slot = y * this->width + x;
             InventorySlot &slot = this->slots[ i_slot ];

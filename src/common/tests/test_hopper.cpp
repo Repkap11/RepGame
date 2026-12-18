@@ -308,6 +308,44 @@ int test_hopper( ) {
                     below != nullptr && below->slots[ 0 ].quantity == 2 && hopper_item_count( *h, STICK ) == 0 );
     }
 
+    // --- A push into an empty single chest lands in slot 0 ------------------
+    {
+        RepGameState &gs = *new RepGameState( );
+        gs.tick_number = 0;
+        test_setup_world( gs.world );
+        const glm::ivec3 hopper_pos( 22, 5, 20 );
+        const glm::ivec3 below_pos( 22, 4, 20 );
+        gs.world.set_loaded_block( hopper_pos, { HOPPER, PISTON_ROTATE_DOWN, 0, HOPPER, 0 } );
+        gs.world.set_loaded_block( below_pos, { CHEST, 0, 0, CHEST, 0 } );
+        HopperContents *h = gs.world.get_or_create_hopper_contents( hopper_pos );
+        h->slots[ 0 ] = { STICK, 1 };
+        hopper_tick_one( gs, hopper_pos, *h );
+        const ChestContents *below = gs.world.get_chest_contents( below_pos );
+        check_bool( "sim: push into empty chest lands in slot 0",
+                    below != nullptr && below->slots[ 0 ].item_id == STICK && below->slots[ 0 ].quantity == 1 );
+    }
+
+    // --- A push into an empty double chest lands in the LEFT half's slot 0 ---
+    {
+        RepGameState &gs = *new RepGameState( );
+        gs.tick_number = 0;
+        test_setup_world( gs.world );
+        const glm::ivec3 hopper_pos( 25, 5, 20 );
+        const glm::ivec3 right_pos( 25, 4, 20 );   // directly under the hopper
+        const glm::ivec3 left_pos( 24, 4, 20 );    // rotation 0: left half at -x
+        gs.world.set_loaded_block( hopper_pos, { HOPPER, PISTON_ROTATE_DOWN, 0, HOPPER, 0 } );
+        gs.world.set_loaded_block( left_pos, { DOUBLE_CHEST_LEFT_LATCH, 0, 0, DOUBLE_CHEST_LEFT_LATCH, 0 } );
+        gs.world.set_loaded_block( right_pos, { DOUBLE_CHEST_RIGHT_LATCH, 0, 0, DOUBLE_CHEST_RIGHT_LATCH, 0 } );
+        HopperContents *h = gs.world.get_or_create_hopper_contents( hopper_pos );
+        h->slots[ 0 ] = { STICK, 1 };
+        hopper_tick_one( gs, hopper_pos, *h );
+        const ChestContents *left = gs.world.get_chest_contents( left_pos );
+        const ChestContents *right = gs.world.get_chest_contents( right_pos );
+        check_bool( "sim: push into empty double chest lands in left slot 0",
+                    left != nullptr && left->slots[ 0 ].item_id == STICK && left->slots[ 0 ].quantity == 1 && //
+                        ( right == nullptr || right->slots[ 0 ].item_id == LAST_BLOCK_ID ) );
+    }
+
     // --- The powered lock --------------------------------------------------------
     {
         RepGameState &gs = *new RepGameState( );

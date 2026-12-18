@@ -326,9 +326,10 @@ void UIOverlay::draw_armor_placeholders( InventoryRenderer &panel, const Invento
     this->shader.set_uniform_mat4f( "u_MVP", mvp_ui );
     this->shader.set_uniform1i_texture( "u_Texture", blocksTexture );
     this->render_chain_vitals.clear( );
-    // Renderer slot 0 is the bottom cell — boots up through the helmet.
-    static const float slot_icons[ ARMOR_SLOT_COUNT ] = { TEX_EMPTY_ARMOR_SLOT_BOOTS, TEX_EMPTY_ARMOR_SLOT_LEGGINGS,
-                                                        TEX_EMPTY_ARMOR_SLOT_CHESTPLATE, TEX_EMPTY_ARMOR_SLOT_HELMET };
+    // Slot order is reading order — the top cell takes the helmet, the
+    // bottom cell the boots.
+    static const float slot_icons[ ARMOR_SLOT_COUNT ] = { TEX_EMPTY_ARMOR_SLOT_HELMET, TEX_EMPTY_ARMOR_SLOT_CHESTPLATE,
+                                                        TEX_EMPTY_ARMOR_SLOT_LEGGINGS, TEX_EMPTY_ARMOR_SLOT_BOOTS };
     int block_size, cell_size;
     panel.getBlockMetrics( block_size, cell_size );
     for ( int i = 0; i < ARMOR_SLOT_COUNT; i++ ) {

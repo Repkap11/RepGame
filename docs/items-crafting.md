@@ -273,8 +273,8 @@ layout; shapeless assignment backtracks so overlapping option lists work.
 
 UI: the grid slots live in `RepGameState::ui.crafting` (see `docs/ui.md`;
 renderer order —
-slot 0 is the BOTTOM-left cell; they get flipped to top-first before the
-matcher). A 2x2 grid shows in the survival inventory; right-clicking a
+slot 0 is the TOP-left cell, so the slots already feed the matcher in
+top-first order). A 2x2 grid shows in the survival inventory; right-clicking a
 CRAFTING_TABLE opens a 3x3 in either game mode (closing on the same
 gone/out-of-reach checks as a chest). Grid contents are temporary:
 `repgame_crafting_return_grid` (idempotent, called from the every-tick

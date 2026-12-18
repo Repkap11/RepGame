@@ -750,12 +750,8 @@ void RepGame::draw_ui_pass( const glm::dvec3 &render_pos, float daylight, bool d
                 // The armor column rides the 2x2 screen: cells + equipped
                 // pieces (no count text — a piece's stack is always 1),
                 // then faded silhouettes in the empty cells.
-                InventorySlot armor_rev[ ARMOR_SLOT_COUNT ];
-                for ( int i = 0; i < ARMOR_SLOT_COUNT; i++ ) {
-                    armor_rev[ i ] = globalGameState.armor[ ARMOR_SLOT_COUNT - 1 - i ];
-                }
                 globalGameState.ui.armor.inventory_renderer.draw( globalGameState.world.renderer, globalGameState.blocksTexture, globalGameState.ui.overlay.get_shader( ) );
-                globalGameState.ui.overlay.draw_armor_placeholders( globalGameState.ui.armor.inventory_renderer, armor_rev, globalGameState.world.renderer, globalGameState.blocksTexture, globalGameState.screen.ortho_center );
+                globalGameState.ui.overlay.draw_armor_placeholders( globalGameState.ui.armor.inventory_renderer, globalGameState.armor, globalGameState.world.renderer, globalGameState.blocksTexture, globalGameState.screen.ortho_center );
 
                 // The paperdoll: the local player's avatar standing in the
                 // armor_doll rect — a slight 3/4 turn, head tracking the

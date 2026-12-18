@@ -21,8 +21,9 @@
 
 // --- Crafting helpers -----------------------------------------------------
 // The crafting grid is 2x2 in the survival inventory and 3x3 while a
-// crafting table is open (either mode). Slots live in renderer order (slot
-// 0 is the BOTTOM-left cell) and get flipped to top-first for the matcher.
+// crafting table is open (either mode). Slots live in renderer order —
+// slot 0 is the top-left cell, already the top-first order the matcher
+// wants.
 
 int repgame_crafting_dim( const RepGameState &state ) {
     return state.ui.crafting.table_open ? 3 : 2;
@@ -43,7 +44,7 @@ void crafting_recompute( RepGameState &state ) {
     ItemID top[ 9 ] = { };
     for ( int r = 0; r < dim; r++ ) {
         for ( int c = 0; c < dim; c++ ) {
-            top[ r * dim + c ] = state.ui.crafting.slots[ ( dim - 1 - r ) * dim + c ].item_id;
+            top[ r * dim + c ] = state.ui.crafting.slots[ r * dim + c ].item_id;
         }
     }
     state.ui.crafting.recipe = crafting_find_recipe( top, dim );
@@ -217,7 +218,7 @@ void crafting_craft_all( RepGameState &state ) {
 
 // Add `quantity` of `item` to the open 3x3 table grid: merge into matching
 // stacks first, then fill empty cells, both in top-left-first reading order
-// (renderer slot 0 is bottom-left). Returns the leftover.
+// (slot 0 is the top-left cell). Returns the leftover.
 static int crafting_grid_add( RepGameState &state, ItemID item, int quantity ) {
     if ( !state.ui.crafting.table_open ) {
         return quantity;
@@ -226,7 +227,7 @@ static int crafting_grid_add( RepGameState &state, ItemID item, int quantity ) {
     bool moved = false;
     for ( int r = 0; r < 3 && quantity > 0; r++ ) {
         for ( int c = 0; c < 3 && quantity > 0; c++ ) {
-            const int i = ( 2 - r ) * 3 + c;
+            const int i = r * 3 + c;
             InventorySlot &slot = state.ui.crafting.slots[ i ];
             if ( slot.item_id == item && slot.quantity < max_stack ) {
                 const int add = std::min( max_stack - slot.quantity, quantity );
@@ -239,7 +240,7 @@ static int crafting_grid_add( RepGameState &state, ItemID item, int quantity ) {
     }
     for ( int r = 0; r < 3 && quantity > 0; r++ ) {
         for ( int c = 0; c < 3 && quantity > 0; c++ ) {
-            const int i = ( 2 - r ) * 3 + c;
+            const int i = r * 3 + c;
             InventorySlot &slot = state.ui.crafting.slots[ i ];
             if ( slot.item_id == LAST_BLOCK_ID || slot.quantity <= 0 ) {
                 const int add = std::min( max_stack, quantity );

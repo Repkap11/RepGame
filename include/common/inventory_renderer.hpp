@@ -79,6 +79,10 @@ class InventoryRenderer {
     UIOverlayInstance &init_background_cell( float r, float g, float b, float a );
     UIOverlayInstance &init_background_gray_cell( float gray );
     void beveled_quad( float x, float y, float w, float h, float bevel, float outer_gray, float mid_gray, float inner_gray, float order_z );
+    // Slot storage order is reading order: slot 0 is the TOP-left cell,
+    // increasing left-to-right then downward. In centered (y-up) coords
+    // that's visual row height-1 - slot/width.
+    int grid_y_for_slot( int slot_index ) const;
     void renderBackground( );
     static void setSize( UIOverlayInstance &vertex, float left, float bottom, float width, float height, float order_z );
     void fullItemRender( const InventorySlot *inventory_slots );

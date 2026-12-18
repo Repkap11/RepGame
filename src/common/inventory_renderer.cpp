@@ -162,6 +162,10 @@ void InventoryRenderer::setSelectedSlot( int slot_index ) {
     this->renderBackground( );
 }
 
+int InventoryRenderer::grid_y_for_slot( int slot_index ) const {
+    return this->height - 1 - slot_index / this->width;
+}
+
 void InventoryRenderer::setSize( UIOverlayInstance &vertex, float left, float bottom, float width, float height, float order_z ) {
     vertex.screen_x = left;
     vertex.screen_y = bottom;
@@ -206,7 +210,7 @@ int InventoryRenderer::whichSlotClicked( int screen_x, int screen_y ) const {
         // pr_debug( "Coord too high %d %d", block_grid_coord_x, block_grid_coord_y );
         return -1;
     }
-    int slot_index = block_grid_coord_x + ( block_grid_coord_y * this->width );
+    int slot_index = block_grid_coord_x + ( this->height - 1 - block_grid_coord_y ) * this->width;
     // pr_debug( "Found slot:%d %d   %d", block_grid_coord_x, block_grid_coord_y, slot_index );
     return slot_index;
 }
@@ -216,7 +220,7 @@ bool InventoryRenderer::getSlotPosition( int slot_index, float &out_x, float &ou
         return false;
     }
     int grid_x = slot_index % this->width;
-    int grid_y = slot_index / this->width;
+    int grid_y = this->grid_y_for_slot( slot_index );
     // Bottom-right corner of the slot's icon (in centered screen coords) —
     // quantity text anchors here so it hugs the item, not the cell edge.
     out_x = this->inv_items_x + grid_x * this->inv_cell_stride + this->inv_block_offset + this->inv_block_size;
@@ -280,7 +284,7 @@ void InventoryRenderer::renderBackground( ) {
     // the middle.
     if ( this->options.shows_selection_slot && this->selected_slot_index >= 0 ) {
         const int block_grid_coord_x = this->selected_slot_index % this->width;
-        const int block_grid_coord_y = this->selected_slot_index / this->width;
+        const int block_grid_coord_y = this->grid_y_for_slot( this->selected_slot_index );
         const float oh = this->inv_sel_overhang;
         const float t = oh;
         const float x = cell_start_x + block_grid_coord_x * this->inv_cell_stride - oh;
@@ -312,7 +316,7 @@ void InventoryRenderer::singleItemRender( int slot_index, const InventorySlot &i
         want = item_icon_box_count( item_id );
     }
     const int block_grid_coord_x = slot_index % this->width;
-    const int block_grid_coord_y = slot_index / this->width;
+    const int block_grid_coord_y = this->grid_y_for_slot( slot_index );
     for ( int box = 0; box < ICON_MAX_BOXES; box++ ) {
         entt::entity &slot_entity = slot_entities[ box ];
         if ( box >= want ) {

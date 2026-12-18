@@ -269,7 +269,9 @@ void chest_right_click( RepGameState &state, int slot_index ) {
 // Merge a stack into the chest (shift-click from a player inventory). Returns
 // the leftover count that didn't fit. A paired chest tops up both halves'
 // stacks before filling empty cells; each pass scans the left half first in
-// top-left-first reading order (renderer slot 0 is the bottom-left cell).
+// top-left-first reading order (slot 0 is the top-left cell, and the left
+// half draws on the upper slab, so plain slot order is the double chest's
+// reading order).
 static int chest_add( RepGameState &state, ItemID item_id, int quantity ) {
     int remaining = quantity;
     const int halves = state.ui.chest.paired ? 2 : 1;
@@ -279,8 +281,7 @@ static int chest_add( RepGameState &state, ItemID item_id, int quantity ) {
             if ( contents == nullptr ) {
                 continue;
             }
-            for ( int j = 0; j < CHEST_SLOTS && remaining > 0; j++ ) {
-                const int i = ( CHEST_INVENTORY_HEIGHT - 1 - j / CHEST_INVENTORY_WIDTH ) * CHEST_INVENTORY_WIDTH + j % CHEST_INVENTORY_WIDTH;
+            for ( int i = 0; i < CHEST_SLOTS && remaining > 0; i++ ) {
                 InventorySlot &slot = contents->slots[ i ];
                 if ( fill_pass == 0 ) {
                     if ( slot.item_id == item_id && slot.quantity > 0 && slot.quantity < item_max_stack( item_id ) ) {
@@ -725,11 +726,12 @@ void RepGame::close_furnace( RepGameState &state ) {
 
 
 // ---- Armor cells (the 1x4 column on the 2x2 survival screen) ----
-// state.armor[i] is the equipped piece in ArmorSlot order; the renderer's
-// slot 0 is the bottom cell, so the column runs feet-up.
+// state.armor[i] is the equipped piece in ArmorSlot order (head first);
+// renderer slot 0 is the top cell, so the column reads head-to-feet and the
+// ArmorSlot index IS the renderer slot.
 
 static int armor_renderer_slot( int armor_slot ) {
-    return ARMOR_SLOT_COUNT - 1 - armor_slot;
+    return armor_slot;
 }
 
 // Repaints the one armor cell after a mutation.
@@ -744,7 +746,7 @@ static void armor_sync_slot( RepGameState &state, int armor_slot ) {
 // player.dat load) mutate state.armor directly.
 void repgame_armor_sync_icons( RepGameState &state ) {
     for ( int i = 0; i < ARMOR_SLOT_COUNT; i++ ) {
-        const InventorySlot &slot = state.armor[ ARMOR_SLOT_COUNT - 1 - i ];
+        const InventorySlot &slot = state.armor[ i ];
         if ( slot.item_id != state.ui.armor.drawn[ i ].item_id || slot.quantity != state.ui.armor.drawn[ i ].quantity ) {
             state.ui.armor.inventory_renderer.changeSlotItem( i, slot );
             state.ui.armor.drawn[ i ] = slot;
