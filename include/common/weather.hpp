@@ -27,6 +27,7 @@
 enum WeatherKind : uint8_t {
     WEATHER_CLEAR = 0,
     WEATHER_OVERCAST = 1,
+    WEATHER_CLOUDY = 2,
     WEATHER_COUNT,
 };
 
@@ -85,6 +86,8 @@ struct WeatherState {
 const WeatherProfile *weather_profile( WeatherKind kind );
 // "<kind>" -> WeatherKind, or WEATHER_COUNT on no match (env var, /weather).
 WeatherKind weather_kind_from_name( const char *name );
+// "clear|overcast|..." in table order for usage/completion strings.
+const char *weather_kinds_list( );
 
 // Authority tick (singleplayer client or server): advances the transition,
 // counts `remaining` down and, at 0, rolls the next kind by weight.

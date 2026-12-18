@@ -2012,7 +2012,7 @@ def sc_chat(run, A, B):
 
 
 def sc_weather(run, A, B):
-    """Weather (protocol v30): client A's ctl `weather` request goes through
+    """Weather (protocol v30/v31): client A's ctl `weather` request goes through
     the server's WEATHER set handler and the authoritative broadcast snap
     lands on both clients (sender included)."""
     A.cmd("weather overcast 120")
@@ -2020,6 +2020,12 @@ def sc_weather(run, A, B):
              lambda: (A.dump.last_state() or {}).get("weather") == "overcast", timeout=30)
     run.wait("B snapped to overcast",
              lambda: (B.dump.last_state() or {}).get("weather") == "overcast", timeout=30)
+    # v31: a second kind (cloudy) propagates the same way.
+    A.cmd("weather cloudy 90")
+    run.wait("A snapped to cloudy",
+             lambda: (A.dump.last_state() or {}).get("weather") == "cloudy", timeout=30)
+    run.wait("B snapped to cloudy",
+             lambda: (B.dump.last_state() or {}).get("weather") == "cloudy", timeout=30)
 
 
 def sc_disconnect_cleanup(run, A, B):

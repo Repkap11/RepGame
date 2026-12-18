@@ -540,7 +540,7 @@ bool dbgcmd::set_weather( RepGameState &state, const char *kind_name, const char
     const WeatherKind kind = weather_kind_from_name( kind_name );
     if ( kind == WEATHER_COUNT ) {
         if ( err != nullptr ) {
-            *err = std::string( "weather: want clear|overcast, got " ) + kind_name;
+            *err = std::string( "weather: want " ) + weather_kinds_list( ) + ", got " + kind_name;
         }
         return false;
     }

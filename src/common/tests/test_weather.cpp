@@ -12,11 +12,9 @@
 #include "common/light.hpp"
 #include "common/constants_sim.hpp"
 
-static int check_count;
 static int check_failures;
 
 static void check_bool( const char *name, const bool cond ) {
-    check_count++;
     pr_test( "  %-58s %s", name, cond ? "PASS" : "FAIL" );
     if ( !cond ) {
         check_failures++;
@@ -24,7 +22,6 @@ static void check_bool( const char *name, const bool cond ) {
 }
 
 static void check_near( const char *name, const float got, const float want, const float eps ) {
-    check_count++;
     const bool ok = fabsf( got - want ) <= eps;
     pr_test( "  %-58s %s (%.4f vs %.4f)", name, ok ? "PASS" : "FAIL", got, want );
     if ( !ok ) {
@@ -55,7 +52,6 @@ static WeatherEffects profile_effects( const WeatherKind kind ) {
 }
 
 int test_weather( ) {
-    check_count = 0;
     check_failures = 0;
     pr_test( "Weather profiles" );
 
@@ -70,7 +66,22 @@ int test_weather( ) {
         return true;
     }( ) );
     check_bool( "invalid kind clamps to CLEAR", weather_profile( static_cast<WeatherKind>( 99 ) ) == weather_profile( WEATHER_CLEAR ) );
-    check_bool( "names parse round-trip", weather_kind_from_name( "clear" ) == WEATHER_CLEAR && weather_kind_from_name( "overcast" ) == WEATHER_OVERCAST && weather_kind_from_name( "bogus" ) == WEATHER_COUNT );
+    check_bool( "names parse round-trip",
+                weather_kind_from_name( "clear" ) == WEATHER_CLEAR && weather_kind_from_name( "overcast" ) == WEATHER_OVERCAST &&
+                    weather_kind_from_name( "cloudy" ) == WEATHER_CLOUDY && weather_kind_from_name( "bogus" ) == WEATHER_COUNT );
+    { // Cloudy reads as "between" clear and overcast on its effect columns.
+        const WeatherEffects cl = profile_effects( WEATHER_CLEAR );
+        const WeatherEffects cy = profile_effects( WEATHER_CLOUDY );
+        const WeatherEffects oc = profile_effects( WEATHER_OVERCAST );
+        check_bool( "cloudy between clear and overcast",
+                    cy.cloud_cover > cl.cloud_cover && cy.cloud_cover < oc.cloud_cover &&
+                        cy.sky_desaturate > cl.sky_desaturate && cy.sky_desaturate < oc.sky_desaturate &&
+                        cy.sky_brightness < cl.sky_brightness && cy.sky_brightness > oc.sky_brightness &&
+                        cy.sun_visibility < cl.sun_visibility && cy.sun_visibility > oc.sun_visibility &&
+                        cy.daylight_scale < cl.daylight_scale && cy.daylight_scale > oc.daylight_scale &&
+                        cy.fog_range_scale > cl.fog_range_scale && cy.fog_range_scale < oc.fog_range_scale &&
+                        cy.fog_max_frac > cl.fog_max_frac && cy.fog_max_frac < oc.fog_max_frac );
+    }
 
     // weather_effects endpoints: progress 0 is exactly the prev row,
     // progress 1 exactly the kind row.
@@ -197,7 +208,6 @@ int test_weather( ) {
 }
 
 int test_sky( ) {
-    check_count = 0;
     check_failures = 0;
     pr_test( "Sky resolve" );
     const WeatherEffects clear = profile_effects( WEATHER_CLEAR );

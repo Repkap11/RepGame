@@ -314,6 +314,10 @@ int test_chat( ) {
         in.text_tabs = 1;
         drain( );
         check_bool( "chat tab: /weather arg completes a kind", chat.line == "/weather overcast " );
+        chat.line = "/weather clo";
+        in.text_tabs = 1;
+        drain( );
+        check_bool( "chat tab: /weather offers cloudy", chat.line == "/weather cloudy " );
         chat.line = "/weather Q";
         in.text_tabs = 1;
         drain( );
@@ -442,6 +446,12 @@ int test_chat( ) {
         chat_submit( gs, "/weather bogus" );
         check_bool( "chat cmd: /weather bogus rejected",
                     gs.chat.entries( ).back( ).kind == CHAT_KIND_ERROR && gs.weather.kind == WEATHER_OVERCAST );
+        chat_submit( gs, "/weather cloudy 30" );
+        check_bool( "chat cmd: /weather cloudy 30 sets kind + duration",
+                    gs.weather.kind == WEATHER_CLOUDY && gs.weather.remaining == 30 * UPS_RATE );
+        check_bool( "chat cmd: /weather cloudy chats the arrive message",
+                    gs.chat.entries( ).back( ).kind == CHAT_KIND_INFO &&
+                        gs.chat.entries( ).back( ).text == "Weather is now cloudy." );
 
         chat_submit( gs, "/name bad name!" );
         check_bool( "chat cmd: invalid /name errors + keeps the name",

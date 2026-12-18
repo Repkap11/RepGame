@@ -1,4 +1,6 @@
+#include <ctype.h>
 #include <math.h>
+#include <string>
 
 #include "common/imgui_overlay.hpp"
 #include "common/RepGame.hpp" // RepGameState (imgui_overlay_draw's state)
@@ -329,7 +331,19 @@ void imgui_overlay_draw( ImGuiOverlay *imgui_overlay, Input &input, RepGameState
                 const bool weather_local = !state.multiplayer.is_active( );
                 int kind = static_cast<int>( state.weather.kind );
                 ImGui::BeginDisabled( !weather_local );
-                if ( ImGui::Combo( "Weather", &kind, "Clear\0Overcast\0" ) ) {
+                // Combo item list built from the profile table so a new
+                // WeatherKind row shows up here automatically.
+                static const std::string weather_items = [ ] {
+                    std::string s;
+                    for ( int i = 0; i < WEATHER_COUNT; i++ ) {
+                        const char *n = weather_profile( static_cast<WeatherKind>( i ) )->name;
+                        s += static_cast<char>( toupper( n[ 0 ] ) );
+                        s += n + 1;
+                        s += '\0';
+                    }
+                    return s;
+                }( );
+                if ( ImGui::Combo( "Weather", &kind, weather_items.c_str( ) ) ) {
                     weather_set( state.weather, static_cast<WeatherKind>( kind ), 0 );
                 }
                 const int fade_ticks = state.weather.transition_ticks > 0

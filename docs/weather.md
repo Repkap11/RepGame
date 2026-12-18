@@ -57,13 +57,20 @@ stable — never renumber):
 | `fog_range_scale`/`fog_max_frac` | `weather_fog_band` in `World::draw` — fog band width/cap |
 
 Adding a kind = one table row + `WeatherKind` id (append, never renumber)
-+ `weather_kind_from_name` entry. Adding an effect = a column on
-`WeatherProfile`/`WeatherEffects` plus one consumer.
++ `weather_kind_from_name` entry **plus a `NET_PROTOCOL_VERSION` bump** —
+an older peer rejects an unknown kind in the WEATHER deserialize, so a new
+kind must not cross a mixed-version session. The `/weather` usage
+strings, ImGui combo and tab-complete all build from
+`weather_kinds_list()`/the profile table, so no string edits are needed.
+Adding an effect = a column on `WeatherProfile`/`WeatherEffects` plus one
+consumer.
 
 Rows today: CLEAR (weight 3, 10–30 min, 60 s transition; clear sky,
-fog_max_frac 0.38 = the legacy band) and OVERCAST (weight 1, 5–15 min;
+fog_max_frac 0.38 = the legacy band), OVERCAST (weight 1, 5–15 min;
 cloud 0.85, desaturate 0.7, brightness 0.65, sun 0.1, daylight 0.7,
-fog range ×2 capped at 70% of render distance).
+fog range ×2 capped at 70% of render distance), and CLOUDY (weight 2,
+8–20 min; cloud 0.45, desaturate 0.25, brightness 0.9, sun 0.7,
+daylight 0.9, fog range ×1.2 capped at 45%).
 
 ## Procedural sky
 
@@ -154,7 +161,7 @@ and `SkyBox::get_avg_color`/`World::draw` switch on `u_SkyStyle`
   `player.dat` (`weather_kind`/`weather_prev`/`weather_transition`/
   `weather_remaining`/`weather_transition_ticks` keys; absent = CLEAR,
   rolls on first tick).
-- `REPGAME_WEATHER=<clear|overcast>` forces+freezes that kind on the
+- `REPGAME_WEATHER=<clear|overcast|cloudy>` forces+freezes that kind on the
   client (overrides server snaps every tick); capture mode pins CLEAR.
 
 ## Commands & debugging
@@ -163,7 +170,7 @@ and `SkyBox::get_avg_color`/`World::draw` switch on `u_SkyStyle`
   clear` before it finishes) mirrors the transition instead of popping
   — `weather_begin_transition` swaps kind/prev and complements the
   elapsed progress, so effects stay continuous.
-- `/weather <clear|overcast> [seconds]` — SP applies `weather_set`; MP
+- `/weather <clear|overcast|cloudy> [seconds]` — SP applies `weather_set`; MP
   sends the set request and waits for the broadcast. `/weather query`
   (or bare `/weather`) reports kind + seconds left.
 - Script/mp-test verb: `weather <kind> [seconds]`

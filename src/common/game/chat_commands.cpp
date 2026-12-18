@@ -388,6 +388,13 @@ static void cmd_time( RepGameState &state, const std::vector<std::string> &args 
     chat_info( state, buf );
 }
 
+// "/weather <clear|...> [seconds]" for the command table — built from the
+// profile table so a new kind needs no string edits.
+static const char *weather_usage_string( ) {
+    static const std::string usage = std::string( "/weather <" ) + weather_kinds_list( ) + "> [seconds]";
+    return usage.c_str( );
+}
+
 static void cmd_weather( RepGameState &state, const std::vector<std::string> &args ) {
     if ( args.size( ) == 1 || args == std::vector<std::string>{ "weather", "query" } ) {
         const char *name = weather_profile( state.weather.kind )->name;
@@ -404,7 +411,7 @@ static void cmd_weather( RepGameState &state, const std::vector<std::string> &ar
         return;
     }
     if ( args.size( ) != 2 && args.size( ) != 3 ) {
-        chat_err( state, "Usage: /weather clear|overcast" );
+        chat_err( state, std::string( "Usage: /weather " ) + weather_kinds_list( ) );
         return;
     }
     std::string err;
@@ -662,7 +669,7 @@ const ChatCmd CHAT_COMMANDS_TABLE[ 25 ] = {
     { "give", "", "/give <item> [count]", "Add items to the hotbar like a pickup.", cmd_give },
     { "gamemode", "gm", "/gamemode <survival|creative>", "Switch game mode (s/c/0/1 also work).", cmd_gamemode },
     { "time", "", "/time <set|add> <ticks|day|noon|night|midnight>", "Set or add to the world clock.", cmd_time },
-    { "weather", "", "/weather <clear|overcast> [seconds]", "Set or query the weather.", cmd_weather },
+    { "weather", "", weather_usage_string( ), "Set or query the weather.", cmd_weather },
     { "fly", "", "/fly [on|off]", "Toggle flight.", cmd_fly },
     { "peaceful", "", "/peaceful <on|off>", "Toggle hostile-mob immunity + regen.", cmd_peaceful },
     { "setblock", "", "/setblock <x> <y> <z> <block>", "Place one block ('~' = current pos).", cmd_setblock },

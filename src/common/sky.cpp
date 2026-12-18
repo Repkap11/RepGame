@@ -2,6 +2,8 @@
 
 #include <cmath>
 
+#include <glm/gtc/constants.hpp>
+
 #include "common/constants_sim.hpp"
 #include "common/dimension_profile.hpp"
 #include "common/light.hpp"
@@ -93,7 +95,7 @@ SkyParams sky_resolve( const long world_time, const float alpha, const Dimension
     const float frac = ( static_cast<float>( t ) + alpha ) / static_cast<float>( DAY_LENGTH_TICKS );
     // The sun rises in +x with a small z tilt so it isn't exactly overhead;
     // the moon rides opposite.
-    const float ang = 2.0f * static_cast<float>( M_PI ) * frac;
+    const float ang = 2.0f * glm::pi<float>( ) * frac;
     p.sun_dir = glm::normalize( glm::vec3( cosf( ang ), sinf( ang ), 0.15f ) );
     p.moon_dir = -p.sun_dir;
 

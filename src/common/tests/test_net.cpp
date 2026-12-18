@@ -147,6 +147,15 @@ int test_net_containers( ) {
         NetWeatherPayload in{};
         report( "weather: bad kind rejected", !net_deserialize_weather( r, in ) );
     }
+    { // WEATHER_CLOUDY (kind 2, protocol v31) round trips.
+        NetWeatherPayload out{ WEATHER_CLOUDY, WEATHER_OVERCAST, 3, 900, 720 };
+        PacketWriter w;
+        net_serialize_weather( w, out );
+        PacketReader r( w.buf( ).data( ), w.buf( ).size( ) );
+        NetWeatherPayload in{};
+        report( "weather: cloudy round trip",
+                net_deserialize_weather( r, in ) && in.kind == WEATHER_CLOUDY && in.prev == WEATHER_OVERCAST && in.remaining == 900 );
+    }
 
     // CONTAINER_* lease/ops round trips (protocol v28).
     {

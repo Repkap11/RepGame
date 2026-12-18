@@ -1,6 +1,7 @@
 #include "common/weather.hpp"
 
 #include <glm/glm.hpp>
+#include <string>
 #include <string.h>
 
 #include "common/constants_sim.hpp" // UPS_RATE
@@ -10,10 +11,27 @@ static const WeatherProfile weather_profiles[ WEATHER_COUNT ] = {
     // name        arrive_msg            weight min          max           transition  cloud desat  bright sun   daylight fog_range fog_max
     { "clear",    "Weather is now clear.", 3, 10 * 60 * UPS_RATE, 30 * 60 * UPS_RATE, 60 * UPS_RATE, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.38f },
     { "overcast", "Weather is now overcast.", 1, 5 * 60 * UPS_RATE, 15 * 60 * UPS_RATE, 60 * UPS_RATE, 0.85f, 0.7f, 0.65f, 0.1f, 0.7f, 2.0f, 0.7f },
+    { "cloudy",   "Weather is now cloudy.", 2, 8 * 60 * UPS_RATE, 20 * 60 * UPS_RATE, 60 * UPS_RATE, 0.45f, 0.25f, 0.9f, 0.7f, 0.9f, 1.2f, 0.45f },
 };
 
+// "<kind>|<kind>|..." in table order — shared by /weather usage strings,
+// the ImGui combo and the dbgcmd error so a new row needs no string edits.
+const char *weather_kinds_list( ) {
+    static const std::string list = [ ] {
+        std::string s;
+        for ( int i = 0; i < WEATHER_COUNT; i++ ) {
+            if ( i ) {
+                s += '|';
+            }
+            s += weather_profiles[ i ].name;
+        }
+        return s;
+    }( );
+    return list.c_str( );
+}
+
 const WeatherProfile *weather_profile( const WeatherKind kind ) {
-    if ( kind < 0 || kind >= WEATHER_COUNT ) {
+    if ( kind >= WEATHER_COUNT ) {
         return &weather_profiles[ WEATHER_CLEAR ];
     }
     return &weather_profiles[ kind ];
