@@ -570,11 +570,30 @@ Chunk *ChunkLoader::get_chunk( const glm::ivec3 &chunk_pos ) const {
 // slice then skipped the player-facing faces — see-through block sides —
 // until a later move happened to land on the plane and recalc.
 inline int ChunkLoader::process_chunk_position( Chunk &chunk, const glm::ivec3 &center_next, int force_reload ) {
-    if ( force_reload || chunk_face_mask( chunk.chunk_pos, center_next ) != chunk.sides_mask ) {
-        chunk.calculate_sides( center_next );
+    // Faces are culled toward the rendering camera's chunk, which differs
+    // from the loader centre while a third-person camera sits across a
+    // chunk boundary from the player.
+    const glm::ivec3 face_center = this->view_chunk_set ? this->view_chunk : center_next;
+    if ( force_reload || chunk_face_mask( chunk.chunk_pos, face_center ) != chunk.sides_mask ) {
+        chunk.calculate_sides( face_center );
         return 1;
     }
     return 0;
+}
+
+void ChunkLoader::set_view_pos( const glm::dvec3 &view_pos ) {
+    const glm::ivec3 next = glm::floor( view_pos / glm::dvec3( CHUNK_SIZE_X, CHUNK_SIZE_Y, CHUNK_SIZE_Z ) );
+    if ( this->view_chunk_set && next == this->view_chunk ) {
+        return;
+    }
+    this->view_chunk = next;
+    this->view_chunk_set = true;
+    for ( int i = 0; i < MAX_LOADED_CHUNKS; i++ ) {
+        Chunk &chunk = this->chunkArray[ i ];
+        if ( chunk.load_state == CHUNK_LIVE && chunk.sides_mask != 0 ) {
+            process_chunk_position( chunk, next, 0 );
+        }
+    }
 }
 
 void ChunkLoader::render_chunks( Multiplayer &multiplayer, const glm::dvec3 &camera_pos, int limit_render ) {

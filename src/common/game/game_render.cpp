@@ -177,6 +177,9 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
         // Live render distance: storing it is all ChunkLoader needs — the
         // next render_chunks rescan parks/reactivates slots.
         globalGameState.world.chunkLoader.set_render_distance( globalGameState.input.render_distance );
+        // Face culling follows the rendering camera (the boom in third
+        // person); loading below stays centred on the eye.
+        globalGameState.world.chunkLoader.set_view_pos( cam_pos );
         // The eye stays the chunk-loader centre (not the boom position): a
         // pulled-back camera must not pop chunks in behind the player.
         globalGameState.world.render( globalGameState.multiplayer, eye_pos, limit_render, render_rotation );

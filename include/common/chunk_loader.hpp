@@ -90,6 +90,13 @@ class ChunkLoader {
 
     TerrainLoadingThread terrain_loading_thread;
     glm::ivec3 chunk_center;
+    // Chunk the rendering camera sits in (set_view_pos). Face-visibility
+    // masks (chunk_face_mask) are built against this, not chunk_center: a
+    // third-person camera can sit in a different chunk than the player the
+    // loader streams around. Unset (tests, pre-first-frame) falls back to
+    // the loader centre.
+    glm::ivec3 view_chunk = glm::ivec3( 0 );
+    bool view_chunk_set = false;
     Chunk *chunkArray;
     Shader shader;
     // Capture-mode u_DebugFlags bitmask (World::set_chunk_debug_flags) —
@@ -446,6 +453,11 @@ class ChunkLoader {
     // Applied on the next render_chunks rescan; shrink takes effect
     // immediately (slots park), grow streams chunks in like a fast move.
     void set_render_distance( int radius );
+    // The rendering camera's world position (third-person boom or the eye).
+    // Chunk loading still centres on render_chunks' position; this only
+    // moves the face-mask centre, re-slicing every live chunk's index
+    // buffers when the camera crosses into another chunk.
+    void set_view_pos( const glm::dvec3 &view_pos );
     int render_distance_blocks( ) const { return this->render_radius * CHUNK_SIZE_X; }
     void repopulate_blocks( );
     void calculate_cull( const glm::mat4 &mvp, bool saveAsReflection, const glm::ivec3 &renderOrigin ) const;

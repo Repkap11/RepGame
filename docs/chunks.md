@@ -93,8 +93,11 @@ Per frame, `ChunkLoader::render_chunks` (from `World::render`):
    class, run right after the dequeue) re-enters here once its covering
    request's DONE lands. On reveal: publish `CHUNK_LIVE`, lazy GL init,
    `process_chunk_position` (the 6-bit face-visibility mask that decides
-   which chunk faces can be seen from the current center →
-   `calculate_sides`), apply queued network diffs
+   which chunk faces can be seen from the rendering camera's chunk →
+   `calculate_sides`; the camera chunk comes from `set_view_pos`, called
+   each frame from `draw_frame` with the third-person boom position, and
+   a camera chunk change re-slices every live chunk — loading itself
+   stays centred on the player's eye), apply queued network diffs
    (`apply_pending_diffs`), `light_submit_finalize`
    (`docs/lighting.md`), a whole-volume dirty mark when the slot's
    `light.texture` survived a recycle (only `release_terrain` frees it —
