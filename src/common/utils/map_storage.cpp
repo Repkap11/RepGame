@@ -1814,6 +1814,8 @@ int MapStorage::check_if_chunk_exists( const glm::ivec3 & ) { return 0; }
 int MapStorage::load_chests( const glm::ivec3 &, ChestContentsMap & ) { return 0; }
 void MapStorage::persist_furnaces( const glm::ivec3 &, const FurnaceContentsMap & ) { }
 int MapStorage::load_furnaces( const glm::ivec3 &, FurnaceContentsMap & ) { return 0; }
+void MapStorage::persist_hoppers( const glm::ivec3 &, const HopperContentsMap & ) { }
+int MapStorage::load_hoppers( const glm::ivec3 &, HopperContentsMap & ) { return 0; }
 void MapStorage::persist_signs( const glm::ivec3 &, const SignTextMap & ) { }
 int MapStorage::load_signs( const glm::ivec3 &, SignTextMap & ) { return 0; }
 void MapStorage::persist_mobs( const glm::ivec3 &, const std::vector<MobFileRecord> &, const std::vector<uint8_t> & ) { }
