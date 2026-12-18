@@ -64,6 +64,9 @@ struct PlayerData {
     bool show_imgui = SHOW_IMGUI != 0;
     // The /mcp on|off toggle (docs/mcp.md). Absent in old saves -> off.
     bool mcp_enabled = false;
+    // Camera mode (CameraMode, input.hpp: 0 first, 1 back, 2 front — the F5 /
+    // pause-menu cycle). Absent in old saves -> first person.
+    int camera_mode = 0;
     // Equipped armor, one slot per ArmorSlot. Absent in old saves -> empty.
     InventorySlot armor[ ARMOR_SLOT_COUNT ];
 };

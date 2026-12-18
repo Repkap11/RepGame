@@ -15,7 +15,7 @@ enum ShadowQuality { SHADOW_SMOOTH = 0, SHADOW_SMOOTHER = 1, SHADOW_QUALITY_LAST
 // Third-person camera mode (F5 / the pause-menu "Camera" button on desktop;
 // capture mode and scripts set it too): FIRST renders from the eye, BACK is a
 // boom behind the player along the look line, FRONT faces the player.
-// Session-only — never persisted.
+// Persisted as player.dat's camera_mode (docs/persistence.md).
 enum CameraMode : uint8_t { CAMERA_FIRST = 0, CAMERA_BACK, CAMERA_FRONT, CAMERA_MODE_COUNT };
 
 static inline const char *camera_mode_name( const CameraMode mode ) {
@@ -86,7 +86,7 @@ class Input {
     bool player_sprinting;
     bool no_clip;
     // Third-person camera mode, cycled by F5 / the pause-menu button /
-    // `camera` script verb. Session-only; effective_camera_mode overrides it
+    // `camera` script verb; saved in player.dat. effective_camera_mode overrides it
     // for VR (always FIRST) and capture mode (REPGAME_CAPTURE_CAMERA).
     CameraMode camera_mode = CAMERA_FIRST;
     WorldDrawQuality worldDrawQuality;

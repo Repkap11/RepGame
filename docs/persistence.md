@@ -341,6 +341,7 @@ name <str>
 spawn <x> <y> <z>
 show_imgui <0|1>
 mcp_enabled <0|1>
+camera_mode <0|1|2>
 hotbar_selected <int>
 hotbar <slot> <item_id> <quantity>
 survival <slot> <item_id> <quantity>
@@ -364,6 +365,11 @@ fresh worlds) means hidden (`SHOW_IMGUI`). `REPGAME_IMGUI` overrides it.
 
 `mcp_enabled` is the `/mcp on|off` toggle (docs/mcp.md); absent means off.
 `REPGAME_MCP=1` forces it on at startup.
+
+`camera_mode` is the third-person camera cycle (`CameraMode`: 0 first,
+1 back, 2 front — docs/player.md); absent or out of range means first
+person. VR and capture mode still override it at render time
+(`effective_camera_mode`).
 
 `name` is the requested multiplayer display name (`docs/chat.md`):
 written only when non-empty, absent means init defaults to `Player`.

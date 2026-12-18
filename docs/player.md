@@ -194,7 +194,10 @@ F5 (or the pause menu's "Camera" button, or the `camera first|back|front`
 script verb) cycles `input.camera_mode` through first → back → front;
 `RepGame::effective_camera_mode` decides what actually renders — VR always
 runs first person and capture mode follows `REPGAME_CAPTURE_CAMERA`
-(default first, so capture output is unchanged).
+(default first, so capture output is unchanged). The mode is saved as
+`player.dat`'s `camera_mode` (docs/persistence.md).
+In FRONT the vertical mouse axis is inverted (`apply_mouse_look`), since
+the view pitch is mirrored there.
 
 - **Boom.** `third_person_camera_pos` marches a small probe box
   (`THIRD_PERSON_PROBE` half-extent, clears the 0.1 near plane) along the

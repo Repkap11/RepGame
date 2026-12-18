@@ -374,7 +374,10 @@ void RepGame::apply_mouse_look( ) {
         globalGameState.vr.body_yaw = wrap_degrees_360( globalGameState.vr.body_yaw + in.mouse.smoothed_dx * MOUSE_SENSITIVITY );
     } else {
         globalGameState.camera.angle_H = wrap_degrees_360( globalGameState.camera.angle_H + in.mouse.smoothed_dx * MOUSE_SENSITIVITY );
-        globalGameState.camera.angle_V += in.mouse.smoothed_dy * MOUSE_SENSITIVITY;
+        // FRONT faces the player with the view pitch mirrored, so invert the
+        // vertical mouse axis there to keep "mouse up tilts the view up".
+        const float pitch_sign = effective_camera_mode( globalGameState ) == CAMERA_FRONT ? -1.0f : 1.0f;
+        globalGameState.camera.angle_V += pitch_sign * in.mouse.smoothed_dy * MOUSE_SENSITIVITY;
     }
 }
 

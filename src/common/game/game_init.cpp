@@ -208,6 +208,10 @@ void RepGame::initializeGameState( const char *world_name ) {
         globalGameState.spawn_point = glm::ivec3( saved_data.spawn_x, saved_data.spawn_y, saved_data.spawn_z );
         globalGameState.ui.imgui.shown = saved_data.show_imgui;
         globalGameState.mcp.enabled = saved_data.mcp_enabled;
+        // Out-of-range values (hand-edited / future saves) fall back to first person.
+        globalGameState.input.camera_mode = saved_data.camera_mode >= 0 && saved_data.camera_mode < CAMERA_MODE_COUNT
+                                                ? static_cast<CameraMode>( saved_data.camera_mode )
+                                                : CAMERA_FIRST;
         // Saved render distance wins over the default but not over an
         // explicit REPGAME_RENDER_DISTANCE. Old saves lack the field (0)
         // and corrupt values below 1 fall back to the default; oversized
@@ -418,6 +422,7 @@ void RepGame::save_player_data( ) {
     saved_data.spawn_z = globalGameState.spawn_point.z;
     saved_data.show_imgui = globalGameState.ui.imgui.shown;
     saved_data.mcp_enabled = globalGameState.mcp.enabled;
+    saved_data.camera_mode = static_cast<int>( globalGameState.input.camera_mode );
 
     globalGameState.map_storage.write_player_data( saved_data );
 }

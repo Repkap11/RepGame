@@ -16,6 +16,7 @@
 //   name <str>                            (absent -> empty; requested player name)
 //   show_imgui <0|1>                      (absent -> SHOW_IMGUI, hidden)
 //   mcp_enabled <0|1>                     (absent -> off; /mcp on|off, docs/mcp.md)
+//   camera_mode <0|1|2>                   (absent -> 0 first person; F5 cycle)
 //   hotbar_selected <int>
 //   hotbar <slot> <item_id> <quantity>     (one line per non-empty slot)
 //   survival <slot> <item_id> <quantity>
@@ -224,6 +225,8 @@ std::string player_data_serialize( const PlayerData &data ) {
     out += line;
     snprintf( line, sizeof( line ), "mcp_enabled %d\n", data.mcp_enabled ? 1 : 0 );
     out += line;
+    snprintf( line, sizeof( line ), "camera_mode %d\n", data.camera_mode );
+    out += line;
     snprintf( line, sizeof( line ), "hotbar_selected %d\n", data.selected_hotbar_slot );
     out += line;
     write_slots( out, "hotbar", data.hotbar_inventory, HOTBAR_WIDTH * HOTBAR_HEIGHT );
@@ -408,6 +411,10 @@ static bool player_data_parse_text( const char *buf, size_t len, PlayerData &out
         } else if ( key_len == 11 && memcmp( s, "mcp_enabled", 11 ) == 0 ) {
             if ( parse_int( v, &v, iv ) ) {
                 out.mcp_enabled = iv != 0;
+            }
+        } else if ( key_len == 11 && memcmp( s, "camera_mode", 11 ) == 0 ) {
+            if ( parse_int( v, &v, iv ) ) {
+                out.camera_mode = static_cast<int>( iv );
             }
         } else if ( key_len == 15 && memcmp( s, "hotbar_selected", 15 ) == 0 ) {
             if ( parse_int( v, &v, iv ) ) {
