@@ -161,6 +161,7 @@ class MobManager {
     friend int test_piston_entities( );
     friend int test_net_mobs( );
     friend int test_vitals( );
+    friend int test_third_person( );
     struct Mob {
         MobType type;
         int variant;
@@ -202,6 +203,10 @@ class MobManager {
         float sneak_target;
         int seated;         // remote avatar sits in a minecart (set_remote_seated)
         float seat_yaw;     // body yaw while seated = the cart's yaw
+        // 1 = exact-pose remote (the local player's third-person avatar):
+        // set_remote_exact_pose writes pos/target each tick and tick_remote
+        // skips the 0.35 ease toward target.
+        int exact_pose = 0;
         // Remote avatar's arm swing: set_remote_swinging latches the input
         // (NET_PLAYER_FLAG_SWINGING) and tick_remote advances the same
         // HeldSwing chop the sender's first-person item plays.
@@ -456,8 +461,18 @@ class MobManager {
     // raycast and the mob count, immune to the chunk-live freeze. Works even
     // with REPGAME_MOBS=0.
     uint32_t spawn_remote( MobType type );
+    // Local player's third-person avatar: a MOB_PLAYER remote with
+    // exact_pose set and crowd_collides cleared (only alive while the
+    // third-person camera is — never persisted).
+    uint32_t spawn_self_avatar( );
+    bool has_remote( uint32_t uid ) const;
     void set_remote_pose( uint32_t uid, const glm::dvec3 &eye_pos, float look_yaw_deg, float look_pitch_deg,
                           float eye_height = PLAYER_EYE_HEIGHT );
+    // Exact-pose variant for the self avatar: `feet` becomes pos directly
+    // (prev_pos = the previous pose so render interpolation still works)
+    // instead of the eased target.
+    void set_remote_exact_pose( uint32_t uid, const glm::dvec3 &feet, float look_yaw_deg, float look_pitch_deg,
+                                float eye_height );
     // Whether the remote avatar participates in soft crowding collision
     // (false while the sender no-clips or is dead).
     void set_remote_crowd_collides( uint32_t uid, bool collides );

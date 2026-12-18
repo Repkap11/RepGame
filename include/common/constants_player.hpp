@@ -19,6 +19,11 @@
 
 #define REACH_DISTANCE 7
 
+// Third-person camera boom (camera_view.cpp): nominal eye-to-camera distance
+// and the probe box half-extent (must clear the 0.1 near plane).
+#define THIRD_PERSON_DIST 4.0
+#define THIRD_PERSON_PROBE 0.2
+
 // Swimming: active while the player's body (not just feet) is in a liquid.
 // Movement is walking-like — WASD moves on the yaw plane at reduced speed,
 // jump swims up and sneak sinks; gravity is weak and vertical speed drags

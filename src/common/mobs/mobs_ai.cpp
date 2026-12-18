@@ -66,25 +66,34 @@ void MobManager::push_with_moving_boxes( World &world, const MovingBoxPushSet &p
 // accumulate walk_dist from the applied horizontal motion, drive leg_amp
 // like Java's limbSwingAmount, and keep the head within 50° of the body.
 void MobManager::tick_remote( Mob &mob ) {
-    mob.prev_pos = mob.pos;
+    if ( !mob.exact_pose ) {
+        mob.prev_pos = mob.pos;
+    }
     mob.prev_yaw = mob.yaw;
     mob.prev_sneak = mob.sneak;
     // Avatar hurt flash (flash_remote_hurt) uses the same timer as local mobs.
     if ( mob.hurt_ticks > 0 ) {
         mob.hurt_ticks--;
     }
-    const glm::dvec3 delta = mob.target - mob.pos;
-    if ( glm::length( delta ) > 8.0 ) {
-        mob.pos = mob.target;
-        // Teleport-sized jump (also the first pose): snap the sneak amount
-        // so scripted poses don't need settle ticks.
-        mob.sneak = mob.sneak_target;
-        mob.prev_sneak = mob.sneak;
+    if ( mob.exact_pose ) {
+        // Exact-pose remote (the local player's third-person avatar):
+        // set_remote_exact_pose / set_remote_seated wrote pos directly and
+        // prev_pos holds the previous pose — no ease toward target.
     } else {
-        mob.pos += delta * 0.35;
+        const glm::dvec3 delta = mob.target - mob.pos;
+        if ( glm::length( delta ) > 8.0 ) {
+            mob.pos = mob.target;
+            // Teleport-sized jump (also the first pose): snap the sneak amount
+            // so scripted poses don't need settle ticks.
+            mob.sneak = mob.sneak_target;
+            mob.prev_sneak = mob.sneak;
+        } else {
+            mob.pos += delta * 0.35;
+        }
     }
     const glm::dvec3 moved = mob.pos - mob.prev_pos;
-    const double hd = std::hypot( moved.x, moved.z );
+    // Gait: never credit a >8-block jump as walked distance.
+    const double hd = glm::length( moved ) > 8.0 ? 0.0 : std::hypot( moved.x, moved.z );
     mob.walk_dist += static_cast<float>( hd );
     const float amp_target = static_cast<float>( fmin( hd * ( UPS_RATE / 20.0 ) * 4.0, 1.0 ) );
     mob.leg_amp += ( amp_target - mob.leg_amp ) * 0.2f;

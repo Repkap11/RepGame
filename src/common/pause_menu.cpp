@@ -65,6 +65,7 @@ int PauseMenu::build_lines( const bool dead, Line *lines, const int max_lines ) 
 #else
         lines[ nl++ ] = Line{ { BUTTON_TOUCH }, 1 };
 #endif
+        lines[ nl++ ] = Line{ { BUTTON_CAMERA }, 1 };
         lines[ nl++ ] = Line{ { BUTTON_EXIT }, 1 };
     }
     return nl;
@@ -99,6 +100,8 @@ const char *PauseMenu::worst_label( const int button, const bool dead, char *buf
             return "Debug Overlay: Off";
         case BUTTON_TOUCH:
             return "Touch Controls: Off";
+        case BUTTON_CAMERA:
+            return "Camera: Front";
         case BUTTON_EXIT:
             return "Exit Game";
         default:
@@ -232,6 +235,9 @@ static void button_label( const int button, const bool dead, const RepGameState 
             break;
         case PauseMenu::BUTTON_TOUCH:
             snprintf( buf, buf_size, "Touch Controls: %s", state.input.touch_ui ? "On" : "Off" );
+            break;
+        case PauseMenu::BUTTON_CAMERA:
+            snprintf( buf, buf_size, "Camera: %s", camera_mode_name( state.input.camera_mode ) );
             break;
         case PauseMenu::BUTTON_EXIT:
             snprintf( buf, buf_size, "Exit Game" );

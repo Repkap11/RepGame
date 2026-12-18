@@ -42,6 +42,7 @@ int test_end_portal_frame( );
 int test_anvil( );
 int test_cauldron( );
 int test_vitals( );
+int test_third_person( );
 int test_sleep( );
 int test_bed_pair( );
 int test_chest_pair( );

@@ -376,6 +376,18 @@ advances the same `HeldSwing` chop the sender's first-person item
 plays — `bone_worlds` poses it on the `bone_arms[1]` arm (the character's
 right hand) as a forward chop with a slight inward roll.
 
+The local player's third-person avatar (docs/player.md "Third-person
+camera") is the same mechanism: `repgame_sync_self_avatar` spawns it via
+`spawn_self_avatar` (a `MOB_PLAYER` remote with `exact_pose` set and
+`crowd_collides` cleared) while `effective_camera_mode` isn't FIRST, and
+poses it with `set_remote_exact_pose` — which writes `pos`/`target`
+directly each tick (skipping `tick_remote`'s 0.35 ease, since the pose is
+already final) while `prev_pos` keeps the previous pose for render
+interpolation. Held item, armor, swing and minecart seating come straight
+from the local game state (`set_remote_held_item`/`set_remote_armor`/
+`set_remote_swinging`/`set_remote_seated`); the avatar counts in
+`remote_count`/`population().players` like a remote player while it lives.
+
 `update_position` also carries the sender's selected hotbar item
 (`Mob::held_item`); `set_remote_held_item` stores it and `update_render`
 rebuilds `mob.held_parts` on change. Owned mobs get `held_item` from

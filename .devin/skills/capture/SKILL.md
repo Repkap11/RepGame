@@ -40,6 +40,10 @@ the bistable-capture_0 caveat below.
   fast mouse whip — each shot lands a fixed number of ticks after its jump,
   catching transition transients (stale culling/occlusion verdicts) that
   idle-settling would smooth over.
+- `REPGAME_CAPTURE_CAMERA` — `first|back|front`, default `first`: shoots the
+  views through the third-person camera boom (docs/player.md "Third-person
+  camera"), so a `back` capture shows the self avatar. Default keeps capture
+  output first-person and unchanged.
 - `REPGAME_CAPTURE_ANOMALY` / `REPGAME_CAPTURE_PERIODIC` — forensic frame
   dumps: `ANOMALY=1` scans each frame's display for isolated bright
   outliers (`=2` additionally scans the scene attachment alpha, heavy),

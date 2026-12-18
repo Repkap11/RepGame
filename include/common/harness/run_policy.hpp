@@ -6,6 +6,7 @@
 #include "common/constants_sim.hpp" // UPS_RATE
 #include "common/light.hpp"     // DAY_LENGTH_TICKS
 #include "common/world_draw_quality.hpp"
+#include "common/input.hpp"     // CameraMode
 
 // Env-driven run policy: every REPGAME_* harness/debug switch that steers the
 // simulation without touching gameplay defaults, parsed once on first access.
@@ -44,6 +45,9 @@ struct CaptureState {
     long settle_ticks = 60;
     long timeout_ticks = 30 * UPS_RATE;
     long view_ticks = -1; // fixed hold for views >0; <0 = idle-settle like view 0
+    // REPGAME_CAPTURE_CAMERA=first|back|front: third-person camera for
+    // capture shots; default first keeps capture output unchanged.
+    CameraMode camera = CAMERA_FIRST;
 };
 
 // --- Fly mode (REPGAME_FLY) ---------------------------------------------------

@@ -135,6 +135,15 @@ class RepGame {
     static bool capture_mode( );
     // True when REPGAME_FLY is set (scripted no-clip flight + FLYMET metrics).
     static bool fly_mode( );
+    // Third-person camera (src/common/game/camera_view.cpp): the mode in
+    // effect — VR always renders first person, capture mode follows
+    // REPGAME_CAPTURE_CAMERA, otherwise input.camera_mode.
+    static CameraMode effective_camera_mode( const RepGameState &state );
+    // The boom position for a third-person camera: `dir` from `eye` at the
+    // largest distance <= `dist` whose probe box stays clear of solid
+    // blocks (unloaded cells count as solid). Stateless — computed per
+    // frame so it's deterministic for capture.
+    static glm::dvec3 third_person_camera_pos( World &world, const glm::dvec3 &eye, const glm::dvec3 &dir, double dist );
     // Survival pickup shared by block-break and mob drops: hotbar first
     // (stacking onto matching slots), overflow to the survival inventory.
     // Hotbar first, survival inventory for the overflow. Returns the count
@@ -315,6 +324,11 @@ void repgame_resolve_pending_spawn( RepGameState &state );
 bool repgame_vehicle_mount( RepGameState &gs, uint32_t vehicle_id );
 void repgame_vehicle_dismount( RepGameState &gs );
 void repgame_vehicle_ride_follow( RepGameState &gs );
+// Third-person self-avatar (src/common/game/camera_view.cpp): keeps a
+// MOB_PLAYER remote mob posed exactly at the local camera while
+// effective_camera_mode isn't FIRST (despawned otherwise). Called at the
+// end of tick_entities so the pose uses the tick's final position.
+void repgame_sync_self_avatar( RepGameState &gs );
 // Right-click placement of a WATER-physics vehicle item: floats on the
 // water pick cell at surface - draft, or tops a solid block when the
 // hull fits. Consumes the held item in survival and sets the right-click

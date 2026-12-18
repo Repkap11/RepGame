@@ -1506,3 +1506,153 @@ int test_chest_pair( ) {
 
     return failures;
 }
+
+// Third-person camera (src/common/game/camera_view.cpp): the boom probes a
+// small box along the eye-look line and stops at the first solid cell;
+// the self avatar is a uid != 0 MOB_PLAYER remote mob synced to the exact
+// camera pose each tick (repgame_sync_self_avatar at the end of
+// tick_entities).
+int test_third_person( ) {
+    if ( block_definitions == nullptr ) {
+        block_definitions_initilize_definitions( nullptr );
+    }
+    RepGameState &gs = *new RepGameState( );
+    gs.tick_number = 0;
+    test_setup_world( gs.world );
+    test_setup_inventories( gs );
+    World &world = gs.world;
+
+    int failures = 0;
+    auto check_bool = [ & ]( const char *name, bool cond ) {
+        pr_test( "  %-55s %s", name, cond ? "PASS" : "FAIL" );
+        if ( !cond ) {
+            failures++;
+        }
+    };
+    auto check_near = [ & ]( const char *name, double actual, double expected, double tol ) {
+        const bool ok = fabs( actual - expected ) <= tol;
+        pr_test( "  %-55s value=%-9.4f expected=%-9.4f  %s", name, actual, expected, ok ? "PASS" : "FAIL" );
+        if ( !ok ) {
+            failures++;
+        }
+    };
+
+    const BlockState stone = { STONE, 0, 0, STONE, 0 };
+
+    // Open air: the boom reaches the full THIRD_PERSON_DIST along dir.
+    {
+        const glm::dvec3 eye( 8.5, 15.5, 8.5 );
+        const glm::dvec3 p = RepGame::third_person_camera_pos( world, eye, glm::dvec3( 0.0, 0.0, -1.0 ), THIRD_PERSON_DIST );
+        check_near( "open air: boom reaches full distance", glm::distance( p, eye ), THIRD_PERSON_DIST, 1e-9 );
+        check_near( "open air: boom rides the look line", p.x - eye.x, 0.0, 1e-9 );
+    }
+    // Wall two blocks behind (cell z=6, face at z=7): the probe box clamps
+    // the boom short of the wall — strictly under 2 - THIRD_PERSON_PROBE.
+    world.set_loaded_block( glm::ivec3( 8, 15, 6 ), stone );
+    {
+        const glm::dvec3 eye( 8.5, 15.5, 8.5 );
+        const glm::dvec3 p = RepGame::third_person_camera_pos( world, eye, glm::dvec3( 0.0, 0.0, -1.0 ), THIRD_PERSON_DIST );
+        const double dist = glm::distance( p, eye );
+        check_bool( "wall: boom pulled in front of the wall", dist > 1.0 && dist < 2.0 - THIRD_PERSON_PROBE && p.z >= 7.0 );
+    }
+    // A 1-block pocket (solid on every side of the eye cell): the boom
+    // never leaves the cell — the ceiling probe collides within a step.
+    for ( int x = 11; x <= 13; x++ ) {
+        for ( int y = 14; y <= 16; y++ ) {
+            for ( int z = 11; z <= 13; z++ ) {
+                if ( x != 12 || y != 15 || z != 12 ) {
+                    world.set_loaded_block( glm::ivec3( x, y, z ), stone );
+                }
+            }
+        }
+    }
+    {
+        const glm::dvec3 eye( 12.5, 15.5, 12.5 );
+        const glm::dvec3 p = RepGame::third_person_camera_pos( world, eye, glm::dvec3( 0.0, 1.0, 0.0 ), THIRD_PERSON_DIST );
+        check_bool( "1-block pocket: boom stays in the pocket",
+                    glm::distance( p, eye ) < 0.5 && std::isfinite( p.x ) && std::isfinite( p.y ) && std::isfinite( p.z ) );
+    }
+    // Eye embedded in solid ground: the very first probe collides, so the
+    // camera returns the eye — t == 0, no NaN.
+    world.set_loaded_block( glm::ivec3( 12, 15, 12 ), stone );
+    {
+        const glm::dvec3 eye( 12.5, 15.5, 12.5 );
+        const glm::dvec3 p = RepGame::third_person_camera_pos( world, eye, glm::dvec3( 0.0, 1.0, 0.0 ), THIRD_PERSON_DIST );
+        check_bool( "embedded eye: camera returns the eye", p == eye );
+    }
+
+    // Effective mode: VR pins first person regardless of input.
+    gs.input.camera_mode = CAMERA_BACK;
+    gs.vr.active = true;
+    check_bool( "VR pins effective mode to FIRST", RepGame::effective_camera_mode( gs ) == CAMERA_FIRST );
+    gs.vr.active = false;
+    check_bool( "effective mode follows input", RepGame::effective_camera_mode( gs ) == CAMERA_BACK );
+
+    // Self avatar: CAMERA_BACK spawns a remote MOB_PLAYER at the camera
+    // feet — uid != 0, invisible to raycast/crowding, exact pose.
+    // camera.pos is the eye (feet = pos - eye_height).
+    gs.camera.pos = glm::dvec3( 8.5, 15.0 + PLAYER_EYE_HEIGHT, 8.5 );
+    gs.camera.eye_height = PLAYER_EYE_HEIGHT;
+    gs.camera.eye_height_render = PLAYER_EYE_HEIGHT;
+    gs.camera.angle_H = 0.0f;
+    gs.camera.angle_V = 0.0f;
+    repgame_sync_self_avatar( gs );
+    const uint32_t uid = gs.camera.self_avatar_uid;
+    check_bool( "back camera: self avatar spawned", uid != 0 && gs.world.mobs.has_remote( uid ) );
+    check_bool( "self avatar is the only mob", gs.world.mobs.mobs.size( ) == 1 );
+    {
+        const MobManager::Mob &av = gs.world.mobs.mobs[ 0 ];
+        check_bool( "avatar is a MOB_PLAYER exact-pose remote", av.type == MOB_PLAYER && av.exact_pose && av.crowd_collides == 0 );
+        check_near( "avatar feet match camera feet", av.pos.y, 15.0, 1e-9 );
+        check_bool( "avatar x/z match camera feet", av.pos.x == 8.5 && av.pos.z == 8.5 );
+        // The pick ray through the avatar's cell sees no mob (uid != 0
+        // remotes are raycast-invisible).
+        const int hit = gs.world.mobs.raycast( glm::dvec3( 8.5, 15.5, 6.5 ), glm::dvec3( 0.0, 0.0, 1.0 ), 6.0, nullptr );
+        check_bool( "raycast through self avatar returns -1", hit == -1 );
+    }
+    // Move the camera 0.3/tick: pos tracks exactly, prev_pos holds the
+    // previous feet for render interpolation.
+    gs.camera.pos += glm::dvec3( 0.0, 0.0, 0.3 );
+    repgame_sync_self_avatar( gs );
+    {
+        const MobManager::Mob &av = gs.world.mobs.mobs[ 0 ];
+        check_near( "avatar follows camera exactly", av.pos.z, 8.8, 1e-9 );
+        check_near( "avatar prev pose kept for interpolation", av.prev_pos.z, 8.5, 1e-9 );
+    }
+    // A mob tick keeps both halves (exact_pose skips the 0.35 ease and the
+    // prev_pos advance).
+    gs.world.mobs.tick( world, gs.camera.pos, nullptr, nullptr );
+    {
+        const MobManager::Mob &av = gs.world.mobs.mobs[ 0 ];
+        check_near( "tick keeps the exact pose", av.pos.z, 8.8, 1e-9 );
+        check_near( "tick keeps the previous pose", av.prev_pos.z, 8.5, 1e-9 );
+    }
+    // Crowding: the avatar overlaps the player but crowd_collides == 0, so
+    // the player gets no push.
+    {
+        MobTickInput mob_in = {};
+        mob_in.player_targetable = false;
+        mob_in.world_time = 0;
+        mob_in.player_eye_height = PLAYER_EYE_HEIGHT;
+        mob_in.player_pushable = true;
+        MobTickOutput mob_out;
+        gs.world.mobs.tick( world, gs.camera.pos, &mob_in, &mob_out );
+        check_near( "self avatar pushes the player zero", glm::length( mob_out.player_push ), 0.0, 1e-9 );
+    }
+    // Back to FIRST: the avatar despawns.
+    gs.input.camera_mode = CAMERA_FIRST;
+    repgame_sync_self_avatar( gs );
+    check_bool( "first camera: self avatar removed", gs.camera.self_avatar_uid == 0 && gs.world.mobs.mobs.empty( ) );
+    // Dead: no avatar either.
+    gs.input.camera_mode = CAMERA_BACK;
+    gs.vitals.dead = true;
+    repgame_sync_self_avatar( gs );
+    check_bool( "dead: no self avatar", gs.camera.self_avatar_uid == 0 && gs.world.mobs.mobs.empty( ) );
+    // VR active: effective FIRST — no avatar even with CAMERA_BACK input.
+    gs.vitals.dead = false;
+    gs.vr.active = true;
+    repgame_sync_self_avatar( gs );
+    check_bool( "VR active: no self avatar", gs.camera.self_avatar_uid == 0 && gs.world.mobs.mobs.empty( ) );
+
+    return failures;
+}

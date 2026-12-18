@@ -496,6 +496,20 @@ bool dbgcmd::fly( RepGameState &state, const char *name, std::string *err ) {
     return true;
 }
 
+bool dbgcmd::camera( RepGameState &state, const char *name, std::string *err ) {
+    if ( strcasecmp( name, "first" ) == 0 ) {
+        state.input.camera_mode = CAMERA_FIRST;
+    } else if ( strcasecmp( name, "back" ) == 0 ) {
+        state.input.camera_mode = CAMERA_BACK;
+    } else if ( strcasecmp( name, "front" ) == 0 ) {
+        state.input.camera_mode = CAMERA_FRONT;
+    } else {
+        *err = std::string( "camera: want first|back|front, got " ) + name;
+        return false;
+    }
+    return true;
+}
+
 bool dbgcmd::swing( RepGameState &state, const char *name, std::string *err ) {
     if ( strcasecmp( name, "on" ) != 0 && strcasecmp( name, "off" ) != 0 ) {
         *err = std::string( "swing: want on|off, got " ) + name;

@@ -21,6 +21,7 @@ the index, not the reference.
 | `REPGAME_BLOCK_WORLD` | off | all | `1` runs the block world debug mode (no terrain/mobs/persistence/network) | docs/blocks.md |
 | `REPGAME_CAPTURE` | unset | all | `"x,y,z,yaw,pitch[,flags];..."` — presence enables capture mode | capture skill |
 | `REPGAME_CAPTURE_ANOMALY` | off | all | `1` scans each display frame for isolated bright outliers; `2` also scans scene alpha (heavy) | capture skill |
+| `REPGAME_CAPTURE_CAMERA` | first | all | `first|back|front` — third-person camera for capture shots; default keeps capture output first-person | docs/player.md |
 | `REPGAME_CAPTURE_PERIODIC` | off | all | `n`: dump all FBO attachments + display every n frames | capture skill |
 | `REPGAME_CAPTURE_QUALITY` | 1 (MEDIUM) | all | draw quality `0..3` during captures | capture skill |
 | `REPGAME_CAPTURE_SETTLE` | 60 | all | consecutive idle ticks required before shooting a view | capture skill |

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include "common/world_draw_quality.hpp"
 #if defined( REPGAME_LINUX ) || defined( REPGAME_WINDOWS ) || defined( REPGAME_WASM )
 #include "common/RepGameSDL2.hpp" // SDL_Keycode (keysInput)
@@ -9,6 +11,23 @@
 // field; SMOOTHER applies the air-gated 3x3x3 upload-time blur (light_upload.cpp).
 // REPGAME_LIGHT_SMOOTH overrides it when set.
 enum ShadowQuality { SHADOW_SMOOTH = 0, SHADOW_SMOOTHER = 1, SHADOW_QUALITY_LAST };
+
+// Third-person camera mode (F5 / the pause-menu "Camera" button on desktop;
+// capture mode and scripts set it too): FIRST renders from the eye, BACK is a
+// boom behind the player along the look line, FRONT faces the player.
+// Session-only — never persisted.
+enum CameraMode : uint8_t { CAMERA_FIRST = 0, CAMERA_BACK, CAMERA_FRONT, CAMERA_MODE_COUNT };
+
+static inline const char *camera_mode_name( const CameraMode mode ) {
+    switch ( mode ) {
+        case CAMERA_BACK:
+            return "Back";
+        case CAMERA_FRONT:
+            return "Front";
+        default:
+            return "First";
+    }
+}
 
 class Input {
     void processMovement( );
@@ -66,6 +85,10 @@ class Input {
     bool player_flying;
     bool player_sprinting;
     bool no_clip;
+    // Third-person camera mode, cycled by F5 / the pause-menu button /
+    // `camera` script verb. Session-only; effective_camera_mode overrides it
+    // for VR (always FIRST) and capture mode (REPGAME_CAPTURE_CAMERA).
+    CameraMode camera_mode = CAMERA_FIRST;
     WorldDrawQuality worldDrawQuality;
     ShadowQuality shadow_quality = SHADOW_SMOOTHER;
     // Active horizontal render distance in chunks [1, RENDER_RADIUS_MAX];

@@ -52,6 +52,10 @@ struct CameraState {
     // Sneak dismount edge: set once sneak has been released after
     // mounting, so a sneak held through the mount click doesn't eject.
     int ride_sneak_seen_up = 0;
+    // MobManager uid of the local player's third-person avatar (the
+    // MOB_PLAYER remote mob repgame_sync_self_avatar keeps posed at the
+    // camera while camera_mode isn't FIRST). 0 when none exists.
+    uint32_t self_avatar_uid = 0;
     // Scripted movement latch (`move` command in .rds scripts and the
     // mp-test ctl): while set, harness camera pins apply these values to
     // input.movement instead of clearing it, so a scripted rider can

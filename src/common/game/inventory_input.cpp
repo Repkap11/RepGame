@@ -302,6 +302,10 @@ void RepGame::process_inventory_events( ) {
                     // and above the HUD strip — relayout like a resize.
                     globalGameState.ui.layout.compute( ui_layout_input( globalGameState ) );
                     break;
+                case PauseMenu::BUTTON_CAMERA:
+                    // Same as F5: First -> Back -> Front -> First.
+                    globalGameState.input.camera_mode = static_cast<CameraMode>( ( globalGameState.input.camera_mode + 1 ) % CAMERA_MODE_COUNT );
+                    break;
                 case PauseMenu::BUTTON_EXIT:
                     globalGameState.input.exitGame = true;
                     break;

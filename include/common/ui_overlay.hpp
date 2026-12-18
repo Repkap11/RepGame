@@ -88,12 +88,23 @@ class UIOverlay {
     // crosshair (its ONE_MINUS_DST_COLOR blend can't work on a
     // transparent compositor layer).
     bool vr_mode = false;
+    // Third-person camera (draw_ui_pass sets these per frame): the
+    // first-person in-hand block hides outside CAMERA_FIRST and the
+    // crosshair hides in CAMERA_FRONT.
+    bool hide_held = false;
+    bool hide_crosshair = false;
 
   public:
     void init( const VertexBufferLayout &ui_overlay_vbl_vertex, const VertexBufferLayout &ui_overlay_vbl_instance );
     void on_screen_size_change( int width, int height );
     void set_vr_mode( bool vr_mode );
     void set_holding_item( ItemID holding_item );
+    void set_hide_held( bool hide ) {
+        this->hide_held = hide;
+    }
+    void set_hide_crosshair( bool hide ) {
+        this->hide_crosshair = hide;
+    }
     // The item shown in hand — draw_ui_pass feeds it to the extruded-sprite
     // held-item draw (flat items) while this class draws isometric blocks.
     ItemID held_item( ) const { return this->heldItemID; }

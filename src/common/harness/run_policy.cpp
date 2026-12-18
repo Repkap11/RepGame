@@ -3,6 +3,7 @@
 #include <string>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include <cmath>
 
 #include "common/utils/env_config.hpp"
@@ -42,6 +43,15 @@ static void capture_parse( RunPolicy &p ) {
     p.capture.settle_ticks = env_long( "REPGAME_CAPTURE_SETTLE", p.capture.settle_ticks );
     p.capture.timeout_ticks = env_long( "REPGAME_CAPTURE_TIMEOUT", p.capture.timeout_ticks );
     p.capture.view_ticks = env_long( "REPGAME_CAPTURE_VIEW_TICKS", p.capture.view_ticks );
+    if ( const char *v = env_get( "REPGAME_CAPTURE_CAMERA" ) ) {
+        if ( strcasecmp( v, "back" ) == 0 ) {
+            p.capture.camera = CAMERA_BACK;
+        } else if ( strcasecmp( v, "front" ) == 0 ) {
+            p.capture.camera = CAMERA_FRONT;
+        } else if ( strcasecmp( v, "first" ) != 0 ) {
+            pr_debug( "REPGAME_CAPTURE_CAMERA: unknown mode '%s' (want first|back|front)", v );
+        }
+    }
     pr_debug( "Capture mode: %zu view(s), quality=%d time=%ld settle=%ld timeout=%ld view_ticks=%ld", p.capture.views.size( ),
               static_cast<int>( p.capture.quality ), p.capture.world_time, p.capture.settle_ticks, p.capture.timeout_ticks, p.capture.view_ticks );
 }

@@ -363,6 +363,58 @@ uint32_t MobManager::spawn_remote( MobType type ) {
     return mob.uid;
 }
 
+uint32_t MobManager::spawn_self_avatar( ) {
+    const uint32_t uid = this->spawn_remote( MOB_PLAYER );
+    if ( uid == 0 ) {
+        return 0;
+    }
+    for ( Mob &mob : this->mobs ) {
+        if ( mob.uid == uid ) {
+            mob.exact_pose = 1;
+            mob.crowd_collides = 0;
+            return uid;
+        }
+    }
+    return uid;
+}
+
+bool MobManager::has_remote( const uint32_t uid ) const {
+    for ( const Mob &mob : this->mobs ) {
+        if ( mob.uid == uid ) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void MobManager::set_remote_exact_pose( const uint32_t uid, const glm::dvec3 &feet, const float look_yaw_deg, const float look_pitch_deg, float eye_height ) {
+    for ( Mob &mob : this->mobs ) {
+        if ( mob.uid == uid ) {
+            // Sanity-clamp the sender's eye height; garbage -> standing.
+            if ( !std::isfinite( eye_height ) || eye_height < PLAYER_SNEAK_EYE_HEIGHT - 0.05f || eye_height > PLAYER_EYE_HEIGHT + 0.05f ) {
+                eye_height = mob_types[ mob.type ].eye_h;
+            }
+            // A seated avatar's position comes from its cart
+            // (set_remote_seated); a streamed pose only steers the head.
+            if ( !mob.seated ) {
+                const glm::dvec3 delta = feet - mob.pos;
+                if ( glm::length( delta ) > 8.0 ) {
+                    mob.prev_pos = feet;
+                    mob.sneak = mob.sneak_target;
+                    mob.prev_sneak = mob.sneak;
+                } else {
+                    mob.prev_pos = mob.pos;
+                }
+                mob.pos = mob.target = feet;
+            }
+            mob.look_yaw = look_yaw_deg;
+            mob.look_pitch = look_pitch_deg;
+            mob.sneak_target = glm::clamp( ( PLAYER_EYE_HEIGHT - eye_height ) / PLAYER_SNEAK_EYE_DROP, 0.0f, 1.0f );
+            return;
+        }
+    }
+}
+
 void MobManager::set_remote_pose( uint32_t uid, const glm::dvec3 &eye_pos, float look_yaw_deg, float look_pitch_deg, float eye_height ) {
     for ( Mob &mob : this->mobs ) {
         if ( mob.uid == uid ) {
@@ -390,6 +442,10 @@ void MobManager::set_remote_seated( const uint32_t uid, const glm::dvec3 &seat_p
             if ( seated ) {
                 mob.target = seat_pos;
                 mob.seat_yaw = cart_yaw;
+                if ( mob.exact_pose ) {
+                    mob.prev_pos = mob.pos;
+                    mob.pos = seat_pos;
+                }
             }
             return;
         }

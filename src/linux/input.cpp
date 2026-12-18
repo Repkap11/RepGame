@@ -330,6 +330,13 @@ void Input::keysInput( const SDL_Keycode key, const bool pressed ) {
                 this->ui_hidden = !this->ui_hidden;
             }
             break;
+#ifndef REPGAME_WASM
+        case SDLK_F5:
+            if ( pressed && !this->inventory_open ) {
+                this->camera_mode = static_cast<CameraMode>( ( this->camera_mode + 1 ) % CAMERA_MODE_COUNT );
+            }
+            break;
+#endif
         case SDLK_F12:
             if ( pressed ) {
                 this->screenshot_requested = true;

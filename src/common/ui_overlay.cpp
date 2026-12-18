@@ -100,7 +100,7 @@ void UIOverlay::draw( CreativeInventory &creative_inventory, SurvivalInventory &
     this->shader.set_uniform1f( "u_HeldBlockLight", 1.0f );
     hotbar.draw( renderer, blocksTexture, this->shader );
     this->shader.set_uniform1f( "u_HeldBlockLight", held_block_light );
-    if ( !this->vr_mode ) {
+    if ( !this->vr_mode && !this->hide_held ) {
         render_chain_held_block.draw( renderer, this->shader );
     }
     this->shader.set_uniform1f( "u_HeldBlockLight", 1.0f );
@@ -122,7 +122,9 @@ void UIOverlay::draw( CreativeInventory &creative_inventory, SurvivalInventory &
             // Chest panel on top, then its stack-size labels.
             this->draw_slot_panel( *chest_renderer, chest_contents->slots, CHEST_SLOTS, renderer, blocksTexture, font, mvp_ui );
         }
-    } else if ( !this->vr_mode && !input.menu_open ) {
+    // CAMERA_FRONT hides the crosshair: the camera no longer looks where
+    // the player aims.
+    } else if ( !this->vr_mode && !input.menu_open && !this->hide_crosshair ) {
         glBlendFunc( GL_ONE_MINUS_DST_COLOR, GL_ZERO );
         this->render_chain_crosshair.draw( renderer, this->shader );
         glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );

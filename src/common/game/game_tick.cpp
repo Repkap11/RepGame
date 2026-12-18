@@ -522,6 +522,9 @@ void RepGame::tick_entities( ) {
     for ( const glm::dvec3 &pos : mob_out.explosions ) {
         schedule_block_update<TntExplodeEvent>( gs, 0, glm::ivec3( glm::floor( pos + glm::dvec3( 0.0, 0.5, 0.0 ) ) ), 0, false );
     }
+    // Third-person self avatar: last so it poses from the tick's final
+    // camera (and despawns the tick the mode turns off).
+    repgame_sync_self_avatar( gs );
 }
 
 void RepGame::tick_input_latches( ) {

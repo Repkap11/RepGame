@@ -73,13 +73,13 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
     } else if ( alpha > 1.0f ) {
         alpha = 1.0f;
     }
-    glm::dvec3 render_pos = glm::mix( globalGameState.camera.prev_pos, globalGameState.camera.pos, static_cast<double>( alpha ) );
+    glm::dvec3 eye_pos = glm::mix( globalGameState.camera.prev_pos, globalGameState.camera.pos, static_cast<double>( alpha ) );
     // Interpolate the feet (not the eye) so a sneak-pose change doesn't shift
     // the ground plane, then add the render-eased eye height so the camera
     // glides down/up over a few ticks instead of snapping.
     const double prev_feet_y = globalGameState.camera.prev_pos.y - globalGameState.camera.prev_eye_height;
     const double feet_y = globalGameState.camera.pos.y - globalGameState.camera.eye_height;
-    render_pos.y = glm::mix( prev_feet_y, feet_y, static_cast<double>( alpha ) ) + globalGameState.camera.eye_height_render;
+    eye_pos.y = glm::mix( prev_feet_y, feet_y, static_cast<double>( alpha ) ) + globalGameState.camera.eye_height_render;
     float render_angle_V = glm::mix( globalGameState.camera.prev_angle_V, globalGameState.camera.angle_V, alpha );
     // angle_H wraps around 360, so interpolate along the shortest angular path.
     const float angle_diff = wrap_degrees_180( globalGameState.camera.angle_H - globalGameState.camera.prev_angle_H );
@@ -89,7 +89,7 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
         // eye-height easing, so the rendered camera is bit-identical to the
         // one an F12 log line hands to REPGAME_CAPTURE.
         const CaptureView &view = run_policy().capture.views[ run_policy().capture.view_index ];
-        render_pos = glm::dvec3( view.x, view.y, view.z );
+        eye_pos = glm::dvec3( view.x, view.y, view.z );
         render_angle_H = view.yaw;
         render_angle_V = view.pitch;
     }
@@ -97,7 +97,30 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
     glm::mat4 render_rotation;
     glm::mat4 render_view_look;
     glm::mat4 render_view_trans;
-    build_camera_view( render_angle_H, render_angle_V, render_pos, render_look, render_rotation, render_view_look, render_view_trans );
+    build_camera_view( render_angle_H, render_angle_V, eye_pos, render_look, render_rotation, render_view_look, render_view_trans );
+    // Third-person camera (F5 / the pause-menu button / REPGAME_CAPTURE_CAMERA):
+    // the boom rides the eye-look line — BACK sits behind the player, FRONT
+    // in front with the view rotated back onto them. VR's world-space views
+    // and first person keep the eye transform.
+    glm::dvec3 cam_pos = eye_pos;
+    if ( views == nullptr ) {
+        const CameraMode camera_mode = effective_camera_mode( globalGameState );
+        const glm::dvec3 look_dir( render_look );
+        float cam_angle_H = render_angle_H;
+        float cam_angle_V = render_angle_V;
+        if ( camera_mode == CAMERA_BACK ) {
+            cam_pos = third_person_camera_pos( globalGameState.world, eye_pos, -look_dir, THIRD_PERSON_DIST );
+        } else if ( camera_mode == CAMERA_FRONT ) {
+            cam_pos = third_person_camera_pos( globalGameState.world, eye_pos, look_dir, THIRD_PERSON_DIST );
+            cam_angle_H = wrap_degrees_360( render_angle_H + 180.0f );
+            cam_angle_V = -render_angle_V;
+        }
+        if ( camera_mode != CAMERA_FIRST ) {
+            glm::vec3 cam_look;
+            glm::mat4 cam_rotation;
+            build_camera_view( cam_angle_H, cam_angle_V, cam_pos, cam_look, cam_rotation, render_view_look, render_view_trans );
+        }
+    }
 
     // Floating origin: snap an integer origin to the chunk grid so all
     // coordinates fed to the GPU stay near zero regardless of how far the
@@ -106,7 +129,7 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
     // shader is exact in float32 (both < 2^24). The view translation also
     // becomes small, eliminating the large-float cancellation that caused
     // Z-fighting between the selection outline and terrain at distance.
-    const glm::ivec3 renderOrigin = glm::ivec3( glm::floor( render_pos / glm::dvec3( CHUNK_SIZE_F ) ) ) * CHUNK_SIZE_I;
+    const glm::ivec3 renderOrigin = glm::ivec3( glm::floor( cam_pos / glm::dvec3( CHUNK_SIZE_F ) ) ) * CHUNK_SIZE_I;
 
     constexpr glm::mat4 rotation = glm::mat4( //
         1, 0, 0, 0,                           //
@@ -115,7 +138,7 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
         0, 0, 0, 1                            //
     );
 
-    // In capture mode the pinned view owns render_pos; send the unsneaked
+    // In capture mode the pinned view owns eye_pos; send the unsneaked
     // eye height consistently with the rest of the packet.
     const float send_eye_height = run_policy().capture.enabled ? static_cast<float>( globalGameState.camera.eye_height )
                                                     : static_cast<float>( globalGameState.camera.eye_height_render );
@@ -129,7 +152,7 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
         for ( int i = 0; i < ARMOR_SLOT_COUNT; i++ ) {
             armor_ids[ i ] = static_cast<ItemID>( globalGameState.armor[ i ].item_id );
         }
-        globalGameState.multiplayer.update_players_position( glm::vec3( render_pos ), render_rotation, send_eye_height, send_flags, globalGameState.vitals.health,
+        globalGameState.multiplayer.update_players_position( glm::vec3( eye_pos ), render_rotation, send_eye_height, send_flags, globalGameState.vitals.health,
                                                            globalGameState.hotbar.getSelectedItem( ), ridden != nullptr ? ridden->net.id : 0, armor_ids );
     }
 
@@ -153,7 +176,9 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
         // Live render distance: storing it is all ChunkLoader needs — the
         // next render_chunks rescan parks/reactivates slots.
         globalGameState.world.chunkLoader.set_render_distance( globalGameState.input.render_distance );
-        globalGameState.world.render( globalGameState.multiplayer, render_pos, limit_render, render_rotation );
+        // The eye stays the chunk-loader centre (not the boom position): a
+        // pulled-back camera must not pop chunks in behind the player.
+        globalGameState.world.render( globalGameState.multiplayer, eye_pos, limit_render, render_rotation );
         profiling.us_render = repgame_now_us( ) - t_render_start;
         profiling.num_drawable_chunks = globalGameState.world.get_num_drawable_chunks( );
         profiling.num_chunks_remeshed = globalGameState.world.get_num_remeshed_chunks( );
@@ -166,7 +191,7 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
     // glm::mat4 rotation = glm::rotate( glm::mat4( 1.0 ), glm::radians( 90.0f ), glm::vec3( 1, 0, 1 ) );
     // glm::mat4 mvp_reflect = mvp * rotation;
     // mvp_mirror = glm::translate( mvp_mirror, glm::vec3( 0, -10, 0 ) );
-    glm::ivec3 round_block = glm::ivec3( glm::round( render_pos - 0.5 ) );
+    glm::ivec3 round_block = glm::ivec3( glm::round( cam_pos - 0.5 ) );
     BlockState blockInHead = globalGameState.world.get_loaded_block( round_block );
     // Waterlogged cells hold water too (fluid_in_cell maps them to WATER).
     const BlockID head_fluid = fluid_in_cell( blockInHead );
@@ -180,7 +205,7 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
     // band seam. head_surface_height shifts the plane the same way it does at
     // sea level — a head in a lowered/flowing surface cell mirrors across
     // that cell's surface.
-    const float sea_surface_y = static_cast<float>( dim_sea_level_block_y( dimension_of_pos( render_pos ) ) ) + WATER_HEIGHT - 1.0f;
+    const float sea_surface_y = static_cast<float>( dim_sea_level_block_y( dimension_of_pos( cam_pos ) ) ) + WATER_HEIGHT - 1.0f;
 
     globalGameState.blocksTexture.bind( );
     glTexParameteri( globalGameState.blocksTexture.target, GL_TEXTURE_WRAP_S, GL_REPEAT );
@@ -222,7 +247,7 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
             // Subtract the integer origin in double so the small rebased
             // offset keeps full precision, then cast to float for the view
             // matrix.
-            render_view_trans = glm::translate( glm::mat4( 1.0f ), glm::vec3( -( render_pos - glm::dvec3( renderOrigin ) ) ) );
+            render_view_trans = glm::translate( glm::mat4( 1.0f ), glm::vec3( -( cam_pos - glm::dvec3( renderOrigin ) ) ) );
             const glm::mat4 mvp_sky = globalGameState.screen.proj * render_view_look;
             // glm::mat4 mvp_sky_reflect = globalGameState.screen.proj * globalGameState.camera.view_look;
             const glm::mat4 mvp = mvp_sky * render_view_trans;
@@ -230,7 +255,7 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
             // glm::mat4 flipped_look = rotation * globalGameState.camera.view_look;
             // glm::mat4 flipped_trans = rotation * globalGameState.camera.view_trans;
             // TODO globalGameState.camera.y causes a strange jump, perhaps the vars are updated in the wrong order.
-            const float height_above_water = static_cast<float>( render_pos.y ) - ( sea_surface_y + head_surface_height - WATER_HEIGHT );
+            const float height_above_water = static_cast<float>( cam_pos.y ) - ( sea_surface_y + head_surface_height - WATER_HEIGHT );
             const float offset = 2.0f * height_above_water;
             const glm::mat4 flipped_trans = glm::translate( render_view_trans, glm::vec3( 0.0, offset, 0.0 ) );
             // glm::mat4 flipped_trans = globalGameState.camera.view_trans;
@@ -239,8 +264,8 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
             // inv_mvp lets the fullscreen water shader unproject pixels to the
             // rebased world frame for screen-space reflections.
             const glm::mat4 inv_mvp = glm::inverse( mvp );
-            globalGameState.world.draw( globalGameState.blocksTexture, mvp, inv_mvp, render_view_look, mvp_reflect, mvp_sky, mvp_sky_reflect, globalGameState.input.debug_mode, !globalGameState.input.inventory_open && !globalGameState.input.menu_open, render_pos.y, head_fluid,
-                                        globalGameState.input.worldDrawQuality, render_pos, renderOrigin, time_s, daylight, debugVars.min_ambient, alpha );
+            globalGameState.world.draw( globalGameState.blocksTexture, mvp, inv_mvp, render_view_look, mvp_reflect, mvp_sky, mvp_sky_reflect, globalGameState.input.debug_mode, !globalGameState.input.inventory_open && !globalGameState.input.menu_open, cam_pos.y, head_fluid,
+                                        globalGameState.input.worldDrawQuality, cam_pos, renderOrigin, time_s, daylight, debugVars.min_ambient, alpha );
         } else {
             // Stereo: per-eye view = body yaw ∘ tracked eye pose, eye position
             // offset from the (once-per-frame) render origin. Eye 0 issues
@@ -252,12 +277,12 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
                 const RenderView &view = views[ i ];
                 const glm::mat4 eye_rot = R_body * glm::mat4_cast( view.orientation );
                 const glm::mat4 view_look = glm::transpose( eye_rot );
-                const glm::dvec3 eye_pos = render_pos + glm::dvec3( glm::vec3( R_body * glm::vec4( view.position, 0.0f ) ) );
-                const glm::mat4 view_trans = glm::translate( glm::mat4( 1.0f ), glm::vec3( -( eye_pos - glm::dvec3( renderOrigin ) ) ) );
+                const glm::dvec3 vr_eye_pos = eye_pos + glm::dvec3( glm::vec3( R_body * glm::vec4( view.position, 0.0f ) ) );
+                const glm::mat4 view_trans = glm::translate( glm::mat4( 1.0f ), glm::vec3( -( vr_eye_pos - glm::dvec3( renderOrigin ) ) ) );
                 const glm::mat4 mvp_sky = view.proj * view_look;
                 const glm::mat4 mvp = mvp_sky * view_trans;
                 const glm::mat4 flipped_look = view_look * rotation;
-                const float height_above_water = static_cast<float>( eye_pos.y ) - ( sea_surface_y + head_surface_height - WATER_HEIGHT );
+                const float height_above_water = static_cast<float>( vr_eye_pos.y ) - ( sea_surface_y + head_surface_height - WATER_HEIGHT );
                 const float offset = 2.0f * height_above_water;
                 const glm::mat4 flipped_trans = glm::translate( view_trans, glm::vec3( 0.0, offset, 0.0 ) );
                 const glm::mat4 mvp_sky_reflect = view.proj * flipped_look;
@@ -268,8 +293,8 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
                 glViewport( 0, 0, view.width, view.height );
                 glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT );
                 globalGameState.world.chunkLoader.set_occlusion_probe_pass( i == 0 );
-                globalGameState.world.draw( globalGameState.blocksTexture, mvp, inv_mvp, view_look, mvp_reflect, mvp_sky, mvp_sky_reflect, globalGameState.input.debug_mode, !globalGameState.input.inventory_open && !globalGameState.input.menu_open, static_cast<float>( eye_pos.y ), head_fluid,
-                                            globalGameState.input.worldDrawQuality, eye_pos, renderOrigin, time_s, daylight, debugVars.min_ambient, alpha );
+                globalGameState.world.draw( globalGameState.blocksTexture, mvp, inv_mvp, view_look, mvp_reflect, mvp_sky, mvp_sky_reflect, globalGameState.input.debug_mode, !globalGameState.input.inventory_open && !globalGameState.input.menu_open, static_cast<float>( vr_eye_pos.y ), head_fluid,
+                                            globalGameState.input.worldDrawQuality, vr_eye_pos, renderOrigin, time_s, daylight, debugVars.min_ambient, alpha );
             }
             globalGameState.world.chunkLoader.set_occlusion_probe_pass( true );
             FrameBuffer::set_display( 0 );
@@ -318,7 +343,7 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
 
     {
         const long long t_ui_start = repgame_now_us( );
-        draw_ui_pass( render_pos, daylight, !run_policy().capture.enabled, alpha );
+        draw_ui_pass( eye_pos, daylight, !run_policy().capture.enabled, alpha );
         profiling.us_ui_draw = repgame_now_us( ) - t_ui_start;
     }
     showErrors( );
@@ -331,11 +356,12 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
         results::event( globalGameState.tick_number, "screenshot", "\"file\":\"screenshots/%s_display.tga\"", prefix.c_str( ) );
         // Emit the current view in REPGAME_CAPTURE format so an interesting
         // spot can be reproduced deterministically in capture mode.
-        // Log the exact rendered camera (this frame's interpolated pos +
-        // eased eye height) with round-trip precision so REPGAME_CAPTURE
-        // reproduces this frame sub-pixel-exactly.
-        pr_debug( "Capture view: REPGAME_CAPTURE=\"%.17g,%.17g,%.17g,%.9g,%.9g\"", render_pos.x,
-                  render_pos.y, render_pos.z, static_cast<double>( render_angle_H ),
+        // Log the exact rendered eye (this frame's interpolated pos +
+        // eased eye height — the third-person boom derives from it) with
+        // round-trip precision so REPGAME_CAPTURE reproduces this frame
+        // sub-pixel-exactly.
+        pr_debug( "Capture view: REPGAME_CAPTURE=\"%.17g,%.17g,%.17g,%.9g,%.9g\"", eye_pos.x,
+                  eye_pos.y, eye_pos.z, static_cast<double>( render_angle_H ),
                   static_cast<double>( render_angle_V ) );
     }
 
@@ -529,6 +555,13 @@ void RepGame::draw_ui_pass( const glm::dvec3 &render_pos, float daylight, bool d
     // menu / sign editor below still draw.
     const bool draw_hud = !run_policy().capture.enabled && !globalGameState.input.ui_hidden;
 
+    // Third-person camera: the first-person in-hand item only draws in FIRST
+    // (the self avatar's arm shows it otherwise), and the crosshair only
+    // makes sense looking where the player looks — hide it in FRONT.
+    const CameraMode camera_mode = effective_camera_mode( globalGameState );
+    globalGameState.ui.overlay.set_hide_held( camera_mode != CAMERA_FIRST );
+    globalGameState.ui.overlay.set_hide_crosshair( camera_mode == CAMERA_FRONT );
+
     if ( draw_hud ) {
         const ChestContents *chest_contents = nullptr;
         const ChestContents *chest_contents2 = nullptr;
@@ -556,7 +589,7 @@ void RepGame::draw_ui_pass( const glm::dvec3 &render_pos, float daylight, bool d
         // front face natively shows the icon mirrored, which is the correct
         // right-hand orientation. The poses ride in u_MVP only — the
         // shaders already apply the per-instance transform.
-        if ( !globalGameState.vr.active ) {
+        if ( !globalGameState.vr.active && camera_mode == CAMERA_FIRST ) {
             const ImGuiDebugVars &held_vars = imgui_overlay_get_imgui_debug_vars( );
             ItemEntities &items = globalGameState.world.items;
             const ItemID held_item_id = globalGameState.ui.overlay.held_item( );

@@ -36,6 +36,7 @@ scripted/debug-only phases (capture, fly, walktest, results, script) in
 | `V` | Toggle vsync |
 | `N` | Spawn a mob (debug) |
 | `F1` | Hide/show the HUD layer (`input.ui_hidden`) for screenshots — hotbar, vitals, crosshair, chat, held item, inventory panels, touch controls. ImGui overlay and pause menu still draw |
+| `F5` | Cycle the camera mode (`input.camera_mode`): first → third-person back → third-person front (desktop only; ignored while the inventory is open). The pause menu's "Camera" button cycles the same state |
 | `F12` | Screenshot (`./screenshots/screenshot_<n>_*.tga`, first unused `n` — earlier sessions' shots are kept) |
 | Left click | Mine / attack mob |
 | Right click | Place / interact; `Shift`+right-click places past interactables |
@@ -186,6 +187,37 @@ Tick-rate physics at `UPS_RATE` (144 Hz). The player is an AABB
   per distance swum (all in player.cpp). Splash and stroke contact use
   `fluid_in_cell` too, so entering or moving through a waterlogged cell
   sounds like water.
+
+## Third-person camera (`src/common/game/camera_view.cpp`)
+
+F5 (or the pause menu's "Camera" button, or the `camera first|back|front`
+script verb) cycles `input.camera_mode` through first → back → front;
+`RepGame::effective_camera_mode` decides what actually renders — VR always
+runs first person and capture mode follows `REPGAME_CAPTURE_CAMERA`
+(default first, so capture output is unchanged).
+
+- **Boom.** `third_person_camera_pos` marches a small probe box
+  (`THIRD_PERSON_PROBE` half-extent, clears the 0.1 near plane) along the
+  exact eye→look line in 0.1-block steps, keeping the last clear t up to
+  `THIRD_PERSON_DIST` — the back camera sits at `eye - look·t`, the front
+  camera at `eye + look·t` with the view rotated 180°. The boom therefore
+  never crosses a wall, and picking needs no change (block selection still
+  runs from the eye along look). Computed per frame — no smoothing, so
+  capture output stays deterministic. Unloaded cells count as solid.
+- **Eye vs camera in `draw_frame`.** The eye keeps owning the pick,
+  collision, the chunk-loader centre (`world.render`), the streamed
+  `update_players_position` pose and the F12/capture view log line; the
+  boom position owns the render origin, head-in-fluid checks, fog/reflection
+  heights and the world draw matrices.
+- **Self avatar.** In a third-person mode `repgame_sync_self_avatar` (end
+  of `tick_entities`) keeps a remote `MOB_PLAYER` mob posed exactly at the
+  camera each tick (`set_remote_exact_pose` — no ease, `prev_pos` still
+  tracks the previous pose for interpolation), mirroring held item, armor,
+  swing and minecart seating like a remote player. It despawns on return
+  to first person, death or `spawn_pending`. See docs/mobs.md.
+- **UI.** The first-person in-hand item hides outside first person (the
+  avatar's arm shows it); the crosshair hides in front mode since the
+  camera doesn't look where the player aims.
 
 ## Look & selection
 

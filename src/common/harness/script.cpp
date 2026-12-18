@@ -252,9 +252,15 @@ static bool exec_line( RepGameState &state, ChunkLoader &loader, const std::vect
         const long timeout = argc >= 3 ? larg( 2 ) : 6000;
         return blocked_wait_idle( state, loader, streak, timeout );
     }
-    if ( strcmp( cmd, "camera" ) == 0 && ( argc == 6 || ( argc == 2 && strcmp( argv[ 1 ].c_str( ), "release" ) == 0 ) ) ) {
-        if ( argc == 2 ) {
+    if ( strcmp( cmd, "camera" ) == 0 && ( argc == 6 || argc == 2 ) ) {
+        if ( argc == 2 && strcmp( argv[ 1 ].c_str( ), "release" ) == 0 ) {
             run_policy( ).script.pin_camera = false;
+        } else if ( argc == 2 ) {
+            // `camera first|back|front` — the third-person camera mode.
+            std::string err;
+            if ( !dbgcmd::camera( state, argv[ 1 ].c_str( ), &err ) ) {
+                cmd_error( state, line, err.c_str( ) );
+            }
         } else {
             ScriptState &sc = run_policy( ).script;
             sc.pin_camera = true;

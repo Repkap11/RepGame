@@ -47,6 +47,9 @@ class PauseMenu {
         BUTTON_FLYING,
         BUTTON_IMGUI,
         BUTTON_TOUCH,
+        // Third-person camera mode (input.camera_mode — First/Back/Front);
+        // alive screen only, mirrors the F5 key.
+        BUTTON_CAMERA,
         BUTTON_EXIT,
         NUM_BUTTONS
     };

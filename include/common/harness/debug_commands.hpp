@@ -81,6 +81,9 @@ bool fly( RepGameState &state, const char *name, std::string *err );
 // world-aimed arm swing (HeldSwing + NET_PLAYER_FLAG_SWINGING) runs in
 // scripted/headless clients. A real button event still overrides it.
 bool swing( RepGameState &state, const char *name, std::string *err );
+// `camera first|back|front` — sets input.camera_mode, the F5 / pause-menu
+// "Camera" cycle's state. VR and capture mode override it at render time.
+bool camera( RepGameState &state, const char *name, std::string *err );
 void set_time( RepGameState &state, long ticks );
 // `give <item> [count]` adds to the hotbar like a real pickup; `slot N`
 // selects a hotbar slot. Both refresh the held-item overlay.

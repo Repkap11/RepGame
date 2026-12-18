@@ -58,6 +58,7 @@ constexpr Test all_tests[] = {  //
     MK_TEST( anvil ),           //
     MK_TEST( cauldron ),        //
     MK_TEST( vitals ),          //
+    MK_TEST( third_person ),    //
     MK_TEST( sleep ),           //
     MK_TEST( bed_pair ),        //
     MK_TEST( chest_pair ),      //
