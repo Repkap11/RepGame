@@ -540,7 +540,7 @@ void World::tick_hoppers( RepGameState &state ) {
 
 void World::collect_chunk_containers( const glm::ivec3 &chunk_pos, std::vector<NetContainerLeaseEntry> &entries ) const {
     Chunk *chunk_prt = this->chunkLoader.get_chunk( chunk_pos );
-    if ( chunk_prt == nullptr || chunk_prt->load_state ) {
+    if ( chunk_prt == nullptr || chunk_prt->load_state || !chunk_prt->has_terrain_data( ) ) {
         return;
     }
     const Chunk &chunk = *chunk_prt;
@@ -573,7 +573,9 @@ void World::collect_chunk_containers( const glm::ivec3 &chunk_pos, std::vector<N
 
 void World::replace_chunk_containers( const glm::ivec3 &chunk_pos, const std::vector<NetContainerLeaseEntry> &entries ) {
     Chunk *chunk_prt = this->chunkLoader.get_chunk( chunk_pos );
-    if ( chunk_prt == nullptr || chunk_prt->load_state ) {
+    // has_terrain_data: a lease can land on a slot that finalized without
+    // a terrain load — its container maps must never be touched here.
+    if ( chunk_prt == nullptr || chunk_prt->load_state || !chunk_prt->has_terrain_data( ) ) {
         return;
     }
     Chunk &chunk = *chunk_prt;

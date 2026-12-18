@@ -102,6 +102,7 @@ constexpr Test all_tests[] = {  //
     MK_TEST( audio_sfx_throttle ), //
     MK_TEST( net_codec_registry ), //
     MK_TEST( net_containers ),  //
+    MK_TEST( container_lease ), //
     MK_TEST( net_entities ),     //
     MK_TEST( net_item_crossing ), //
     MK_TEST( net_item_grant ),   //

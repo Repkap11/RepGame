@@ -96,6 +96,7 @@ int test_audio_sfx_budget( );
 int test_audio_sfx_throttle( );
 int test_net_codec_registry( );
 int test_net_containers( );
+int test_container_lease( );
 int test_net_entities( );
 int test_net_item_crossing( );
 int test_net_item_grant( );

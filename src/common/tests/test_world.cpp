@@ -545,3 +545,78 @@ int test_structure_border( ) {
     return failures;
 }
 
+
+// Container-lease crash regression: a slot whose terrain job was skipped
+// before dequeue can be marked CHUNK_LIVE without any loaded data (the
+// worker's out-of-window early return leaves chunk_pos stale-but-matching,
+// and reload_if_out_of_bounds used to treat that as "data intact"). A
+// CONTAINER_LEASE landing on such a slot used to iterate container maps
+// that were still zero-initialized — a NULL rb-tree walk (the production
+// crash). Now refused at every layer.
+int test_container_lease( ) {
+    if ( block_definitions == nullptr ) {
+        block_definitions_initilize_definitions( nullptr );
+    }
+    RepGameState &gs = *new RepGameState( ); // heap — see test_lighting
+    gs.tick_number = 0;
+    gs.camera.pos = glm::dvec3( 0, 0, 0 );
+    test_setup_world( gs.world );
+    World &world = gs.world;
+    ChunkLoader &cl = world.chunkLoader;
+    cl.chunk_center = glm::ivec3( 0, 0, 0 );
+
+    int failures = 0;
+    auto check_bool = [ & ]( const char *name, bool cond ) {
+        pr_test( "  %-55s %s", name, cond ? "PASS" : "FAIL" );
+        if ( !cond ) {
+            failures++;
+        }
+    };
+
+    // A slot at position (1,0,1) that reports CHUNK_LIVE but never ran
+    // load_terrain: no cells, not folded to all-air. Its container maps
+    // are memset to reproduce the raw zeroed state the production crash
+    // iterated (a constructed-but-empty map iterates fine even unfixed —
+    // the memset makes this a literal pre-fix crash, not just a bad result).
+    const glm::ivec3 pos( 1, 0, 1 );
+    auto ring_mod = []( int v, int n ) { return ( ( v % n ) + n ) % n; };
+    Chunk &stale = cl.chunkArray[ chunk_slot_from_pos( pos ) ];
+    stale.chunk_pos = pos;
+    stale.chunk_mod = glm::ivec3( ring_mod( pos.x, 2 * CHUNK_RADIUS_XZ + 1 ),
+                                  ring_mod( pos.y, 2 * CHUNK_RADIUS_Y + 1 ),
+                                  ring_mod( pos.z, 2 * CHUNK_RADIUS_XZ + 1 ) );
+    stale.load_state = CHUNK_LIVE;
+    memset( ( void * )&stale.containers, 0, sizeof( stale.containers ) );
+
+    check_bool( "live-but-unloaded slot is not chunk_is_live", !world.chunk_is_live( pos ) );
+
+    std::vector<NetContainerLeaseEntry> entries;
+    NetContainerLeaseEntry e{};
+    e.kind = NetContainerKind::CHEST;
+    e.x = 20;
+    e.y = 5;
+    e.z = 20;
+    e.slots.resize( CHEST_SLOTS );
+    e.slots[ 0 ] = InventorySlot{ IRON_INGOT, 4 };
+    entries.push_back( e );
+    // Pre-fix this iterated stale.containers.hoppers — a zeroed std::map —
+    // and segfaulted. Now it must return without touching the chunk.
+    world.replace_chunk_containers( pos, entries );
+    std::vector<NetContainerLeaseEntry> out;
+    world.collect_chunk_containers( pos, out );
+    check_bool( "lease on unloaded slot collected nothing", out.empty() );
+
+    // The dequeue path itself: a CHUNK_LOADING slot with no terrain data at
+    // its current position must be re-enqueued (return 1), not finalized.
+    const glm::ivec3 pos2( 2, 0, 0 );
+    Chunk &loading = cl.chunkArray[ chunk_slot_from_pos( pos2 ) ];
+    loading.chunk_pos = pos2;
+    loading.chunk_mod = glm::ivec3( ring_mod( pos2.x, 2 * CHUNK_RADIUS_XZ + 1 ),
+                                    ring_mod( pos2.y, 2 * CHUNK_RADIUS_Y + 1 ),
+                                    ring_mod( pos2.z, 2 * CHUNK_RADIUS_XZ + 1 ) );
+    loading.load_state = CHUNK_LOADING;
+    const glm::ivec3 center = cl.chunk_center;
+    const int rc = cl.reload_if_out_of_bounds( loading, center );
+    check_bool( "skipped load re-enqueues instead of finalizing", rc == 1 && loading.load_state == CHUNK_LOADING );
+    return failures;
+}

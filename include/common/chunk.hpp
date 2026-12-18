@@ -278,7 +278,7 @@ struct ChunkLight {
 // Sidecar entity data staged by load_terrain on the worker and drained by
 // MobManager::adopt_chunk / ItemEntities::adopt_chunk after finalize —
 // see those callers. Cleared by release_terrain. Plain struct like
-// ChunkLight: grouping only, same calloc zero-init contract.
+// ChunkLight: grouping only, same value-init/zero contract as the slot.
 struct ChunkSidecars {
     // Mob sidecar data: records loaded from the mobs file or produced by the
     // natural-spawn roll, whether the file existed, whether the spawn roll
@@ -313,8 +313,8 @@ struct ChunkSidecars {
 
 // Per-chunk container contents (chests/furnaces), keyed by in-chunk block
 // index (same space as cells[]) and backed by the chunk's chest/furnace
-// sidecar files. Plain struct like ChunkLight: grouping only, same calloc
-// zero-init contract.
+// sidecar files. Plain struct like ChunkLight: grouping only, same
+// value-init/zero contract as the slot.
 struct ChunkContainers {
     // Chest contents. Loaded from the chunk's chest file in load_terrain,
     // persisted in Chunk::persist; edits mark dirty. Mutable:
@@ -363,6 +363,7 @@ class Chunk {
     friend void light_reset_staging( Chunk *chunk );
     friend void light_pending_enqueue( Chunk &chunk );
     friend int test_lighting( );
+    friend int test_container_lease( );
     friend int test_structure_border( );
     friend int test_fortress( );
     friend int test_item_entities( );
@@ -605,6 +606,12 @@ class Chunk {
     // (portal destination search). cells == nullptr means the whole chunk
     // is AIR (is_empty_chunk).
     bool is_live( ) const { return this->load_state == CHUNK_LIVE; }
+    // True only once load_terrain actually ran for this slot: cells were
+    // allocated, or the all-air fold set is_empty_chunk. A slot whose
+    // terrain job was skipped before dequeue (terrain_loading_thread's
+    // out-of-window early return) can otherwise reach finalize with no
+    // data — callers must refuse it like a non-live slot.
+    bool has_terrain_data( ) const { return this->cells != nullptr || this->is_empty_chunk; }
     bool has_cells( ) const { return this->cells != nullptr; }
     const glm::ivec3 &get_chunk_pos( ) const { return this->chunk_pos; }
     // Assemble the stored BlockState for `index`. Requires cells != nullptr;

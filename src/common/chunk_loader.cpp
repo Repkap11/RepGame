@@ -207,11 +207,13 @@ int ChunkLoader::reload_if_out_of_bounds( Chunk &chunk, const glm::ivec3 &chunk_
         }
         return 2;
     }
-    if ( new_chunk == chunk.chunk_pos && chunk.load_state != CHUNK_PARKED ) {
+    if ( new_chunk == chunk.chunk_pos && chunk.load_state != CHUNK_PARKED && chunk.has_terrain_data( ) ) {
         // LIVE or LOADING at the right position already — including a dirty
         // park that rode the queue back in-window mid-persist: its data is
         // intact and it re-finalizes like any dequeued load (idempotent —
-        // see program_terrain's populated_blocks guard).
+        // see program_terrain's populated_blocks guard). has_terrain_data
+        // keeps a slot whose load was skipped on the worker (out-of-window
+        // retarget early return) from publishing as LIVE with no data.
         return 0;
     }
     // CHUNK_PARKED re-entering the window, or the slot's nearest position
@@ -349,7 +351,10 @@ void ChunkLoader::init( const glm::dvec3 &camera_pos, const VertexBufferLayout &
     if ( this->terrain_loading_thread.start( map_storage ) ) {
         pr_debug( "Terrain loading thread failed to start." );
     }
-    this->chunkArray = static_cast<Chunk *>( calloc( MAX_LOADED_CHUNKS, sizeof( Chunk ) ) );
+    // Value-initialized slots: every non-trivial member (containers maps,
+    // sidecar vectors) is a real object even before the slot's first load —
+    // a zeroed std::map has leftmost=NULL and crashes on insert/iterate.
+    this->chunkArray = new Chunk[ MAX_LOADED_CHUNKS ]( );
     this->drawable_chunks = static_cast<Chunk **>( calloc( MAX_LOADED_CHUNKS, sizeof( Chunk * ) ) );
     this->blended_chunks = static_cast<Chunk **>( calloc( MAX_LOADED_CHUNKS, sizeof( Chunk * ) ) );
     this->slot_want = static_cast<uint8_t *>( calloc( MAX_LOADED_CHUNKS, sizeof( uint8_t ) ) );
@@ -1495,7 +1500,7 @@ void ChunkLoader::cleanup( MapStorage &map_storage ) {
         chunk.destroy( );
     }
     map_storage.batch_end( );
-    free( this->chunkArray );
+    delete[] this->chunkArray;
     free( this->drawable_chunks );
     free( this->blended_chunks );
     free( this->slot_want );

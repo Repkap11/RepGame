@@ -255,12 +255,11 @@ void Chunk::load_terrain( MapStorage &map_storage ) {
     long long t_load_disk = 0, t_map_gen = 0, t_struct = 0, t_pop = 0;
     long long t0 = now_us( );
 #endif
-    // chunkArray is calloc'd (the zero-init contract) — a never-used
-    // slot's containers.hoppers is a zeroed std::map, which crashes on
-    // insert. clear() repairs the header without disturbing the (always
-    // empty) tree; the edit overlay below emplaces placed hoppers and the
-    // sidecar load assigns file entries. Chunk reuse already cleared via
-    // Chunk::release_terrain, so this is a repair, not a wipe.
+    // Slot-reuse wipe: a retargeted slot can carry the previous
+    // position's hoppers — clear before the edit overlay below emplaces
+    // placed hoppers and the sidecar load assigns file entries. (On a
+    // never-used slot the map is already empty — chunkArray slots are
+    // constructed objects, not raw zeroed memory.)
     this->containers.hoppers.clear( );
     // Saved edits apply over generated terrain, so generation always runs.
     // applying_edits keeps the structure-gen set_block calls (and the overlay

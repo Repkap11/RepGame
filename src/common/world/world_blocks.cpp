@@ -65,7 +65,7 @@ Chunk *World::get_loaded_chunk( const glm::ivec3 &block_pos ) const {
 
 bool World::chunk_is_live( const glm::ivec3 &chunk_pos ) const {
     const Chunk *c = this->chunkLoader.get_chunk( chunk_pos );
-    return c != nullptr && c->load_state == CHUNK_LIVE;
+    return c != nullptr && c->load_state == CHUNK_LIVE && c->has_terrain_data( );
 }
 
 BlockState World::get_block_from_chunk( const Chunk &chunk, const glm::ivec3 &block_pos ) {

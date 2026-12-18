@@ -87,6 +87,7 @@ class ChunkLoader {
     friend int test_chunk_diff_stale( );
     friend int test_mobs( );
     friend int test_furnace( );
+    friend int test_container_lease( );
 
     TerrainLoadingThread terrain_loading_thread;
     glm::ivec3 chunk_center;

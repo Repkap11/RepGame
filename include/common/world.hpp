@@ -38,6 +38,7 @@ class World {
     friend int test_dimension( );
 
     friend int test_lighting( );
+    friend int test_container_lease( );
     friend int test_async_remesh( );
     friend int test_chunk_diff_gate( );
     friend int test_chunk_diff_stale( );

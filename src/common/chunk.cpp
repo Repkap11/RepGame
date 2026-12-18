@@ -93,6 +93,9 @@ void Chunk::release_terrain( ) {
         this->free_block_storage( );
         free( this->edited );
         this->edited = nullptr;
+        // No data left: a stale is_empty_chunk would make has_terrain_data()
+        // vouch for a released slot.
+        this->is_empty_chunk = false;
     }
     chunk_free_light( this->light.volume );
     this->light.volume = nullptr;
