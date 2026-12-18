@@ -414,9 +414,13 @@ void Input::text_input_end( ) {
 void Input::onMenuClicked( ) {
     if ( this->inventory_open ) {
         this->inventory_open = false;
+    } else if ( this->menu_open && this->menu_page != PauseMenu::PAGE_MAIN ) {
+        // Esc/back on a sub-page steps back to the main page first.
+        this->menu_page = PauseMenu::PAGE_MAIN;
     } else {
         this->menu_open = !this->menu_open;
         if ( this->menu_open ) {
+            this->menu_page = PauseMenu::PAGE_MAIN;
             // Drop held keys so a key held across the open doesn't keep the
             // player moving while the menu is up.
             front = back = left = right = up = down = false;

@@ -76,34 +76,40 @@ static void declare_pause( const UiLayoutInput &in, const FontRenderer &font, co
     const float hpad = t; // text padding inside a button
 
     PauseMenu::Line lines[ PauseMenu::MAX_ROWS ];
-    const int nl = PauseMenu::build_lines( in.pause_dead, lines, PauseMenu::MAX_ROWS );
+    const int nl = PauseMenu::build_lines( in.pause_dead, in.pause_page, lines, PauseMenu::MAX_ROWS );
 
     // Content-driven panel width: the widest line measured on worst-case
-    // labels, so live text can never overflow its button.
+    // labels, so live text can never overflow its button. Alive, the
+    // measure runs over EVERY page's lines — the panel never resizes on a
+    // page switch even though only the current page's rows are declared.
     char worst[ 64 ];
     float panel_inner = 0.0f;
-    for ( int i = 0; i < nl; i++ ) {
-        const PauseMenu::Line &line = lines[ i ];
-        float line_w;
-        if ( line.count == 1 && PauseMenu::is_stepper_row( line.kinds[ 0 ] ) ) {
-            // - and + squares at the ends, reset button between them.
-            const char *label = PauseMenu::worst_label( line.kinds[ 0 ], in.pause_dead, worst, sizeof( worst ) );
-            line_w = 2.0f * bh + 2.0f * gap + 2.0f * hpad + font.getTextWidth( label, t );
-        } else {
-            // Equal cells sharing the line's gap; a single-button line
-            // degenerates to its own worst-label width.
-            float max_cell = 0.0f;
-            for ( int j = 0; j < line.count; j++ ) {
-                const char *label = PauseMenu::worst_label( line.kinds[ j ], in.pause_dead, worst, sizeof( worst ) );
-                const float cell = font.getTextWidth( label, t ) + 2.0f * hpad;
-                if ( cell > max_cell ) {
-                    max_cell = cell;
+    for ( int p = 0; p < ( in.pause_dead ? 1 : PauseMenu::NUM_PAGES ); p++ ) {
+        PauseMenu::Line page_lines[ PauseMenu::MAX_ROWS ];
+        const int np = PauseMenu::build_lines( in.pause_dead, in.pause_dead ? PauseMenu::PAGE_MAIN : p, page_lines, PauseMenu::MAX_ROWS );
+        for ( int i = 0; i < np; i++ ) {
+            const PauseMenu::Line &line = page_lines[ i ];
+            float line_w;
+            if ( line.count == 1 && PauseMenu::is_stepper_row( line.kinds[ 0 ] ) ) {
+                // - and + squares at the ends, reset button between them.
+                const char *label = PauseMenu::worst_label( line.kinds[ 0 ], in.pause_dead, worst, sizeof( worst ) );
+                line_w = 2.0f * bh + 2.0f * gap + 2.0f * hpad + font.getTextWidth( label, t );
+            } else {
+                // Equal cells sharing the line's gap; a single-button line
+                // degenerates to its own worst-label width.
+                float max_cell = 0.0f;
+                for ( int j = 0; j < line.count; j++ ) {
+                    const char *label = PauseMenu::worst_label( line.kinds[ j ], in.pause_dead, worst, sizeof( worst ) );
+                    const float cell = font.getTextWidth( label, t ) + 2.0f * hpad;
+                    if ( cell > max_cell ) {
+                        max_cell = cell;
+                    }
                 }
+                line_w = line.count * max_cell + ( line.count - 1 ) * gap;
             }
-            line_w = line.count * max_cell + ( line.count - 1 ) * gap;
-        }
-        if ( line_w > panel_inner ) {
-            panel_inner = line_w;
+            if ( line_w > panel_inner ) {
+                panel_inner = line_w;
+            }
         }
     }
 
@@ -705,7 +711,7 @@ void UiLayout::compute( const UiLayoutInput &in ) {
     this->rects_.pause_k = pause_k;
     this->rects_.pause_gap = pause_gap_for( pause_k );
     PauseMenu::Line lines[ PauseMenu::MAX_ROWS ];
-    const int nl = PauseMenu::build_lines( in.pause_dead, lines, PauseMenu::MAX_ROWS );
+    const int nl = PauseMenu::build_lines( in.pause_dead, in.pause_page, lines, PauseMenu::MAX_ROWS );
     this->rects_.pause_row_count = nl;
     for ( int i = 0; i < nl; i++ ) {
         this->rects_.pause_rows[ i ] = rect_of( CLAY_IDI( "pause_row", i ) );
@@ -912,6 +918,7 @@ UiLayoutInput ui_layout_input( const RepGameState &state ) {
     // (one cell border of breathing room, mirroring compute_layout).
     in.creative_floor = -in.screen_h * 0.5f + static_cast<int>( ui_layout_height_basis( in.screen_w, in.screen_h ) * creative.options.bottom_reserved_percent ) + creative.getCellOffset( );
     in.pause_dead = state.ui.pause.is_dead( );
+    in.pause_page = state.input.menu_page;
     in.touch_ui = state.input.touch_ui;
     return in;
 }

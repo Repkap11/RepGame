@@ -582,8 +582,26 @@ static bool exec_line( RepGameState &state, ChunkLoader &loader, const std::vect
         state.ui.imgui.shown = ivec_arg( 1 ) != 0;
         return false;
     }
-    if ( strcmp( cmd, "menu" ) == 0 && argc == 2 ) {
+    // menu <0|1> [main|video|audio|game|debug] — the pause-menu open flag
+    // plus, optionally, its sub-page (input.menu_page).
+    if ( strcmp( cmd, "menu" ) == 0 && ( argc == 2 || argc == 3 ) ) {
         state.input.menu_open = ivec_arg( 1 ) != 0;
+        if ( argc == 3 ) {
+            const char *page = argv[ 2 ].c_str( );
+            if ( strcmp( page, "main" ) == 0 ) {
+                state.input.menu_page = PauseMenu::PAGE_MAIN;
+            } else if ( strcmp( page, "video" ) == 0 ) {
+                state.input.menu_page = PauseMenu::PAGE_VIDEO;
+            } else if ( strcmp( page, "audio" ) == 0 ) {
+                state.input.menu_page = PauseMenu::PAGE_AUDIO;
+            } else if ( strcmp( page, "game" ) == 0 ) {
+                state.input.menu_page = PauseMenu::PAGE_GAME;
+            } else if ( strcmp( page, "debug" ) == 0 ) {
+                state.input.menu_page = PauseMenu::PAGE_DEBUG;
+            } else {
+                cmd_error( state, line, "menu: want main|video|audio|game|debug" );
+            }
+        }
         return false;
     }
     if ( strcmp( cmd, "search" ) == 0 && argc == 2 ) {
@@ -744,6 +762,7 @@ static bool exec_line( RepGameState &state, ChunkLoader &loader, const std::vect
                         "\"hotbar\":\"%s\",\"item_label\":\"%s\",\"item_label_low\":\"%s\","
                         "\"creative\":{\"panel\":\"%s\",\"items\":\"%s\",\"slab\":\"%s\"},"
                         "\"chat\":{\"log\":\"%s\",\"input\":\"%s\",\"lines\":%d},"
+                        "\"menu_page\":%d,"
                         "\"ai_status\":\"%s\","
                         "\"touch\":{\"joy\":\"%s\",\"jump\":\"%s\",\"sneak\":\"%s\",\"menu\":\"%s\",\"chat\":\"%s\",\"brk\":\"%s\",\"pick\":\"%s\",\"place\":\"%s\",\"inv\":\"%s\",\"close\":\"%s\",\"prev\":\"%s\",\"next\":\"%s\"}",
                         r.overflow,
@@ -760,6 +779,7 @@ static bool exec_line( RepGameState &state, ChunkLoader &loader, const std::vect
                         urect( r.hotbar ).c_str( ), urect( r.item_label ).c_str( ), urect( r.item_label_low ).c_str( ),
                         urect( r.creative_panel ).c_str( ), urect( r.creative_items ).c_str( ), slab( state.ui.creative.inventory_renderer ).c_str( ),
                         urect( r.chat_log ).c_str( ), urect( r.chat_input ).c_str( ), r.chat_lines,
+                        state.input.menu_page,
                         urect( r.ai_status ).c_str( ),
                         urect( r.touch_joystick ).c_str( ), urect( r.touch_jump ).c_str( ), urect( r.touch_sneak ).c_str( ), urect( r.touch_menu ).c_str( ), urect( r.touch_chat ).c_str( ),
                         urect( r.touch_break ).c_str( ), urect( r.touch_pick ).c_str( ), urect( r.touch_place ).c_str( ), urect( r.touch_inventory ).c_str( ),

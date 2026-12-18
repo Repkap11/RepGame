@@ -12,6 +12,8 @@
 //   world_time <int64>
 //   render_distance <int>
 //   min_ambient <float>
+//   music_volume <float>                  (0..1; absent -> env/default 0.5)
+//   sfx_volume <float>                    (0..1; absent -> env/default 1.0)
 //   health <float>                        (absent -> full)
 //   name <str>                            (absent -> empty; requested player name)
 //   show_imgui <0|1>                      (absent -> SHOW_IMGUI, hidden)
@@ -214,6 +216,10 @@ std::string player_data_serialize( const PlayerData &data ) {
     out += line;
     snprintf( line, sizeof( line ), "min_ambient %.9g\n", data.min_ambient );
     out += line;
+    snprintf( line, sizeof( line ), "music_volume %.9g\n", data.music_volume );
+    out += line;
+    snprintf( line, sizeof( line ), "sfx_volume %.9g\n", data.sfx_volume );
+    out += line;
     snprintf( line, sizeof( line ), "health %.9g\n", data.health );
     out += line;
     if ( !data.name.empty( ) ) {
@@ -388,6 +394,16 @@ static bool player_data_parse_text( const char *buf, size_t len, PlayerData &out
             double a = 0.0;
             if ( parse_double( v, &v, a ) ) {
                 out.min_ambient = static_cast<float>( a );
+            }
+        } else if ( key_len == 12 && memcmp( s, "music_volume", 12 ) == 0 ) {
+            double g = 0.0;
+            if ( parse_double( v, &v, g ) ) {
+                out.music_volume = static_cast<float>( g );
+            }
+        } else if ( key_len == 10 && memcmp( s, "sfx_volume", 10 ) == 0 ) {
+            double g = 0.0;
+            if ( parse_double( v, &v, g ) ) {
+                out.sfx_volume = static_cast<float>( g );
             }
         } else if ( key_len == 6 && memcmp( s, "health", 6 ) == 0 ) {
             double hp = 0.0;

@@ -49,6 +49,10 @@ struct PlayerData {
     int render_distance = 0;
     // Negative = absent (old saves) -> the default min_ambient is used.
     float min_ambient = -1.0f;
+    // Music/SFX gains 0..1 (the pause-menu Audio page's steppers). Negative
+    // = absent (old saves) -> the REPGAME_*_VOLUME env defaults are used.
+    float music_volume = -1.0f;
+    float sfx_volume = -1.0f;
     // Negative = absent (old saves) -> full health. A saved 0 means the
     // player exited on the death screen -> respawned fresh at spawn.
     float health = -1.0f;

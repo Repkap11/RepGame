@@ -70,6 +70,8 @@ int test_player_data( ) {
     in.world_time = 123456789012345LL;
     in.render_distance = 8;
     in.min_ambient = 0.4f;
+    in.music_volume = 0.3f;
+    in.sfx_volume = 0.9f;
     in.selected_hotbar_slot = 5;
     in.hotbar_inventory[ 3 ].item_id = STICK;
     in.hotbar_inventory[ 3 ].quantity = 17;
@@ -96,6 +98,7 @@ int test_player_data( ) {
                 out.flying == in.flying && out.no_clip == in.no_clip && out.worldDrawQuality == in.worldDrawQuality && out.game_mode == in.game_mode &&
                     out.peaceful == in.peaceful );
     check_bool( "player: time+rd+ambient", out.world_time == in.world_time && out.render_distance == in.render_distance && out.min_ambient == in.min_ambient );
+    check_bool( "player: volumes round trip", out.music_volume == 0.3f && out.sfx_volume == 0.9f );
     check_bool( "player: health round trips", out.health == 6.5f );
     check_bool( "player: spawn round trips", out.has_spawn && out.spawn_x == -123 && out.spawn_y == 64 && out.spawn_z == 45 );
     check_bool( "player: show_imgui round trips", out.show_imgui );
@@ -151,6 +154,7 @@ int test_player_data( ) {
     check_bool( "player: missing show_imgui key -> hidden", !loose_out.show_imgui );
     check_bool( "player: missing mcp_enabled key -> off", !loose_out.mcp_enabled );
     check_bool( "player: missing camera_mode key -> first person", loose_out.camera_mode == 0 );
+    check_bool( "player: missing volume keys -> absent", loose_out.music_volume < 0.0f && loose_out.sfx_volume < 0.0f );
 
     // --- rejection: no pos, no format, garbage ------------------------------
     const char *no_pos = "format 1\nflying 1\n";

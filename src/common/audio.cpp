@@ -550,15 +550,8 @@ std::vector<SfxPcm> sfx_cache;
 // a handle that outlives its play goes stale and stops harmlessly.
 uint64_t tracked_next_id = 1;
 
-// Gain knobs clamp to [0,1] — unlike the generic env_float helper.
-static float env_gain( const char *name, float fallback ) {
-    const char *env = env_get( name );
-    if ( !env ) {
-        return fallback;
-    }
-    const float v = static_cast<float>( atof( env ) );
-    return v < 0.0f ? 0.0f : ( v > 1.0f ? 1.0f : v );
-}
+// Volume env reads live in env_config.hpp (env_music_volume/env_sfx_volume)
+// — the pause-menu steppers and init share them.
 
 #if defined( REPGAME_WASM )
 
@@ -927,8 +920,10 @@ void audio_init( ) {
     if ( !env_bool( "REPGAME_MUSIC", true ) ) {
         music_enabled = false;
     }
-    music_gain = env_gain( "REPGAME_MUSIC_VOLUME", 0.5f );
-    sfx_gain = env_gain( "REPGAME_SFX_VOLUME", 1.0f );
+    // Startup gains; RepGame::init re-applies the Input-owned values right
+    // after this (a saved player.dat volume wins over the env default).
+    music_gain = env_music_volume( );
+    sfx_gain = env_sfx_volume( );
     // Seconds of silence between tracks, uniform in [gap/4, gap].
     // REPGAME_MUSIC_GAP=0 = continuous shuffle.
     const float gap_s = env_float( "REPGAME_MUSIC_GAP", 240.0f );

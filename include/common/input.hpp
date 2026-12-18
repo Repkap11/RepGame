@@ -82,6 +82,16 @@ class Input {
     // Pause menu open (Escape / Android menu button). Releases the pointer
     // like inventory_open and routes clicks to PauseMenu::hitTest.
     bool menu_open;
+    // Pause-menu sub-page (PauseMenu::PAGE_*; int so input.hpp stays free
+    // of the pause_menu include). Esc/back on a sub-page returns to MAIN;
+    // opening the menu or dying resets it.
+    int menu_page = 0;
+    // Pause-menu "Music"/"Sound Effects" volumes, percent 0..100. Source
+    // of truth for the player.dat keys — the audio module only mirrors
+    // them into its gains. Defaults come from REPGAME_MUSIC_VOLUME /
+    // REPGAME_SFX_VOLUME; a saved value wins.
+    int music_volume_pct = 50;
+    int sfx_volume_pct = 100;
     bool player_flying;
     bool player_sprinting;
     bool no_clip;

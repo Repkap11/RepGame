@@ -364,6 +364,8 @@ peaceful <0|1>
 world_time <int64>
 render_distance <int>
 min_ambient <float>
+music_volume <float>
+sfx_volume <float>
 health <float>
 name <str>
 spawn <x> <y> <z>
@@ -387,6 +389,12 @@ or negative in old saves means full; a saved 0 means the player quit on
 the death screen and loads as a fresh spawn (health restored to max,
 `spawn_pending` re-pins the spawn column). The transient fields —
 breath, hurt cooldown, dead, fall distance — are not saved.
+
+`music_volume` / `sfx_volume` are the pause-menu Audio page's gains 0..1
+(`input.music_volume_pct` / `sfx_volume_pct` are the source of truth — a
+`REPGAME_AUDIO=0` or capture run still round-trips them); absent or
+negative means the defaults (0.5 / 1.0); an explicitly set
+`REPGAME_MUSIC_VOLUME` / `REPGAME_SFX_VOLUME` overrides the save.
 
 `show_imgui` is the ImGui debug overlay's 'g' toggle; absent (old saves,
 fresh worlds) means hidden (`SHOW_IMGUI`). `REPGAME_IMGUI` overrides it.

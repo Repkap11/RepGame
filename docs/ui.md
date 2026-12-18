@@ -413,21 +413,38 @@ its bevels at every tracked pose.
   survival items top.
 - `PauseMenu` content is static tables (`build_lines`/`Line::kinds`):
   rows of one or two side-by-side cells, compile-time-gated
-  (`SUPPORTS_FRAME_BUFFER`/`SUPPORTS_IMGUI_OVERLAY`). The layout pass
+  (`SUPPORTS_FRAME_BUFFER`/`SUPPORTS_IMGUI_OVERLAY`), organized into
+  sub-pages (`PauseMenu::Page`; `input.menu_page` — int so input.hpp
+  stays free of the pause_menu include). MAIN is Resume + the four
+  page buttons + Exit; VIDEO has Graphics/Shadows, the Render
+  Distance and Cave Brightness steppers, and Camera; AUDIO has the
+  Music and Sound Effects steppers (`input.music_volume_pct` /
+  `sfx_volume_pct`, persisted in `player.dat` — docs/audio.md); GAME
+  has Game Mode/Mobs, the Time of Day stepper, and Touch Controls;
+  DEBUG has Flying/Block Debug View and Debug Overlay/Spawn Marks.
+  Every sub-page ends in Back. The layout pass
   owns the geometry — `pause_panel` is a floating screen-centered Clay
-  element (measured against real font metrics, fit-solved by shrinking
-  the integer text scale `pause_k` until it fits), `pause_title` the
-  title band, `pause_rows[i]` the row bands `hitTest`/`split_row` slice
-  into equal cells (`hitTest` returns `BUTTON_*`). It draws in the
+  element (measured against real font metrics over EVERY page's
+  worst-case labels so a page switch never resizes it, fit-solved by
+  shrinking the integer text scale `pause_k` until it fits),
+  `pause_title` the title band, `pause_rows[i]` the row bands
+  `hitTest`/`split_row` slice into equal cells (`hitTest` returns
+  `BUTTON_*`). `UiLayoutInput::pause_page` picks the row set;
+  `PauseMenu::sync_page` (top of `hitTest`/`draw`) relayouts when
+  `input.menu_page` drifts from the laid-out page — page buttons just
+  set the field. Esc/`onMenuClicked` on a sub-page returns to MAIN
+  before closing, and opening the menu or dying resets to MAIN. It draws
+  in the
   inventory's pixel-bevel style and palette at the hotbar's bevel
   thickness: the panel is the items slab's raised bevel, buttons are the
   slot wells' grays with the bevel flipped to raised, brightening under
-  the pointer and sinking into a recessed well while the click is held (dead mode tints the same bevels red). Three `[-][label][+]`
-  stepper rows cover render distance, cave brightness
-  (`min_ambient_step`), and time of day (`input.time_skip_hours`, same
-  path as PgUp/PgDn); a "Mobs: Peaceful/Hostile" button flips
-  `state.peaceful`; the Camera button shares its line with "Spawn
-  Marks" (`input.spawn_overlay`, the torch-placement light overlay —
+  the pointer and sinking into a recessed well while the click is held (dead mode tints the same bevels red). Five `[-][label][+]`
+  stepper rows (the `stepper_row_table`) cover render distance, cave
+  brightness (`min_ambient_step`), time of day
+  (`input.time_skip_hours`, same path as PgUp/PgDn), and the two
+  volumes; a "Mobs: Peaceful/Hostile" button flips
+  `state.peaceful`; "Spawn Marks" toggles
+  `input.spawn_overlay` (the torch-placement light overlay —
   docs/rendering.md). `input.menu_open` swallows gameplay input
   while it's up. Dead mode (`set_dead`, raised by
   `RepGame::player_damage` at 0 health) relayouts to a "You died!"

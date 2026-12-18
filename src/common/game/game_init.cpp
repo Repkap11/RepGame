@@ -45,6 +45,10 @@ void RepGame::initializeGameState( const char *world_name ) {
     globalGameState.input.player_flying = false;
     globalGameState.input.inventory_open = false;
     globalGameState.input.menu_open = false;
+    globalGameState.input.menu_page = PauseMenu::PAGE_MAIN;
+    // Volume steppers: env defaults now; a saved player.dat wins below.
+    globalGameState.input.music_volume_pct = static_cast<int>( lroundf( env_music_volume( ) * 100.0f ) );
+    globalGameState.input.sfx_volume_pct = static_cast<int>( lroundf( env_sfx_volume( ) * 100.0f ) );
     globalGameState.ui.chest.open = false;
     globalGameState.ui.chest.paired = false;
     globalGameState.ui.furnace.open = false;
@@ -232,6 +236,16 @@ void RepGame::initializeGameState( const char *world_name ) {
         if ( !env_is_set( "REPGAME_MIN_AMBIENT" ) && saved_data.min_ambient >= 0.0f ) {
             imgui_overlay_get_imgui_debug_vars( ).min_ambient = glm::clamp( saved_data.min_ambient, 0.0f, MIN_AMBIENT_MAX );
         }
+        // Saved volumes win over the env defaults unless the env var is
+        // explicitly set (like REPGAME_MIN_AMBIENT); old saves carry -1 ->
+        // keep the env-derived percent. Applied to the audio gains after
+        // audio_init runs below.
+        if ( !env_is_set( "REPGAME_MUSIC_VOLUME" ) && saved_data.music_volume >= 0.0f ) {
+            globalGameState.input.music_volume_pct = static_cast<int>( lroundf( glm::clamp( saved_data.music_volume, 0.0f, 1.0f ) * 100.0f ) );
+        }
+        if ( !env_is_set( "REPGAME_SFX_VOLUME" ) && saved_data.sfx_volume >= 0.0f ) {
+            globalGameState.input.sfx_volume_pct = static_cast<int>( lroundf( glm::clamp( saved_data.sfx_volume, 0.0f, 1.0f ) * 100.0f ) );
+        }
         // Saved health: absent/negative in old saves -> full. A saved 0
         // means the player quit on the death screen — respawn them fresh
         // at the world spawn (position snap via spawn_pending), like the
@@ -398,6 +412,12 @@ RepGameState *RepGame::init( const char *world_name, const bool connect_multi, c
     glGetIntegerv( GL_SAMPLES, &iNumSamples );
     pr_debug( "GL_SAMPLE_BUFFERS = %d, GL_SAMPLES = %d", iMultiSample, iNumSamples );
     audio_init( );
+    // Input owns the volume truth (env default or saved player.dat);
+    // audio_init's env-derived gains must not clobber it — re-apply now.
+    // With REPGAME_AUDIO=0 / capture these are still safe: the stubs keep
+    // the Input values as the only record.
+    audio_set_music_gain( globalGameState.input.music_volume_pct / 100.0f );
+    audio_set_sfx_gain( globalGameState.input.sfx_volume_pct / 100.0f );
     // Opens REPGAME_RESULTS and writes the header line (no-op when unset).
     results::init( world_name );
     return &globalGameState;
@@ -426,6 +446,8 @@ void RepGame::save_player_data( ) {
     saved_data.world_time = globalGameState.world_time;
     saved_data.render_distance = globalGameState.input.render_distance;
     saved_data.min_ambient = imgui_overlay_get_imgui_debug_vars( ).min_ambient;
+    saved_data.music_volume = globalGameState.input.music_volume_pct / 100.0f;
+    saved_data.sfx_volume = globalGameState.input.sfx_volume_pct / 100.0f;
     saved_data.health = globalGameState.vitals.health;
     saved_data.name = globalGameState.player_name;
     saved_data.has_spawn = globalGameState.spawn_point_set;

@@ -15,58 +15,95 @@
 
 static const char *const quality_names[] = { "LOW", "MEDIUM", "HIGH", "X_HIGH" };
 
-// The -/+ stepper rows (render distance, cave brightness, time of day)
-// share the [-] [label] [+] layout; stepper_ids maps a row kind to its
-// button ids.
+// The -/+ stepper rows (render distance, cave brightness, time of day,
+// music/SFX volume) share the [-] [label] [+] layout; stepper_ids maps a
+// row kind to its button ids.
+struct StepperRowIds {
+    int row;
+    int minus;
+    int reset;
+    int plus;
+};
+static const StepperRowIds stepper_row_table[] = {
+    { PauseMenu::BUTTON_RENDER_ROW, PauseMenu::BUTTON_RENDER_MINUS, PauseMenu::BUTTON_RENDER_RESET, PauseMenu::BUTTON_RENDER_PLUS },
+    { PauseMenu::BUTTON_BRIGHT_ROW, PauseMenu::BUTTON_BRIGHT_MINUS, PauseMenu::BUTTON_BRIGHT_RESET, PauseMenu::BUTTON_BRIGHT_PLUS },
+    { PauseMenu::BUTTON_TIME_ROW, PauseMenu::BUTTON_TIME_MINUS, PauseMenu::BUTTON_TIME_RESET, PauseMenu::BUTTON_TIME_PLUS },
+    { PauseMenu::BUTTON_MUSIC_ROW, PauseMenu::BUTTON_MUSIC_MINUS, PauseMenu::BUTTON_MUSIC_RESET, PauseMenu::BUTTON_MUSIC_PLUS },
+    { PauseMenu::BUTTON_SFX_ROW, PauseMenu::BUTTON_SFX_MINUS, PauseMenu::BUTTON_SFX_RESET, PauseMenu::BUTTON_SFX_PLUS },
+};
+
 bool PauseMenu::is_stepper_row( const int button ) {
-    return button == PauseMenu::BUTTON_RENDER_ROW || button == PauseMenu::BUTTON_BRIGHT_ROW || button == PauseMenu::BUTTON_TIME_ROW;
+    for ( const StepperRowIds &row : stepper_row_table ) {
+        if ( row.row == button ) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void PauseMenu::stepper_ids( const int row_button, int &minus, int &reset, int &plus ) {
-    if ( row_button == PauseMenu::BUTTON_RENDER_ROW ) {
-        minus = PauseMenu::BUTTON_RENDER_MINUS;
-        reset = PauseMenu::BUTTON_RENDER_RESET;
-        plus = PauseMenu::BUTTON_RENDER_PLUS;
-    } else if ( row_button == PauseMenu::BUTTON_BRIGHT_ROW ) {
-        minus = PauseMenu::BUTTON_BRIGHT_MINUS;
-        reset = PauseMenu::BUTTON_BRIGHT_RESET;
-        plus = PauseMenu::BUTTON_BRIGHT_PLUS;
-    } else {
-        minus = PauseMenu::BUTTON_TIME_MINUS;
-        reset = PauseMenu::BUTTON_TIME_RESET;
-        plus = PauseMenu::BUTTON_TIME_PLUS;
+    for ( const StepperRowIds &row : stepper_row_table ) {
+        if ( row.row == row_button ) {
+            minus = row.minus;
+            reset = row.reset;
+            plus = row.plus;
+            return;
+        }
     }
+    minus = reset = plus = BUTTON_NONE;
 }
 
 // Lines of one or two side-by-side buttons; the steppers are always
 // alone on their line. Compile-time gaps leave a single-button line,
 // which is just a full-width button.
-int PauseMenu::build_lines( const bool dead, Line *lines, const int max_lines ) {
+int PauseMenu::build_lines( const bool dead, const int page, Line *lines, const int max_lines ) {
     int nl = 0;
     if ( dead ) {
         // Death screen: the RESUME button relabels to "Respawn" in draw();
         // everything else hides — settings mid-death would be weird.
         lines[ nl++ ] = Line{ { BUTTON_RESUME }, 1 };
         lines[ nl++ ] = Line{ { BUTTON_EXIT }, 1 };
-    } else {
-        lines[ nl++ ] = Line{ { BUTTON_RESUME }, 1 };
+        return nl;
+    }
+    switch ( page ) {
+        case PAGE_VIDEO:
 #if SUPPORTS_FRAME_BUFFER
-        lines[ nl++ ] = Line{ { BUTTON_GRAPHICS, BUTTON_SHADOW }, 2 };
+            lines[ nl++ ] = Line{ { BUTTON_GRAPHICS, BUTTON_SHADOW }, 2 };
 #else
-        lines[ nl++ ] = Line{ { BUTTON_SHADOW }, 1 };
+            lines[ nl++ ] = Line{ { BUTTON_SHADOW }, 1 };
 #endif
-        lines[ nl++ ] = Line{ { BUTTON_RENDER_ROW }, 1 };
-        lines[ nl++ ] = Line{ { BUTTON_BRIGHT_ROW }, 1 };
-        lines[ nl++ ] = Line{ { BUTTON_TIME_ROW }, 1 };
-        lines[ nl++ ] = Line{ { BUTTON_GAME_MODE, BUTTON_PEACEFUL }, 2 };
-        lines[ nl++ ] = Line{ { BUTTON_FLYING, BUTTON_DEBUG_VIEW }, 2 };
+            lines[ nl++ ] = Line{ { BUTTON_RENDER_ROW }, 1 };
+            lines[ nl++ ] = Line{ { BUTTON_BRIGHT_ROW }, 1 };
+            lines[ nl++ ] = Line{ { BUTTON_CAMERA }, 1 };
+            lines[ nl++ ] = Line{ { BUTTON_BACK }, 1 };
+            break;
+        case PAGE_AUDIO:
+            lines[ nl++ ] = Line{ { BUTTON_MUSIC_ROW }, 1 };
+            lines[ nl++ ] = Line{ { BUTTON_SFX_ROW }, 1 };
+            lines[ nl++ ] = Line{ { BUTTON_BACK }, 1 };
+            break;
+        case PAGE_GAME:
+            lines[ nl++ ] = Line{ { BUTTON_GAME_MODE, BUTTON_PEACEFUL }, 2 };
+            lines[ nl++ ] = Line{ { BUTTON_TIME_ROW }, 1 };
+            lines[ nl++ ] = Line{ { BUTTON_TOUCH }, 1 };
+            lines[ nl++ ] = Line{ { BUTTON_BACK }, 1 };
+            break;
+        case PAGE_DEBUG:
+            lines[ nl++ ] = Line{ { BUTTON_FLYING, BUTTON_DEBUG_VIEW }, 2 };
 #if SUPPORTS_IMGUI_OVERLAY
-        lines[ nl++ ] = Line{ { BUTTON_IMGUI, BUTTON_TOUCH }, 2 };
+            lines[ nl++ ] = Line{ { BUTTON_IMGUI, BUTTON_SPAWN_OVERLAY }, 2 };
 #else
-        lines[ nl++ ] = Line{ { BUTTON_TOUCH }, 1 };
+            lines[ nl++ ] = Line{ { BUTTON_SPAWN_OVERLAY }, 1 };
 #endif
-        lines[ nl++ ] = Line{ { BUTTON_CAMERA, BUTTON_SPAWN_OVERLAY }, 2 };
-        lines[ nl++ ] = Line{ { BUTTON_EXIT }, 1 };
+            lines[ nl++ ] = Line{ { BUTTON_BACK }, 1 };
+            break;
+        case PAGE_MAIN:
+        default:
+            lines[ nl++ ] = Line{ { BUTTON_RESUME }, 1 };
+            lines[ nl++ ] = Line{ { BUTTON_PAGE_VIDEO, BUTTON_PAGE_AUDIO }, 2 };
+            lines[ nl++ ] = Line{ { BUTTON_PAGE_GAME, BUTTON_PAGE_DEBUG }, 2 };
+            lines[ nl++ ] = Line{ { BUTTON_EXIT }, 1 };
+            break;
     }
     return nl;
 }
@@ -106,6 +143,20 @@ const char *PauseMenu::worst_label( const int button, const bool dead, char *buf
             return "Spawn Marks: Off";
         case BUTTON_EXIT:
             return "Exit Game";
+        case BUTTON_PAGE_VIDEO:
+            return "Video...";
+        case BUTTON_PAGE_AUDIO:
+            return "Audio...";
+        case BUTTON_PAGE_GAME:
+            return "Game...";
+        case BUTTON_PAGE_DEBUG:
+            return "Debug...";
+        case BUTTON_BACK:
+            return "Back";
+        case BUTTON_MUSIC_ROW:
+            return "Music: 100%";
+        case BUTTON_SFX_ROW:
+            return "Sound Effects: 100%";
         default:
             return "";
     }
@@ -165,19 +216,31 @@ void PauseMenu::set_dead( RepGameState &state, const bool dead ) {
         return;
     }
     this->dead_mode = dead;
+    // Death drops any sub-page — the death screen ignores pages, and the
+    // next live menu opens on MAIN.
+    state.input.menu_page = PAGE_MAIN;
     // The row set and panel tint change — relayout immediately like a
     // resize. compute() is a no-op until the layout is initialized.
     state.ui.layout.compute( ui_layout_input( state ) );
 }
 
-int PauseMenu::hitTest( const RepGameState &state, const int abs_x, const int abs_y ) const {
+void PauseMenu::sync_page( RepGameState &state ) {
+    if ( this->page_ == state.input.menu_page ) {
+        return;
+    }
+    this->page_ = state.input.menu_page;
+    state.ui.layout.compute( ui_layout_input( state ) );
+}
+
+int PauseMenu::hitTest( RepGameState &state, const int abs_x, const int abs_y ) {
+    this->sync_page( state );
     const UiLayoutRects &rects = state.ui.layout.rects( );
     // Mouse/tap coords are top-left origin, y down; the UI is center origin,
     // y up (see UIOverlay::draw_held_inventory_item).
     const float x = ( float )abs_x - state.screen.width * 0.5f;
     const float y = state.screen.height * 0.5f - ( float )abs_y;
     Line lines[ MAX_ROWS ];
-    const int nl = build_lines( this->dead_mode, lines, MAX_ROWS );
+    const int nl = build_lines( this->dead_mode, this->page_, lines, MAX_ROWS );
     const int nrows = nl < rects.pause_row_count ? nl : rects.pause_row_count;
     for ( int i = 0; i < nrows; i++ ) {
         int ids[ 3 ];
@@ -253,14 +316,39 @@ static void button_label( const int button, const bool dead, const RepGameState 
         case PauseMenu::BUTTON_EXIT:
             snprintf( buf, buf_size, "Exit Game" );
             break;
+        case PauseMenu::BUTTON_PAGE_VIDEO:
+            snprintf( buf, buf_size, "Video..." );
+            break;
+        case PauseMenu::BUTTON_PAGE_AUDIO:
+            snprintf( buf, buf_size, "Audio..." );
+            break;
+        case PauseMenu::BUTTON_PAGE_GAME:
+            snprintf( buf, buf_size, "Game..." );
+            break;
+        case PauseMenu::BUTTON_PAGE_DEBUG:
+            snprintf( buf, buf_size, "Debug..." );
+            break;
+        case PauseMenu::BUTTON_BACK:
+            snprintf( buf, buf_size, "Back" );
+            break;
+        case PauseMenu::BUTTON_MUSIC_RESET:
+            snprintf( buf, buf_size, "Music: %d%%", state.input.music_volume_pct );
+            break;
+        case PauseMenu::BUTTON_SFX_RESET:
+            snprintf( buf, buf_size, "Sound Effects: %d%%", state.input.sfx_volume_pct );
+            break;
         case PauseMenu::BUTTON_RENDER_MINUS:
         case PauseMenu::BUTTON_BRIGHT_MINUS:
         case PauseMenu::BUTTON_TIME_MINUS:
+        case PauseMenu::BUTTON_MUSIC_MINUS:
+        case PauseMenu::BUTTON_SFX_MINUS:
             snprintf( buf, buf_size, "-" );
             break;
         case PauseMenu::BUTTON_RENDER_PLUS:
         case PauseMenu::BUTTON_BRIGHT_PLUS:
         case PauseMenu::BUTTON_TIME_PLUS:
+        case PauseMenu::BUTTON_MUSIC_PLUS:
+        case PauseMenu::BUTTON_SFX_PLUS:
             snprintf( buf, buf_size, "+" );
             break;
         default:
@@ -269,7 +357,28 @@ static void button_label( const int button, const bool dead, const RepGameState 
     }
 }
 
-void PauseMenu::draw( const Renderer &renderer, Shader &shader, const Texture &blocksTexture, FontRenderer &font, const glm::mat4 &mvp, const RepGameState &state ) {
+// The title band's text: the death screen's "You died!", "Paused" on the
+// main page, the section name on each sub-page.
+static const char *menu_title( const bool dead, const int page ) {
+    if ( dead ) {
+        return "You died!";
+    }
+    switch ( page ) {
+        case PauseMenu::PAGE_VIDEO:
+            return "Video Settings";
+        case PauseMenu::PAGE_AUDIO:
+            return "Audio Settings";
+        case PauseMenu::PAGE_GAME:
+            return "Game Settings";
+        case PauseMenu::PAGE_DEBUG:
+            return "Debug";
+        default:
+            return "Paused";
+    }
+}
+
+void PauseMenu::draw( const Renderer &renderer, Shader &shader, const Texture &blocksTexture, FontRenderer &font, const glm::mat4 &mvp, RepGameState &state ) {
+    this->sync_page( state );
     const UiLayoutRects &rects = state.ui.layout.rects( );
     if ( rects.pause_row_count == 0 ) {
         return;
@@ -302,7 +411,7 @@ void PauseMenu::draw( const Renderer &renderer, Shader &shader, const Texture &b
     beveled( panel, ORDER_Z_MENU_PANEL, 0.18f, 0.65f, 0.4f );
 
     Line lines[ MAX_ROWS ];
-    const int nl = build_lines( this->dead_mode, lines, MAX_ROWS );
+    const int nl = build_lines( this->dead_mode, this->page_, lines, MAX_ROWS );
     const int nrows = nl < rects.pause_row_count ? nl : rects.pause_row_count;
     const int hovered = this->hitTest( state, state.input.mouse.absPosition.x, state.input.mouse.absPosition.y );
     const bool pressed = state.input.mouse.buttons.left != 0;
@@ -327,7 +436,7 @@ void PauseMenu::draw( const Renderer &renderer, Shader &shader, const Texture &b
 
     // Title baseline sits on the band's bottom edge: 'd' tops touch the
     // band top so the padding reads even on both sides.
-    const char *title = this->dead_mode ? "You died!" : "Paused";
+    const char *title = menu_title( this->dead_mode, this->page_ );
     font.text_append( title, panel.center_x( ) - font.getTextWidth( title, title_size ) / 2.0f, rects.pause_title.bottom, title_size, white );
 
     // Center by cap height so the capital letters sit symmetric in the

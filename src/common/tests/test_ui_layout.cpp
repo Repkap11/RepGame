@@ -6,6 +6,7 @@
 #include "test_util.hpp"
 #include "common/font_renderer.hpp"
 #include "common/ui_layout.hpp"
+#include "common/pause_menu.hpp"
 
 static int check_strip( UiLayout &layout, const char *name, float w, float h, float slab_w, float stride, unsigned want_overflow, bool check_positions = true, bool touch_ui = false ) {
     int failures = 0;
@@ -420,6 +421,28 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
             is_true( what, row.top( ) <= r.pause_rows[ i - 1 ].bottom + eps );
         }
     }
+
+    // Pause sub-pages: every page lays out rows inside the same-width
+    // panel (the pass measures worst labels across ALL pages, so a page
+    // switch never resizes it) with no overflow at supported sizes.
+    float main_w = r.pause_panel.width;
+    for ( int p = 0; p < PauseMenu::NUM_PAGES; p++ ) {
+        in.pause_page = p;
+        layout.compute( in );
+        const UiLayoutRects &pr = layout.rects( );
+        snprintf( what, sizeof( what ), "%s: page %d rows laid out", name, p );
+        is_true( what, pr.pause_row_count > 0 && pr.pause_row_count <= UI_LAYOUT_MAX_ROWS );
+        snprintf( what, sizeof( what ), "%s: page %d same panel width", name, p );
+        near_to( what, pr.pause_panel.width, main_w );
+        for ( int i = 0; i < pr.pause_row_count; i++ ) {
+            snprintf( what, sizeof( what ), "%s: page %d row %d inside panel", name, p, i );
+            const UiRect &row = pr.pause_rows[ i ];
+            is_true( what, row.left >= pr.pause_panel.left - eps && row.right( ) <= pr.pause_panel.right( ) + eps &&
+                           row.bottom >= pr.pause_panel.bottom - eps && row.top( ) <= pr.pause_panel.top( ) + eps );
+        }
+        snprintf( what, sizeof( what ), "%s: page %d no pause overflow", name, p );
+        is_true( what, ( pr.overflow & UI_OVERFLOW_PAUSE ) == 0 );
+    }
     return failures;
 }
 
@@ -449,14 +472,72 @@ int test_ui_layout( ) {
                                UI_OVERFLOW_ARMOR );
     // 240x160 fits nothing — the creative screen's label floor pushes it
     // out of frame too; the chat scrollback tops out of the viewport as
-    // well. Clay repositions rather than centers at degenerate sizes, so
-    // only the mask is asserted. The touch set just fits: the shorter 4:3
-    // buttons stay inside even here.
+    // well. The paged pause menu is short enough to still fit (pages
+    // split the old 10-row list). Clay repositions rather than centers at
+    // degenerate sizes, so only the mask is asserted. The touch set just
+    // fits: the shorter 4:3 buttons stay inside even here.
     failures += check_strip( layout, "extreme", 240.0f, 160.0f, 360.0f, 40.0f,
                            UI_OVERFLOW_HUD | UI_OVERFLOW_SURVIVAL | UI_OVERFLOW_CREATIVE | UI_OVERFLOW_CHEST |
-                               UI_OVERFLOW_CRAFTING2 | UI_OVERFLOW_CRAFTING3 | UI_OVERFLOW_FURNACE | UI_OVERFLOW_PAUSE |
+                               UI_OVERFLOW_CRAFTING2 | UI_OVERFLOW_CRAFTING3 | UI_OVERFLOW_FURNACE |
                                UI_OVERFLOW_CHAT | UI_OVERFLOW_ARMOR | UI_OVERFLOW_HOPPER,
                            false );
+
+    // Every pause-menu control survived the sub-page split exactly once
+    // across the non-dead pages (counted by row kind; the compile-time
+    // buttons follow their platform's page).
+    {
+        int seen[ PauseMenu::NUM_BUTTONS ] = { };
+        PauseMenu::Line lines[ PauseMenu::MAX_ROWS ];
+        for ( int p = 0; p < PauseMenu::NUM_PAGES; p++ ) {
+            const int n = PauseMenu::build_lines( false, p, lines, PauseMenu::MAX_ROWS );
+            for ( int i = 0; i < n; i++ ) {
+                for ( int j = 0; j < lines[ i ].count; j++ ) {
+                    seen[ lines[ i ].kinds[ j ] ]++;
+                }
+            }
+        }
+        const int want[] = { PauseMenu::BUTTON_RESUME, PauseMenu::BUTTON_SHADOW, PauseMenu::BUTTON_RENDER_ROW,
+                             PauseMenu::BUTTON_BRIGHT_ROW, PauseMenu::BUTTON_TIME_ROW, PauseMenu::BUTTON_GAME_MODE,
+                             PauseMenu::BUTTON_PEACEFUL, PauseMenu::BUTTON_FLYING, PauseMenu::BUTTON_DEBUG_VIEW,
+                             PauseMenu::BUTTON_TOUCH, PauseMenu::BUTTON_CAMERA, PauseMenu::BUTTON_SPAWN_OVERLAY,
+                             PauseMenu::BUTTON_EXIT, PauseMenu::BUTTON_PAGE_VIDEO, PauseMenu::BUTTON_PAGE_AUDIO,
+                             PauseMenu::BUTTON_PAGE_GAME, PauseMenu::BUTTON_PAGE_DEBUG,
+                             PauseMenu::BUTTON_MUSIC_ROW, PauseMenu::BUTTON_SFX_ROW };
+        for ( int b : want ) {
+            char what[ 96 ];
+            snprintf( what, sizeof( what ), "pages: button %d on exactly one row", b );
+            const bool ok = seen[ b ] == 1;
+            pr_test( "  %-58s %s", what, ok ? "PASS" : "FAIL" );
+            if ( !ok ) {
+                failures++;
+            }
+        }
+#if SUPPORTS_FRAME_BUFFER
+        const bool gfx_ok = seen[ PauseMenu::BUTTON_GRAPHICS ] == 1;
+#else
+        const bool gfx_ok = seen[ PauseMenu::BUTTON_GRAPHICS ] == 0;
+#endif
+        pr_test( "  %-58s %s", "pages: graphics button follows platform", gfx_ok ? "PASS" : "FAIL" );
+        if ( !gfx_ok ) {
+            failures++;
+        }
+#if SUPPORTS_IMGUI_OVERLAY
+        const bool imgui_ok = seen[ PauseMenu::BUTTON_IMGUI ] == 1;
+#else
+        const bool imgui_ok = seen[ PauseMenu::BUTTON_IMGUI ] == 0;
+#endif
+        pr_test( "  %-58s %s", "pages: imgui button follows platform", imgui_ok ? "PASS" : "FAIL" );
+        if ( !imgui_ok ) {
+            failures++;
+        }
+        // BACK appears once per sub-page (4), never on MAIN.
+        const int backs = seen[ PauseMenu::BUTTON_BACK ];
+        const bool backs_ok = backs == PauseMenu::NUM_PAGES - 1;
+        pr_test( "  %-58s %s", "pages: Back on every sub-page", backs_ok ? "PASS" : "FAIL" );
+        if ( !backs_ok ) {
+            failures++;
+        }
+    }
 
     // Death screen: the menu collapses to Respawn + Exit.
     {

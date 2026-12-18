@@ -39,9 +39,13 @@ void Input::text_input_end( ) {
 void Input::onMenuClicked( ) {
     if ( this->inventory_open ) {
         this->inventory_open = false;
+    } else if ( this->menu_open && this->menu_page != PauseMenu::PAGE_MAIN ) {
+        // Menu/back on a sub-page steps back to the main page first.
+        this->menu_page = PauseMenu::PAGE_MAIN;
     } else {
         this->menu_open = !this->menu_open;
         if ( this->menu_open ) {
+            this->menu_page = PauseMenu::PAGE_MAIN;
             // Drop any held controls (joystick, jump, mouse buttons) so they
             // don't keep feeding gameplay input while the menu is up.
             // sneakPressed is a UI toggle mirrored by Java; leave it alone.

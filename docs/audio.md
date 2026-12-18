@@ -135,6 +135,11 @@ re-upload it before merging so fresh checkouts stay complete.
   audio). Audio is also skipped entirely in capture mode.
 - `REPGAME_MUSIC` — `0` mutes music only (SFX still play).
 - `REPGAME_MUSIC_VOLUME` / `REPGAME_SFX_VOLUME` — linear gains 0..1
-  (defaults 0.5 / 1.0).
+  (defaults 0.5 / 1.0). These are the *defaults*: the pause menu's Audio
+  page has Music/Sound Effects steppers (10% steps) whose percent values
+  persist as `player.dat`'s `music_volume`/`sfx_volume` — a saved value
+  wins unless the env var is explicitly set. `input.music_volume_pct`/`sfx_volume_pct` own
+  the truth; the audio gains (`audio_set_music_gain`/`audio_set_sfx_gain`)
+  just mirror them.
 - `REPGAME_MUSIC_GAP` — max seconds of silence between tracks (default
   240; gap is uniform in `[gap/4, gap]`, `0` = continuous shuffle).

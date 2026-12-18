@@ -115,8 +115,11 @@ struct UiLayoutInput {
     // its bottom_reserved_percent floor.
     float creative_floor = 0;
     // Pause-menu content variant: the death screen collapses to
-    // Respawn + Exit under "You died!".
+    // Respawn + Exit under "You died!" (ignores pause_page).
     bool pause_dead = false;
+    // PauseMenu::PAGE_* the rows are laid out for. The panel width is
+    // measured over every page's lines so page switches never resize it.
+    int pause_page = 0;
     // The on-screen touch controls are up (input.touch_ui): the chat
     // console hangs from the top band right of the Sneak/Chat buttons
     // instead of above the HUD strip — the soft keyboard covers the

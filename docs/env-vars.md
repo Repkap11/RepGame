@@ -66,7 +66,7 @@ the index, not the reference.
 | `REPGAME_DEBUG_DEBRIS` | unset | all | presence logs every `World::spawn_block_debris` call (pos, prev block, new block, particle count) to stdout — every debris burst funnels through that one function | — |
 | `REPGAME_MUSIC` | on | all | `0` mutes music only (SFX still play) | docs/audio.md |
 | `REPGAME_MUSIC_GAP` | 240 | all | max seconds between tracks; gap uniform in `[gap/4, gap]`, `0` = continuous | docs/audio.md |
-| `REPGAME_MUSIC_VOLUME` | 0.5 | all | linear music gain 0..1 | docs/audio.md |
+| `REPGAME_MUSIC_VOLUME` | 0.5 | all | linear music gain 0..1; overrides `player.dat`'s `music_volume` when set | docs/audio.md |
 | `REPGAME_NET_TIMEOUT_SECONDS` | 20 | client + server | app-level liveness: a HEARTBEAT fills any 5s outbound-quiet gap, and this much inbound silence declares the peer dead (server reaps the fd, client drops the connection); `0` disables both — e.g. for long debugger pauses | docs/multiplayer.md |
 | `REPGAME_NET_TRACE` | off | client + server | `1` logs `net_in`/`net_out` at the transport funnels with wire names from the codec table | docs/multiplayer.md |
 | `REPGAME_NET_WHY` | off | client | set → `net_why:` tallies of mob `ENTITY_STATE` emit reasons (keyframe/drift/vel/yaw/aux/crossing) every ~5 s | docs/entities.md |
@@ -88,7 +88,7 @@ the index, not the reference.
 | `REPGAME_SERVER_DIFF_CACHE_MB` | 16 | server | byte budget (MB) for the LRU of encoded `CHUNK_DIFF_RESULT` payloads; `0` disables the cache | docs/multiplayer.md |
 | `REPGAME_SERVER_DIFF_CACHE_MAX` | 65536 | server | hard entry cap for the diff payload cache (bounds per-entry bookkeeping) | docs/multiplayer.md |
 | `REPGAME_SERVER_DIRTY_CELLS_MAX` | 200000 | server | max unsaved block-edit cells held in `world_cache`; beyond it the least-recently-edited chunks persist+evict early (`0` = persist every edit immediately) | docs/multiplayer.md |
-| `REPGAME_SFX_VOLUME` | 1.0 | all | linear SFX gain 0..1 | docs/audio.md |
+| `REPGAME_SFX_VOLUME` | 1.0 | all | linear SFX gain 0..1; overrides `player.dat`'s `sfx_volume` when set | docs/audio.md |
 | `REPGAME_SPAWN_OVERLAY` | `player.dat` `spawn_overlay` (else 0) | all | `1` forces the Spawn Marks overlay on (captures); while on it also forces the raw light upload over `REPGAME_LIGHT_SMOOTH` | docs/rendering.md |
 | `REPGAME_TELEPORT` | unset | all | `"x,y,z,angle,sprint,spin_deg_per_tick[,pitch[,walk]]"` — teleport on tick 1 then hold forward (`walk=0` pans in place); only consulted under `REPGAME_WALKTEST` | capture skill |
 | `REPGAME_TEX_MIPMAPS` | 1 | all | `0` restores NEAREST minification of the block atlas | docs/rendering.md |

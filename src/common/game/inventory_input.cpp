@@ -16,6 +16,7 @@
 #include "common/furnace.hpp"
 #include "common/smelting.hpp"
 #include "common/ui_layout.hpp"
+#include "common/utils/env_config.hpp"
 #include "common/game/game_internal.hpp"
 #include "common/constants_sim.hpp"
 #include "common/constants_render.hpp"
@@ -331,6 +332,47 @@ void RepGame::process_inventory_events( ) {
                     break;
                 case PauseMenu::BUTTON_EXIT:
                     globalGameState.input.exitGame = true;
+                    break;
+                case PauseMenu::BUTTON_PAGE_VIDEO:
+                    globalGameState.input.menu_page = PauseMenu::PAGE_VIDEO;
+                    break;
+                case PauseMenu::BUTTON_PAGE_AUDIO:
+                    globalGameState.input.menu_page = PauseMenu::PAGE_AUDIO;
+                    break;
+                case PauseMenu::BUTTON_PAGE_GAME:
+                    globalGameState.input.menu_page = PauseMenu::PAGE_GAME;
+                    break;
+                case PauseMenu::BUTTON_PAGE_DEBUG:
+                    globalGameState.input.menu_page = PauseMenu::PAGE_DEBUG;
+                    break;
+                case PauseMenu::BUTTON_BACK:
+                    globalGameState.input.menu_page = PauseMenu::PAGE_MAIN;
+                    break;
+                // Volume steppers: Input owns the percents (they're what
+                // player.dat saves); the audio gains just mirror them.
+                case PauseMenu::BUTTON_MUSIC_MINUS:
+                    globalGameState.input.music_volume_pct = glm::max( 0, globalGameState.input.music_volume_pct - 10 );
+                    audio_set_music_gain( globalGameState.input.music_volume_pct / 100.0f );
+                    break;
+                case PauseMenu::BUTTON_MUSIC_PLUS:
+                    globalGameState.input.music_volume_pct = glm::min( 100, globalGameState.input.music_volume_pct + 10 );
+                    audio_set_music_gain( globalGameState.input.music_volume_pct / 100.0f );
+                    break;
+                case PauseMenu::BUTTON_MUSIC_RESET:
+                    globalGameState.input.music_volume_pct = static_cast<int>( lroundf( env_music_volume( ) * 100.0f ) );
+                    audio_set_music_gain( globalGameState.input.music_volume_pct / 100.0f );
+                    break;
+                case PauseMenu::BUTTON_SFX_MINUS:
+                    globalGameState.input.sfx_volume_pct = glm::max( 0, globalGameState.input.sfx_volume_pct - 10 );
+                    audio_set_sfx_gain( globalGameState.input.sfx_volume_pct / 100.0f );
+                    break;
+                case PauseMenu::BUTTON_SFX_PLUS:
+                    globalGameState.input.sfx_volume_pct = glm::min( 100, globalGameState.input.sfx_volume_pct + 10 );
+                    audio_set_sfx_gain( globalGameState.input.sfx_volume_pct / 100.0f );
+                    break;
+                case PauseMenu::BUTTON_SFX_RESET:
+                    globalGameState.input.sfx_volume_pct = static_cast<int>( lroundf( env_sfx_volume( ) * 100.0f ) );
+                    audio_set_sfx_gain( globalGameState.input.sfx_volume_pct / 100.0f );
                     break;
                 default:
                     break;

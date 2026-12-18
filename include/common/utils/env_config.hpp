@@ -49,3 +49,22 @@ static inline double env_double( const char *name, double fallback ) {
     const char *v = getenv( name );
     return v != nullptr ? atof( v ) : fallback;
 }
+
+// Linear gain knobs clamp to [0,1] — unlike the generic env_float helper.
+static inline float env_gain( const char *name, float fallback ) {
+    const char *v = getenv( name );
+    if ( v == nullptr ) {
+        return fallback;
+    }
+    const float g = static_cast<float>( atof( v ) );
+    return g < 0.0f ? 0.0f : ( g > 1.0f ? 1.0f : g );
+}
+
+// The pause menu's volume steppers default to these; a saved player.dat
+// value wins over them on load (docs/audio.md).
+static inline float env_music_volume( ) {
+    return env_gain( "REPGAME_MUSIC_VOLUME", 0.5f );
+}
+static inline float env_sfx_volume( ) {
+    return env_gain( "REPGAME_SFX_VOLUME", 1.0f );
+}
