@@ -417,8 +417,10 @@ gets an adopt=1 transfer plus the COUNT=0 broadcast, an uncovered one is
 persisted via `persist_stray_entity` with `count` already 0. Riders see
 themselves through the single-player path; other clients seat the remote
 avatar via `NetPlayerPayload::riding_vehicle` + `apply_vehicle_seats`
-after `vehicles.tick` (feet at `Vehicles::seat_pos`, body yaw = vehicle
-yaw, head keeps the streamed look; seated mobs skip gait/crouch and fold
+after `vehicles.tick` (feet at `Vehicles::seat_pos`, body yaw =
+`Vehicles::rider_yaw` — the vehicle yaw, flipped 180 while a cart runs
+backwards along it (`Vehicle::rider_reversed`, derived each tick from
+`vel`, latched below `CART_RIDER_FLIP_SPEED`) — head keeps the streamed look; seated mobs skip gait/crouch and fold
 their legs in `mobs.cpp`). Avatars riding a vehicle are excluded from
 `extra_pushers` and ridden vehicles are never pushed or rider-targeted.
 Server-side, vehicles persist in `carts_*` sidecars exactly like items

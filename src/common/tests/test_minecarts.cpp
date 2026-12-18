@@ -6,6 +6,7 @@
 
 #include "common/harness/run_policy.hpp"
 #include "common/rail.hpp"
+#include "common/vehicle_physics.hpp"
 #include "common/utils/ray_traversal.hpp"
 #include "common/constants_sim.hpp"
 #include "common/constants_player.hpp"
@@ -70,6 +71,26 @@ int test_minecarts( ) {
     tick( 3000 );
     check_bool( "cart: empty cart slows", glm::length( only_cart( ).vel ) < flat_speed * 0.05 );
     check_bool( "cart: empty cart stays on track", only_cart( ).on_rail && only_cart( ).pos.x <= 20.5 );
+    vehicles.test_vehicles( ).clear( );
+
+    // --- rider faces the direction of motion ---------------------------------
+    // The cart keeps yaw continuity when it runs backwards, so the rider's
+    // body (and seat) flips to yaw+180 instead; a stopped cart latches.
+    vehicles.spawn( VEHICLE_MINECART, glm::dvec3( 12.5, 11.0 + 1.0 / 16.0, 4.5 ), 90.0f );
+    vehicles.test_vehicles( )[ 0 ].vel = glm::dvec3( 0.04, 0.0, 0.0 );
+    tick( 5 );
+    check_bool( "cart: rider faces forward travel",
+                !only_cart( ).rider_reversed && fabs( vehicle_wrap_180( Vehicles::rider_yaw( only_cart( ) ) - 90.0 ) ) < 1.0 &&
+                    Vehicles::seat_pos( only_cart( ) ).x < only_cart( ).pos.x );
+    vehicles.test_vehicles( )[ 0 ].vel = glm::dvec3( -0.04, 0.0, 0.0 );
+    tick( 5 );
+    check_bool( "cart: reversed cart keeps its yaw", fabs( vehicle_wrap_180( only_cart( ).yaw - 90.0 ) ) < 1.0 );
+    check_bool( "cart: rider flips to face reverse travel",
+                only_cart( ).rider_reversed && fabs( vehicle_wrap_180( Vehicles::rider_yaw( only_cart( ) ) + 90.0 ) ) < 1.0 &&
+                    Vehicles::seat_pos( only_cart( ) ).x > only_cart( ).pos.x );
+    vehicles.test_vehicles( )[ 0 ].vel = glm::dvec3( 0.0 );
+    tick( 5 );
+    check_bool( "cart: stopped cart latches rider side", only_cart( ).rider_reversed );
     vehicles.test_vehicles( ).clear( );
 
     // --- rider flag uses lower friction ---------------------------------------

@@ -132,7 +132,7 @@ void MultiplayerAvatars::apply_vehicle_seats( const Vehicles &vehicles ) {
         }
         const Vehicles::Vehicle *cart = this->riding_vehicle_map[ fd ] != 0 ? vehicles.find_by_net_id( this->riding_vehicle_map[ fd ] ) : nullptr;
         if ( cart != nullptr ) {
-            this->mobs->set_remote_seated( uid, Vehicles::seat_pos( *cart ), cart->yaw );
+            this->mobs->set_remote_seated( uid, Vehicles::seat_pos( *cart ), Vehicles::rider_yaw( *cart ) );
         } else {
             this->mobs->set_remote_seated( uid, glm::dvec3( 0.0 ), 0.0f, false );
         }

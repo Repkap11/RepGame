@@ -501,7 +501,8 @@ class MobManager {
     // Seat/unseat a remote avatar in a minecart: seated=true pins its feet
     // to `seat_pos` (Vehicles::seat_pos — a leg-length below the cart's
     // seat so the hips rest inside the cart), faces the body along
-    // `cart_yaw` and folds the legs forward; seated=false returns to the
+    // `cart_yaw` (Vehicles::rider_yaw — flipped while the cart runs
+    // backwards) and folds the legs forward; seated=false returns to the
     // streamed pose. While seated, set_remote_pose only steers the head.
     void set_remote_seated( uint32_t uid, const glm::dvec3 &seat_pos, float cart_yaw, bool seated = true );
     void remove_remote( uint32_t uid );

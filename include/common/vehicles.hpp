@@ -55,6 +55,11 @@ class Vehicles {
         glm::dvec3 vel = glm::dvec3( 0.0 );    // blocks/tick, world space
         float yaw = 0.0f, prev_yaw = 0.0f;     // degrees; forward = (sin yaw, 0, -cos yaw)
         float pitch = 0.0f, prev_pitch = 0.0f; // degrees, + = nose up
+        // RAIL physics: the rider faces yaw+180 because the cart is
+        // running backwards along its yaw (a cart keeps yaw continuity
+        // when it reverses). Latched while stopped; render-local, derived
+        // per tick from vel (streamed vel on mirrors), never streamed.
+        bool rider_reversed = false;
         bool on_rail = false;
         int hurt_ticks = 0;     // wobble countdown
         float damage = 0.0f;    // survival hit accumulator, decays
@@ -176,7 +181,11 @@ class Vehicles {
     const Vehicle *find_by_net_id( NetEntityId net_id ) const;
     // Where a remote avatar's feet sit inside the vehicle body — shared
     // by MultiplayerAvatars::apply_vehicle_seats and the `fake_rider` cmd.
+    // Seated on the rider_yaw side, so the folded legs point along it.
     static glm::dvec3 seat_pos( const Vehicle &v );
+    // The rider's body yaw: the vehicle's yaw, flipped 180 while a cart
+    // runs backwards (rider_reversed) so the body faces the motion.
+    static float rider_yaw( const Vehicle &v );
     // Whether this client simulates `v`: a ridden vehicle is simulated by
     // its rider's session, an empty one by its net.chunk's owner.
     bool sim_here( const Vehicle &v ) const;

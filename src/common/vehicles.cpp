@@ -47,6 +47,9 @@ static constexpr int CART_INSIDE_SFX_TICKS = static_cast<int>( 5.7 * UPS_RATE );
 static constexpr double CART_ROLL_MIN_SPEED = 0.1;
 static constexpr double CART_ROLL_FULL_SPEED = 8.0;
 static constexpr float CART_SFX_VOLUME = 0.5f;
+// Along-yaw speed (blocks/s) a cart must exceed before the rider flips
+// to face its motion — below it (stopped, mid-reversal) the side latches.
+static constexpr double CART_RIDER_FLIP_SPEED = 0.05;
 
 // Stop a tracked play if it's still in flight and clear the handle —
 // audio_sfx_stop on a stale/0 handle is a no-op.
@@ -269,9 +272,15 @@ void Vehicles::tick( RepGameState &state, const VehicleTickInput &in ) {
             vehicle_water_sfx( state, c, in );
         }
         // Rolling sound for rail vehicles — owned carts use the velocity
-        // the sim just wrote, mirrors the streamed one.
+        // the sim just wrote, mirrors the streamed one. The same velocity
+        // picks which way the rider faces; a stopped cart keeps the side.
         if ( vehicle_type_def( c.type ).physics == VehiclePhysics::RAIL ) {
             vehicle_rail_sfx( state, c );
+            const double ry = glm::radians( static_cast<double>( c.yaw ) );
+            const double along = sin( ry ) * c.vel.x - cos( ry ) * c.vel.z;
+            if ( fabs( along ) * UPS_RATE > CART_RIDER_FLIP_SPEED ) {
+                c.rider_reversed = along < 0.0;
+            }
         }
     }
 
@@ -692,9 +701,13 @@ static constexpr double PLAYER_LEG_PIVOT_HEIGHT = 12.0 / 16.0;
 // def's rider_eye_offset.
 glm::dvec3 Vehicles::seat_pos( const Vehicle &c ) {
     const VehicleTypeDef &def = vehicle_type_def( c.type );
-    const double ry = glm::radians( static_cast<double>( c.yaw ) );
+    const double ry = glm::radians( static_cast<double>( rider_yaw( c ) ) );
     const glm::dvec3 fwd( sin( ry ), 0.0, -cos( ry ) );
     return c.pos - fwd * def.seat_back + glm::dvec3( 0.0, def.seat_hip_height - PLAYER_LEG_PIVOT_HEIGHT, 0.0 );
+}
+
+float Vehicles::rider_yaw( const Vehicle &c ) {
+    return c.rider_reversed ? static_cast<float>( vehicle_wrap_180( c.yaw + 180.0f ) ) : c.yaw;
 }
 
 // The rider session (record `count`) overrides chunk ownership: the rider

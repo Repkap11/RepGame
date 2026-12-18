@@ -74,7 +74,7 @@ void repgame_sync_self_avatar( RepGameState &gs ) {
     // is active.
     Vehicles::Vehicle *cart = gs.camera.riding_vehicle != 0 ? gs.world.vehicles.find( gs.camera.riding_vehicle ) : nullptr;
     if ( cart != nullptr ) {
-        gs.world.mobs.set_remote_seated( uid, Vehicles::seat_pos( *cart ), cart->yaw );
+        gs.world.mobs.set_remote_seated( uid, Vehicles::seat_pos( *cart ), Vehicles::rider_yaw( *cart ) );
     } else {
         gs.world.mobs.set_remote_seated( uid, glm::dvec3( 0.0 ), 0.0f, false );
     }

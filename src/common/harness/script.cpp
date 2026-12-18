@@ -487,7 +487,7 @@ static bool exec_line( RepGameState &state, ChunkLoader &loader, const std::vect
             cmd_error( state, line, "fake_rider: spawn failed" );
             return false;
         }
-        state.world.mobs.set_remote_seated( uid, Vehicles::seat_pos( vehicles[ best ] ), vehicles[ best ].yaw );
+        state.world.mobs.set_remote_seated( uid, Vehicles::seat_pos( vehicles[ best ] ), Vehicles::rider_yaw( vehicles[ best ] ) );
         results::event( state.tick_number, "fake_rider", "\"uid\":%u,\"cart_id\":%u", uid, vehicles[ best ].id );
         return false;
     }
