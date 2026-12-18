@@ -221,6 +221,8 @@ void imgui_overlay_draw( ImGuiOverlay *imgui_overlay, Input &input, RepGameState
         ImGui::Text( "Render Distance: %d chunks (%d blocks)  [=/+ and -, 0 resets]", input.render_distance, input.render_distance * CHUNK_SIZE_X );
         const char *video_driver = SDL_GetCurrentVideoDriver( );
         ImGui::Text( "Video Driver: %s", video_driver ? video_driver : "unknown" );
+        static const char *gl_renderer = reinterpret_cast<const char *>( glGetString( GL_RENDERER ) );
+        ImGui::Text( "Renderer: %s", gl_renderer ? gl_renderer : "unknown" );
         const char *acceleration;
         if ( LOAD_CHUNKS_SUPPORTS_CUDA && MapGen::supports_cuda( ) ) {
             acceleration = "CUDA";
