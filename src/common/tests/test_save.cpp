@@ -64,6 +64,7 @@ int test_player_data( ) {
     in.angle_V = -30.25f;
     in.flying = true;
     in.worldDrawQuality = 2;
+    in.spawn_overlay = true;
     in.game_mode = GameMode_Survival;
     in.peaceful = false;
     in.world_time = 123456789012345LL;
@@ -100,6 +101,7 @@ int test_player_data( ) {
     check_bool( "player: show_imgui round trips", out.show_imgui );
     check_bool( "player: mcp_enabled round trips", out.mcp_enabled );
     check_bool( "player: camera_mode round trips", out.camera_mode == 2 );
+    check_bool( "player: spawn_overlay round trips", out.spawn_overlay );
     check_bool( "player: slots round trip",
                 out.hotbar_inventory[ 3 ].item_id == STICK && out.hotbar_inventory[ 3 ].quantity == 17 &&
                     out.survival_inventory[ 20 ].item_id == APPLE && out.survival_inventory[ 20 ].quantity == 3 );

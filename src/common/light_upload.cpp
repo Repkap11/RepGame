@@ -192,6 +192,17 @@ static inline uint32_t light_rg( const unsigned short packed ) {
 // init pushes the persisted choice). REPGAME_LIGHT_SMOOTH, when set, pins
 // the mode for deterministic A/B runs.
 static std::atomic<int> s_light_smooth_user{ -1 };
+// Spawn Marks overlay (pause menu / REPGAME_SPAWN_OVERLAY): while on, the
+// shader tests per-cell block light against the spawn threshold, so the
+// smoothed upload would blur exactly the edge the mark keys on — it forces
+// the raw upload, winning over both the env pin and the user pref.
+static std::atomic<int> s_spawn_overlay{ 0 };
+bool light_spawn_overlay( ) {
+    return s_spawn_overlay.load( std::memory_order_relaxed ) != 0;
+}
+void light_spawn_overlay_set( const bool on ) {
+    s_spawn_overlay.store( on ? 1 : 0, std::memory_order_relaxed );
+}
 static int light_smooth_env_forced( ) {
     static const int forced = env_is_set( "REPGAME_LIGHT_SMOOTH" ) ? ( env_bool( "REPGAME_LIGHT_SMOOTH", true ) ? 1 : 0 ) : -1;
     return forced;
@@ -200,6 +211,9 @@ bool light_shadow_smooth_forced( ) {
     return light_smooth_env_forced( ) >= 0;
 }
 bool light_shadow_smooth( ) {
+    if ( light_spawn_overlay( ) ) {
+        return false;
+    }
     const int forced = light_smooth_env_forced( );
     if ( forced >= 0 ) {
         return forced != 0;

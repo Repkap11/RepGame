@@ -202,6 +202,8 @@ std::string player_data_serialize( const PlayerData &data ) {
     out += line;
     snprintf( line, sizeof( line ), "shadow_quality %d\n", data.shadow_quality );
     out += line;
+    snprintf( line, sizeof( line ), "spawn_overlay %d\n", data.spawn_overlay ? 1 : 0 );
+    out += line;
     snprintf( line, sizeof( line ), "game_mode %d\n", static_cast<int>( data.game_mode ) );
     out += line;
     snprintf( line, sizeof( line ), "peaceful %d\n", data.peaceful ? 1 : 0 );
@@ -361,6 +363,10 @@ static bool player_data_parse_text( const char *buf, size_t len, PlayerData &out
         } else if ( key_len == 14 && memcmp( s, "shadow_quality", 14 ) == 0 ) {
             if ( parse_int( v, &v, iv ) && iv >= 0 && iv <= 1 ) {
                 out.shadow_quality = static_cast<int>( iv );
+            }
+        } else if ( key_len == 13 && memcmp( s, "spawn_overlay", 13 ) == 0 ) {
+            if ( parse_int( v, &v, iv ) ) {
+                out.spawn_overlay = iv != 0;
             }
         } else if ( key_len == 9 && memcmp( s, "game_mode", 9 ) == 0 ) {
             if ( parse_int( v, &v, iv ) && iv >= 0 && iv <= GameMode_Survival ) {

@@ -65,7 +65,7 @@ int PauseMenu::build_lines( const bool dead, Line *lines, const int max_lines ) 
 #else
         lines[ nl++ ] = Line{ { BUTTON_TOUCH }, 1 };
 #endif
-        lines[ nl++ ] = Line{ { BUTTON_CAMERA }, 1 };
+        lines[ nl++ ] = Line{ { BUTTON_CAMERA, BUTTON_SPAWN_OVERLAY }, 2 };
         lines[ nl++ ] = Line{ { BUTTON_EXIT }, 1 };
     }
     return nl;
@@ -102,6 +102,8 @@ const char *PauseMenu::worst_label( const int button, const bool dead, char *buf
             return "Touch Controls: Off";
         case BUTTON_CAMERA:
             return "Camera: Front";
+        case BUTTON_SPAWN_OVERLAY:
+            return "Spawn Marks: Off";
         case BUTTON_EXIT:
             return "Exit Game";
         default:
@@ -201,8 +203,14 @@ static void button_label( const int button, const bool dead, const RepGameState 
             snprintf( buf, buf_size, "Graphics: %s", quality_names[ state.input.worldDrawQuality ] );
             break;
         case PauseMenu::BUTTON_SHADOW:
-            snprintf( buf, buf_size, "Shadows: %s%s", light_shadow_smooth( ) ? "Smoother" : "Smooth",
-                      light_shadow_smooth_forced( ) ? " (env)" : "" );
+            // The Spawn Marks overlay forces the raw light upload; while it
+            // does, "(marks)" says why instead of showing the stored pref.
+            if ( light_spawn_overlay( ) ) {
+                snprintf( buf, buf_size, "Shadows: Smooth (marks)" );
+            } else {
+                snprintf( buf, buf_size, "Shadows: %s%s", light_shadow_smooth( ) ? "Smoother" : "Smooth",
+                          light_shadow_smooth_forced( ) ? " (env)" : "" );
+            }
             break;
         case PauseMenu::BUTTON_RENDER_RESET:
             snprintf( buf, buf_size, "Render Distance: %d", state.input.render_distance );
@@ -238,6 +246,9 @@ static void button_label( const int button, const bool dead, const RepGameState 
             break;
         case PauseMenu::BUTTON_CAMERA:
             snprintf( buf, buf_size, "Camera: %s", camera_mode_name( state.input.camera_mode ) );
+            break;
+        case PauseMenu::BUTTON_SPAWN_OVERLAY:
+            snprintf( buf, buf_size, "Spawn Marks: %s", state.input.spawn_overlay ? "On" : "Off" );
             break;
         case PauseMenu::BUTTON_EXIT:
             snprintf( buf, buf_size, "Exit Game" );

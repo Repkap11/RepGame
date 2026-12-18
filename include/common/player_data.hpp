@@ -36,6 +36,8 @@ struct PlayerData {
     // ShadowQuality (input.hpp) — 0 SHADOW_SMOOTH, 1 SHADOW_SMOOTHER (default;
     // absent in old saves).
     int shadow_quality = 1;
+    // Spawn Marks overlay (input.spawn_overlay) — absent in old saves -> off.
+    bool spawn_overlay = false;
     InventorySlot hotbar_inventory[ HOTBAR_WIDTH * HOTBAR_HEIGHT ];
     int selected_hotbar_slot = 0;
     GameMode game_mode = GameMode_Creative;

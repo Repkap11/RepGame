@@ -89,6 +89,7 @@ the index, not the reference.
 | `REPGAME_SERVER_DIFF_CACHE_MAX` | 65536 | server | hard entry cap for the diff payload cache (bounds per-entry bookkeeping) | docs/multiplayer.md |
 | `REPGAME_SERVER_DIRTY_CELLS_MAX` | 200000 | server | max unsaved block-edit cells held in `world_cache`; beyond it the least-recently-edited chunks persist+evict early (`0` = persist every edit immediately) | docs/multiplayer.md |
 | `REPGAME_SFX_VOLUME` | 1.0 | all | linear SFX gain 0..1 | docs/audio.md |
+| `REPGAME_SPAWN_OVERLAY` | `player.dat` `spawn_overlay` (else 0) | all | `1` forces the Spawn Marks overlay on (captures); while on it also forces the raw light upload over `REPGAME_LIGHT_SMOOTH` | docs/rendering.md |
 | `REPGAME_TELEPORT` | unset | all | `"x,y,z,angle,sprint,spin_deg_per_tick[,pitch[,walk]]"` — teleport on tick 1 then hold forward (`walk=0` pans in place); only consulted under `REPGAME_WALKTEST` | capture skill |
 | `REPGAME_TEX_MIPMAPS` | 1 | all | `0` restores NEAREST minification of the block atlas | docs/rendering.md |
 | `REPGAME_TRANSLUCENT_AFTER_WATER` | `split` | all | `split` splits the translucent pass per-fragment at the sea-level water plane (far side before water, camera side after; exact for sea water); `1` draws it all after water; `0` draws it all before water (old order). Ignored when `REPGAME_TRANSLUCENT_BLEND=legacy` | docs/rendering.md |

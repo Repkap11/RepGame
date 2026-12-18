@@ -426,7 +426,9 @@ its bevels at every tracked pose.
   stepper rows cover render distance, cave brightness
   (`min_ambient_step`), and time of day (`input.time_skip_hours`, same
   path as PgUp/PgDn); a "Mobs: Peaceful/Hostile" button flips
-  `state.peaceful`. `input.menu_open` swallows gameplay input
+  `state.peaceful`; the Camera button shares its line with "Spawn
+  Marks" (`input.spawn_overlay`, the torch-placement light overlay —
+  docs/rendering.md). `input.menu_open` swallows gameplay input
   while it's up. Dead mode (`set_dead`, raised by
   `RepGame::player_damage` at 0 health) relayouts to a "You died!"
   screen with only Respawn (the RESUME button, relabelled) and Exit —

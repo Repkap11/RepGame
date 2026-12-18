@@ -31,7 +31,8 @@ end portal/gateway screen-space starfield — are documented in
   default — the value persists in `player.dat` and `REPGAME_MIN_AMBIENT`
   overrides the saved value); Game Mode | Flying; Block Debug View (`m`) |
   Debug Overlay (only where `SUPPORTS_IMGUI_OVERLAY`, else Block Debug
-  View alone); and Exit Game (`input.exitGame`).
+  View alone); Camera mode | Spawn Marks (the light overlay below); and
+  Exit Game (`input.exitGame`).
 - In-game text uses ProggyClean (`fonts/proggyclean.ttf`) drawn at integer
   multiples of 13px with nearest filtering (`FontRenderer::pixelScale`),
   rendered proportionally: each glyph advances by its ink width plus 1
@@ -391,6 +392,49 @@ and `u_DebugFlags` bit 512 freezes `anim_layer()` at playback frame 0 (the
 fluid scroll/warp still runs — it's part of the X_HIGH look, not the
 flipbook) for scenarios that need a static world while the game clock keeps
 running.
+
+## Spawn Marks overlay
+
+Torch-placement aid, toggled by the pause-menu "Spawn Marks" button
+(`input.spawn_overlay`, persisted in `player.dat`,
+`REPGAME_SPAWN_OVERLAY=1` forces it on — mainly for captures).
+`chunk_fragment.glsl` (`u_SpawnOverlay`) draws a ~1.5 px red outline
+around the top face of every block a hostile mob could spawn on at
+night.
+
+The test is the night worst case of the spawner gate
+(`hostile_spawn_light_ok` in `mobs.hpp`): `sky*daylight` is 0 at
+midnight (`mobs_tick.cpp` passes `light_daylight_factor`, no
+`night_ambient` floor), so only the BLOCK channel keeps spawns out —
+`block < 7/15`. Light bytes are 17/level, which lands 7/15 exactly on
+raw 119; the shader compares against `118.5/255` to dodge float
+equality. The sky channel is ignored on purpose: marks stay put during
+the day. `v_light_pos` is already the face position + 0.5·normal — the
+air cell a mob would occupy — and the overlay samples the light volume
+at the snapped cell centre (`floor(v_light_pos) + 0.5`, lod 0) so the
+mark is per-block instead of GL_LINEAR-blended across cell boundaries.
+The cell is clamped into the quad's own xz bounds (`v_quad_xz` from
+chunk_vertex) because MSAA edge pixels and the opaque-pass face grow
+evaluate varyings off the quad — unclamped, a lit top face next to a
+trunk/step samples the dark neighbouring cell and gets marked.
+
+Marks draw only on top faces (`v_face_normal.y > 0.5`), never on fluid
+faces (the four `TEX_WATER_*`/`TEX_LAVA_*` layer ids) or into the
+reflection pass (`u_DrawToReflection`/`u_ReflectionHeight`). The outline
+is mixed into the final colour after lighting — emissive, so it reads
+in pitch-dark caves — then fades with distance over 48→64 blocks and
+rides the normal distance-fog blend. It is a pure face-light test: it
+does NOT check floor solidity, headroom, or chunk simulation ownership,
+so treat it as a hint, not a spawn-accurate predicate.
+
+While the overlay is on, `light_spawn_overlay` (light_upload.cpp) makes
+`light_shadow_smooth()` report raw mode — the smoothed upload would blur
+exactly the per-cell edge the mark keys on — winning over
+`REPGAME_LIGHT_SMOOTH` and the stored Shadows pref (toggling Shadows
+then only stores the pref, and the button reads "Shadows: Smooth
+(marks)"). Toggling the overlay re-uploads every live light texture via
+`ChunkLoader::light_shadow_refresh_all` when the effective mode changed;
+the canonical `Chunk::light[]` field is untouched either way.
 
 ## World-space text (signs, nametags)
 

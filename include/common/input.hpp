@@ -91,6 +91,11 @@ class Input {
     CameraMode camera_mode = CAMERA_FIRST;
     WorldDrawQuality worldDrawQuality;
     ShadowQuality shadow_quality = SHADOW_SMOOTHER;
+    // "Spawn Marks" pause-menu toggle: shader overlay outlining top faces
+    // whose spawn cell fails the night hostile-spawn light test. While on it
+    // also forces the raw (unsmoothed) light upload — light_spawn_overlay in
+    // light_upload.cpp. Saved in player.dat; REPGAME_SPAWN_OVERLAY forces on.
+    bool spawn_overlay = false;
     // Active horizontal render distance in chunks [1, RENDER_RADIUS_MAX];
     // adjusted live with =/- (numpad +/- too), applied to ChunkLoader each
     // frame. CHUNK_RADIUS_* remains the compiled-in torus capacity.

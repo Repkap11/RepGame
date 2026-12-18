@@ -51,6 +51,12 @@ out float v_planarDot;
 out float v_SplitDot;
 out float v_face_light;
 out vec3 v_world_coords;
+// This quad's bounds in rebased world xz (min.xy, max.xy — same space as
+// v_world_coords). The Spawn Marks overlay clamps its per-cell light lookup
+// into them: MSAA edge pixels and the screen-space face grow below evaluate
+// varyings off the quad, which otherwise marks a lit top face with the
+// neighbouring (solid/dark) cell.
+flat out vec4 v_quad_xz;
 // Outward face normal (post block rotation). The fragment shader samples the
 // flood-fill light volume at the air cell this face points into.
 flat out vec3 v_face_normal;
@@ -195,15 +201,25 @@ void main() {
 
     v_world_coords = adjusted_position + blockCoords - u_Origin;
 
+    // Quad xz bounds: this vertex plus the two neighbours it differs from
+    // only along each tangent axis (the grow block below uses the same
+    // corner offsets). Identical for all four vertices of a quad.
+    vec3 face_extent = (mesh_size - u_DebugScaleOffset) * blockCoords_scale_adjust;
+    vec3 face_axis_a = (faceType == FACE_RIGHT || faceType == FACE_LEFT) ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+    vec3 face_axis_b = (faceType == FACE_FRONT || faceType == FACE_BACK) ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
+    {
+        vec3 qa = v_world_coords + face_axis_a * face_extent * (1.0 - 2.0 * cube_pos);
+        vec3 qb = v_world_coords + face_axis_b * face_extent * (1.0 - 2.0 * cube_pos);
+        v_quad_xz = vec4(min(min(v_world_coords.xz, qa.xz), qb.xz),
+                         max(max(v_world_coords.xz, qa.xz), qb.xz));
+    }
+
     vec4 vertex = vec4(v_world_coords, 1);
     gl_Position = u_MVP * vertex;
     if(u_FaceGrowPx > 0.0) {
         // Screen-space grow: push this corner outward along both quad edges by
         // u_FaceGrowPx pixels. The neighbouring corners differ only in this
         // corner's 0/1 coordinate along each tangent axis. Depth is untouched.
-        vec3 face_extent = (mesh_size - u_DebugScaleOffset) * blockCoords_scale_adjust;
-        vec3 face_axis_a = (faceType == FACE_RIGHT || faceType == FACE_LEFT) ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-        vec3 face_axis_b = (faceType == FACE_FRONT || faceType == FACE_BACK) ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0);
         vec4 clip_a = u_MVP * vec4(v_world_coords + face_axis_a * face_extent * (1.0 - 2.0 * cube_pos), 1.0);
         vec4 clip_b = u_MVP * vec4(v_world_coords + face_axis_b * face_extent * (1.0 - 2.0 * cube_pos), 1.0);
         if(gl_Position.w > 1e-4 && clip_a.w > 1e-4 && clip_b.w > 1e-4) {

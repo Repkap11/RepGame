@@ -101,6 +101,12 @@ bool light_mipmaps_enabled( );
 bool light_shadow_smooth( );              // effective mode right now
 void light_shadow_smooth_set( bool on );  // user preference (no-op when forced)
 bool light_shadow_smooth_forced( );       // env var pinned the mode
+// Spawn Marks overlay state — while on, light_shadow_smooth() reports off
+// (the mark tests per-cell block light, which the smoothed upload blurs).
+// Toggling is the caller's job: re-upload every live texture via
+// ChunkLoader::light_shadow_refresh_all when the effective mode changed.
+bool light_spawn_overlay( );
+void light_spawn_overlay_set( bool on );
 
 class Chunk;
 // Initial per-chunk light fill, run on the terrain worker from

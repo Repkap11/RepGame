@@ -43,6 +43,7 @@ struct WorldFrameEnv {
     int opaque_fog;
     float daylight;
     float min_ambient;
+    int spawn_overlay;
 };
 
 static void world_apply_frame_env( Shader &shader, const WorldFrameEnv &env ) {
@@ -61,12 +62,13 @@ static void world_apply_frame_env( Shader &shader, const WorldFrameEnv &env ) {
     shader.set_uniform1i( "u_OpaqueFog", env.opaque_fog );
     shader.set_uniform1f( "u_Daylight", env.daylight );
     shader.set_uniform1f( "u_MinAmbient", env.min_ambient );
+    shader.set_uniform1i( "u_SpawnOverlay", env.spawn_overlay );
 }
 
 #define WATER_THRESHOLD_P ( 0.02 )
 #define WATER_THRESHOLD_N ( -0.01 )
 void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm::mat4 &inv_mvp, const glm::mat4 &view_look, const glm::mat4 &mvp_reflect, const glm::mat4 &mvp_sky, const glm::mat4 &mvp_sky_reflect, const int debug, const int draw_mouse_selection, const float y_height,
-                  const BlockID head_fluid, WorldDrawQuality worldDrawQuality, const glm::dvec3 &camera_pos, const glm::ivec3 &renderOrigin, const float time_s, const float daylight, const float min_ambient, const float alpha ) {
+                  const BlockID head_fluid, WorldDrawQuality worldDrawQuality, const glm::dvec3 &camera_pos, const glm::ivec3 &renderOrigin, const float time_s, const float daylight, const float min_ambient, const float alpha, const int spawn_overlay ) {
     PROFILE_SCOPE( "world_draw" );
 
     const glm::vec3 renderOriginF = glm::vec3( renderOrigin );
@@ -202,7 +204,7 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
     // volume (chunk_fragment) and dims sky/mobs/debris (object_fragment).
     // u_MinAmbient is an absolute light floor so unlit caves are never black
     // (user setting and the dimension profile's floor combined above).
-    const WorldFrameEnv frame_env = { fog_near, fog_far, water_fog_near, water_fog_far, underwater_wash, fluid_medium, camera_pos_rebased, renderOriginF, fog_blend_color, water_murk, fluid_tint_color, sea_surface_y, useFogBlend ? 1 : 0, daylight, scene_min_ambient };
+    const WorldFrameEnv frame_env = { fog_near, fog_far, water_fog_near, water_fog_far, underwater_wash, fluid_medium, camera_pos_rebased, renderOriginF, fog_blend_color, water_murk, fluid_tint_color, sea_surface_y, useFogBlend ? 1 : 0, daylight, scene_min_ambient, spawn_overlay };
     world_apply_frame_env( this->chunkLoader.shader, frame_env );
     // No-framebuffer fog blends toward the actual sky color (chunk_fragment
     // samples the equirect sky texture at the view direction).

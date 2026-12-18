@@ -357,6 +357,8 @@ angles <angle_H> <angle_V>
 flying <0|1>
 no_clip <0|1>
 draw_quality <int>
+shadow_quality <int>
+spawn_overlay <0|1>
 game_mode <int>
 peaceful <0|1>
 world_time <int64>

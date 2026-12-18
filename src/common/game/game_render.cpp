@@ -269,7 +269,7 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
             // rebased world frame for screen-space reflections.
             const glm::mat4 inv_mvp = glm::inverse( mvp );
             globalGameState.world.draw( globalGameState.blocksTexture, mvp, inv_mvp, render_view_look, mvp_reflect, mvp_sky, mvp_sky_reflect, globalGameState.input.debug_mode, !globalGameState.input.inventory_open && !globalGameState.input.menu_open, cam_pos.y, head_fluid,
-                                        globalGameState.input.worldDrawQuality, cam_pos, renderOrigin, time_s, daylight, debugVars.min_ambient, alpha );
+                                        globalGameState.input.worldDrawQuality, cam_pos, renderOrigin, time_s, daylight, debugVars.min_ambient, alpha, globalGameState.input.spawn_overlay ? 1 : 0 );
         } else {
             // Stereo: per-eye view = body yaw ∘ tracked eye pose, eye position
             // offset from the (once-per-frame) render origin. Eye 0 issues
@@ -298,7 +298,7 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
                 glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT );
                 globalGameState.world.chunkLoader.set_occlusion_probe_pass( i == 0 );
                 globalGameState.world.draw( globalGameState.blocksTexture, mvp, inv_mvp, view_look, mvp_reflect, mvp_sky, mvp_sky_reflect, globalGameState.input.debug_mode, !globalGameState.input.inventory_open && !globalGameState.input.menu_open, static_cast<float>( vr_eye_pos.y ), head_fluid,
-                                            globalGameState.input.worldDrawQuality, vr_eye_pos, renderOrigin, time_s, daylight, debugVars.min_ambient, alpha );
+                                            globalGameState.input.worldDrawQuality, vr_eye_pos, renderOrigin, time_s, daylight, debugVars.min_ambient, alpha, globalGameState.input.spawn_overlay ? 1 : 0 );
             }
             globalGameState.world.chunkLoader.set_occlusion_probe_pass( true );
             FrameBuffer::set_display( 0 );

@@ -366,6 +366,7 @@ void ChunkLoader::init( const glm::dvec3 &camera_pos, const VertexBufferLayout &
     if constexpr ( !DEBUG_CYCLE_AUTO_ROTATING_BLOCKS ) {
         this->shader.set_uniform1f( "u_ShowRotation", -2 );
     }
+    this->shader.set_uniform1i( "u_SpawnOverlay", 0 );
 
     this->solid.vb_block.init( );
     this->solid.vb_block.set_data( vd_data_solid, sizeof( CubeFace ) * VB_DATA_SIZE_SOLID );

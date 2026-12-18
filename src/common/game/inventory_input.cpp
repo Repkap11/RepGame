@@ -246,7 +246,11 @@ void RepGame::process_inventory_events( ) {
                     // mode; the canonical light field is untouched.
                     globalGameState.input.shadow_quality = globalGameState.input.shadow_quality == SHADOW_SMOOTHER ? SHADOW_SMOOTH : SHADOW_SMOOTHER;
                     light_shadow_smooth_set( globalGameState.input.shadow_quality == SHADOW_SMOOTHER );
-                    globalGameState.world.chunkLoader.light_shadow_refresh_all( );
+                    // While Spawn Marks forces the raw upload the effective
+                    // mode can't change — this click only stores the pref.
+                    if ( !light_spawn_overlay( ) ) {
+                        globalGameState.world.chunkLoader.light_shadow_refresh_all( );
+                    }
                     break;
                 case PauseMenu::BUTTON_RENDER_MINUS:
                     if ( globalGameState.input.render_distance > 1 ) {
@@ -307,6 +311,19 @@ void RepGame::process_inventory_events( ) {
                     // The chat column moves between the top band (touch)
                     // and above the HUD strip — relayout like a resize.
                     globalGameState.ui.layout.compute( ui_layout_input( globalGameState ) );
+                    break;
+                case PauseMenu::BUTTON_SPAWN_OVERLAY:
+                    // The overlay reads per-cell block light, so it forces
+                    // the raw light upload while on — re-upload every live
+                    // texture only when the effective smoothing changed.
+                    {
+                        const bool smooth_before = light_shadow_smooth( );
+                        globalGameState.input.spawn_overlay = !globalGameState.input.spawn_overlay;
+                        light_spawn_overlay_set( globalGameState.input.spawn_overlay );
+                        if ( light_shadow_smooth( ) != smooth_before ) {
+                            globalGameState.world.chunkLoader.light_shadow_refresh_all( );
+                        }
+                    }
                     break;
                 case PauseMenu::BUTTON_CAMERA:
                     // Same as F5: First -> Back -> Front -> First.

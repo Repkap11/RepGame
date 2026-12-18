@@ -199,6 +199,7 @@ void RepGame::initializeGameState( const char *world_name ) {
         globalGameState.input.worldDrawQuality = world_draw_quality_step( WorldDrawQuality::LOW, saved_data.worldDrawQuality );
         globalGameState.input.shadow_quality = static_cast<ShadowQuality>( saved_data.shadow_quality );
         light_shadow_smooth_set( globalGameState.input.shadow_quality == SHADOW_SMOOTHER );
+        globalGameState.input.spawn_overlay = saved_data.spawn_overlay;
         globalGameState.hotbar.applySavedInventory( saved_data.hotbar_inventory );
         globalGameState.hotbar.setSelectedSlot( saved_data.selected_hotbar_slot );
         globalGameState.game_mode = saved_data.game_mode;
@@ -243,6 +244,13 @@ void RepGame::initializeGameState( const char *world_name ) {
             }
         }
     }
+    // Spawn Marks: REPGAME_SPAWN_OVERLAY forces the overlay on (captures);
+    // otherwise the saved flag from the block above decides. Push before
+    // chunks upload so workers already see the raw-light requirement.
+    if ( env_bool( "REPGAME_SPAWN_OVERLAY", false ) ) {
+        globalGameState.input.spawn_overlay = true;
+    }
+    light_spawn_overlay_set( globalGameState.input.spawn_overlay );
     // The MCP agent socket (docs/mcp.md): a saved /mcp on, or an explicit
     // REPGAME_MCP=1, starts the listener once the world exists. The env
     // var forces the socket on but doesn't persist — only /mcp on|off
@@ -408,6 +416,7 @@ void RepGame::save_player_data( ) {
     // the flat preference instead so a VR run never overwrites it.
     saved_data.worldDrawQuality = static_cast<int>( globalGameState.vr.active ? globalGameState.vr.saved_quality : globalGameState.input.worldDrawQuality );
     saved_data.shadow_quality = static_cast<int>( globalGameState.input.shadow_quality );
+    saved_data.spawn_overlay = globalGameState.input.spawn_overlay;
     globalGameState.hotbar.saveInventory( saved_data.hotbar_inventory );
     saved_data.selected_hotbar_slot = globalGameState.hotbar.getSelectedSlot( );
     saved_data.game_mode = globalGameState.game_mode;

@@ -77,6 +77,10 @@ uniform float u_ReflectionDotSign;
 // so the before/after-water translucent passes cover each fragment once.
 uniform float u_SplitSign;
 uniform int u_DrawToReflection;
+// Spawn Marks overlay (pause menu / REPGAME_SPAWN_OVERLAY): red outline
+// around the top face of every block whose spawn cell fails the night
+// worst-case hostile-spawn light test — see the mark block below.
+uniform int u_SpawnOverlay;
 // REPGAME_TRANSLUCENT_BLEND=multiply: translucent pass emits an unlit colour
 // filter instead of a lit colour (blended as DST_COLOR,ZERO — order-free).
 uniform int u_TranslucentMultiply;
@@ -139,6 +143,10 @@ flat in vec2 v_tex_max;
 in float v_face_light;
 in float v_planarDot;
 in vec3 v_world_coords;
+// The owning quad's xz bounds (min.xy, max.xy) — the spawn-mark light lookup
+// clamps into them so MSAA/grow-extrapolated edge fragments still test the
+// quad's own cell.
+flat in vec4 v_quad_xz;
 in float v_SplitDot;
 flat in vec3 v_face_normal;
 // World-xz flow direction of a fluid surface (0,0 when level). Top-face
@@ -643,6 +651,40 @@ void main() {
         finalColor.a = 0.0f;
     } else {
         finalReflection.a = 0.0f;
+    }
+
+    // Spawn Marks overlay: red ~1.5px outline around the top face of each
+    // block whose spawn cell could take a hostile mob at night. The gate is
+    // the night worst case of mobs.cpp hostile_spawn_light_ok — sky*daylight
+    // goes to 0 at midnight, so only BLOCK light keeps spawns out:
+    // block < 7/15. Light bytes are 17/level, so 7/15 lands exactly on raw
+    // 119 — tested at 118.5 to dodge float equality. The sky channel is
+    // ignored on purpose: marks must not vanish during the day.
+    // v_light_pos is the face position + 0.5*normal, i.e. the air cell a mob
+    // would spawn in; snapping to the cell centre and sampling lod 0 keeps
+    // the mark per-block instead of GL_LINEAR-blended across the boundary.
+    // Mixed in BEFORE the distance-fog blend below so marks fog out like
+    // the terrain they sit on (and their own 48->64 fade caps the range).
+    if(u_SpawnOverlay != 0 && u_DrawToReflection == 0 && u_ReflectionHeight == 0.0f &&
+       v_face_normal.y > 0.5f &&
+       v_blockID != uint(TEX_WATER_STILL) && v_blockID != uint(TEX_WATER_FLOW) &&
+       v_blockID != uint(TEX_LAVA_STILL) && v_blockID != uint(TEX_LAVA_FLOW)) {
+        // Clamp the cell into this quad's own xz extent: MSAA edge pixels and
+        // the opaque-pass face grow evaluate v_light_pos off the quad, and
+        // without the clamp an edge fragment at a trunk/step samples the
+        // neighbouring (solid, dark) cell and marks a lit face.
+        highp vec3 mark_cell = floor(v_light_pos) + 0.5;
+        mark_cell.xz = clamp(floor(v_light_pos.xz),
+                             floor(v_quad_xz.xy + 1e-3),
+                             ceil(v_quad_xz.zw - 1e-3) - 1.0) + 0.5;
+        float mark_block = textureLod(u_LightTex, (mark_cell - u_LightBase + 1.0) / LIGHT_VOLUME_DIM, 0.0).g;
+        if(mark_block < 118.5 / 255.0) {
+            vec2 cellf = fract(v_world_coords.xz + u_Origin.xz);
+            vec2 edge = min(cellf, 1.0 - cellf) / fwidth(v_world_coords.xz);
+            float mark = clamp(1.5 - min(edge.x, edge.y), 0.0, 1.0);
+            mark *= 1.0 - smoothstep(48.0, 64.0, dist);
+            finalColor.rgb = mix(finalColor.rgb, vec3(1.0, 0.08, 0.05), mark);
+        }
     }
 
     // Distance fog: blend terrain color toward fog color AND reduce alpha.

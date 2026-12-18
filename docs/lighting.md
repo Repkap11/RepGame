@@ -50,7 +50,11 @@ the 1-cell footprint. This is the pause-menu "Shadows" setting
 (`input.shadow_quality` — `SHADOW_SMOOTHER`/`SHADOW_SMOOTH`, persisted in
 player.dat; toggling re-uploads every live texture via
 `ChunkLoader::light_shadow_refresh_all`). `REPGAME_LIGHT_SMOOTH=0|1`
-forces the mode and ignores the menu.
+forces the mode and ignores the menu. The Spawn Marks overlay
+(`input.spawn_overlay` — docs/rendering.md) forces the raw upload while
+on via `light_spawn_overlay`, winning over both the env pin and the
+saved pref: the overlay's per-cell block-light test needs the unblurred
+field.
 
 Under "Smoother" the blur only runs on chunks within
 `REPGAME_LIGHT_SMOOTH_RADIUS` chunks of the camera

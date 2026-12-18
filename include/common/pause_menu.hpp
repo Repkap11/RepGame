@@ -50,6 +50,9 @@ class PauseMenu {
         // Third-person camera mode (input.camera_mode — First/Back/Front);
         // alive screen only, mirrors the F5 key.
         BUTTON_CAMERA,
+        // Spawn Marks light overlay (input.spawn_overlay); shares the
+        // camera button's line.
+        BUTTON_SPAWN_OVERLAY,
         BUTTON_EXIT,
         NUM_BUTTONS
     };
