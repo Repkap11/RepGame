@@ -1147,6 +1147,29 @@ int hopper_pick_boxes( unsigned char rotation, BlockBox out[ HOPPER_MAX_BOXES ] 
     return n;
 }
 
+int hopper_outline_boxes( unsigned char rotation, BlockBox out[ HOPPER_OUTLINE_BOXES ] ) {
+    // One box for the whole bowl top (floor + walls, y 10..16), the
+    // funnel middle, and the spout — reusing the rendered model's last
+    // two boxes so the wireframe doesn't show the wall seams.
+    BlockBox model[ HOPPER_MAX_BOXES ];
+    hopper_boxes( rotation, model );
+    out[ 0 ].scale[ 0 ] = 16;
+    out[ 0 ].scale[ 1 ] = 6;
+    out[ 0 ].scale[ 2 ] = 16;
+    out[ 0 ].offset[ 0 ] = 0;
+    out[ 0 ].offset[ 1 ] = 10;
+    out[ 0 ].offset[ 2 ] = 0;
+    out[ 0 ].skip_faces = 0;
+    out[ 1 ] = model[ 5 ];
+    out[ 2 ] = model[ 6 ];
+    if ( rotation < 4 ) {
+        for ( int i = 0; i < HOPPER_OUTLINE_BOXES; i++ ) {
+            block_rotate_box( rotation, &out[ i ] );
+        }
+    }
+    return HOPPER_OUTLINE_BOXES;
+}
+
 int hopper_icon_boxes( BlockBox out[ HOPPER_MAX_BOXES ] ) {
     // The down-facing model reads as a hopper in the iso slot.
     return hopper_boxes( PISTON_ROTATE_DOWN, out );
@@ -1313,8 +1336,13 @@ int block_icon_boxes( const Block *block, BlockBox out[ ICON_MAX_BOXES ] ) {
     }
     if ( block->is_hopper ) {
         // The real hopper model, down-facing — reads as a hopper in the
-        // iso slot.
-        return hopper_icon_boxes( out );
+        // iso slot — reordered far-to-near (hopper_icon_model_box).
+        BlockBox model[ HOPPER_MAX_BOXES ];
+        const int n = hopper_icon_boxes( model );
+        for ( int i = 0; i < n; i++ ) {
+            out[ i ] = model[ hopper_icon_model_box( i ) ];
+        }
+        return n;
     }
     if ( block->is_cauldron ) {
         // The hollow vessel model — the empty cauldron is the inventory item —

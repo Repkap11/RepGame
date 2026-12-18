@@ -177,6 +177,67 @@ int test_hopper( ) {
         check_bool( "def: hopper flags",
                     hopper->is_hopper && hopper->is_redstone_mechanism && hopper->rotate_on_placement && hopper->icon_is_isometric );
         check_bool( "icon: down-facing model boxes", block_icon_boxes( hopper, boxes ) == HOPPER_MAX_BOXES );
+
+        // Selection outline: three merged boxes — the whole top is one
+        // 16x6x16 box so the wireframe doesn't seam between walls.
+        BlockBox oboxes[ HOPPER_OUTLINE_BOXES ];
+        bool outline_ok = hopper_outline_boxes( 0, oboxes ) == HOPPER_OUTLINE_BOXES &&
+                          hopper_outline_boxes( PISTON_ROTATE_DOWN, oboxes ) == HOPPER_OUTLINE_BOXES;
+        if ( hopper_outline_boxes( PISTON_ROTATE_DOWN, oboxes ) == HOPPER_OUTLINE_BOXES ) {
+            const BlockBox &top = oboxes[ 0 ];
+            outline_ok = outline_ok && top.scale[ 0 ] == 16 && top.scale[ 1 ] == 6 && top.scale[ 2 ] == 16 &&
+                         top.offset[ 0 ] == 0 && top.offset[ 1 ] == 10 && top.offset[ 2 ] == 0;
+        } else {
+            outline_ok = false;
+        }
+        check_bool( "outline: 3 boxes, top spans 16x6x16", outline_ok );
+        // The outline's spout (box 2) points along piston_facing_dir too.
+        bool outline_dirs_ok = true;
+        for ( int r = 0; r < 5; r++ ) {
+            const unsigned char rot = rots[ r ];
+            if ( hopper_outline_boxes( rot, oboxes ) != HOPPER_OUTLINE_BOXES ) {
+                outline_dirs_ok = false;
+                continue;
+            }
+            const BlockBox &spout = oboxes[ 2 ];
+            const glm::ivec3 dir = piston_facing_dir( rot );
+            for ( int a = 0; a < 3; a++ ) {
+                const int center = spout.offset[ a ] + spout.scale[ a ] / 2;
+                if ( dir[ a ] > 0 ? center <= 8 : ( dir[ a ] < 0 ? center >= 8 : ( a != 1 && center != 8 ) ) ) {
+                    outline_dirs_ok = false;
+                }
+            }
+        }
+        check_bool( "outline: spout displaced toward piston_facing_dir", outline_dirs_ok );
+
+        // Icon draw order: hopper_icon_model_box is a permutation of 0..6.
+        {
+            bool seen[ HOPPER_MAX_BOXES ] = {};
+            bool perm_ok = true;
+            for ( int i = 0; i < HOPPER_MAX_BOXES; i++ ) {
+                const int m = hopper_icon_model_box( i );
+                if ( m < 0 || m >= HOPPER_MAX_BOXES || seen[ m ] ) {
+                    perm_ok = false;
+                }
+                seen[ m ] = true;
+            }
+            check_bool( "icon: order is a permutation of the 7 model boxes", perm_ok );
+        }
+        // Icon faces: the bowl floor's top samples hopper_inside (the rim
+        // tile's middle is transparent), its bottom hopper_outside.
+        {
+            unsigned short faces[ NUM_FACES_IN_CUBE ];
+            // icon index whose model box is 0 (the bowl floor)
+            int floor_icon = -1;
+            for ( int i = 0; i < HOPPER_MAX_BOXES; i++ ) {
+                if ( hopper_icon_model_box( i ) == 0 ) {
+                    floor_icon = i;
+                }
+            }
+            block_icon_box_faces( hopper, floor_icon, faces );
+            check_bool( "icon: floor top = hopper_inside", faces[ FACE_TOP ] == TEX_HOPPER_INSIDE );
+            check_bool( "icon: floor bottom = hopper_outside", faces[ FACE_BOTTOM ] == TEX_HOPPER_OUTSIDE );
+        }
     }
 
     // --- Placement rotation ------------------------------------------------------

@@ -185,9 +185,9 @@ void MouseSelection::set_block( const World &world, const glm::ivec3 &pos, const
         // lever_pick_boxes for the mount.
         num_boxes = lever_pick_boxes( blockState.rotation, blockState.current_redstone_power != 0, boxes );
     } else if ( block->is_hopper ) {
-        // Bowl + funnel + spout — the same boxes the raycast hits, yawed
-        // to world space.
-        num_boxes = hopper_pick_boxes( blockState.rotation, boxes );
+        // Bowl + funnel + spout merged into three boxes so the wireframe
+        // doesn't seam (the raycast itself still uses the detailed boxes).
+        num_boxes = hopper_outline_boxes( blockState.rotation, boxes );
     } else if ( block_is_fire( blockState.id ) ) {
         // The drawn flame region — the same box the raycast hits.
         num_boxes = fire_pick_boxes( block, boxes );

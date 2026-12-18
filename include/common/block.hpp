@@ -845,9 +845,25 @@ static inline void cauldron_box_faces( const Block *block, int box_index, unsign
 // in a neighbouring box of the same model.
 #define HOPPER_MAX_BOXES 7
 int hopper_boxes( unsigned char rotation, BlockBox out[ HOPPER_MAX_BOXES ] );
-// The pick/outline/collision model: the rendered boxes yawed to world
+// The pick/collision model: the rendered boxes yawed to world
 // space for the side facings (the down model is world-baked already).
 int hopper_pick_boxes( unsigned char rotation, BlockBox out[ HOPPER_MAX_BOXES ] );
+// The selection-outline model: three boxes so the wireframe doesn't seam
+// — the whole bowl top (16x6x16 at y 10..16), the funnel middle, and the
+// spout, yawed like hopper_pick_boxes for the side facings.
+#define HOPPER_OUTLINE_BOXES 3
+int hopper_outline_boxes( unsigned char rotation, BlockBox out[ HOPPER_OUTLINE_BOXES ] );
+// Icon draw order for the hopper boxes, far-to-near for the iso view
+// (icons have no depth test and draw in box order): spout and funnel
+// behind, then the bowl floor (its top quad covers every wall's
+// footprint), then the walls far-to-near — west before north (west's
+// inner face is nearer over the z 0..2 strip the north wall occupies),
+// and south before east (south's +x end hides behind the nearer east
+// wall). Maps icon box index -> hopper_boxes index.
+static inline int hopper_icon_model_box( int icon_index ) {
+    static const int order[ HOPPER_MAX_BOXES ] = { 6, 5, 0, 1, 3, 4, 2 };
+    return order[ icon_index ];
+}
 // Per-box faces for the hopper model: the bowl floor's top face draws
 // hopper_inside (the def's bottom slot), the wall rims hopper_top (the
 // def's top slot), and everything else hopper_outside (the def's side
@@ -978,6 +994,9 @@ static inline void block_icon_box_faces( const Block *block, int box_index, unsi
     }
     if ( block->is_cauldron ) {
         cauldron_box_faces( block, cauldron_icon_model_box( block->id, box_index ), face );
+    }
+    if ( block->is_hopper ) {
+        hopper_box_faces( block, hopper_icon_model_box( box_index ), face );
     }
 }
 // The model-space boxes a block's item icon draws: stairs their
