@@ -47,6 +47,9 @@ struct WorldFrameEnv {
     float min_ambient;
     int spawn_overlay;
     glm::vec3 sky_light_tint;
+    // The frame's sky: every object_fragment/chunk_fragment program runs
+    // sky_fog_color() for its fog target, so all of them need the uniforms.
+    const SkyParams *sky;
 };
 
 static void world_apply_frame_env( Shader &shader, const WorldFrameEnv &env ) {
@@ -67,6 +70,7 @@ static void world_apply_frame_env( Shader &shader, const WorldFrameEnv &env ) {
     shader.set_uniform1f( "u_MinAmbient", env.min_ambient );
     shader.set_uniform1i( "u_SpawnOverlay", env.spawn_overlay );
     shader.set_uniform3f( "u_SkyLightTint", env.sky_light_tint.r, env.sky_light_tint.g, env.sky_light_tint.b );
+    sky_apply_uniforms( shader, *env.sky );
 }
 
 #define WATER_THRESHOLD_P ( 0.02 )
@@ -212,7 +216,7 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
     // volume (chunk_fragment) and dims sky/mobs/debris (object_fragment).
     // u_MinAmbient is an absolute light floor so unlit caves are never black
     // (user setting and the dimension profile's floor combined above).
-    const WorldFrameEnv frame_env = { fog_near, fog_far, water_fog_near, water_fog_far, underwater_wash, fluid_medium, camera_pos_rebased, renderOriginF, fog_blend_color, water_murk, fluid_tint_color, sea_surface_y, useFogBlend ? 1 : 0, daylight, scene_min_ambient, spawn_overlay, sky.sky_light_tint };
+    const WorldFrameEnv frame_env = { fog_near, fog_far, water_fog_near, water_fog_far, underwater_wash, fluid_medium, camera_pos_rebased, renderOriginF, fog_blend_color, water_murk, fluid_tint_color, sea_surface_y, useFogBlend ? 1 : 0, daylight, scene_min_ambient, spawn_overlay, sky.sky_light_tint, &sky };
     world_apply_frame_env( this->chunkLoader.shader, frame_env );
     // No-framebuffer fog blends toward the actual sky color (chunk_fragment
     // samples the equirect sky texture at the view direction).
@@ -224,10 +228,8 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
     // resamples it the same way the object sky pass does. The other styles
     // run sky_color() (procedural dome / fog-void panorama).
     this->chunkLoader.shader.set_uniform1i( "u_SkyStyle", dim_prof->sky_style );
-    sky_apply_uniforms( this->chunkLoader.shader, sky );
 
     world_apply_frame_env( this->object_shader, frame_env );
-    sky_apply_uniforms( this->object_shader, sky );
 
     // Debris shares object_fragment.glsl, so it needs the same fog/water set.
     world_apply_frame_env( this->debris_shader, frame_env );
