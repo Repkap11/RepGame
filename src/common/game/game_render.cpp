@@ -785,6 +785,20 @@ void RepGame::draw_ui_pass( const glm::dvec3 &render_pos, float daylight, bool d
                 // world pass's camera rebase shoves the doll off the frustum,
                 // and u_ReflectionHeight at 0 or the reflection pass's clip
                 // plane can discard it.
+                // Its vertices are screen pixels, so the world pass's
+                // distance fog (and water tint) would read them as hundreds
+                // of blocks away and fade the doll out (HIGH+ quality).
+                // Push the fog out of reach; World::draw re-applies the
+                // frame's values next frame.
+                for ( Shader *doll_shader : { &globalGameState.world.mob_shader, &globalGameState.world.block_object_shader, &globalGameState.world.item_sprite_shader } ) {
+                    doll_shader->set_uniform1f( "u_FogNear", 1.0e8f );
+                    doll_shader->set_uniform1f( "u_FogFar", 2.0e8f );
+                    doll_shader->set_uniform1f( "u_WaterFogNear", 1.0e8f );
+                    doll_shader->set_uniform1f( "u_WaterFogFar", 2.0e8f );
+                    doll_shader->set_uniform1i( "u_TintUnderWater", 0 );
+                    doll_shader->set_uniform1i( "u_OpaqueFog", 0 );
+                    doll_shader->set_uniform1i( "u_DrawToReflection", 0 );
+                }
                 globalGameState.world.mob_shader.set_uniform_mat4f( "u_MVP", doll_mvp );
                 globalGameState.world.mob_shader.set_uniform3f( "u_Origin", 0.0f, 0.0f, 0.0f );
                 globalGameState.world.mob_shader.set_uniform1f( "u_ReflectionHeight", 0.0f );
