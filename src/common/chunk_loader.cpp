@@ -14,6 +14,7 @@
 #include "common/Platforms.hpp" // IWYU pragma: keep — GL headers + platform macros
 #include "common/Logging.hpp"
 #include "common/chunk_loader.hpp"
+#include "common/block.hpp"
 #include "common/block_instance_batch.hpp"
 #include "common/utils/env_config.hpp"
 #include "common/multiplayer.hpp"
@@ -367,6 +368,42 @@ void ChunkLoader::init( const glm::dvec3 &camera_pos, const VertexBufferLayout &
         this->shader.set_uniform1f( "u_ShowRotation", -2 );
     }
     this->shader.set_uniform1i( "u_SpawnOverlay", 0 );
+
+    // u_NoSpawnTex: per-atlas-layer bitset marking faces that can never be a
+    // hostile-spawn floor (block_is_spawn_floor fails: leaves, fluids,
+    // non-colliding blocks), so the spawn-marks overlay skips their top
+    // faces. Two passes so a layer shared with a valid floor keeps marks:
+    // flag every layer of each failing block, then clear every layer used
+    // by any passing block.
+    static_assert( TEXTURE_COUNT <= 4096, "u_NoSpawnTex uniform size" );
+    {
+        constexpr int NO_SPAWN_WORDS = ( TEXTURE_COUNT + 31 ) / 32;
+        unsigned int no_spawn[ NO_SPAWN_WORDS ] = {};
+        const auto mark_layers = [&no_spawn]( BlockID id, bool set ) {
+            const Block *def = block_definition_get_definition( id );
+            for ( int f = 0; f < NUM_FACES_IN_CUBE; f++ ) {
+                const unsigned int t = def->textures[ f ];
+                if ( set ) {
+                    no_spawn[ t >> 5 ] |= 1u << ( t & 31 );
+                } else {
+                    no_spawn[ t >> 5 ] &= ~( 1u << ( t & 31 ) );
+                }
+            }
+        };
+        for ( int id = 0; id < LAST_BLOCK_ID; id++ ) {
+            const BlockID bid = static_cast<BlockID>( id );
+            if ( block_id_defined( id ) && !block_is_spawn_floor( bid ) ) {
+                mark_layers( bid, true );
+            }
+        }
+        for ( int id = 0; id < LAST_BLOCK_ID; id++ ) {
+            const BlockID bid = static_cast<BlockID>( id );
+            if ( block_id_defined( id ) && block_is_spawn_floor( bid ) ) {
+                mark_layers( bid, false );
+            }
+        }
+        this->shader.set_uniform1uiv( "u_NoSpawnTex", no_spawn, NO_SPAWN_WORDS );
+    }
 
     this->solid.vb_block.init( );
     this->solid.vb_block.set_data( vd_data_solid, sizeof( CubeFace ) * VB_DATA_SIZE_SOLID );

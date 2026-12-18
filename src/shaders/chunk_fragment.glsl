@@ -81,6 +81,11 @@ uniform int u_DrawToReflection;
 // around the top face of every block whose spawn cell fails the night
 // worst-case hostile-spawn light test — see the mark block below.
 uniform int u_SpawnOverlay;
+// Per-atlas-layer bitset: layers whose block can never be a hostile-spawn
+// floor (leaves, fluids, non-colliders; block_is_spawn_floor fails). Built
+// on the CPU at shader init; a layer shared with a valid floor is left
+// clear. v_blockID is the span's first layer id (pre-anim-remap).
+uniform uint u_NoSpawnTex[(TEXTURE_COUNT + 31) / 32];
 // REPGAME_TRANSLUCENT_BLEND=multiply: translucent pass emits an unlit colour
 // filter instead of a lit colour (blended as DST_COLOR,ZERO — order-free).
 uniform int u_TranslucentMultiply;
@@ -664,12 +669,13 @@ void main() {
     // v_light_pos is the face position + 0.5*normal, i.e. the air cell a mob
     // would spawn in; snapping to the cell centre and sampling lod 0 keeps
     // the mark per-block instead of GL_LINEAR-blended across the boundary.
+    // Top faces of blocks that can never be spawn floors (leaves, fluids,
+    // non-colliders) are skipped via the u_NoSpawnTex layer bitset.
     // Mixed in BEFORE the distance-fog blend below so marks fog out like
     // the terrain they sit on (and their own 48->64 fade caps the range).
     if(u_SpawnOverlay != 0 && u_DrawToReflection == 0 && u_ReflectionHeight == 0.0f &&
        v_face_normal.y > 0.5f &&
-       v_blockID != uint(TEX_WATER_STILL) && v_blockID != uint(TEX_WATER_FLOW) &&
-       v_blockID != uint(TEX_LAVA_STILL) && v_blockID != uint(TEX_LAVA_FLOW)) {
+       (u_NoSpawnTex[v_blockID >> 5u] & (1u << (v_blockID & 31u))) == 0u) {
         // Clamp the cell into this quad's own xz extent: MSAA edge pixels and
         // the opaque-pass face grow evaluate v_light_pos off the quad, and
         // without the clamp an edge fragment at a trunk/step samples the

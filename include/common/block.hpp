@@ -1058,6 +1058,14 @@ static inline bool block_is_leaf( BlockID id ) {
     return block_is_natural_leaf( b ) || block_is_persistent_leaf( b );
 }
 
+// The natural-spawn floor predicate, in pure block-id form: a mob can only
+// materialize on a colliding, non-leaf block. mob_terrain::spawn_floor_at
+// calls this, and the chunk shader's u_NoSpawnTex layer bitset is built
+// from it — keep every "can spawn stand here" path on this one predicate.
+static inline bool block_is_spawn_floor( BlockID id ) {
+    return id < LAST_BLOCK_ID && !block_is_leaf( id ) && block_definition_get_definition( id )->collides_with_player;
+}
+
 // The natural id a placed/persistent leaf decays-as: natural leaves map to
 // themselves, persistent leaves to their twin.
 static inline BlockID block_natural_leaf_id( BlockID id ) {

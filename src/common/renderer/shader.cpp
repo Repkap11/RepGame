@@ -232,6 +232,11 @@ void Shader::set_uniform1ui( const char *name, unsigned int i ) {
     glUniform1ui( get_uniform_location( name ), i );
 }
 
+void Shader::set_uniform1uiv( const char *name, const unsigned int *v, int count ) {
+    this->bind( );
+    glUniform1uiv( get_uniform_location( name ), count, v );
+}
+
 void Shader::set_uniform_mat4f( const char *name, const glm::mat4 &mat ) {
     this->bind( );
     glUniformMatrix4fv( get_uniform_location( name ), 1, GL_FALSE, &mat[ 0 ][ 0 ] );

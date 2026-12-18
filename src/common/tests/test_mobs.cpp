@@ -1407,6 +1407,12 @@ int test_mobs( ) {
         check_bool( "spawn light: noon open sky fails", !hostile_spawn_light_ok( 255, 0, 1.0f, 7 ) );
         check_bool( "spawn light: sky level 7 passes the roll", hostile_spawn_light_ok( 119, 0, 1.0f, 7 ) );
         check_bool( "spawn light: sky level 7 fails low roll", !hostile_spawn_light_ok( 119, 0, 1.0f, 6 ) );
+
+        check_bool( "spawn floor: STONE ok", block_is_spawn_floor( STONE ) );
+        check_bool( "spawn floor: GRASS ok", block_is_spawn_floor( GRASS ) );
+        check_bool( "spawn floor: leaf rejected", !block_is_spawn_floor( OAK_LEAVES ) );
+        check_bool( "spawn floor: AIR rejected", !block_is_spawn_floor( AIR ) );
+        check_bool( "spawn floor: WATER rejected", !block_is_spawn_floor( WATER ) );
     }
 
     // --- 16: zombie chase + melee hit ---------------------------------------

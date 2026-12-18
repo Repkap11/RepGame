@@ -418,14 +418,19 @@ chunk_vertex) because MSAA edge pixels and the opaque-pass face grow
 evaluate varyings off the quad — unclamped, a lit top face next to a
 trunk/step samples the dark neighbouring cell and gets marked.
 
-Marks draw only on top faces (`v_face_normal.y > 0.5`), never on fluid
-faces (the four `TEX_WATER_*`/`TEX_LAVA_*` layer ids) or into the
-reflection pass (`u_DrawToReflection`/`u_ReflectionHeight`). The outline
+Marks draw only on top faces (`v_face_normal.y > 0.5`), never on faces
+that can never be a spawn floor — leaves, fluids, non-colliders — and
+never into the reflection pass (`u_DrawToReflection`/`u_ReflectionHeight`).
+The non-floor test is the `u_NoSpawnTex` per-atlas-layer bitset, built at
+shader init in `chunk_loader.cpp` from the same `block_is_spawn_floor`
+predicate the spawner's `mob_terrain::spawn_floor_at` uses (conservative:
+a layer shared with a valid floor keeps marks). The outline
 is mixed into the final colour after lighting — emissive, so it reads
 in pitch-dark caves — then fades with distance over 48→64 blocks and
-rides the normal distance-fog blend. It is a pure face-light test: it
-does NOT check floor solidity, headroom, or chunk simulation ownership,
-so treat it as a hint, not a spawn-accurate predicate.
+rides the normal distance-fog blend. It is still a hint, not a
+spawn-accurate predicate: it does NOT check headroom (a non-air cell
+above a valid floor, e.g. a log top under leaves, can still be marked)
+or chunk simulation ownership.
 
 While the overlay is on, `light_spawn_overlay` (light_upload.cpp) makes
 `light_shadow_smooth()` report raw mode — the smoothed upload would blur

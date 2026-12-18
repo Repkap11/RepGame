@@ -40,5 +40,6 @@ class Shader {
     void set_uniform1i( const char *name, int i );
     void set_uniform1i_texture( const char *name, const Texture &texture );
     void set_uniform1ui( const char *name, unsigned int i );
+    void set_uniform1uiv( const char *name, const unsigned int *v, int count );
     void set_uniform_mat4f( const char *name, const glm::mat4 &mat );
 };

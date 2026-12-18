@@ -45,7 +45,7 @@ bool solid_at( World &world, const glm::ivec3 &pos ) {
 // fine, they just can't materialize there.
 bool spawn_floor_at( World &world, const glm::ivec3 &pos ) {
     const BlockState bs = world.get_loaded_block( pos );
-    return bs.id < LAST_BLOCK_ID && !block_is_leaf( bs.id ) && block_definition_get_definition( bs.id )->collides_with_player;
+    return block_is_spawn_floor( bs.id );
 }
 
 // True while a mob can stand in the cell: non-colliding and not liquid.
