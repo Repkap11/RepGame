@@ -52,6 +52,7 @@ $(APPIMAGE_OUT)/image/.stamp: $(LINUX_OUT)/release/$(TARGET) src/linux/$(TARGET)
 		--exclude-library='libwayland-client.so*' \
 		--exclude-library='libwayland-cursor.so*' \
 		--exclude-library='libwayland-egl.so*' \
+		--exclude-library='libdrm_amdgpu.so*' \
 		--exclude-library='libdecor-0.so*'
 # libamdhip64 is dlopened by hip_shim.cpp, not linked, so linuxdeploy can't
 # see any of the ROCm runtime — copy the whole set into usr/lib so HIP
@@ -59,11 +60,12 @@ $(APPIMAGE_OUT)/image/.stamp: $(LINUX_OUT)/release/$(TARGET) src/linux/$(TARGET)
 # them). The list mirrors docker.mk's gpu-prebuilt harvest plus the
 # dlopened libamd_comgr (mandatory — its absence drops the GPU agent) and
 # libhsakmt (needed only by ROCm<=6 libhsa-runtime64 — skipped silently
-# when absent). libdrm/libz stay unbundled: they must match the host.
+# when absent). libdrm/libdrm_amdgpu/libz stay unbundled: they must match
+# the host — a bundled ROCm libdrm_amdgpu makes host Mesa drop to llvmpipe.
 # Gated on the HIP objects existing so a non-HIP build bundles nothing.
 	@if ls $(LINUX_OUT)/cmake-release/gpu/linux/hip/*.o >/dev/null 2>&1; then \
 		for soname in libamdhip64 libhsa-runtime64 librocprofiler-register libamd_comgr \
-				libdrm_amdgpu libelf libnuma libzstd libbsd libmd libffi libhsakmt; do \
+				libelf libnuma libzstd libbsd libmd libffi libhsakmt; do \
 			lib=$$(ldconfig -p | grep 'x86-64' | grep -m1 "$$soname\.so\.[0-9]" | awk '{print $$NF}'); \
 			if [ -n "$$lib" ]; then \
 				cp -aL "$$lib" $(APPIMAGE_OUT)/image/usr/lib/; \
@@ -88,6 +90,7 @@ $(APPIMAGE_OUT)/$(TARGET)-1-x86_64.AppImage: appimage_build $(APPIMAGE_OUT)/imag
 		--exclude-library='libwayland-client.so*' \
 		--exclude-library='libwayland-cursor.so*' \
 		--exclude-library='libwayland-egl.so*' \
+		--exclude-library='libdrm_amdgpu.so*' \
 		--exclude-library='libdecor-0.so*'
 	mv $(TARGET)-1-x86_64.AppImage $(APPIMAGE_OUT)/
 
