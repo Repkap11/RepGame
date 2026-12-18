@@ -38,6 +38,12 @@ class PauseMenu {
         BUTTON_BRIGHT_MINUS,
         BUTTON_BRIGHT_PLUS,
         BUTTON_BRIGHT_RESET,
+        // Marks the night-brightness row; like the other stepper rows its
+        // buttons return BUTTON_NIGHT_MINUS / _RESET / _PLUS.
+        BUTTON_NIGHT_ROW,
+        BUTTON_NIGHT_MINUS,
+        BUTTON_NIGHT_PLUS,
+        BUTTON_NIGHT_RESET,
         // Marks the time-of-day row; like the other stepper rows its
         // buttons return BUTTON_TIME_MINUS / _RESET / _PLUS.
         BUTTON_TIME_ROW,

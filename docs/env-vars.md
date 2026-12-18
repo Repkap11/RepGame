@@ -70,7 +70,7 @@ the index, not the reference.
 | `REPGAME_NET_TIMEOUT_SECONDS` | 20 | client + server | app-level liveness: a HEARTBEAT fills any 5s outbound-quiet gap, and this much inbound silence declares the peer dead (server reaps the fd, client drops the connection); `0` disables both — e.g. for long debugger pauses | docs/multiplayer.md |
 | `REPGAME_NET_TRACE` | off | client + server | `1` logs `net_in`/`net_out` at the transport funnels with wire names from the codec table | docs/multiplayer.md |
 | `REPGAME_NET_WHY` | off | client | set → `net_why:` tallies of mob `ENTITY_STATE` emit reasons (keyframe/drift/vel/yaw/aux/crossing) every ~5 s | docs/entities.md |
-| `REPGAME_NIGHT_AMBIENT` | 0.20 | all | moonlight floor on the daylight factor 0..1 | docs/rendering.md |
+| `REPGAME_NIGHT_AMBIENT` | 0.20 | all | moonlight floor on the daylight factor 0..1; overrides the `player.dat` value set by the pause-menu Night Brightness row | docs/rendering.md |
 | `REPGAME_NO_HIP` | unset | desktop (HIP builds) | forces the CPU path for all HIP GPU work | docs/rendering.md |
 | `REPGAME_NO_HIP_MAPGEN` | unset | desktop (HIP builds) | forces CPU terrain mapgen only | docs/mapgen.md |
 | `REPGAME_NO_HIP_MESH` | unset | desktop (HIP builds) | forces CPU meshing only | docs/rendering.md |

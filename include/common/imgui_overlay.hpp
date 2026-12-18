@@ -19,6 +19,11 @@ struct RepGameState;
 #define MIN_AMBIENT_STEP 0.05f
 #define MIN_AMBIENT_MAX 1.0f
 
+// Moonlight floor on the daylight factor (ImGuiDebugVars::night_ambient):
+// default and max (shares MIN_AMBIENT_STEP's 5% step grid).
+#define NIGHT_AMBIENT_DEFAULT 0.20f
+#define NIGHT_AMBIENT_MAX 1.0f
+
 struct ImGuiDebugVars {
     glm::vec3 player_pos;
     // Day/night clock (see light.hpp) — displayed in the overlay.
@@ -28,7 +33,7 @@ struct ImGuiDebugVars {
     // the chunk/object shaders so pitch-black caves stay faintly visible;
     // night_ambient is a floor on the daylight factor, i.e. "moonlight".
     float min_ambient = MIN_AMBIENT_DEFAULT;
-    float night_ambient = 0.20f;
+    float night_ambient = NIGHT_AMBIENT_DEFAULT;
     // Experimental water-surface/fog controls, initialized from the
     // REPGAME_WATER_* environment variables and tunable live in the overlay.
     bool water_fog = false;
@@ -111,6 +116,8 @@ void imgui_overlay_handle_sdl2_event( ImGuiOverlay *ui_overlay, SDL_Event *event
 void imgui_overlay_draw( ImGuiOverlay *ui_overlay, Input &input, RepGameState &state );
 void imgui_overlay_cleanup( ImGuiOverlay *ui_overlay );
 ImGuiDebugVars &imgui_overlay_get_imgui_debug_vars( );
-// Pause-menu stepper for min_ambient: snaps current to the MIN_AMBIENT_STEP
-// grid, moves dir steps, and clamps to [0, MIN_AMBIENT_MAX].
+// Pause-menu stepper for min_ambient and night_ambient (the Cave/Night
+// Brightness rows): snaps current to the MIN_AMBIENT_STEP grid, moves dir
+// steps, and clamps to [0, MIN_AMBIENT_MAX] (same bound as
+// NIGHT_AMBIENT_MAX).
 float min_ambient_step( float current, int dir );

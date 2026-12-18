@@ -15,9 +15,9 @@
 
 static const char *const quality_names[] = { "LOW", "MEDIUM", "HIGH", "X_HIGH" };
 
-// The -/+ stepper rows (render distance, cave brightness, time of day,
-// music/SFX volume) share the [-] [label] [+] layout; stepper_ids maps a
-// row kind to its button ids.
+// The -/+ stepper rows (render distance, cave/night brightness, time of
+// day, music/SFX volume) share the [-] [label] [+] layout; stepper_ids
+// maps a row kind to its button ids.
 struct StepperRowIds {
     int row;
     int minus;
@@ -27,6 +27,7 @@ struct StepperRowIds {
 static const StepperRowIds stepper_row_table[] = {
     { PauseMenu::BUTTON_RENDER_ROW, PauseMenu::BUTTON_RENDER_MINUS, PauseMenu::BUTTON_RENDER_RESET, PauseMenu::BUTTON_RENDER_PLUS },
     { PauseMenu::BUTTON_BRIGHT_ROW, PauseMenu::BUTTON_BRIGHT_MINUS, PauseMenu::BUTTON_BRIGHT_RESET, PauseMenu::BUTTON_BRIGHT_PLUS },
+    { PauseMenu::BUTTON_NIGHT_ROW, PauseMenu::BUTTON_NIGHT_MINUS, PauseMenu::BUTTON_NIGHT_RESET, PauseMenu::BUTTON_NIGHT_PLUS },
     { PauseMenu::BUTTON_TIME_ROW, PauseMenu::BUTTON_TIME_MINUS, PauseMenu::BUTTON_TIME_RESET, PauseMenu::BUTTON_TIME_PLUS },
     { PauseMenu::BUTTON_MUSIC_ROW, PauseMenu::BUTTON_MUSIC_MINUS, PauseMenu::BUTTON_MUSIC_RESET, PauseMenu::BUTTON_MUSIC_PLUS },
     { PauseMenu::BUTTON_SFX_ROW, PauseMenu::BUTTON_SFX_MINUS, PauseMenu::BUTTON_SFX_RESET, PauseMenu::BUTTON_SFX_PLUS },
@@ -73,6 +74,7 @@ int PauseMenu::build_lines( const bool dead, const int page, Line *lines, const 
             lines[ nl++ ] = Line{ { BUTTON_SHADOW }, 1 };
 #endif
             lines[ nl++ ] = Line{ { BUTTON_RENDER_ROW }, 1 };
+            lines[ nl++ ] = Line{ { BUTTON_NIGHT_ROW }, 1 };
             lines[ nl++ ] = Line{ { BUTTON_BRIGHT_ROW }, 1 };
             lines[ nl++ ] = Line{ { BUTTON_CAMERA }, 1 };
             lines[ nl++ ] = Line{ { BUTTON_BACK }, 1 };
@@ -123,6 +125,8 @@ const char *PauseMenu::worst_label( const int button, const bool dead, char *buf
             return buf;
         case BUTTON_BRIGHT_ROW:
             return "Cave Brightness: 100%";
+        case BUTTON_NIGHT_ROW:
+            return "Night Brightness: 100%";
         case BUTTON_TIME_ROW:
             return "Time of Day: 00:00";
         case BUTTON_DEBUG_VIEW:
@@ -281,6 +285,9 @@ static void button_label( const int button, const bool dead, const RepGameState 
         case PauseMenu::BUTTON_BRIGHT_RESET:
             snprintf( buf, buf_size, "Cave Brightness: %d%%", ( int )lroundf( imgui_overlay_get_imgui_debug_vars( ).min_ambient * 100.0f ) );
             break;
+        case PauseMenu::BUTTON_NIGHT_RESET:
+            snprintf( buf, buf_size, "Night Brightness: %d%%", ( int )lroundf( imgui_overlay_get_imgui_debug_vars( ).night_ambient * 100.0f ) );
+            break;
         case PauseMenu::BUTTON_TIME_RESET: {
             // Same clock as the ImGui overlay: ticks within the day
             // mapped onto 24*60 minutes.
@@ -339,6 +346,7 @@ static void button_label( const int button, const bool dead, const RepGameState 
             break;
         case PauseMenu::BUTTON_RENDER_MINUS:
         case PauseMenu::BUTTON_BRIGHT_MINUS:
+        case PauseMenu::BUTTON_NIGHT_MINUS:
         case PauseMenu::BUTTON_TIME_MINUS:
         case PauseMenu::BUTTON_MUSIC_MINUS:
         case PauseMenu::BUTTON_SFX_MINUS:
@@ -346,6 +354,7 @@ static void button_label( const int button, const bool dead, const RepGameState 
             break;
         case PauseMenu::BUTTON_RENDER_PLUS:
         case PauseMenu::BUTTON_BRIGHT_PLUS:
+        case PauseMenu::BUTTON_NIGHT_PLUS:
         case PauseMenu::BUTTON_TIME_PLUS:
         case PauseMenu::BUTTON_MUSIC_PLUS:
         case PauseMenu::BUTTON_SFX_PLUS:

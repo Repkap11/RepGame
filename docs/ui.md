@@ -417,7 +417,8 @@ its bevels at every tracked pose.
   sub-pages (`PauseMenu::Page`; `input.menu_page` — int so input.hpp
   stays free of the pause_menu include). MAIN is Resume + the four
   page buttons + Exit; VIDEO has Graphics/Shadows, the Render
-  Distance and Cave Brightness steppers, and Camera; AUDIO has the
+  Distance, Night Brightness and Cave Brightness steppers, and Camera;
+  AUDIO has the
   Music and Sound Effects steppers (`input.music_volume_pct` /
   `sfx_volume_pct`, persisted in `player.dat` — docs/audio.md); GAME
   has Game Mode/Mobs, the Time of Day stepper, and Touch Controls;
@@ -438,8 +439,8 @@ its bevels at every tracked pose.
   inventory's pixel-bevel style and palette at the hotbar's bevel
   thickness: the panel is the items slab's raised bevel, buttons are the
   slot wells' grays with the bevel flipped to raised, brightening under
-  the pointer and sinking into a recessed well while the click is held (dead mode tints the same bevels red). Five `[-][label][+]`
-  stepper rows (the `stepper_row_table`) cover render distance, cave
+  the pointer and sinking into a recessed well while the click is held (dead mode tints the same bevels red). Six `[-][label][+]`
+  stepper rows (the `stepper_row_table`) cover render distance, night/cave
   brightness (`min_ambient_step`), time of day
   (`input.time_skip_hours`, same path as PgUp/PgDn), and the two
   volumes; a "Mobs: Peaceful/Hostile" button flips

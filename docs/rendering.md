@@ -40,10 +40,12 @@ See `docs/weather.md`.
   `SUPPORTS_FRAME_BUFFER` is 0 — Android/WASM always render the LOW path,
   leaving Shadows full-width); Render Distance `-`/`+` (clamped to
   `1..RENDER_RADIUS_MAX`; clicking the label resets to
-  `RENDER_RADIUS_DEFAULT`, same as `0`); Cave Brightness `-`/`+` (5% steps,
-  clamped 0..100% of `min_ambient`; clicking the label resets to the 5%
-  default — the value persists in `player.dat` and `REPGAME_MIN_AMBIENT`
-  overrides the saved value); Game Mode | Flying; Block Debug View (`m`) |
+  `RENDER_RADIUS_DEFAULT`, same as `0`); Night Brightness `-`/`+` and Cave
+  Brightness `-`/`+` (5% steps, clamped 0..100% of `night_ambient` /
+  `min_ambient`; clicking the label resets to the 20% / 5% default — the
+  values persist in `player.dat` and `REPGAME_NIGHT_AMBIENT` /
+  `REPGAME_MIN_AMBIENT` override the saved values); Game Mode | Flying;
+  Block Debug View (`m`) |
   Debug Overlay (only where `SUPPORTS_IMGUI_OVERLAY`, else Block Debug
   View alone); Camera mode | Spawn Marks (the light overlay below); and
   Exit Game (`input.exitGame`).
@@ -172,9 +174,10 @@ per-platform defines in `chunk_dimensions.hpp`). The chunk torus is always alloc
   daylight factor (outdoor night: terrain, sky, mobs, fog all scale by it);
   `min_ambient` is the cave light floor so caves aren't pure black. It is a
   linear lift, not a clamp: `light = mix(min_ambient, 1, raw)`, so falloff
-  gradients stay smooth at high settings and full light stays 1.0. It is
-  also adjustable live from the pause menu (Cave Brightness row) and
-  persisted in `player.dat`. The dimension profile adds its own inherent
+  gradients stay smooth at high settings and full light stays 1.0. Both are
+  also adjustable live from the pause menu (the Night/Cave Brightness rows
+  on the Video page) and persisted in `player.dat`. The dimension profile
+  adds its own inherent
   floor (`DimensionProfile::min_ambient`, e.g. the nether's ember glow):
   the shader gets `max(user, dimension)`. Not
   HDR-related — these are sRGB-encoded light values, identical in SDR and

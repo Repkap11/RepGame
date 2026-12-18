@@ -497,7 +497,7 @@ int test_ui_layout( ) {
             }
         }
         const int want[] = { PauseMenu::BUTTON_RESUME, PauseMenu::BUTTON_SHADOW, PauseMenu::BUTTON_RENDER_ROW,
-                             PauseMenu::BUTTON_BRIGHT_ROW, PauseMenu::BUTTON_TIME_ROW, PauseMenu::BUTTON_GAME_MODE,
+                             PauseMenu::BUTTON_BRIGHT_ROW, PauseMenu::BUTTON_NIGHT_ROW, PauseMenu::BUTTON_TIME_ROW, PauseMenu::BUTTON_GAME_MODE,
                              PauseMenu::BUTTON_PEACEFUL, PauseMenu::BUTTON_FLYING, PauseMenu::BUTTON_DEBUG_VIEW,
                              PauseMenu::BUTTON_TOUCH, PauseMenu::BUTTON_CAMERA, PauseMenu::BUTTON_SPAWN_OVERLAY,
                              PauseMenu::BUTTON_EXIT, PauseMenu::BUTTON_PAGE_VIDEO, PauseMenu::BUTTON_PAGE_AUDIO,

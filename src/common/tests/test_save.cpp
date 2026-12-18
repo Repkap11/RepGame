@@ -70,6 +70,7 @@ int test_player_data( ) {
     in.world_time = 123456789012345LL;
     in.render_distance = 8;
     in.min_ambient = 0.4f;
+    in.night_ambient = 0.35f;
     in.music_volume = 0.3f;
     in.sfx_volume = 0.9f;
     in.selected_hotbar_slot = 5;
@@ -102,7 +103,9 @@ int test_player_data( ) {
     check_bool( "player: flags+quality+mode",
                 out.flying == in.flying && out.no_clip == in.no_clip && out.worldDrawQuality == in.worldDrawQuality && out.game_mode == in.game_mode &&
                     out.peaceful == in.peaceful );
-    check_bool( "player: time+rd+ambient", out.world_time == in.world_time && out.render_distance == in.render_distance && out.min_ambient == in.min_ambient );
+    check_bool( "player: time+rd+ambient",
+                out.world_time == in.world_time && out.render_distance == in.render_distance && out.min_ambient == in.min_ambient &&
+                    out.night_ambient == in.night_ambient );
     check_bool( "player: volumes round trip", out.music_volume == 0.3f && out.sfx_volume == 0.9f );
     check_bool( "player: health round trips", out.health == 6.5f );
     check_bool( "player: spawn round trips", out.has_spawn && out.spawn_x == -123 && out.spawn_y == 64 && out.spawn_z == 45 );
@@ -221,7 +224,7 @@ int test_player_data( ) {
                 player_data_parse( reinterpret_cast<const unsigned char *>( &v5 ), sizeof( v5 ), b5 ) );
     check_bool( "player: binary latest fields",
                 b5.world_x == 10.5 && b5.world_y == 40.25 && b5.world_z == -20.5 && b5.flying && b5.world_time == 987654 &&
-                    b5.render_distance == 12 && b5.min_ambient == 0.25f && b5.hotbar_inventory[ 2 ].quantity == 7 &&
+                    b5.render_distance == 12 && b5.min_ambient == 0.25f && b5.night_ambient < 0.0f && b5.hotbar_inventory[ 2 ].quantity == 7 &&
                     b5.survival_inventory[ 5 ].item_id == STICK && b5.selected_hotbar_slot == 2 && b5.peaceful );
 
     struct __attribute__( ( packed ) ) LegacyBinNoAmbient {
@@ -244,7 +247,8 @@ int test_player_data( ) {
     PlayerData bna;
     check_bool( "player: no_ambient parses",
                 player_data_parse( reinterpret_cast<const unsigned char *>( &no_ambient ), sizeof( no_ambient ), bna ) );
-    check_bool( "player: no_ambient defaults", bna.world_x == 1.0 && bna.world_time == 42 && bna.render_distance == 9 && bna.min_ambient < 0.0f );
+    check_bool( "player: no_ambient defaults",
+                bna.world_x == 1.0 && bna.world_time == 42 && bna.render_distance == 9 && bna.min_ambient < 0.0f && bna.night_ambient < 0.0f );
 
     struct __attribute__( ( packed ) ) LegacyBinNoDistance {
         int reserved;
@@ -264,7 +268,8 @@ int test_player_data( ) {
     PlayerData bnd;
     check_bool( "player: no_distance parses",
                 player_data_parse( reinterpret_cast<const unsigned char *>( &no_dist ), sizeof( no_dist ), bnd ) );
-    check_bool( "player: no_distance defaults", bnd.world_x == 2.0 && bnd.world_time == 77 && bnd.render_distance == 0 && bnd.min_ambient < 0.0f );
+    check_bool( "player: no_distance defaults",
+                bnd.world_x == 2.0 && bnd.world_time == 77 && bnd.render_distance == 0 && bnd.min_ambient < 0.0f && bnd.night_ambient < 0.0f );
 
     struct __attribute__( ( packed ) ) LegacyBinNoTime {
         int reserved;

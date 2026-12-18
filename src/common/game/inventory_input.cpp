@@ -276,6 +276,15 @@ void RepGame::process_inventory_events( ) {
                 case PauseMenu::BUTTON_BRIGHT_RESET:
                     imgui_overlay_get_imgui_debug_vars( ).min_ambient = MIN_AMBIENT_DEFAULT;
                     break;
+                case PauseMenu::BUTTON_NIGHT_MINUS:
+                    imgui_overlay_get_imgui_debug_vars( ).night_ambient = min_ambient_step( imgui_overlay_get_imgui_debug_vars( ).night_ambient, -1 );
+                    break;
+                case PauseMenu::BUTTON_NIGHT_PLUS:
+                    imgui_overlay_get_imgui_debug_vars( ).night_ambient = min_ambient_step( imgui_overlay_get_imgui_debug_vars( ).night_ambient, 1 );
+                    break;
+                case PauseMenu::BUTTON_NIGHT_RESET:
+                    imgui_overlay_get_imgui_debug_vars( ).night_ambient = NIGHT_AMBIENT_DEFAULT;
+                    break;
                 case PauseMenu::BUTTON_TIME_MINUS:
                     // Same as PageDown: consumed by the world-time nudge in
                     // draw_frame, which wraps the day and broadcasts it.

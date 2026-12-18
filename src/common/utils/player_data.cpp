@@ -12,6 +12,7 @@
 //   world_time <int64>
 //   render_distance <int>
 //   min_ambient <float>
+//   night_ambient <float>
 //   music_volume <float>                  (0..1; absent -> env/default 0.5)
 //   sfx_volume <float>                    (0..1; absent -> env/default 1.0)
 //   health <float>                        (absent -> full)
@@ -227,6 +228,8 @@ std::string player_data_serialize( const PlayerData &data ) {
     out += line;
     snprintf( line, sizeof( line ), "min_ambient %.9g\n", data.min_ambient );
     out += line;
+    snprintf( line, sizeof( line ), "night_ambient %.9g\n", data.night_ambient );
+    out += line;
     snprintf( line, sizeof( line ), "music_volume %.9g\n", data.music_volume );
     out += line;
     snprintf( line, sizeof( line ), "sfx_volume %.9g\n", data.sfx_volume );
@@ -425,6 +428,11 @@ static bool player_data_parse_text( const char *buf, size_t len, PlayerData &out
             double a = 0.0;
             if ( parse_double( v, &v, a ) ) {
                 out.min_ambient = static_cast<float>( a );
+            }
+        } else if ( key_len == 13 && memcmp( s, "night_ambient", 13 ) == 0 ) {
+            double a = 0.0;
+            if ( parse_double( v, &v, a ) ) {
+                out.night_ambient = static_cast<float>( a );
             }
         } else if ( key_len == 12 && memcmp( s, "music_volume", 12 ) == 0 ) {
             double g = 0.0;

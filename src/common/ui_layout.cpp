@@ -271,6 +271,18 @@ void UiLayout::compute( const UiLayoutInput &in ) {
 
     // Fit-solve the pause menu's integer text scale k: shrink it until the
     // panel fits the viewport caps (same rule the old k-- loop applied).
+    // The height check must hold for the TALLEST page, not just the
+    // current one — the declared row count (and so the measured panel
+    // height) is per-page, and a page switch must never re-solve k (that
+    // would resize the whole panel, rows included).
+    int pause_max_rows = 0;
+    for ( int p = 0; p < ( in.pause_dead ? 1 : PauseMenu::NUM_PAGES ); p++ ) {
+        PauseMenu::Line page_lines[ PauseMenu::MAX_ROWS ];
+        const int np = PauseMenu::build_lines( in.pause_dead, in.pause_dead ? PauseMenu::PAGE_MAIN : p, page_lines, PauseMenu::MAX_ROWS );
+        if ( np > pause_max_rows ) {
+            pause_max_rows = np;
+        }
+    }
     int pause_k = static_cast<int>( lroundf( ui_layout_height_basis( in.screen_w, in.screen_h ) / 400.0f ) );
     if ( pause_k < 1 ) {
         pause_k = 1;
@@ -601,7 +613,13 @@ void UiLayout::compute( const UiLayoutInput &in ) {
 
         const Clay_ElementData panel = Clay_GetElementData( CLAY_ID( "pause_panel" ) );
         const Clay_ElementData sign_panel = Clay_GetElementData( CLAY_ID( "sign_panel" ) );
-        const bool fits = ( !panel.found || ( panel.boundingBox.width <= in.screen_w * 0.95f && panel.boundingBox.height <= in.screen_h * 0.9f ) ) &&
+        // Tallest-page panel height, mirroring declare_pause's geometry:
+        // pad on all sides + title band + childGap + rows (bh) + row gaps.
+        const float pt = UI_TEXT_BASE_SIZE * pause_k;
+        const float pbh = pt + 2.0f * lroundf( pt * 0.35f );
+        const float pause_worst_h = 3.0f * pt + this->font_->getCapHeight( UI_TEXT_BASE_SIZE * ( pause_k + 1 ) ) + //
+                                    pause_max_rows * pbh + ( pause_max_rows - 1 ) * pause_gap_for( pause_k );
+        const bool fits = ( !panel.found || ( panel.boundingBox.width <= in.screen_w * 0.95f && pause_worst_h <= in.screen_h * 0.9f ) ) &&
                           ( !sign_panel.found || ( sign_panel.boundingBox.width <= in.screen_w * 0.95f && sign_panel.boundingBox.height <= in.screen_h * 0.9f ) );
         if ( fits || pause_k <= 1 ) {
             break;

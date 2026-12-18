@@ -250,6 +250,11 @@ void RepGame::initializeGameState( const char *world_name ) {
         if ( !env_is_set( "REPGAME_MIN_AMBIENT" ) && saved_data.min_ambient >= 0.0f ) {
             imgui_overlay_get_imgui_debug_vars( ).min_ambient = glm::clamp( saved_data.min_ambient, 0.0f, MIN_AMBIENT_MAX );
         }
+        // And the same for the night-brightness floor (REPGAME_NIGHT_AMBIENT
+        // wins over the saved value).
+        if ( !env_is_set( "REPGAME_NIGHT_AMBIENT" ) && saved_data.night_ambient >= 0.0f ) {
+            imgui_overlay_get_imgui_debug_vars( ).night_ambient = glm::clamp( saved_data.night_ambient, 0.0f, NIGHT_AMBIENT_MAX );
+        }
         // Saved volumes win over the env defaults unless the env var is
         // explicitly set (like REPGAME_MIN_AMBIENT); old saves carry -1 ->
         // keep the env-derived percent. Applied to the audio gains after
@@ -465,6 +470,7 @@ void RepGame::save_player_data( ) {
     saved_data.weather_transition_ticks = globalGameState.weather.transition_ticks;
     saved_data.render_distance = globalGameState.input.render_distance;
     saved_data.min_ambient = imgui_overlay_get_imgui_debug_vars( ).min_ambient;
+    saved_data.night_ambient = imgui_overlay_get_imgui_debug_vars( ).night_ambient;
     saved_data.music_volume = globalGameState.input.music_volume_pct / 100.0f;
     saved_data.sfx_volume = globalGameState.input.sfx_volume_pct / 100.0f;
     saved_data.health = globalGameState.vitals.health;

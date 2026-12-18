@@ -369,6 +369,7 @@ weather_remaining <int64>
 weather_transition_ticks <int64>
 render_distance <int>
 min_ambient <float>
+night_ambient <float>
 music_volume <float>
 sfx_volume <float>
 health <float>
