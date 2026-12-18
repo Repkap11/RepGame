@@ -170,7 +170,10 @@ vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
         // Clouds are sky-lit too: scale by sky_light so they read as faint
         // moonlit shapes at night instead of glowing near-white.
         vec3 cloud_col = mix( tex.rgb, u_SunColor * 0.9f + 0.35f, 0.30f ) * sky_light;
-        col = mix( col, cloud_col, mask * smoothstep( -0.02f, 0.06f, dir.y ) );
+        // sky4's painted horizon haze (the last ~1.5 deg above the horizon)
+        // is near-white and passes the cloud mask, which drew a white band
+        // by day (black at night) — fade the layer out well above it.
+        col = mix( col, cloud_col, mask * smoothstep( 0.03f, 0.10f, dir.y ) );
         // Overcast veil: sky-lit grey (the step-7 grade applies the
         // brightness scale — don't double it here). Keep SKY_VEIL_* in sync
         // with sky.cpp's fog_color veil mix.
