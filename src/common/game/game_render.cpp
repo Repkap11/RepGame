@@ -650,13 +650,15 @@ void RepGame::draw_ui_pass( const glm::dvec3 &render_pos, float daylight, bool d
             if ( swing_phase > 0.0f ) {
                 // Chop about a pivot below-and-behind the hand so the item
                 // arcs down-and-forward at the block instead of spinning in
-                // place; the sqrt-shaped sine strikes early then eases back.
-                const float chop = sinf( sqrtf( swing_phase ) * static_cast<float>( M_PI ) );
+                // place: raise() winds the item back/up, strikes it fast
+                // down to -65° forward, then eases back to rest.
+                const float r = HeldSwing::raise( swing_phase );
+                const float pitch_deg = r > 0.0f ? 25.0f * r : ( 65.0f / HeldSwing::OVERSHOOT ) * r;
                 const float sweep = sinf( swing_phase * static_cast<float>( M_PI ) );
                 auto apply_swing = [ & ]( glm::mat4 &pose, const glm::vec3 &rest_pos ) {
                     const glm::vec3 pivot = rest_pos + glm::vec3( 0.0f, -0.4f, 0.15f );
                     glm::mat4 swing_mat = glm::translate( glm::mat4( 1.0f ), pivot );
-                    swing_mat = glm::rotate( swing_mat, glm::radians( -65.0f * chop ), glm::vec3( 1.0f, 0.0f, 0.0f ) );
+                    swing_mat = glm::rotate( swing_mat, glm::radians( pitch_deg ), glm::vec3( 1.0f, 0.0f, 0.0f ) );
                     swing_mat = glm::rotate( swing_mat, glm::radians( 20.0f * sweep ), glm::vec3( 0.0f, 1.0f, 0.0f ) );
                     swing_mat = glm::translate( swing_mat, -pivot );
                     pose = swing_mat * pose;

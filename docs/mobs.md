@@ -378,7 +378,9 @@ raycast, and keep ticking in capture mode. `NET_PLAYER_FLAG_SWINGING`
 latches `Mob::swing.held` (`set_remote_swinging`), and `tick_remote`
 advances the same `HeldSwing` chop the sender's first-person item
 plays — `bone_worlds` poses it on the `bone_arms[1]` arm (the character's
-right hand) as a forward chop with a slight inward roll.
+right hand) via the same `HeldSwing::raise`/`engage` curves: the arm
+blends up to an aim line from `head_pitch`, winds above it, strikes fast
+below it, then drops back to hanging, with a slight inward roll.
 The walk gait advances `walk_dist` at `REMOTE_PLAYER_GAIT_RATE` (0.5,
 `mob_internal.hpp`) of the distance covered — the full rate read too fast
 at player walk/sprint speeds. `NET_PLAYER_FLAG_FLYING` (sender flying

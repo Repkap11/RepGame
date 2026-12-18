@@ -263,8 +263,9 @@ Pushed ordinary blocks stay unselectable.
   placement, or air), `held_swing` (`tick_input_latches` →
   `HeldSwing::tick`) runs a looping 0..1 chop phase that
   `game_render.cpp` interpolates and applies as an extra camera-space
-  rotation on the held item's pose; releasing mid-swing finishes the
-  chop out to the rest pose. `HeldSwing::held` latches the input for
+  rotation on the held item's pose, shaped by the shared
+  `HeldSwing::raise` curve (short wind-up back, fast strike down, slow
+  recover); releasing mid-swing finishes the chop out to the rest pose. `HeldSwing::held` latches the input for
   `NET_PLAYER_FLAG_SWINGING` — remote avatars' arms play the same chop
   (`docs/multiplayer.md`).
 - **Placement.** `change_block` rejects positions that would intersect

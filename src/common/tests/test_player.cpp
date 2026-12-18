@@ -1,4 +1,6 @@
 // Player movement/interaction tests — split out of rep_tests.cpp.
+#include <cfloat>
+
 #include "test_util.hpp"
 #include "common/armor.hpp"
 #include "common/block_update_events/BlockNextToChangeEvent.hpp"
@@ -826,6 +828,60 @@ int test_held_swing( ) {
     // Re-press starts a fresh chop from rest.
     swing.tick( true );
     check_bool( "re-press restarts from rest", fabsf( swing.phase - step ) < 1e-6f );
+
+    // raise()/engage() curve shape: rest at both ends, raise peaks at 1 at
+    // WINDUP_END and bottoms at -OVERSHOOT at STRIKE_END, continuous, and
+    // the strike is the fast stroke (steeper than the wind-up).
+    check_bool( "raise is 0 at both ends", HeldSwing::raise( 0.0f ) == 0.0f && HeldSwing::raise( 1.0f ) == 0.0f );
+    check_bool( "engage is 0 at both ends", HeldSwing::engage( 0.0f ) == 0.0f && HeldSwing::engage( 1.0f ) == 0.0f );
+    check_bool( "raise peaks at wind-up end", fabsf( HeldSwing::raise( HeldSwing::WINDUP_END ) - 1.0f ) < 1e-6f );
+
+    const int N = 1000;
+    float r_max = -FLT_MAX, r_min = FLT_MAX;
+    float p_at_max = 0.0f, p_at_min = 0.0f;
+    float max_raise_jump = 0.0f, max_engage_jump = 0.0f;
+    const float h = 0.001f;
+    for ( int i = 0; i <= N; i++ ) {
+        const float p = ( float )i / N;
+        const float r = HeldSwing::raise( p );
+        if ( r > r_max ) {
+            r_max = r;
+            p_at_max = p;
+        }
+        if ( r < r_min ) {
+            r_min = r;
+            p_at_min = p;
+        }
+        max_raise_jump = fmaxf( max_raise_jump, fabsf( HeldSwing::raise( p + h ) - r ) );
+        max_engage_jump = fmaxf( max_engage_jump, fabsf( HeldSwing::engage( p + h ) - HeldSwing::engage( p ) ) );
+    }
+    check_bool( "raise max is 1 at wind-up end", fabsf( r_max - 1.0f ) < 1e-3f && fabsf( p_at_max - HeldSwing::WINDUP_END ) < 1e-3f );
+    check_bool( "raise min is -overshoot at strike end",
+                fabsf( r_min + HeldSwing::OVERSHOOT ) < 1e-3f && fabsf( p_at_min - HeldSwing::STRIKE_END ) < 1e-3f );
+    check_bool( "raise is continuous", max_raise_jump < 0.02f );
+    check_bool( "engage is continuous", max_engage_jump < 0.02f );
+
+    // Average |slope| during the strike vs the wind-up.
+    double strike_slope = 0.0, windup_slope = 0.0;
+    int strike_n = 0, windup_n = 0;
+    bool raise_monotonic_down = true;
+    for ( int i = 0; i < N; i++ ) {
+        const float p0 = ( float )i / N;
+        const float p1 = ( float )( i + 1 ) / N;
+        const float slope = fabsf( HeldSwing::raise( p1 ) - HeldSwing::raise( p0 ) ) / ( p1 - p0 );
+        if ( p1 <= HeldSwing::WINDUP_END ) {
+            windup_slope += slope;
+            windup_n++;
+        } else if ( p0 >= HeldSwing::WINDUP_END && p1 <= HeldSwing::STRIKE_END ) {
+            strike_slope += slope;
+            strike_n++;
+            if ( HeldSwing::raise( p1 ) > HeldSwing::raise( p0 ) ) {
+                raise_monotonic_down = false;
+            }
+        }
+    }
+    check_bool( "strike is the fast stroke", strike_slope / strike_n > 1.5 * ( windup_slope / windup_n ) );
+    check_bool( "raise non-increasing through the strike", raise_monotonic_down );
 
     return failures;
 }

@@ -254,14 +254,16 @@ void MobManager::bone_worlds( const Mob &mob, const MobTypeDef &def, float alpha
             if ( bb.arm >= 0 ) {
                 bone_anim[ i ].x += ( bb.arm == 0 ? -1.0f : 1.0f ) * tcos0;
             }
-            // Remote avatar's arm chop (NET_PLAYER_FLAG_SWINGING): raise the
-            // held arm forward — positive x swings a hanging arm toward the
-            // model's -Z front — with a slight inward roll, riding the same
-            // sqrt-shaped sine phase as the first-person item's strike.
+            // Remote avatar's arm chop (NET_PLAYER_FLAG_SWINGING): positive x
+            // swings a hanging arm toward the model's -Z front, so engage()
+            // blends the arm into an aim line set by where the head looks
+            // (+90 = forward, more/less with head_pitch) while raise() winds
+            // it above that line then strikes it fast below; recovery lowers
+            // it back to hanging, plus a slight inward roll.
             if ( bb.arm == 1 && swing_phase > 0.0f ) {
-                const float chop = sinf( sqrtf( swing_phase ) * static_cast<float>( M_PI ) );
                 const float sweep = sinf( swing_phase * static_cast<float>( M_PI ) );
-                bone_anim[ i ].x += 110.0f * chop;
+                const float aim = 90.0f + glm::clamp( mob.head_pitch, -50.0f, 40.0f );
+                bone_anim[ i ].x += aim * HeldSwing::engage( swing_phase ) + 70.0f * HeldSwing::raise( swing_phase );
                 bone_anim[ i ].z += -12.0f * sweep;
             }
         }
