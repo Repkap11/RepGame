@@ -76,6 +76,19 @@ server-authoritative container model with the owner-lease protocol —
 client→server `CONTAINER_SET_SLOT`, and removed all server-side
 container ticking (see "Containers"): old peers' SET_SLOT writes are
 rejected while new holders claim leases a v27 client never sends.
+Protocol 29 added server-authoritative weather: the `WEATHER` message
+(both directions — server→client authoritative `NetWeatherPayload` snaps
+of `kind`/`prev`/`transition_elapsed`/`remaining`/`transition_ticks`,
+client→server set requests that use `kind`+`remaining`+the requested
+fade length). Protocol 30 added `transition_ticks` to the payload so
+command-driven sets can fade faster than the profile default (the
+server clamps it to the profile's `transition_ticks`). The server ticks
+`WeatherState` lazily off the world clock while clients are connected
+(`ServerLogic::advanceWeatherTicks`), persists it in `world.dat`, snaps
+it to connecting clients right after `WORLD_TIME`, broadcasts every
+rollover, and piggybacks a snap on each periodic world-time broadcast;
+clients count down locally between snaps (`weather_count_down`). See
+`docs/weather.md`.
 
 ## Transports
 
@@ -118,6 +131,8 @@ the new client:
   `NetEntityId` it will mint (`docs/entities.md`).
 - `WORLD_TIME` — the server's clock value (`ServerLogic::worldTimeNow`;
   the clock only runs while at least one client is connected).
+- `WEATHER` — the server's weather state (`docs/weather.md`), ticked on
+  the same lazily-running clock.
 - `CLIENT_INIT` — one per already-connected player, carrying that
   player's last `NetPlayerPayload` so the new client's avatar list
   starts populated.

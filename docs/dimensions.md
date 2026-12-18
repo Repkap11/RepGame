@@ -45,7 +45,8 @@ keep the real encoded y.
 ## Per-dimension profile
 
 `include/common/dimension_profile.hpp` is the policy table — skylight,
-skybox, fog tint/range, ambient light floor, water evaporation, bed
+sky_style (procedural dome / End noise / fog void) + `has_weather`
+(`docs/weather.md`), fog tint/range, ambient light floor, water evaporation, bed
 explosions, natural spawns, the despawnable-mob cap, music set.
 Gameplay/rendering code reads
 `dimension_profile(dim)` rather than scattering `dim == DIM_NETHER`
@@ -163,16 +164,17 @@ the style of vanilla's `environment/end_sky.png` — and
 regenerate with `python3 tools/gen_end_textures.py`. The shared GLSL lives
 in `include/common/end_sky_glsl.hpp`.
 
-- **End sky** (`object_fragment.glsl`, `u_IsSky && u_EndSky`): the usual
+- **End sky** (`object_fragment.glsl`, `u_IsSky && u_SkyStyle == SKY_END_NOISE`):
+  the usual
   sky-sphere draw, but the fragment's normalized sphere position is
   dominant-axis cube-mapped and the noise tiles 16× per face edge, sampled
   at lod 0 with NEAREST filtering (no mip chain — the noise must stay
   crisp) and dimmed by vanilla's `#282828` tint. The sky pass skips the
   day/night factor in the End — the noise already carries the dimension's
   fixed darkness. The no-framebuffer fog path in `chunk_fragment.glsl`
-  mirrors the same cube-mapped sample (`u_EndSky` on the chunk shader) so
+  mirrors the same cube-mapped sample (`u_SkyStyle` on the chunk shader) so
   distant terrain dissolves into the same noise. Fog targets the noise
-  average (`SkyBox` keys the End off the profile's `skybox` flag rather
+  average (`SkyBox` keys the End off the profile's `sky_style` rather
   than `has_sky` — the End has no skylight but does have a sky).
 - **End portal/gateway blocks** (`chunk_fragment.glsl`, keyed on the
   `TEX_END_PORTAL`/`TEX_END_GATEWAY` atlas layers): truly screen-space —

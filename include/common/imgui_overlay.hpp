@@ -82,6 +82,18 @@ struct ImGuiDebugVars {
     glm::vec3 avatar_held_block_pos = glm::vec3( 6.0f, 12.5f, -5.0f );
     glm::vec3 avatar_held_block_rot = glm::vec3( 15.0f, 135.0f, -15.0f ); // pitch, yaw, roll
     float avatar_held_block_scale = 5.5f;
+    // Procedural-sky tuning (the overlay's "Sky / Weather" section): when
+    // sky_override is on, game_render swaps these into the resolved
+    // SkyParams before the uniforms upload — for art tweaking, not play.
+    // Skylight tint strength 0..2 — scales sky_light_tint's hue away from
+    // neutral (game_render applies it after sky_resolve). Always live, not
+    // part of sky_override.
+    float sky_light_tint_strength = 1.0f;
+    bool sky_override = false;
+    float sky_sun_size = 0.9993f;
+    float sky_sun_glow = 0.40f;
+    glm::vec3 sky_zenith = glm::vec3( 0.19f, 0.40f, 0.85f );
+    glm::vec3 sky_horizon = glm::vec3( 0.62f, 0.76f, 0.94f );
 };
 
 #if ( defined( REPGAME_WINDOWS ) || defined( REPGAME_LINUX ) || defined( REPGAME_WASM ) )

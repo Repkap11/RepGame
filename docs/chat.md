@@ -93,6 +93,7 @@ can never cross dimensions (`dim_display_block_y`/`dim_encode_block_y`,
 | `/give <item> [count]` | Add items to the hotbar like a pickup |
 | `/gamemode <survival\|creative>` (alias `/gm`, `s`/`c`/`0`/`1`) | Switch game mode |
 | `/time set\|add <ticks\|day\|noon\|night\|midnight>` | World clock; names keep the current day; bare `/time`/`query` reports it |
+| `/weather <clear\|overcast> [seconds]` | Weather (docs/weather.md); no seconds = the profile default duration; bare `/weather`/`query` reports kind + time left |
 | `/fly [on\|off]` | Toggle flight |
 | `/peaceful <on\|off>` | Hostile-mob immunity + regen |
 | `/setblock <x> <y> <z> <block>` | Place one block (`~` = current pos) |
@@ -107,7 +108,12 @@ can never cross dimensions (`dim_display_block_y`/`dim_encode_block_y`,
 
 These run client-side on the local world — in multiplayer the world
 mutations are optimistic local edits (server-authoritative state can
-overrule), and `/time` broadcasts like the PgUp/PgDn keys do.
+overrule), and `/time` broadcasts like the PgUp/PgDn keys do. `/weather`
+in multiplayer sends the WEATHER set request and waits for the server's
+broadcast snap rather than applying locally — the snap's arrive message
+("The sky clears up." / "Clouds roll in.") is the feedback. Setting the
+current kind answers "It's already <name>."; the change fades over 5 s
+(natural weather rolls take the profile's 60 s).
 
 ## Testing
 

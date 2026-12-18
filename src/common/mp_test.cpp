@@ -110,8 +110,9 @@ void mp_test::dump_state( RepGameState &state, const char *tag ) {
         return;
     }
     NetEntities &net = state.multiplayer.entities;
-    jput( "{\"type\":\"state\",\"tick\":%ld,\"session\":\"%u\",\"connected\":%d,\"world_time\":%ld",
-          state.tick_number, net.session( ), net.connected( ) ? 1 : 0, state.world_time );
+    jput( "{\"type\":\"state\",\"tick\":%ld,\"session\":\"%u\",\"connected\":%d,\"world_time\":%ld,\"weather\":\"%s\"",
+          state.tick_number, net.session( ), net.connected( ) ? 1 : 0, state.world_time,
+          weather_profile( state.weather.kind )->name );
     if ( tag != nullptr ) {
         jput( ",\"tag\":\"%s\"", tag );
     }
@@ -676,6 +677,12 @@ static void run_cmd( RepGameState &state, char *line ) {
     }
     if ( strcmp( cmd, "time" ) == 0 && argc == 2 ) {
         dbgcmd::set_time( state, atol( argv[ 1 ] ) );
+        return;
+    }
+    if ( strcmp( cmd, "weather" ) == 0 && ( argc == 2 || argc == 3 ) ) {
+        if ( !dbgcmd::set_weather( state, argv[ 1 ], argc == 3 ? argv[ 2 ] : nullptr, &err ) ) {
+            cmd_error( state, line );
+        }
         return;
     }
     if ( strcmp( cmd, "dump" ) == 0 ) {

@@ -1,0 +1,276 @@
+// test_weather.cpp — weather profile table, WeatherState transitions,
+// blended WeatherEffects and the fog band; test_sky covers sky_resolve's
+// sun/star/palette behaviour. See weather.hpp and sky.cpp.
+
+#include <cmath>
+
+#include "test_util.hpp"
+#include "common/weather.hpp"
+#include "common/sky.hpp"
+#include "common/dimension.hpp"
+#include "common/dimension_profile.hpp"
+#include "common/light.hpp"
+#include "common/constants_sim.hpp"
+
+static int check_count;
+static int check_failures;
+
+static void check_bool( const char *name, const bool cond ) {
+    check_count++;
+    pr_test( "  %-58s %s", name, cond ? "PASS" : "FAIL" );
+    if ( !cond ) {
+        check_failures++;
+    }
+}
+
+static void check_near( const char *name, const float got, const float want, const float eps ) {
+    check_count++;
+    const bool ok = fabsf( got - want ) <= eps;
+    pr_test( "  %-58s %s (%.4f vs %.4f)", name, ok ? "PASS" : "FAIL", got, want );
+    if ( !ok ) {
+        check_failures++;
+    }
+}
+
+static bool effects_equal( const WeatherEffects &a, const WeatherEffects &b ) {
+    return a.cloud_cover == b.cloud_cover && a.sky_desaturate == b.sky_desaturate && a.sky_brightness == b.sky_brightness &&
+           a.sun_visibility == b.sun_visibility && a.daylight_scale == b.daylight_scale && a.fog_range_scale == b.fog_range_scale &&
+           a.fog_max_frac == b.fog_max_frac;
+}
+
+static bool effects_near( const WeatherEffects &a, const WeatherEffects &b, const float eps ) {
+    const float ea[ 7 ] = { a.cloud_cover, a.sky_desaturate, a.sky_brightness, a.sun_visibility, a.daylight_scale, a.fog_range_scale, a.fog_max_frac };
+    const float eb[ 7 ] = { b.cloud_cover, b.sky_desaturate, b.sky_brightness, b.sun_visibility, b.daylight_scale, b.fog_range_scale, b.fog_max_frac };
+    for ( int i = 0; i < 7; i++ ) {
+        if ( fabsf( ea[ i ] - eb[ i ] ) > eps ) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static WeatherEffects profile_effects( const WeatherKind kind ) {
+    const WeatherProfile *p = weather_profile( kind );
+    return WeatherEffects{ p->cloud_cover, p->sky_desaturate, p->sky_brightness, p->sun_visibility, p->daylight_scale, p->fog_range_scale, p->fog_max_frac };
+}
+
+int test_weather( ) {
+    check_count = 0;
+    check_failures = 0;
+    pr_test( "Weather profiles" );
+
+    // Table sanity: every kind has a row with sane scheduling.
+    check_bool( "every kind has a profile row", [] {
+        for ( int i = 0; i < WEATHER_COUNT; i++ ) {
+            const WeatherProfile *p = weather_profile( static_cast<WeatherKind>( i ) );
+            if ( p->name == nullptr || p->min_ticks > p->max_ticks || p->transition_ticks == 0 || p->roll_weight <= 0 ) {
+                return false;
+            }
+        }
+        return true;
+    }( ) );
+    check_bool( "invalid kind clamps to CLEAR", weather_profile( static_cast<WeatherKind>( 99 ) ) == weather_profile( WEATHER_CLEAR ) );
+    check_bool( "names parse round-trip", weather_kind_from_name( "clear" ) == WEATHER_CLEAR && weather_kind_from_name( "overcast" ) == WEATHER_OVERCAST && weather_kind_from_name( "bogus" ) == WEATHER_COUNT );
+
+    // weather_effects endpoints: progress 0 is exactly the prev row,
+    // progress 1 exactly the kind row.
+    WeatherState w;
+    weather_set( w, WEATHER_OVERCAST, 1000 );
+    check_bool( "progress 0 == prev row", effects_equal( weather_effects( w, DIM_OVERWORLD ), profile_effects( WEATHER_CLEAR ) ) );
+    w.transition_elapsed = w.transition_ticks;
+    check_bool( "progress 1 == kind row", effects_equal( weather_effects( w, DIM_OVERWORLD ), profile_effects( WEATHER_OVERCAST ) ) );
+    // Weatherless dimensions always resolve CLEAR, even mid-transition.
+    check_bool( "nether resolves CLEAR", effects_equal( weather_effects( w, DIM_NETHER ), profile_effects( WEATHER_CLEAR ) ) );
+    check_bool( "end resolves CLEAR", effects_equal( weather_effects( w, DIM_END ), profile_effects( WEATHER_CLEAR ) ) );
+    // Mid-transition is between the two rows.
+    w.transition_elapsed = w.transition_ticks / 2;
+    const WeatherEffects mid = weather_effects( w, DIM_OVERWORLD );
+    check_bool( "mid-transition sun_visibility between rows",
+                mid.sun_visibility > profile_effects( WEATHER_OVERCAST ).sun_visibility && mid.sun_visibility < 1.0f );
+
+    pr_test( "Weather tick" );
+    {
+        // Deterministic for a fixed seed: run two identical sequences.
+        WeatherState a, b;
+        uint32_t rng_a = 12345, rng_b = 12345;
+        for ( int i = 0; i < 200000; i++ ) {
+            weather_tick( a, rng_a );
+            weather_tick( b, rng_b );
+        }
+        check_bool( "weather_tick deterministic", a.kind == b.kind && a.remaining == b.remaining && a.transition_elapsed == b.transition_elapsed );
+        // Force rolls each tick (remaining = 0 before every tick): the
+        // weighted roll must pick OVERCAST at least once, and every
+        // transition must restart from the previous kind.
+        WeatherState r;
+        uint32_t rng_r = 999;
+        int transitions = 0;
+        bool sane = true;
+        for ( int i = 0; i < 200; i++ ) {
+            const WeatherKind before = r.kind;
+            r.remaining = 0;
+            weather_tick( r, rng_r );
+            if ( r.kind != before ) {
+                transitions++;
+                // Either a fresh transition (elapsed <= 1) or a mirrored
+                // mid-transition reversal (elapsed near the new kind's
+                // transition_ticks) — prev is the pre-roll kind both ways.
+                sane &= r.prev == before && r.transition_elapsed <= weather_profile( r.kind )->transition_ticks;
+            }
+        }
+        check_bool( "forced rolls change kind", transitions > 0 );
+        check_bool( "transitions track prev kind", sane );
+        // No kind change until `remaining` first reaches 0.
+        WeatherState c;
+        c.remaining = 10;
+        uint32_t rng = 7;
+        bool changed_early = false;
+        for ( int i = 0; i < 9; i++ ) {
+            weather_tick( c, rng );
+            changed_early |= c.kind != WEATHER_CLEAR;
+        }
+        check_bool( "kind holds until remaining hits 0", !changed_early );
+        check_bool( "count_down never rolls", [] {
+            WeatherState d;
+            d.remaining = 3;
+            for ( int i = 0; i < 100; i++ ) {
+                weather_count_down( d );
+            }
+            return d.kind == WEATHER_CLEAR && d.remaining == 0;
+        }( ) );
+        // Reversing mid-transition mirrors the fade — no pop to the
+        // fully-arrived row (both profiles share the transition length).
+        WeatherState v;
+        weather_set( v, WEATHER_OVERCAST, 100000 );
+        uint32_t rng_v = 3;
+        for ( int i = 0; i < 10 * UPS_RATE; i++ ) {
+            weather_tick( v, rng_v );
+        }
+        const WeatherEffects before_rev = weather_effects( v, DIM_OVERWORLD );
+        weather_set( v, WEATHER_CLEAR, 100000 );
+        const WeatherEffects after_rev = weather_effects( v, DIM_OVERWORLD );
+        check_bool( "mid-transition reversal has no pop", effects_near( before_rev, after_rev, 1e-5f ) );
+        check_bool( "reversal keeps prev as the departed kind", v.kind == WEATHER_CLEAR && v.prev == WEATHER_OVERCAST );
+
+        // Command fade: a set with an explicit 5 s transition lands exactly
+        // on the target row after 5*UPS_RATE ticks (the state field, not
+        // the profile length, drives the blend).
+        WeatherState f;
+        weather_set( f, WEATHER_OVERCAST, 100000, WEATHER_COMMAND_FADE_TICKS );
+        check_bool( "command fade stores its length", f.transition_ticks == WEATHER_COMMAND_FADE_TICKS );
+        uint32_t rng_f = 5;
+        for ( uint32_t i = 0; i < WEATHER_COMMAND_FADE_TICKS - 1; i++ ) {
+            weather_tick( f, rng_f );
+        }
+        check_bool( "command fade not done early", !effects_equal( weather_effects( f, DIM_OVERWORLD ), profile_effects( WEATHER_OVERCAST ) ) );
+        weather_tick( f, rng_f );
+        check_bool( "command fade lands on the kind row",
+                    effects_equal( weather_effects( f, DIM_OVERWORLD ), profile_effects( WEATHER_OVERCAST ) ) );
+        // Reversal 2 s into the 5 s fade: effects stay continuous even
+        // though the two transitions used different lengths.
+        WeatherState g;
+        weather_set( g, WEATHER_OVERCAST, 100000, WEATHER_COMMAND_FADE_TICKS );
+        uint32_t rng_g = 5;
+        for ( uint32_t i = 0; i < 2 * UPS_RATE; i++ ) {
+            weather_tick( g, rng_g );
+        }
+        const WeatherEffects before_short_rev = weather_effects( g, DIM_OVERWORLD );
+        weather_set( g, WEATHER_CLEAR, 100000, WEATHER_COMMAND_FADE_TICKS );
+        check_bool( "mixed-length reversal has no pop",
+                    effects_near( before_short_rev, weather_effects( g, DIM_OVERWORLD ), 1e-5f ) );
+    }
+
+    pr_test( "Weather fog band" );
+    {
+        const float render_distance = 384.0f;
+        float fn, ff;
+        weather_fog_band( render_distance, 96.0f, profile_effects( WEATHER_CLEAR ), fn, ff );
+        // CLEAR reproduces the historical world_draw.cpp formula exactly:
+        // far = render*0.98, near = far - min(96, render*0.38).
+        check_near( "CLEAR fog_far", ff, render_distance * 0.98f, 1e-4f );
+        check_near( "CLEAR fog_near", fn, ff - fminf( 96.0f, render_distance * 0.38f ), 1e-4f );
+        float fn_oc, ff_oc;
+        weather_fog_band( render_distance, 96.0f, profile_effects( WEATHER_OVERCAST ), fn_oc, ff_oc );
+        check_bool( "OVERCAST keeps fog_far", ff_oc == ff );
+        check_bool( "OVERCAST pulls fog_near closer", fn_oc < fn );
+    }
+    return check_failures;
+}
+
+int test_sky( ) {
+    check_count = 0;
+    check_failures = 0;
+    pr_test( "Sky resolve" );
+    const WeatherEffects clear = profile_effects( WEATHER_CLEAR );
+    const WeatherEffects overcast = profile_effects( WEATHER_OVERCAST );
+
+    const SkyParams noon = sky_resolve( DAY_LENGTH_TICKS / 4, 0.0f, DIM_OVERWORLD, clear );
+    check_bool( "noon sun is high", noon.sun_dir.y > 0.8f );
+    check_bool( "noon stars hidden", noon.star_alpha < 0.01f );
+    check_bool( "noon style procedural", noon.style == SKY_PROCEDURAL );
+
+    const SkyParams midnight = sky_resolve( DAY_LENGTH_TICKS * 3 / 4, 0.0f, DIM_OVERWORLD, clear );
+    check_bool( "midnight sun below horizon", midnight.sun_dir.y < 0.0f );
+    check_bool( "midnight moon is up", midnight.moon_dir.y > 0.0f );
+    check_near( "midnight star_alpha ~1", midnight.star_alpha, 1.0f, 0.05f );
+
+    const SkyParams sunrise = sky_resolve( 0, 0.0f, DIM_OVERWORLD, clear );
+    check_bool( "sunrise sun near horizon", fabsf( sunrise.sun_dir.y ) < 0.15f );
+    const SkyParams sunset = sky_resolve( DAY_LENGTH_TICKS / 2, 0.0f, DIM_OVERWORLD, clear );
+    check_bool( "sunset sun near horizon", fabsf( sunset.sun_dir.y ) < 0.15f );
+    check_bool( "dawn and dusk keys differ", sunrise.horizon != sunset.horizon );
+
+    // sky_light_tint: hue only (luminance ~1), warm at sunrise, cool at
+    // midnight, weather pulls it neutral, weatherless dims are white.
+    {
+        const float ntl = 0.2126f * noon.sky_light_tint.r + 0.7152f * noon.sky_light_tint.g + 0.0722f * noon.sky_light_tint.b;
+        check_near( "noon tint luminance ~1", ntl, 1.0f, 0.02f );
+        check_bool( "noon tint near-neutral",
+                    fabsf( noon.sky_light_tint.r - 1.0f ) < 0.1f && fabsf( noon.sky_light_tint.g - 1.0f ) < 0.1f &&
+                        fabsf( noon.sky_light_tint.b - 1.0f ) < 0.1f );
+        check_bool( "sunrise tint warm", sunrise.sky_light_tint.r > sunrise.sky_light_tint.b + 0.15f );
+        check_bool( "midnight tint cool", midnight.sky_light_tint.b > midnight.sky_light_tint.r + 0.1f );
+        const SkyParams sunrise_oc = sky_resolve( 0, 0.0f, DIM_OVERWORLD, overcast );
+        check_bool( "overcast tint less warm",
+                    sunrise_oc.sky_light_tint.r - sunrise_oc.sky_light_tint.b <
+                        sunrise.sky_light_tint.r - sunrise.sky_light_tint.b );
+    }
+
+    // Directional twilight: the warm horizon lives on the sun side; the
+    // anti-sun side is dusky blue-violet. Day/night rows keep
+    // horizon_away == horizon so noon and midnight stay azimuth-uniform.
+    check_bool( "noon horizon_away == horizon", noon.horizon_away == noon.horizon );
+    check_bool( "midnight horizon_away == horizon", midnight.horizon_away == midnight.horizon );
+    check_bool( "sunrise warm side is warmer",
+                sunrise.horizon.r - sunrise.horizon.b > sunrise.horizon_away.r - sunrise.horizon_away.b + 0.3f );
+    check_bool( "dusk warm side is warmer",
+                sunset.horizon.r - sunset.horizon.b > sunset.horizon_away.r - sunset.horizon_away.b + 0.3f );
+
+    const SkyParams noon_oc = sky_resolve( DAY_LENGTH_TICKS / 4, 0.0f, DIM_OVERWORLD, overcast );
+    check_bool( "overcast lowers sun_visibility", noon_oc.sun_visibility < noon.sun_visibility );
+    const auto saturation = []( const glm::vec3 &c ) {
+        const float mx = fmaxf( c.r, fmaxf( c.g, c.b ) );
+        const float mn = fminf( c.r, fminf( c.g, c.b ) );
+        return mx > 0.0f ? ( mx - mn ) / mx : 0.0f;
+    };
+    check_bool( "overcast fog_color less saturated", saturation( noon_oc.fog_color ) < saturation( noon.fog_color ) );
+    check_bool( "overcast fog_color darker", noon_oc.fog_color.r + noon_oc.fog_color.g + noon_oc.fog_color.b <
+                                               noon.fog_color.r + noon.fog_color.g + noon.fog_color.b );
+
+    // Weatherless dims still resolve (they keep their own styles) but run
+    // on CLEAR effects.
+    WeatherState w_dummy;
+    weather_set( w_dummy, WEATHER_OVERCAST, 1000 );
+    const SkyParams nether = sky_resolve( DAY_LENGTH_TICKS / 4, 0.0f, DIM_NETHER, weather_effects( w_dummy, DIM_NETHER ) );
+    check_bool( "nether style fog-void", nether.style == SKY_FOG_VOID );
+    const SkyParams end = sky_resolve( DAY_LENGTH_TICKS / 4, 0.0f, DIM_END, weather_effects( w_dummy, DIM_END ) );
+    check_bool( "end style noise", end.style == SKY_END_NOISE );
+    check_bool( "nether tint is white", nether.sky_light_tint == glm::vec3( 1.0f ) );
+    check_bool( "end tint is white", end.sky_light_tint == glm::vec3( 1.0f ) );
+
+    // render_daylight: weather scales the factor; the night floor survives.
+    const float dl_clear = render_daylight( DAY_LENGTH_TICKS / 4, 0.2f, clear );
+    const float dl_oc = render_daylight( DAY_LENGTH_TICKS / 4, 0.2f, overcast );
+    check_bool( "overcast daylight dimmer", dl_oc < dl_clear );
+    check_near( "night floor", render_daylight( DAY_LENGTH_TICKS * 3 / 4, 0.2f, clear ), 0.2f, 1e-4f );
+    return check_failures;
+}

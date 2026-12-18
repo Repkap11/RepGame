@@ -7,6 +7,7 @@
 #include "common/RenderChain.hpp"
 #include "common/Particle.hpp"
 #include "common/dimension.hpp"
+#include "common/sky.hpp"
 
 class SkyBox {
     Texture texture;
@@ -14,7 +15,7 @@ class SkyBox {
     Texture texture_end_noise;
     Texture texture_end_stars;
     RenderChain<ParticleVertex, ParticlePosition> render_chain_sky_box;
-    glm::vec3 m_avgColor = glm::vec3( 0.5f );
+    SkyParams m_params = {};
     glm::vec3 m_avgColorNether = glm::vec3( 0.2f, 0.03f, 0.02f );
     // end_noise mean (114.8, 87.6, 155.9)/255 times the shader's 0.157 tint.
     glm::vec3 m_avgColorEnd = glm::vec3( 0.071f, 0.054f, 0.096f );
@@ -26,6 +27,11 @@ class SkyBox {
     // nether has no sky — the backdrop is a dim ember haze — but the mesh
     // still draws so gaps in the terrain never show stale framebuffer.
     void set_dimension( DimensionId dim );
+    // The frame's resolved sky (uniforms for the dome + fog target for
+    // SKY_PROCEDURAL). World::draw sets it once per frame.
+    void set_params( const SkyParams &params ) {
+        this->m_params = params;
+    }
     void draw( const Renderer &renderer, Shader &shader );
     void destroy( );
     const Texture &get_texture( ) const {
@@ -41,6 +47,9 @@ class SkyBox {
         return this->texture_end_stars;
     }
     const glm::vec3 &get_avg_color( ) const {
-        return this->m_dimension == DIM_NETHER ? this->m_avgColorNether : this->m_dimension == DIM_END ? this->m_avgColorEnd : this->m_avgColor;
+        // The procedural sky's fog target is SkyParams::fog_color (already
+        // time-of-day and weather graded); the other styles keep their
+        // fixed averages.
+        return this->m_dimension == DIM_NETHER ? this->m_avgColorNether : this->m_dimension == DIM_END ? this->m_avgColorEnd : this->m_params.fog_color;
     }
 };

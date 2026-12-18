@@ -103,9 +103,24 @@ class ServerLogic {
     bool world_time_running = false;
     std::chrono::steady_clock::time_point next_time_broadcast;
 
+    // Server-authoritative weather (protocol v29 WEATHER). Ticks lazily on
+    // the world clock: `weather` is the state as of `weather_at_tick`
+    // (world-time ticks); advanceWeather() runs weather_tick once per whole
+    // elapsed tick while the clock is running and freezes with it when the
+    // last client leaves. weather_rng seeds from world time when 0.
+    WeatherState weather;
+    uint32_t weather_rng = 0;
+    int64_t weather_at_tick = 0;
+
     int64_t worldTimeNow( ) const;
     void sendWorldTime( Server &server, int client_fd );
     void broadcastWorldTime( Server &server );
+    // Advances `weather` to worldTimeNow() (no-op when the clock is
+    // stopped). Returns true when the kind rolled over.
+    bool advanceWeatherTicks( );
+    void advanceWeather( Server &server );
+    void sendWeather( Server &server, int client_fd );
+    void broadcastWeather( Server &server );
 
     void record_block( const glm::ivec3 &block_pos, BlockState &block_state );
     // The latest recorded state of one cell — world_cache edits first,
@@ -146,6 +161,8 @@ class ServerLogic {
     size_t diffCacheHits( ) const { return this->diff_cache.hits( ); }
     size_t diffCacheMisses( ) const { return this->diff_cache.misses( ); }
     size_t diffCacheEvictions( ) const { return this->diff_cache.evictions( ); }
+    // Selftest visibility into the server-authoritative weather state.
+    const WeatherState &test_weather( ) const { return this->weather; }
     void on_client_connected( Server &server, int client_fd );
     void on_client_message( Server &server, int client_fd, NetMsgType type, int32_t player_id, const std::vector<uint8_t> &payload );
     void on_client_disconnected( Server &server, int client_fd );

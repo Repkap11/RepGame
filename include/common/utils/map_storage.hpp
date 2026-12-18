@@ -36,6 +36,7 @@ struct BlockState;
 #include "common/hopper.hpp"
 #include "common/item.hpp"
 #include "common/sign.hpp"
+#include "common/weather.hpp" // WeatherState (world.dat layout)
 
 // Save migration (pre-2047 format): LEGACY_EMPTY_BLOCK_ID was the empty-slot
 // marker, and ids now past LAST_BLOCK_ID or undefined (in either the block
@@ -345,10 +346,15 @@ class MapStorage {
     int load_timers( const glm::ivec3 &chunk_offset, std::vector<TimerFileRecord> &out );
     int read_player_data( PlayerData &player_data );
     void write_player_data( const PlayerData &player_data );
-    // Server-side world clock (world.dat). Returns 1 if the file existed and
-    // parsed; 0 leaves `world_time` untouched.
-    int read_world_time( int64_t &world_time );
-    void write_world_time( int64_t world_time );
+    // Server-side world clock + weather (world.dat): int64 world_time, then
+    // u8 kind, u8 prev, u32 transition_elapsed, u32 remaining, u32 rng, u32
+    // transition_ticks. Legacy 8-byte (weatherless) and 22-byte (v29, no
+    // transition_ticks) files read with defaults. A weatherless file reads
+    // as CLEAR with no remaining (rolls on the first tick). Returns 1 if
+    // the file existed and parsed; 0 leaves `world_time` untouched. `weather`
+    // and `weather_rng` may be null to skip the weather fields.
+    int read_world_data( int64_t &world_time, WeatherState *weather, uint32_t *weather_rng );
+    void write_world_data( int64_t world_time, const WeatherState *weather, uint32_t weather_rng );
     // Builds the save-file index (see the file_index comment above): one
     // scan of the world dir (or the entries table) fills the per-kind sets.
     // Called once from ServerLogic::init, after init().

@@ -48,12 +48,13 @@ void ServerLogic::init( const char *world_name ) {
     this->signs.init( this );
     this->chat.init( this );
     int64_t saved_world_time = 0;
-    if ( this->map_storage.read_world_time( saved_world_time ) ) {
+    if ( this->map_storage.read_world_data( saved_world_time, &this->weather, &this->weather_rng ) ) {
         this->world_time_base = saved_world_time;
     } else {
         // Fresh world starts at noon, same default as the client.
         this->world_time_base = DAY_LENGTH_TICKS / 4;
     }
+    this->weather_at_tick = this->world_time_base;
 }
 
 int64_t ServerLogic::worldTimeNow( ) const {
@@ -78,6 +79,51 @@ void ServerLogic::broadcastWorldTime( Server &server ) {
     PacketWriter w;
     net_serialize_world_time( w, p );
     server.broadcast( NetMsgType::WORLD_TIME, 0, w.buf( ) );
+    // Weather rides the same heartbeat so a client that missed a rollover
+    // (or joined mid-burst) reconverges.
+    this->broadcastWeather( server );
+}
+
+bool ServerLogic::advanceWeatherTicks( ) {
+    if ( !this->world_time_running ) {
+        return false;
+    }
+    const int64_t now = this->worldTimeNow( );
+    int64_t pending = now - this->weather_at_tick;
+    if ( pending <= 0 ) {
+        return false;
+    }
+    if ( this->weather_rng == 0 ) {
+        this->weather_rng = static_cast<uint32_t>( now ) * 2654435761u | 1u;
+    }
+    const WeatherKind before = this->weather.kind;
+    for ( ; pending > 0; pending-- ) {
+        weather_tick( this->weather, this->weather_rng );
+    }
+    this->weather_at_tick = now;
+    return this->weather.kind != before;
+}
+
+void ServerLogic::advanceWeather( Server &server ) {
+    if ( this->advanceWeatherTicks( ) ) {
+        this->broadcastWeather( server );
+    }
+}
+
+void ServerLogic::sendWeather( Server &server, int client_fd ) {
+    NetWeatherPayload p{ static_cast<uint8_t>( this->weather.kind ), static_cast<uint8_t>( this->weather.prev ),
+                         this->weather.transition_elapsed, this->weather.remaining, this->weather.transition_ticks };
+    PacketWriter w;
+    net_serialize_weather( w, p );
+    server.queue_message( client_fd, NetMsgType::WEATHER, 0, w.take_buf( ) );
+}
+
+void ServerLogic::broadcastWeather( Server &server ) {
+    NetWeatherPayload p{ static_cast<uint8_t>( this->weather.kind ), static_cast<uint8_t>( this->weather.prev ),
+                         this->weather.transition_elapsed, this->weather.remaining, this->weather.transition_ticks };
+    PacketWriter w;
+    net_serialize_weather( w, p );
+    server.broadcast( NetMsgType::WEATHER, 0, w.buf( ) );
 }
 
 void ServerLogic::on_client_connected( Server &server, int client_fd ) {
@@ -91,8 +137,11 @@ void ServerLogic::on_client_connected( Server &server, int client_fd ) {
         this->world_time_running = true;
         this->world_time_anchor = std::chrono::steady_clock::now( );
         this->next_time_broadcast = this->world_time_anchor + std::chrono::seconds( WORLD_TIME_SYNC_SECONDS );
+        this->weather_at_tick = this->world_time_base;
     }
     this->sendWorldTime( server, client_fd );
+    this->advanceWeatherTicks( );
+    this->sendWeather( server, client_fd );
 
     // Tell the other clients about this new client
     server.broadcast_empty( NetMsgType::PLAYER_CONNECTED, client_fd, client_fd );
@@ -299,7 +348,8 @@ void ServerLogic::persistChunk( const glm::ivec3 &chunk_pos ) {
 }
 
 void ServerLogic::persistAll( ) {
-    this->map_storage.write_world_time( this->worldTimeNow( ) );
+    this->advanceWeatherTicks( );
+    this->map_storage.write_world_data( this->worldTimeNow( ), &this->weather, this->weather_rng );
     // One transaction for the whole flush: every dirty chunk + entity
     // sidecar commits together instead of fsync-per-chunk.
     this->map_storage.batch_begin( );
@@ -345,6 +395,7 @@ void ServerLogic::processTimers( Server &server ) {
         pr_debug( "Idle-saving chunk:%d %d %d", chunk_pos.x, chunk_pos.y, chunk_pos.z );
         this->evictChunk( eit );
     }
+    this->advanceWeather( server );
     if ( this->world_time_running && now >= this->next_time_broadcast ) {
         this->next_time_broadcast += std::chrono::seconds( WORLD_TIME_SYNC_SECONDS );
         // If we fell a full interval behind (long event loop stall), don't
@@ -627,12 +678,35 @@ void ServerLogic::on_client_message( Server &server, int client_fd, NetMsgType t
         }
         // A client set the time (e.g. PageUp/PgDn): adopt it as the new
         // clock base and forward to the other clients so everyone snaps to
-        // the same value.
+        // the same value. Weather runs on its own countdown: settle it on
+        // the old clock and rebase its anchor so a time jump neither
+        // fast-forwards nor stalls it.
+        this->advanceWeatherTicks( );
         this->world_time_base = p.world_time;
         this->world_time_anchor = std::chrono::steady_clock::now( );
+        this->weather_at_tick = this->world_time_base;
         PacketWriter w;
         net_serialize_world_time( w, p );
         server.broadcast( NetMsgType::WORLD_TIME, client_fd, w.buf( ), client_fd );
+    } else if ( type == NetMsgType::WEATHER ) {
+        NetWeatherPayload p;
+        if ( !net_deserialize_weather( r, p ) ) {
+            pr_debug( "Malformed WEATHER from:%d", client_fd );
+            return;
+        }
+        // A client set the weather (/weather): only kind+remaining and the
+        // requested fade length are request fields — the server stays
+        // authoritative over the transition bookkeeping. The fade is
+        // clamped to the profile's transition_ticks (0 = profile default).
+        // Everyone (including the sender) snaps to the broadcast.
+        this->advanceWeatherTicks( );
+        const uint32_t max_transition = weather_profile( static_cast<WeatherKind>( p.kind ) )->transition_ticks;
+        uint32_t transition_ticks = p.transition_ticks;
+        if ( transition_ticks == 0 || transition_ticks > max_transition ) {
+            transition_ticks = max_transition;
+        }
+        weather_set( this->weather, static_cast<WeatherKind>( p.kind ), p.remaining, transition_ticks );
+        this->broadcastWeather( server );
     }
 }
 
@@ -656,6 +730,7 @@ void ServerLogic::on_client_disconnected( Server &server, int client_fd ) {
     if ( !any_connected ) {
         // Freeze the world clock where it is; flushAll persists it.
         this->world_time_base = this->worldTimeNow( );
+        this->advanceWeatherTicks( );
         this->world_time_running = false;
         pr_debug( "Last client disconnected; flushing all chunks to disk" );
         this->flushAll( );

@@ -326,6 +326,12 @@ static bool exec_line( RepGameState &state, ChunkLoader &loader, const std::vect
         dbgcmd::set_time( state, larg( 1 ) );
         return false;
     }
+    if ( strcmp( cmd, "weather" ) == 0 && ( argc == 2 || argc == 3 ) ) {
+        if ( !dbgcmd::set_weather( state, argv[ 1 ].c_str( ), argc == 3 ? argv[ 2 ].c_str( ) : nullptr, &err ) ) {
+            cmd_error( state, line, err.c_str( ) );
+        }
+        return false;
+    }
     if ( strcmp( cmd, "mode" ) == 0 && argc == 2 ) {
         if ( !dbgcmd::mode( state, argv[ 1 ].c_str( ), nullptr, &err ) ) {
             cmd_error( state, line, err.c_str( ) );

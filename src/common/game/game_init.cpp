@@ -211,6 +211,20 @@ void RepGame::initializeGameState( const char *world_name ) {
         globalGameState.survival_inventory.applySavedInventory( saved_data.survival_inventory );
         memcpy( globalGameState.armor, saved_data.armor, sizeof( saved_data.armor ) );
         globalGameState.world_time = saved_data.world_time;
+        if ( saved_data.weather_kind >= 0 ) {
+            globalGameState.weather.kind = static_cast<WeatherKind>( saved_data.weather_kind );
+            globalGameState.weather.prev = saved_data.weather_prev >= 0 ? static_cast<WeatherKind>( saved_data.weather_prev )
+                                                                        : globalGameState.weather.kind;
+            globalGameState.weather.transition_ticks = saved_data.weather_transition_ticks >= 0
+                                                           ? static_cast<uint32_t>( saved_data.weather_transition_ticks )
+                                                           : weather_profile( globalGameState.weather.kind )->transition_ticks;
+            globalGameState.weather.transition_elapsed = saved_data.weather_transition >= 0
+                                                             ? static_cast<uint32_t>( saved_data.weather_transition )
+                                                             : globalGameState.weather.transition_ticks;
+            globalGameState.weather.remaining = saved_data.weather_remaining >= 0
+                                                    ? static_cast<uint32_t>( saved_data.weather_remaining )
+                                                    : 0;
+        }
         globalGameState.spawn_point_set = saved_data.has_spawn;
         globalGameState.spawn_point = glm::ivec3( saved_data.spawn_x, saved_data.spawn_y, saved_data.spawn_z );
         globalGameState.ui.imgui.shown = saved_data.show_imgui;
@@ -444,6 +458,11 @@ void RepGame::save_player_data( ) {
     globalGameState.survival_inventory.saveInventory( saved_data.survival_inventory );
     memcpy( saved_data.armor, globalGameState.armor, sizeof( saved_data.armor ) );
     saved_data.world_time = globalGameState.world_time;
+    saved_data.weather_kind = static_cast<int>( globalGameState.weather.kind );
+    saved_data.weather_prev = static_cast<int>( globalGameState.weather.prev );
+    saved_data.weather_transition = globalGameState.weather.transition_elapsed;
+    saved_data.weather_remaining = globalGameState.weather.remaining;
+    saved_data.weather_transition_ticks = globalGameState.weather.transition_ticks;
     saved_data.render_distance = globalGameState.input.render_distance;
     saved_data.min_ambient = imgui_overlay_get_imgui_debug_vars( ).min_ambient;
     saved_data.music_volume = globalGameState.input.music_volume_pct / 100.0f;

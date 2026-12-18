@@ -2011,6 +2011,17 @@ def sc_chat(run, A, B):
         for e in A.dump.events if e.get("name") == "chat_received"), timeout=30)
 
 
+def sc_weather(run, A, B):
+    """Weather (protocol v30): client A's ctl `weather` request goes through
+    the server's WEATHER set handler and the authoritative broadcast snap
+    lands on both clients (sender included)."""
+    A.cmd("weather overcast 120")
+    run.wait("A snapped to overcast",
+             lambda: (A.dump.last_state() or {}).get("weather") == "overcast", timeout=30)
+    run.wait("B snapped to overcast",
+             lambda: (B.dump.last_state() or {}).get("weather") == "overcast", timeout=30)
+
+
 def sc_disconnect_cleanup(run, A, B):
     gy = settle(run, A, B)
     A.cmd("drop DIRT 1 10.5 %d 10.5" % gy)
@@ -3055,6 +3066,7 @@ SCENARIOS = [
     ("visitor_cas_reject", sc_visitor_cas_reject),
     ("sign_text", sc_sign_text),
     ("chat", sc_chat),
+    ("weather", sc_weather),
 ]
 
 

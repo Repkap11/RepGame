@@ -2,6 +2,7 @@
 
 #include "common/chunk_dimensions.hpp"
 #include "common/item.hpp"
+#include "common/weather.hpp" // WEATHER_COUNT validation
 #include "common/utils/env_config.hpp"
 
 #include <algorithm>
@@ -710,6 +711,26 @@ bool net_deserialize_world_time( PacketReader &r, NetWorldTimePayload &p ) {
     return r.read_i64( p.world_time );
 }
 
+void net_serialize_weather( PacketWriter &w, const NetWeatherPayload &p ) {
+    w.write_u8( p.kind );
+    w.write_u8( p.prev );
+    w.write_u32( p.transition_elapsed );
+    w.write_u32( p.remaining );
+    w.write_u32( p.transition_ticks );
+}
+
+bool net_deserialize_weather( PacketReader &r, NetWeatherPayload &p ) {
+    if ( !r.read_u8( p.kind ) || !r.read_u8( p.prev ) ) return false;
+    if ( !r.read_u32( p.transition_elapsed ) ) return false;
+    if ( !r.read_u32( p.remaining ) ) return false;
+    if ( !r.read_u32( p.transition_ticks ) ) return false;
+    if ( p.kind >= WEATHER_COUNT || p.prev >= WEATHER_COUNT ) {
+        net_pr_debug( "WEATHER bad kind:%u prev:%u", p.kind, p.prev );
+        return false;
+    }
+    return true;
+}
+
 // ---------------------------------------------------------------------------
 // Entity sync.
 // ---------------------------------------------------------------------------
@@ -1375,6 +1396,13 @@ void NetCodec<NetContainerOpResultPayload>::fill( NetContainerOpResultPayload &p
 void NetCodec<NetWorldTimePayload>::fill( NetWorldTimePayload &p ) {
     p.world_time = 123456789;
 }
+void NetCodec<NetWeatherPayload>::fill( NetWeatherPayload &p ) {
+    p.kind = WEATHER_OVERCAST;
+    p.prev = WEATHER_CLEAR;
+    p.transition_elapsed = 11;
+    p.remaining = 1234;
+    p.transition_ticks = 720;
+}
 void NetCodec<NetWelcomePayload>::fill( NetWelcomePayload &p ) {
     p.session_id = 7;
 }
@@ -1601,6 +1629,7 @@ const NetCodecEntry kCodecTable[] = {
     NET_ROW( NetMsgType::CONTAINER_STATE, NetContainerStatePayload ),
     NET_ROW( NetMsgType::CONTAINER_OP, NetContainerOpPayload ),
     NET_ROW( NetMsgType::CONTAINER_OP_RESULT, NetContainerOpResultPayload ),
+    NET_ROW( NetMsgType::WEATHER, NetWeatherPayload ),
 };
 } // namespace
 

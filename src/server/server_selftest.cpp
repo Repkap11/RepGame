@@ -706,6 +706,56 @@ int server_selftest( ) {
     Server server;
     server.init( 0, TEST_WORLD );
 
+    // --- Weather (protocol v29) ---
+    // A connecting client gets the authoritative WEATHER snap right after
+    // WORLD_TIME; a set request lands server-side and broadcasts to all.
+    {
+        SimClient wc = connect_client( server );
+        bool saw_time = false, saw_weather = false;
+        for ( const ReceivedFrame &f : drain_client( server, wc ) ) {
+            if ( f.type == NetMsgType::WORLD_TIME ) {
+                saw_time = true;
+            } else if ( f.type == NetMsgType::WEATHER ) {
+                PacketReader r( f.payload.data( ), f.payload.size( ) );
+                NetWeatherPayload p;
+                if ( net_deserialize_weather( r, p ) ) {
+                    saw_weather = true;
+                    check( p.kind == WEATHER_CLEAR, "connect WEATHER starts CLEAR (got %u)", p.kind );
+                }
+            }
+        }
+        check( saw_time && saw_weather, "connecting client received WORLD_TIME + WEATHER" );
+
+        SimClient wd = connect_client( server );
+        drain_client( server, wd );
+        // The request carries the command fade (5 s) — the server honours
+        // it and the broadcast snaps carry it back.
+        NetWeatherPayload req{ WEATHER_OVERCAST, WEATHER_OVERCAST, 0, 2880, WEATHER_COMMAND_FADE_TICKS };
+        PacketWriter w;
+        net_serialize_weather( w, req );
+        server.test_logic( ).on_client_message( server, wc.fd, NetMsgType::WEATHER, 0, w.buf( ) );
+        check( server.test_logic( ).test_weather( ).kind == WEATHER_OVERCAST, "server adopted the WEATHER set" );
+        check( server.test_logic( ).test_weather( ).transition_ticks == WEATHER_COMMAND_FADE_TICKS,
+               "server honoured the requested fade (got %u)", server.test_logic( ).test_weather( ).transition_ticks );
+        for ( SimClient *cl : { &wc, &wd } ) {
+            bool got = false;
+            for ( const ReceivedFrame &f : drain_client( server, *cl ) ) {
+                if ( f.type != NetMsgType::WEATHER ) {
+                    continue;
+                }
+                PacketReader r( f.payload.data( ), f.payload.size( ) );
+                NetWeatherPayload p;
+                if ( net_deserialize_weather( r, p ) && p.kind == WEATHER_OVERCAST && p.remaining == 2880 &&
+                     p.transition_ticks == WEATHER_COMMAND_FADE_TICKS ) {
+                    got = true;
+                }
+            }
+            check( got, "client fd %d received the WEATHER broadcast", cl->fd );
+        }
+        disconnect_client( server, wc );
+        disconnect_client( server, wd );
+    }
+
     // --- Session 1: two players edit the world ---
     SimClient a = connect_client( server );
     SimClient b = connect_client( server );

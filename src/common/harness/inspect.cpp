@@ -391,7 +391,7 @@ inspect::Result inspect::player( const char *dir ) {
     PlayerData pd;
     const bool has_player = ms.read_player_data( pd ) != 0;
     int64_t world_time = 0;
-    const bool has_time = ms.read_world_time( world_time ) != 0;
+    const bool has_time = ms.read_world_data( world_time, nullptr, nullptr ) != 0;
     char type_path[ CHUNK_NAME_MAX_LENGTH ];
     snprintf( type_path, CHUNK_NAME_MAX_LENGTH, "%s/world_type", dir );
     std::string world_type;

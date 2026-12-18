@@ -73,7 +73,13 @@ static constexpr uint32_t NET_MAGIC = 0x52475054u; // 'R','G','P','T' little-end
 // CONTAINER_OP requests. Server furnace ticking and client->server
 // CONTAINER_SET_SLOT are gone — a mixed pair would double-simulate or
 // leave containers frozen.
-static constexpr uint8_t NET_PROTOCOL_VERSION = 28;
+// v29 = server-authoritative weather (WEATHER message, both directions —
+// server->client authoritative sync, client->server set request). The
+// server ticks WeatherState lazily like the world clock; a mixed pair
+// would disagree on the sky (v28 peer never receives the snap).
+// v30 = WEATHER carries the transition length (`transition_ticks`) so
+// command-driven sets can fade faster than the profile default.
+static constexpr uint8_t NET_PROTOCOL_VERSION = 30;
 // Largest payload we will accept. Chunk diffs dominate; a chunk can have at
 // most CHUNK_BLOCK_SIZE (~35k) diffs, each ~12 bytes -> ~420KB. Round up.
 static constexpr uint32_t NET_MAX_PAYLOAD_LEN = 1u << 20; // 1 MiB
@@ -149,10 +155,13 @@ enum class NetMsgType : uint8_t {
     CONTAINER_STATE = 42,
     CONTAINER_OP = 43,
     CONTAINER_OP_RESULT = 44,
+    // Server-authoritative weather sync / set request (v29) — see
+    // docs/multiplayer.md and docs/weather.md.
+    WEATHER = 45,
 };
 // One past the highest NetMsgType value; the codec table (below) has exactly
 // this many rows, one per wire id.
-static constexpr int NET_MSG_TYPE_COUNT = 45;
+static constexpr int NET_MSG_TYPE_COUNT = 46;
 
 // NetCodec<P>: compile-time map from a payload struct to its wire codec.
 // Specializations are declared next to the registry at the bottom of this
@@ -596,6 +605,25 @@ struct NetWorldTimePayload {
 void net_serialize_world_time( PacketWriter &w, const NetWorldTimePayload &p );
 bool net_deserialize_world_time( PacketReader &r, NetWorldTimePayload &p );
 
+// WEATHER (both directions): server -> client is an authoritative snap of
+// the server-ticked WeatherState (weather.hpp — kind, transition progress,
+// ticks until the next roll); client -> server is a set request (/weather)
+// where only `kind` + `remaining` are used. kind/prev are WeatherKind ids
+// (< WEATHER_COUNT); the client advances locally with weather_count_down
+// between snaps.
+struct NetWeatherPayload {
+    uint8_t kind;
+    uint8_t prev;
+    uint32_t transition_elapsed;
+    uint32_t remaining;
+    // v30: length of the in-flight transition in ticks. In a client->server
+    // set request this is the requested fade length (0 = profile default);
+    // the server clamps it to <= the profile's transition_ticks.
+    uint32_t transition_ticks;
+};
+void net_serialize_weather( PacketWriter &w, const NetWeatherPayload &p );
+bool net_deserialize_weather( PacketReader &r, NetWeatherPayload &p );
+
 // ---------------------------------------------------------------------------
 // Entity sync messages (see NetEntityKind above).
 // ---------------------------------------------------------------------------
@@ -927,6 +955,11 @@ template <> struct NetCodec<NetWorldTimePayload> {
     static void ser( PacketWriter &w, const NetWorldTimePayload &p ) { net_serialize_world_time( w, p ); }
     static bool de( PacketReader &r, NetWorldTimePayload &p ) { return net_deserialize_world_time( r, p ); }
     static void fill( NetWorldTimePayload &p );
+};
+template <> struct NetCodec<NetWeatherPayload> {
+    static void ser( PacketWriter &w, const NetWeatherPayload &p ) { net_serialize_weather( w, p ); }
+    static bool de( PacketReader &r, NetWeatherPayload &p ) { return net_deserialize_weather( r, p ); }
+    static void fill( NetWeatherPayload &p );
 };
 template <> struct NetCodec<NetWelcomePayload> {
     static void ser( PacketWriter &w, const NetWelcomePayload &p ) { net_serialize_welcome( w, p ); }

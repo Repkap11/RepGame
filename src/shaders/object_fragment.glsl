@@ -1,5 +1,6 @@
 #version 300 es
 #include "common/end_sky_glsl.hpp"
+#include "common/sky_glsl.hpp"
 #include "common/fluid_render.hpp"
 #define eps 0.00001f
 #define TINT_UNDER_WATER_OBJECT_NEVER 0
@@ -28,10 +29,10 @@ uniform vec3 u_Origin;
 // shader on every tier), so it must be declared unconditionally too — the
 // min-ambient floor uses it to keep the night sky from washing out.
 uniform int u_IsSky;
-// 1 when the sky pass draws the End dimension: the panorama sample is
-// replaced by vanilla's noise cube (16 texture repeats per face edge) and
-// the day/night dimming drops out — the End sky is constant.
-uniform int u_EndSky;
+// The sky pass's dome style: SKY_PROCEDURAL evaluates the uniform-driven
+// sky_color() (sky_glsl.hpp), SKY_END_NOISE draws vanilla's noise cube,
+// SKY_FOG_VOID keeps the panorama-textured void. u_SkyStyle itself is
+// declared in sky_glsl.hpp.
 uniform int u_OpaqueFog;
 // Set only on the item-sprite program: sample exact atlas texels (texelFetch,
 // lod 0) so the extrusion slices alpha-test per texel without mipmap bleed.
@@ -84,10 +85,16 @@ void main( ) {
         texColor = texture( u_Texture, vec3( uv, v_blockID ) );
     }
     // vec4 texColor = vec4( 1, 0, 0, 1 );
+    if ( u_IsSky == 1 && u_SkyStyle == SKY_PROCEDURAL ) {
+        // Procedural sky: the sphere position is the view direction (the
+        // dome is camera-centred). Built entirely from uniforms — the
+        // texture is only bound for the interim cloud layer.
+        texColor = vec4( sky_color( normalize( v_world_coords.xyz ), u_Texture ), 1.0f );
+    }
     if ( texColor.a == 0.0 ) {
         discard;
     }
-    if ( u_IsSky == 1 && u_EndSky == 1 ) {
+    if ( u_IsSky == 1 && u_SkyStyle == SKY_END_NOISE ) {
         // End sky: the sphere position is the view direction (the dome is
         // camera-centred), so dominant-axis cube-map it and tile the noise.
         // Lod 0 + NEAREST keep the static crisp at any resolution. The
@@ -127,12 +134,13 @@ void main( ) {
     // (v_light * daylight) or the night sky would wash out.
     vec3 scene_light;
     if ( u_IsSky == 0 ) {
-        vec3 lit = max( vec3( v_light_field.x * u_Daylight ), BLOCK_LIGHT_TINT * v_light_field.y );
+        vec3 lit = max( vec3( v_light_field.x * u_Daylight * u_SkyLightTint ), BLOCK_LIGHT_TINT * v_light_field.y );
         scene_light = v_light * mix( vec3( u_MinAmbient ), vec3( 1.0 ), lit );
     } else {
-        // The End sky is constant — its noise texture already carries the
-        // dimension's fixed darkness, no day/night dimming.
-        scene_light = vec3( v_light * ( u_EndSky == 1 ? 1.0f : u_Daylight ) );
+        // The procedural dome's palette already carries the time of day,
+        // and the End sky is constant — only the fog-void panorama is a
+        // day-dimmed texture.
+        scene_light = vec3( v_light * ( u_SkyStyle == SKY_FOG_VOID ? u_Daylight : 1.0f ) );
     }
     vec4 lightedColor = texColor * vec4( scene_light, u_ExtraAlpha );
 
@@ -200,7 +208,13 @@ void main( ) {
         colorFog = max(colorFog, aboveOcc);
         float alphaFog = clamp((fogLinear - 0.5) / 0.5, 0.0, 1.0);
         alphaFog = alphaFog * alphaFog * (3.0 - 2.0 * alphaFog);
-        vec3 dynamicFogColor = mix(u_SkyAvgColor, u_WaterFogColor, waterShare);
+        // Same target as chunk_fragment: directional sky colour under the
+        // procedural dome, flat u_SkyAvgColor otherwise.
+        vec3 skyFogTarget = u_SkyAvgColor;
+        if (u_SkyStyle == SKY_PROCEDURAL) {
+            skyFogTarget = sky_fog_color(normalize(v_world_coords.xyz - u_CameraPos));
+        }
+        vec3 dynamicFogColor = mix(skyFogTarget, u_WaterFogColor, waterShare);
         if(u_DrawToReflection == 0) {
             // Color blend toward dynamicFogColor over first half, alpha fade
             // over second half. Fullscreen shader then blends toward actual

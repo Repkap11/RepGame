@@ -112,6 +112,7 @@ the index, not the reference.
 | `REPGAME_WATER_DISTANCE_OPACITY` | 0.75 | all | initial extra water-surface opacity over the configurable camera-distance ramp while not underwater, clamped to 0..1; live-tunable in the ImGui Water controls | docs/rendering.md |
 | `REPGAME_WATER_FOG` | 0 | all | initial geometric water-fog state; `1` restores legacy dry-camera submerged-leg fog while normal fog always remains underwater, as does the underwater wash/tint; live-tunable in the ImGui Water controls | docs/rendering.md |
 | `REPGAME_WATER_OPACITY_BOOST` | 0.20 | all | initial mix of water-surface alpha toward opaque, clamped to 0..1; live-tunable in the ImGui Water controls | docs/rendering.md |
+| `REPGAME_WEATHER` | unset | all | `<clear|overcast>` forces+freezes that weather kind (overrides server snaps); capture mode pins `clear` when unset | docs/weather.md |
 | `REPGAME_WEBGPU` | 0 | WASM | `1` opts into the WebGPU terrain-gen/mesh backend | docs/rendering.md |
 | `REPGAME_WINDOW_MSAA` | on (`MSAA_SAMPLES`) | desktop (SDL3) | `0` requests a non-multisampled window | docs/rendering.md |
 | `REPGAME_WINDOW_SIZE` | fullscreen | desktop (SDL3) | `"WxH"` opens a windowed window at that size; under `SDL_VIDEODRIVER=offscreen` it also sets the drawable size, so rep-dbg `screenshot` is faithful at any aspect (pair with the `resize` verb for mid-run layout checks) | docs/debug-tools.md |

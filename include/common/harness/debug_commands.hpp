@@ -85,6 +85,11 @@ bool swing( RepGameState &state, const char *name, std::string *err );
 // "Camera" cycle's state. VR and capture mode override it at render time.
 bool camera( RepGameState &state, const char *name, std::string *err );
 void set_time( RepGameState &state, long ticks );
+// `weather <clear|overcast> [seconds]` — server-authoritative in
+// multiplayer (sends the WEATHER set request; the broadcast snap applies
+// it), applied directly in singleplayer. `seconds` null/omitted = the
+// profile default duration.
+bool set_weather( RepGameState &state, const char *kind_name, const char *seconds, std::string *err );
 // `give <item> [count]` adds to the hotbar like a real pickup; `slot N`
 // selects a hotbar slot. Both refresh the held-item overlay.
 bool give( RepGameState &state, const char *item_name, int count, std::string *err );

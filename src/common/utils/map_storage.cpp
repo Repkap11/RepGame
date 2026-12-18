@@ -1893,10 +1893,32 @@ void MapStorage::write_player_data( const PlayerData &player_data ) {
     fclose( write_ptr );
 }
 
-// Server-side world clock. A bare int64: the day/night tick count
-// (DAY_LENGTH_TICKS per day, see light.hpp). Read returns 0 when the file is
-// absent so the caller can apply its own default.
-int MapStorage::read_world_time( int64_t &world_time ) {
+// Server-side world clock + weather (world.dat). Layout: int64 world_time
+// (day/night tick count, DAY_LENGTH_TICKS per day, see light.hpp), then the
+// protocol-v29 weather tail — u8 kind, u8 prev, u32 transition_elapsed, u32
+// remaining, u32 rng — and the v30 u32 transition_ticks (the in-flight fade
+// length, see WeatherState::transition_ticks). Legacy 8-byte (no weather)
+// and 22-byte v29 (no transition_ticks — the profile default is used) files
+// are accepted; a weatherless file rolls a fresh duration on the first
+// tick. Read returns 0 when the file is absent or the wrong size so the
+// caller can apply defaults.
+static constexpr size_t WORLD_DATA_LEGACY_LEN = sizeof( int64_t );
+static constexpr size_t WORLD_DATA_V29_LEN = sizeof( int64_t ) + 1 + 1 + 3 * sizeof( uint32_t );
+static constexpr size_t WORLD_DATA_LEN = sizeof( int64_t ) + 1 + 1 + 4 * sizeof( uint32_t );
+
+static void world_data_put_u32( uint8_t *dst, uint32_t v ) {
+    dst[ 0 ] = static_cast<uint8_t>( v );
+    dst[ 1 ] = static_cast<uint8_t>( v >> 8 );
+    dst[ 2 ] = static_cast<uint8_t>( v >> 16 );
+    dst[ 3 ] = static_cast<uint8_t>( v >> 24 );
+}
+
+static uint32_t world_data_get_u32( const uint8_t *src ) {
+    return static_cast<uint32_t>( src[ 0 ] ) | ( static_cast<uint32_t>( src[ 1 ] ) << 8 ) |
+           ( static_cast<uint32_t>( src[ 2 ] ) << 16 ) | ( static_cast<uint32_t>( src[ 3 ] ) << 24 );
+}
+
+int MapStorage::read_world_data( int64_t &world_time, WeatherState *weather, uint32_t *weather_rng ) {
     if ( repgame_block_world( ) ) {
         return 0;
     }
@@ -1906,17 +1928,46 @@ int MapStorage::read_world_time( int64_t &world_time ) {
     if ( !read_ptr ) {
         return 0;
     }
-    const size_t len = fread( &world_time, 1, sizeof( int64_t ), read_ptr );
+    uint8_t buf[ WORLD_DATA_LEN ];
+    const size_t len = fread( buf, 1, sizeof( buf ), read_ptr );
     fclose( read_ptr );
-    if ( len != sizeof( int64_t ) ) {
+    if ( len != WORLD_DATA_LEGACY_LEN && len != WORLD_DATA_V29_LEN && len != WORLD_DATA_LEN ) {
         pr_debug( "Warning, wrong size world data:%s (%d bytes)", file_name, ( int )len );
         return 0;
     }
-    pr_debug( "Read world time:%s (%lld)", file_name, ( long long )world_time );
+    int64_t t;
+    memcpy( &t, buf, sizeof( int64_t ) );
+    world_time = t;
+    if ( len >= WORLD_DATA_V29_LEN ) {
+        const WeatherKind kind = buf[ 8 ] < WEATHER_COUNT ? static_cast<WeatherKind>( buf[ 8 ] ) : WEATHER_CLEAR;
+        const WeatherKind prev = buf[ 9 ] < WEATHER_COUNT ? static_cast<WeatherKind>( buf[ 9 ] ) : kind;
+        if ( weather != nullptr ) {
+            weather->kind = kind;
+            weather->prev = prev;
+            weather->transition_elapsed = world_data_get_u32( buf + 10 );
+            weather->remaining = world_data_get_u32( buf + 14 );
+            // v29 files predate the per-transition fade length.
+            weather->transition_ticks = len == WORLD_DATA_LEN ? world_data_get_u32( buf + 22 )
+                                                              : weather_profile( kind )->transition_ticks;
+        }
+        if ( weather_rng != nullptr ) {
+            *weather_rng = world_data_get_u32( buf + 18 );
+        }
+    } else {
+        // Legacy 8-byte file: default weather (CLEAR, no remaining — it
+        // rolls a fresh duration on the first tick).
+        if ( weather != nullptr ) {
+            *weather = WeatherState{ };
+        }
+        if ( weather_rng != nullptr ) {
+            *weather_rng = 0;
+        }
+    }
+    pr_debug( "Read world data:%s (%lld, %d bytes)", file_name, ( long long )world_time, ( int )len );
     return 1;
 }
 
-void MapStorage::write_world_time( int64_t world_time ) {
+void MapStorage::write_world_data( int64_t world_time, const WeatherState *weather, uint32_t weather_rng ) {
     if ( repgame_block_world( ) ) {
         return;
     }
@@ -1927,6 +1978,14 @@ void MapStorage::write_world_time( int64_t world_time ) {
         pr_debug( "Can't write world:%s (%p)", file_name, write_ptr );
         return;
     }
-    fwrite( &world_time, sizeof( int64_t ), 1, write_ptr );
+    uint8_t buf[ WORLD_DATA_LEN ];
+    memcpy( buf, &world_time, sizeof( int64_t ) );
+    buf[ 8 ] = weather != nullptr ? static_cast<uint8_t>( weather->kind ) : static_cast<uint8_t>( WEATHER_CLEAR );
+    buf[ 9 ] = weather != nullptr ? static_cast<uint8_t>( weather->prev ) : static_cast<uint8_t>( WEATHER_CLEAR );
+    world_data_put_u32( buf + 10, weather != nullptr ? weather->transition_elapsed : 0 );
+    world_data_put_u32( buf + 14, weather != nullptr ? weather->remaining : 0 );
+    world_data_put_u32( buf + 18, weather_rng );
+    world_data_put_u32( buf + 22, weather != nullptr ? weather->transition_ticks : 0 );
+    fwrite( buf, 1, sizeof( buf ), write_ptr );
     fclose( write_ptr );
 }

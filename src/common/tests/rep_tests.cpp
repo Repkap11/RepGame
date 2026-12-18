@@ -87,6 +87,8 @@ constexpr Test all_tests[] = {  //
     MK_TEST( block_world ),     //
     MK_TEST_SLOW( mapgen ),     //
     MK_TEST_SLOW( dimension ),  //
+    MK_TEST( weather ),          //
+    MK_TEST( sky ),              //
     MK_TEST( waterlog ),        //
     MK_TEST( fluids ),          //
     MK_TEST( lighting ),        //

@@ -5,6 +5,8 @@
 #include <strings.h>
 
 #include "common/RepGame.hpp"
+#include "common/constants_sim.hpp" // UPS_RATE
+#include "common/weather.hpp"
 #include "common/armor.hpp"
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
 #include "common/block_update_events/schedule.hpp"
@@ -532,4 +534,44 @@ bool dbgcmd::swing( RepGameState &state, const char *name, std::string *err ) {
 void dbgcmd::set_time( RepGameState &state, const long ticks ) {
     state.world_time = ticks;
     state.multiplayer.send_world_time( state.world_time );
+}
+
+bool dbgcmd::set_weather( RepGameState &state, const char *kind_name, const char *seconds, std::string *err ) {
+    const WeatherKind kind = weather_kind_from_name( kind_name );
+    if ( kind == WEATHER_COUNT ) {
+        if ( err != nullptr ) {
+            *err = std::string( "weather: want clear|overcast, got " ) + kind_name;
+        }
+        return false;
+    }
+    uint32_t ticks = 0;
+    if ( seconds != nullptr ) {
+        char *end = nullptr;
+        const long s = strtol( seconds, &end, 10 );
+        if ( end == seconds || *end != '\0' || s < 0 || s > static_cast<long>( UINT32_MAX / UPS_RATE ) ) {
+            if ( err != nullptr ) {
+                *err = std::string( "weather: bad seconds " ) + seconds;
+            }
+            return false;
+        }
+        ticks = static_cast<uint32_t>( s ) * UPS_RATE;
+    }
+    // Command-driven sets fade over WEATHER_COMMAND_FADE_TICKS; natural
+    // rolls keep the profile's transition_ticks. In multiplayer the
+    // broadcast snap is the feedback (it chats the arrive message), so
+    // the request itself stays silent.
+    if ( kind == state.weather.kind ) {
+        state.chat.push( CHAT_KIND_INFO, "", "",
+                         std::string( "It's already " ) + weather_profile( kind )->name + ".", state.tick_number );
+    }
+    if ( state.multiplayer.is_active( ) ) {
+        state.multiplayer.send_weather( static_cast<uint8_t>( kind ), ticks, WEATHER_COMMAND_FADE_TICKS );
+    } else {
+        const WeatherKind before = state.weather.kind;
+        weather_set( state.weather, kind, ticks, WEATHER_COMMAND_FADE_TICKS );
+        if ( state.weather.kind != before ) {
+            state.chat.push( CHAT_KIND_INFO, "", "", weather_profile( kind )->arrive_msg, state.tick_number );
+        }
+    }
+    return true;
 }

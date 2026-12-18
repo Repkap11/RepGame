@@ -45,6 +45,14 @@ struct PlayerData {
     bool peaceful = true;
     InventorySlot survival_inventory[ SURVIVAL_INVENTORY_WIDTH * SURVIVAL_INVENTORY_HEIGHT ];
     int64_t world_time = 0;
+    // Weather state (weather.hpp) — -1 = absent (old saves) -> CLEAR with
+    // no transition; the first singleplayer tick rolls a fresh duration.
+    int weather_kind = -1;
+    int weather_prev = -1;
+    int64_t weather_transition = -1;
+    int64_t weather_remaining = -1;
+    // Length of the in-flight fade (v30); absent -> the profile default.
+    int64_t weather_transition_ticks = -1;
     // 0 = absent (old saves) -> the default render distance is used.
     int render_distance = 0;
     // Negative = absent (old saves) -> the default min_ambient is used.

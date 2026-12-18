@@ -124,6 +124,30 @@ int test_net_containers( ) {
         report( "container pos: bad kind rejected", !net_deserialize_container_pos( r, in ) );
     }
 
+    // WEATHER round trip (protocol v30: the payload carries the fade
+    // length) + kind-byte validation.
+    {
+        NetWeatherPayload out{ WEATHER_OVERCAST, WEATHER_CLEAR, 7, 1234, 720 };
+        PacketWriter w;
+        net_serialize_weather( w, out );
+        PacketReader r( w.buf( ).data( ), w.buf( ).size( ) );
+        NetWeatherPayload in{};
+        report( "weather: round trip",
+                net_deserialize_weather( r, in ) && in.kind == WEATHER_OVERCAST && in.prev == WEATHER_CLEAR &&
+                    in.transition_elapsed == 7 && in.remaining == 1234 && in.transition_ticks == 720 );
+    }
+    { // An out-of-range kind fails the frame.
+        PacketWriter w;
+        w.write_u8( WEATHER_COUNT );
+        w.write_u8( WEATHER_CLEAR );
+        w.write_u32( 0 );
+        w.write_u32( 0 );
+        w.write_u32( 0 );
+        PacketReader r( w.buf( ).data( ), w.buf( ).size( ) );
+        NetWeatherPayload in{};
+        report( "weather: bad kind rejected", !net_deserialize_weather( r, in ) );
+    }
+
     // CONTAINER_* lease/ops round trips (protocol v28).
     {
         NetContainerClaimPayload out{ -3, 0, 7 };

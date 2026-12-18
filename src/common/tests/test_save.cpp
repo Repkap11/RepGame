@@ -89,6 +89,11 @@ int test_player_data( ) {
     in.armor[ 0 ].quantity = 1;
     in.armor[ 3 ].item_id = IRON_BOOTS;
     in.armor[ 3 ].quantity = 1;
+    in.weather_kind = WEATHER_OVERCAST;
+    in.weather_prev = WEATHER_CLEAR;
+    in.weather_transition = 7;
+    in.weather_remaining = 1234;
+    in.weather_transition_ticks = 55;
     const std::string text = player_data_serialize( in );
     PlayerData out;
     check_bool( "player: text parses", player_data_parse( reinterpret_cast<const unsigned char *>( text.data( ) ), text.size( ), out ) );
@@ -103,6 +108,18 @@ int test_player_data( ) {
     check_bool( "player: spawn round trips", out.has_spawn && out.spawn_x == -123 && out.spawn_y == 64 && out.spawn_z == 45 );
     check_bool( "player: show_imgui round trips", out.show_imgui );
     check_bool( "player: mcp_enabled round trips", out.mcp_enabled );
+    check_bool( "player: weather round trips",
+                out.weather_kind == WEATHER_OVERCAST && out.weather_prev == WEATHER_CLEAR &&
+                    out.weather_transition == 7 && out.weather_remaining == 1234 && out.weather_transition_ticks == 55 );
+    { // Pre-weather save (no weather_* keys) -> defaults mean CLEAR.
+        PlayerData nw;
+        const char *nw_text = "format 1\npos 1 2 3\n";
+        check_bool( "player: no-weather parses",
+                    player_data_parse( reinterpret_cast<const unsigned char *>( nw_text ), strlen( nw_text ), nw ) );
+        check_bool( "player: no-weather defaults", nw.weather_kind == -1 && nw.weather_prev == -1 &&
+                                                  nw.weather_transition == -1 && nw.weather_remaining == -1 &&
+                                                  nw.weather_transition_ticks == -1 );
+    }
     check_bool( "player: camera_mode round trips", out.camera_mode == 2 );
     check_bool( "player: spawn_overlay round trips", out.spawn_overlay );
     check_bool( "player: slots round trip",
@@ -318,6 +335,67 @@ int test_player_data( ) {
         PlayerData bad;
         check_bool( "player: crafted file reads", storage.read_player_data( bad ) == 1 );
         check_bool( "player: invalid item id sanitized", bad.hotbar_inventory[ 0 ].item_id == LAST_BLOCK_ID && bad.hotbar_inventory[ 0 ].quantity == 0 );
+
+        // --- world.dat (server world clock + weather) ----------------------
+        {
+            WeatherState ws;
+            ws.kind = WEATHER_OVERCAST;
+            ws.prev = WEATHER_CLEAR;
+            ws.transition_elapsed = 9;
+            ws.remaining = 4321;
+            ws.transition_ticks = 720;
+            storage.write_world_data( 987654321LL, &ws, 0xdeadbeefu );
+            int64_t rt_time = 0;
+            WeatherState rt;
+            uint32_t rt_rng = 0;
+            check_bool( "world.dat: new-format reads", storage.read_world_data( rt_time, &rt, &rt_rng ) == 1 );
+            check_bool( "world.dat: round trips",
+                        rt_time == 987654321LL && rt.kind == WEATHER_OVERCAST && rt.prev == WEATHER_CLEAR &&
+                            rt.transition_elapsed == 9 && rt.remaining == 4321 && rt_rng == 0xdeadbeefu &&
+                            rt.transition_ticks == 720 );
+        }
+        { // Legacy 8-byte world.dat (bare int64) still reads; weather defaults.
+            char wpath[ 512 ];
+            char *root = getRepGamePath( );
+            snprintf( wpath, sizeof( wpath ), "%s%s%s", root, REPGAME_PATH_DIVIDOR "TestPlayerData", "/world.dat" );
+            free( root );
+            FILE *wf = fopen( wpath, "wb" );
+            const int64_t legacy_time = 4242;
+            fwrite( &legacy_time, sizeof( legacy_time ), 1, wf );
+            fclose( wf );
+            int64_t rt_time = 0;
+            WeatherState rt;
+            rt.kind = WEATHER_OVERCAST; // must be reset to the default
+            uint32_t rt_rng = 0;
+            check_bool( "world.dat: legacy reads", storage.read_world_data( rt_time, &rt, &rt_rng ) == 1 );
+            check_bool( "world.dat: legacy weather defaults",
+                        rt_time == 4242 && rt.kind == WEATHER_CLEAR && rt.remaining == 0 && rt_rng == 0 );
+        }
+        { // v29 22-byte world.dat (no transition_ticks) reads; the fade
+          // length falls back to the kind's profile default.
+            char wpath[ 512 ];
+            char *root = getRepGamePath( );
+            snprintf( wpath, sizeof( wpath ), "%s%s%s", root, REPGAME_PATH_DIVIDOR "TestPlayerData", "/world.dat" );
+            free( root );
+            FILE *wf = fopen( wpath, "wb" );
+            const int64_t v29_time = 777;
+            fwrite( &v29_time, sizeof( v29_time ), 1, wf );
+            const uint8_t tail[ 14 ] = { WEATHER_OVERCAST, WEATHER_CLEAR,
+                                         3, 0, 0, 0,       // transition_elapsed
+                                         0x39, 0, 0, 0,    // remaining = 57
+                                         9, 0, 0, 0 };     // rng
+            fwrite( tail, 1, sizeof( tail ), wf );
+            fclose( wf );
+            int64_t rt_time = 0;
+            WeatherState rt;
+            uint32_t rt_rng = 0;
+            check_bool( "world.dat: v29 reads", storage.read_world_data( rt_time, &rt, &rt_rng ) == 1 );
+            check_bool( "world.dat: v29 weather",
+                        rt_time == 777 && rt.kind == WEATHER_OVERCAST && rt.prev == WEATHER_CLEAR &&
+                            rt.transition_elapsed == 3 && rt.remaining == 57 && rt_rng == 9 );
+            check_bool( "world.dat: v29 fade defaults to the profile",
+                        rt.transition_ticks == weather_profile( WEATHER_OVERCAST )->transition_ticks );
+        }
     }
     return failures;
 }

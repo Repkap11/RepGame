@@ -116,6 +116,10 @@ class Multiplayer {
     // Send a world-time set request to the server (PageUp/PgDn skips). The
     // server adopts the value and broadcasts it back to all clients.
     void send_world_time( long world_time );
+    // Send a weather set request (/weather). The server stays authoritative —
+    // it applies weather_set and broadcasts the snap back to every client
+    // including the sender.
+    void send_weather( uint8_t kind, uint32_t remaining_ticks, uint32_t transition_ticks );
     // Send a sign-text edit request. The server validates/sanitizes/stores
     // and broadcasts the stored text back (the sender included), so the
     // commit path also applies locally for immediate feedback.

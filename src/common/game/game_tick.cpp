@@ -11,6 +11,7 @@
 #include "common/dimension.hpp"
 #include "common/dimension_profile.hpp"
 #include "common/light.hpp"
+#include "common/weather.hpp"
 #include "common/block_definitions.hpp"
 #include "common/utils/profile.hpp"
 #include "common/world.hpp"
@@ -19,6 +20,7 @@
 #include "common/utils/angles.hpp"
 #include "common/multiplayer.hpp"
 #include "common/harness/run_policy.hpp"
+#include "common/utils/env_config.hpp"
 #include "common/map_gen.hpp"
 #include "common/block_update_events/TntExplodeEvent.hpp"
 #include "common/block_update_events/schedule.hpp"
@@ -112,6 +114,19 @@ void RepGame::tick( ) {
     tick_harness_reporting( );
 }
 
+// REPGAME_WEATHER=<clear|overcast> forces+freezes the weather locally and
+// overrides server snapshots; capture mode pins CLEAR unless the var is
+// set. Returns the forced kind or WEATHER_COUNT. Client-only (the harness
+// and env layers don't link server-side).
+static WeatherKind weather_forced_kind( ) {
+    const WeatherKind forced = weather_kind_from_name( env_get( "REPGAME_WEATHER" ) );
+    if ( forced != WEATHER_COUNT ) {
+        return forced;
+    }
+    // Captures stay deterministic: overcast rolls would change every shot.
+    return run_policy( ).capture.enabled ? WEATHER_CLEAR : WEATHER_COUNT;
+}
+
 void RepGame::advance_clocks( ) {
     globalGameState.tick_number++;
     // Music scheduling + one-shot SFX reaping (no-op without REPGAME_AUDIO).
@@ -131,6 +146,31 @@ void RepGame::advance_clocks( ) {
     globalGameState.world.chunkLoader.light_note_tick( globalGameState.tick_number );
     // Day/night clock; light_daylight_factor() maps it to u_Daylight.
     globalGameState.world_time++;
+    // Weather clock: REPGAME_WEATHER forces+freezes a kind (capture mode
+    // pins CLEAR via weather_forced_kind). Otherwise the singleplayer
+    // client is the weather authority; a multiplayer client only counts
+    // down locally until the server's sync (weather sync lands with the
+    // protocol work).
+    const WeatherKind forced_weather = weather_forced_kind( );
+    if ( forced_weather != WEATHER_COUNT ) {
+        globalGameState.weather.prev = forced_weather;
+        globalGameState.weather.kind = forced_weather;
+        globalGameState.weather.transition_ticks = weather_profile( forced_weather )->transition_ticks;
+        globalGameState.weather.transition_elapsed = globalGameState.weather.transition_ticks;
+    } else if ( globalGameState.multiplayer.is_active( ) ) {
+        weather_count_down( globalGameState.weather );
+    } else {
+        if ( globalGameState.weather_rng == 0 ) {
+            globalGameState.weather_rng = static_cast<uint32_t>( globalGameState.world_time ) * 2654435761u | 1u;
+        }
+        const WeatherKind before = globalGameState.weather.kind;
+        weather_tick( globalGameState.weather, globalGameState.weather_rng );
+        if ( globalGameState.weather.kind != before ) {
+            globalGameState.chat.push( CHAT_KIND_INFO, "", "",
+                                       weather_profile( globalGameState.weather.kind )->arrive_msg,
+                                       globalGameState.tick_number );
+        }
+    }
 }
 
 void RepGame::resolve_pending_spawn( ) {

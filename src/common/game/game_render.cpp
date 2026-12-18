@@ -23,6 +23,8 @@
 #include "common/harness/run_policy.hpp"
 #include "common/harness/results.hpp"
 #include "common/light.hpp"
+#include "common/sky.hpp"
+#include "common/weather.hpp"
 #include "common/smelting.hpp"
 #include "common/game/game_internal.hpp"
 #include "common/constants_sim.hpp"
@@ -220,7 +222,24 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
     // The night_ambient floor is moonlight: it lifts terrain, sky, mobs, and
     // fog together since they all scale by this same factor.
     ImGuiDebugVars &debugVars = imgui_overlay_get_imgui_debug_vars( );
-    const float daylight = glm::max( light_daylight_factor( globalGameState.world_time ), debugVars.night_ambient );
+    const DimensionId camera_dim_sky = dimension_of_pos( cam_pos );
+    const WeatherEffects weather_fx = weather_effects( globalGameState.weather, camera_dim_sky );
+    const float daylight = render_daylight( globalGameState.world_time, debugVars.night_ambient, weather_fx );
+    // The frame's sky dome + fog target, resolved once for both the flat and
+    // VR World::draw call sites (sky_glsl.hpp consumes it via uniforms).
+    SkyParams sky_params = sky_resolve( globalGameState.world_time, alpha, camera_dim_sky, weather_fx );
+    if ( debugVars.sky_override ) {
+        // ImGui "Sky / Weather" tuning: replace resolved fields live.
+        sky_params.sun_size = debugVars.sky_sun_size;
+        sky_params.sun_glow = debugVars.sky_sun_glow;
+        sky_params.zenith = debugVars.sky_zenith;
+        sky_params.horizon = debugVars.sky_horizon;
+        sky_params.horizon_away = debugVars.sky_horizon;
+        sky_params.fog_color = glm::mix( sky_params.horizon, sky_params.zenith, 0.25f );
+    }
+    // ImGui "Sunlight tint" strength: 0 = neutral skylight, 1 = the palette
+    // hue, up to 2 = exaggerated (debug dial — sky_resolve stays pure).
+    sky_params.sky_light_tint = glm::mix( glm::vec3( 1.0f ), sky_params.sky_light_tint, debugVars.sky_light_tint_strength );
 
     {
         const long long t_world_draw_start = repgame_now_us( );
@@ -269,7 +288,7 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
             // rebased world frame for screen-space reflections.
             const glm::mat4 inv_mvp = glm::inverse( mvp );
             globalGameState.world.draw( globalGameState.blocksTexture, mvp, inv_mvp, render_view_look, mvp_reflect, mvp_sky, mvp_sky_reflect, globalGameState.input.debug_mode, !globalGameState.input.inventory_open && !globalGameState.input.menu_open, cam_pos.y, head_fluid,
-                                        globalGameState.input.worldDrawQuality, cam_pos, renderOrigin, time_s, daylight, debugVars.min_ambient, alpha, globalGameState.input.spawn_overlay ? 1 : 0 );
+                                        globalGameState.input.worldDrawQuality, cam_pos, renderOrigin, time_s, daylight, debugVars.min_ambient, alpha, globalGameState.input.spawn_overlay ? 1 : 0, sky_params );
         } else {
             // Stereo: per-eye view = body yaw ∘ tracked eye pose, eye position
             // offset from the (once-per-frame) render origin. Eye 0 issues
@@ -298,7 +317,7 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
                 glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT );
                 globalGameState.world.chunkLoader.set_occlusion_probe_pass( i == 0 );
                 globalGameState.world.draw( globalGameState.blocksTexture, mvp, inv_mvp, view_look, mvp_reflect, mvp_sky, mvp_sky_reflect, globalGameState.input.debug_mode, !globalGameState.input.inventory_open && !globalGameState.input.menu_open, static_cast<float>( vr_eye_pos.y ), head_fluid,
-                                            globalGameState.input.worldDrawQuality, vr_eye_pos, renderOrigin, time_s, daylight, debugVars.min_ambient, alpha, globalGameState.input.spawn_overlay ? 1 : 0 );
+                                            globalGameState.input.worldDrawQuality, vr_eye_pos, renderOrigin, time_s, daylight, debugVars.min_ambient, alpha, globalGameState.input.spawn_overlay ? 1 : 0, sky_params );
             }
             globalGameState.world.chunkLoader.set_occlusion_probe_pass( true );
             FrameBuffer::set_display( 0 );

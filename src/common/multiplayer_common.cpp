@@ -15,6 +15,7 @@
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp" // queue_neighbor_block_updates
 #include "common/net/mpload_trace.hpp"
 #include "common/net/packet.hpp"
+#include "common/utils/env_config.hpp"
 
 void Multiplayer::handle_frame( RepGameState &state, const std::vector<uint8_t> &payload ) {
     World &world = state.world;
@@ -227,6 +228,32 @@ void Multiplayer::handle_frame( RepGameState &state, const std::vector<uint8_t> 
             state.world_time = static_cast<long>( p.world_time );
             break;
         }
+        case NetMsgType::WEATHER: {
+            NetWeatherPayload p;
+            if ( !net_deserialize_weather( r, p ) ) {
+                pr_debug( "Malformed WEATHER, skipping" );
+                return;
+            }
+            // Snap to the server's authoritative weather. The tick loop
+            // advances it locally with weather_count_down between snaps.
+            const WeatherKind had_kind = state.weather.kind;
+            const bool first_snap = !state.weather_snapshot_seen;
+            state.weather.kind = static_cast<WeatherKind>( p.kind );
+            state.weather.prev = static_cast<WeatherKind>( p.prev );
+            state.weather.transition_elapsed = p.transition_elapsed;
+            state.weather.transition_ticks = p.transition_ticks;
+            state.weather.remaining = p.remaining;
+            state.weather_snapshot_seen = true;
+            // Announce actual changes (the join snap is silent). A forced
+            // REPGAME_WEATHER rewrites the kind every tick, which would
+            // re-announce on every periodic snap — so it silences this too.
+            if ( !first_snap && p.kind != had_kind &&
+                 weather_kind_from_name( env_get( "REPGAME_WEATHER" ) ) == WEATHER_COUNT ) {
+                state.chat.push( CHAT_KIND_INFO, "", "", weather_profile( state.weather.kind )->arrive_msg,
+                                 state.tick_number );
+            }
+            break;
+        }
         case NetMsgType::SIGN_TEXT: {
             NetSignTextPayload p;
             if ( !net_deserialize_sign_text( r, p ) ) {
@@ -334,6 +361,11 @@ void Multiplayer::update_players_position( const glm::vec3 &player_pos, const gl
 void Multiplayer::send_world_time( long world_time ) {
     NetWorldTimePayload p{ static_cast<int64_t>( world_time ) };
     this->send( NetMsgType::WORLD_TIME, p );
+}
+
+void Multiplayer::send_weather( uint8_t kind, uint32_t remaining_ticks, uint32_t transition_ticks ) {
+    NetWeatherPayload p{ kind, kind, 0, remaining_ticks, transition_ticks };
+    this->send( NetMsgType::WEATHER, p );
 }
 
 void Multiplayer::send_sign_text( const glm::ivec3 &pos, const SignText &text ) {

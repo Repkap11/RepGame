@@ -1,0 +1,62 @@
+#pragma once
+
+// ---------------------------------------------------------------------------
+// sky.hpp — procedural sky dome parameter resolution.
+//
+// sky_resolve() maps (world_time, weather, dimension) to one SkyParams that
+// every sky consumer reads: the shaders get it through sky_apply_uniforms
+// (sky_glsl.hpp declares the matching uniforms), the fog band reads fx, and
+// the fog blend target reads fog_color. The palette lives in a static table
+// in sky.cpp — tweak it there or live through the ImGui "Sky / Weather"
+// override sliders.
+// ---------------------------------------------------------------------------
+
+#include <glm/glm.hpp>
+
+#include "common/dimension.hpp"
+#include "common/weather.hpp"
+
+class Shader;
+
+struct SkyParams {
+    int style;                       // SKY_* from dimension_profile.hpp
+    glm::vec3 sun_dir;               // unit vector toward the sun
+    glm::vec3 moon_dir;              // opposite the sun
+    glm::vec3 zenith;                // straight-up gradient color (ungraded)
+    glm::vec3 horizon;               // horizon gradient color toward the sun (ungraded)
+    // Horizon colour opposite the sun's azimuth — dusky blue-violet at
+    // twilight; == horizon for DAY/NIGHT palettes so noon/midnight are
+    // azimuth-uniform.
+    glm::vec3 horizon_away;
+    glm::vec3 ground;                // below-horizon dome color (ungraded)
+    glm::vec3 sun_color;             // disc/scatter/glow tint (ungraded)
+    float sun_size;                  // dot(dir,sun) threshold of the disc edge
+    float sun_glow;                  // glow lobe strength
+    float sun_visibility;            // weather fade on disc/glow/moon (0-1)
+    float star_alpha;                // 0 day .. 1 night (weather-faded)
+    float cloud_cover;               // interim sky4 cloud threshold drop
+    float desaturate;                // u_SkyGrade.x
+    float brightness;                // u_SkyGrade.y
+    glm::vec3 fog_color;             // horizon-weighted, graded fog target
+    // Skylight hue for terrain/mobs (u_SkyLightTint): warm twilight, cool
+    // moonlight, desaturated toward neutral by weather. Luminance is 1 —
+    // hue only, no brightness change. vec3(1) for non-procedural styles.
+    glm::vec3 sky_light_tint;
+    WeatherEffects fx;               // the blended weather row this resolved from
+};
+
+// Resolve the sky for a frame. world_time drives the sun/moon phase (the
+// same frac as light_daylight_factor: 0 sunrise, 0.25 noon); alpha slides
+// the sun smoothly between ticks.
+SkyParams sky_resolve( long world_time, float alpha, DimensionId dim, const WeatherEffects &fx );
+
+// Uploads u_SkyStyle/u_SunDir/u_MoonDir/u_SkyZenith/u_SkyHorizon/u_SkyGround/
+// u_SunColor/u_SunParams/u_StarAlpha/u_CloudCover/u_SkyGrade (declared in
+// sky_glsl.hpp). Call on the programs that run sky_color — the object (sky
+// dome) and chunk (LOW-tier fog) shaders.
+void sky_apply_uniforms( Shader &shader, const SkyParams &params );
+
+// The render-daylight factor: sky-light scale for terrain/mobs. Weather's
+// daylight_scale dims it (render only — mob sun reactions keep the raw
+// light_daylight_factor until they get their own consumer).
+float render_daylight( long world_time, float night_ambient, const WeatherEffects &fx );

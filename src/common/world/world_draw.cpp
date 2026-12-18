@@ -2,6 +2,8 @@
 #include "common/chunk.hpp"
 #include "common/constants_render.hpp"
 #include "common/dimension_profile.hpp"
+#include "common/sky.hpp"
+#include "common/weather.hpp"
 #include "common/chunk_loader.hpp"
 #include "common/multiplayer.hpp"
 #include "common/utils/env_config.hpp"
@@ -44,6 +46,7 @@ struct WorldFrameEnv {
     float daylight;
     float min_ambient;
     int spawn_overlay;
+    glm::vec3 sky_light_tint;
 };
 
 static void world_apply_frame_env( Shader &shader, const WorldFrameEnv &env ) {
@@ -63,12 +66,13 @@ static void world_apply_frame_env( Shader &shader, const WorldFrameEnv &env ) {
     shader.set_uniform1f( "u_Daylight", env.daylight );
     shader.set_uniform1f( "u_MinAmbient", env.min_ambient );
     shader.set_uniform1i( "u_SpawnOverlay", env.spawn_overlay );
+    shader.set_uniform3f( "u_SkyLightTint", env.sky_light_tint.r, env.sky_light_tint.g, env.sky_light_tint.b );
 }
 
 #define WATER_THRESHOLD_P ( 0.02 )
 #define WATER_THRESHOLD_N ( -0.01 )
 void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm::mat4 &inv_mvp, const glm::mat4 &view_look, const glm::mat4 &mvp_reflect, const glm::mat4 &mvp_sky, const glm::mat4 &mvp_sky_reflect, const int debug, const int draw_mouse_selection, const float y_height,
-                  const BlockID head_fluid, WorldDrawQuality worldDrawQuality, const glm::dvec3 &camera_pos, const glm::ivec3 &renderOrigin, const float time_s, const float daylight, const float min_ambient, const float alpha, const int spawn_overlay ) {
+                  const BlockID head_fluid, WorldDrawQuality worldDrawQuality, const glm::dvec3 &camera_pos, const glm::ivec3 &renderOrigin, const float time_s, const float daylight, const float min_ambient, const float alpha, const int spawn_overlay, const SkyParams &sky ) {
     PROFILE_SCOPE( "world_draw" );
 
     const glm::vec3 renderOriginF = glm::vec3( renderOrigin );
@@ -116,6 +120,7 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
     const DimensionId camera_dim = dimension_of_pos( camera_pos );
     const DimensionProfile *dim_prof = dimension_profile( camera_dim );
     this->skyBox.set_dimension( camera_dim );
+    this->skyBox.set_params( sky );
     // The dimension's inherent ambient floor stacks on the player's Cave
     // Brightness setting (nether caverns are never pitch black regardless of
     // that slider); both are floors, so the higher one wins.
@@ -131,9 +136,11 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
     const float fog_range_blocks = camera_dim == DIM_OVERWORLD || camera_dim == DIM_REPHEIM ? env_fog_range : dim_prof->fog_range;
     // The fog band ends at the ACTIVE render edge (runtime radius), not the
     // torus capacity, so pop-in stays hidden at small render distances.
+    // Weather widens the band and pulls it closer (fog_range_scale /
+    // fog_max_frac on SkyParams::fx; CLEAR reproduces the old 0.38 cap).
     const float render_distance = static_cast<float>( this->chunkLoader.render_distance_blocks( ) );
-    const float fog_far = render_distance * 0.98f;
-    const float fog_near = fog_far - fminf( fog_range_blocks, render_distance * 0.38f );
+    float fog_near, fog_far;
+    weather_fog_band( render_distance, fog_range_blocks, sky.fx, fog_near, fog_far );
     // Underwater murk: the portion of each view ray below the sea-level
     // plane fogs over this much shorter range. Evaluated per fragment in
     // the shaders, so the seabed murks over when viewed from above and
@@ -147,17 +154,18 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
     // fragment via waterShare, and per pixel in the composite through the
     // fog attachment's B channel).
     glm::vec3 fog_blend_color = this->skyBox.get_avg_color( );
-    if ( !dim_prof->skybox ) {
-        // No skybox: fog blends toward the dimension's fixed haze instead of
-        // a sky average (the End keys off skybox rather than has_sky: it has
-        // no skylight, but its noise sky is the correct fog target).
+    if ( dim_prof->sky_style == SKY_FOG_VOID ) {
+        // No sky dome: fog blends toward the dimension's fixed haze instead
+        // of a sky average (the End keys off the style rather than has_sky:
+        // it has no skylight, but its noise sky is the correct fog target).
         fog_blend_color = glm::vec3( dim_prof->fog_r, dim_prof->fog_g, dim_prof->fog_b );
     }
-    // The rendered sky is the sky texture dimmed by u_Daylight, so the fog
-    // target must dim the same way or distant terrain blends toward a
-    // day-bright color at night. Skyless dimensions have a constant haze
-    // instead — the day/night cycle doesn't exist underground.
-    if ( dim_prof->has_sky ) {
+    // The procedural sky's fog_color is already darkened for time of day;
+    // the other styles render their dome texture dimmed by u_Daylight, so
+    // their fog target must dim the same way or distant terrain blends
+    // toward a day-bright color at night. Skyless dimensions have a
+    // constant haze instead — the day/night cycle doesn't exist underground.
+    if ( dim_prof->has_sky && dim_prof->sky_style != SKY_PROCEDURAL ) {
         fog_blend_color *= daylight;
     }
     // The dimension's sea surface in absolute world y: the mirrored
@@ -204,7 +212,7 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
     // volume (chunk_fragment) and dims sky/mobs/debris (object_fragment).
     // u_MinAmbient is an absolute light floor so unlit caves are never black
     // (user setting and the dimension profile's floor combined above).
-    const WorldFrameEnv frame_env = { fog_near, fog_far, water_fog_near, water_fog_far, underwater_wash, fluid_medium, camera_pos_rebased, renderOriginF, fog_blend_color, water_murk, fluid_tint_color, sea_surface_y, useFogBlend ? 1 : 0, daylight, scene_min_ambient, spawn_overlay };
+    const WorldFrameEnv frame_env = { fog_near, fog_far, water_fog_near, water_fog_far, underwater_wash, fluid_medium, camera_pos_rebased, renderOriginF, fog_blend_color, water_murk, fluid_tint_color, sea_surface_y, useFogBlend ? 1 : 0, daylight, scene_min_ambient, spawn_overlay, sky.sky_light_tint };
     world_apply_frame_env( this->chunkLoader.shader, frame_env );
     // No-framebuffer fog blends toward the actual sky color (chunk_fragment
     // samples the equirect sky texture at the view direction).
@@ -213,10 +221,13 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
     this->chunkLoader.shader.set_uniform1i_texture( "u_EndNoise", this->skyBox.get_end_noise_texture( ) );
     this->chunkLoader.shader.set_uniform1i_texture( "u_EndStars", this->skyBox.get_end_stars_texture( ) );
     // In the End the sky is cube-mapped noise: the no-framebuffer fog blend
-    // resamples it the same way the object sky pass does.
-    this->chunkLoader.shader.set_uniform1i( "u_EndSky", camera_dim == DIM_END ? 1 : 0 );
+    // resamples it the same way the object sky pass does. The other styles
+    // run sky_color() (procedural dome / fog-void panorama).
+    this->chunkLoader.shader.set_uniform1i( "u_SkyStyle", dim_prof->sky_style );
+    sky_apply_uniforms( this->chunkLoader.shader, sky );
 
     world_apply_frame_env( this->object_shader, frame_env );
+    sky_apply_uniforms( this->object_shader, sky );
 
     // Debris shares object_fragment.glsl, so it needs the same fog/water set.
     world_apply_frame_env( this->debris_shader, frame_env );
@@ -295,9 +306,9 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
     this->object_shader.set_uniform1f( "u_ExtraAlpha", 1.0f );
     this->object_shader.set_uniform_mat4f( "u_MVP", mvp );
     this->object_shader.set_uniform1i( "u_IsSky", 0 );
-    // Read only by the sky pass: cube-mapped constant noise instead of the
-    // day-lit panorama when the camera is in the End.
-    this->object_shader.set_uniform1i( "u_EndSky", camera_dim == DIM_END ? 1 : 0 );
+    // Read only by the sky pass: the sky dome style (procedural gradient /
+    // End noise cube / fog-void panorama).
+    this->object_shader.set_uniform1i( "u_SkyStyle", dim_prof->sky_style );
 
     this->debris_shader.set_uniform1i( "u_DrawToReflection", 0 );
     this->debris_shader.set_uniform1i_texture( "u_Texture", blocksTexture );

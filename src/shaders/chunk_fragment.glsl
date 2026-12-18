@@ -5,6 +5,7 @@
 #include "common/texture_ids_gen.hpp"
 #include "common/texture_anim_gen.hpp"
 #include "common/end_sky_glsl.hpp"
+#include "common/sky_glsl.hpp"
 #include "common/fluid_render.hpp"
 #define eps 0.00001f
 // Edge length of the per-chunk light volume in texels (interior + 1-cell halo).
@@ -118,11 +119,10 @@ uniform sampler2DArray u_SkyTexture;
 uniform sampler2DArray u_EndNoise;
 uniform sampler2DArray u_EndStars;
 uniform vec2 u_ViewportSize;
-// Same dimension flag the object sky pass reads: in the End the sky is
-// cube-mapped noise (not the equirect panorama), so the no-framebuffer
-// fog blend below must resample the sky the same way or distant terrain
-// fades toward the wrong backdrop.
-uniform int u_EndSky;
+// The sky dome style the object sky pass reads (u_SkyStyle is declared in
+// sky_glsl.hpp): in the End the sky is cube-mapped noise (not the equirect
+// panorama), so the no-framebuffer fog blend below must resample the sky
+// the same way or distant terrain fades toward the wrong backdrop.
 
 // u_Time is set for every pass (it also drives the flipbook animation
 // below). u_FluidAnim is the X_HIGH procedural water/lava shading — set
@@ -633,10 +633,11 @@ void main() {
     // skylight and no block light (deep caves) still get a faint ambient
     // instead of pure black, without flattening light falloff the way a
     // max() floor would. The block channel is tinted warm
-    // (BLOCK_LIGHT_TINT) while skylight stays neutral; the per-channel
+    // (BLOCK_LIGHT_TINT) while skylight takes u_SkyLightTint — the time-of-
+    // day hue from the palette (luminance 1, hue only); the per-channel
     // max() keeps the brighter source per colour band, so torchlight
     // bleeding into a daylit edge leaves a warm fringe.
-    vec3 scene_light = mix(vec3(u_MinAmbient), vec3(1.0), max(vec3(light_sample.r * u_Daylight), BLOCK_LIGHT_TINT * light_sample.g));
+    vec3 scene_light = mix(vec3(u_MinAmbient), vec3(1.0), max(vec3(light_sample.r * u_Daylight * u_SkyLightTint), BLOCK_LIGHT_TINT * light_sample.g));
     // u_DebugFlags bit 1: lighting off.
     if((u_DebugFlags & 1) != 0) {
         scene_light = vec3(1.0);
@@ -785,9 +786,15 @@ void main() {
         waterShare = 0.0;
     }
 
-    // Blend target: sky average for the air leg of the ray, water murk for
+    // Blend target: sky colour for the air leg of the ray, water murk for
     // the submerged leg, weighted by which medium supplies the fog.
-    vec3 dynamicFogColor = mix(u_SkyAvgColor, u_WaterFogColor, waterShare);
+    // Procedural sky: the target is directional (twilight warms toward the
+    // sun's azimuth only) — sky_fog_color mirrors the dome per fragment.
+    vec3 skyFogTarget = u_SkyAvgColor;
+    if (u_SkyStyle == SKY_PROCEDURAL) {
+        skyFogTarget = sky_fog_color(normalize(v_world_coords - u_CameraPos));
+    }
+    vec3 dynamicFogColor = mix(skyFogTarget, u_WaterFogColor, waterShare);
 
     // Multiply-filter mode: how much of the filter's coverage survives the
     // distance-fog alpha fade below, so far-away glass stops tinting.
@@ -848,11 +855,15 @@ void main() {
                 skyUVdy.x -= floor(skyUVdy.x + 0.5f);
                 // Same dimming as the sky pass: sky v_light is 1 (FACE_TOP).
                 vec3 skyHere;
-                if (u_EndSky == 1) {
+                if (u_SkyStyle == SKY_END_NOISE) {
                     // Mirror object_fragment's End sky: cube-mapped crisp
                     // noise with the #282828 tint, no day/night dimming.
                     vec2 cubeUV = end_sky_cube_uv(dir);
                     skyHere = textureLod(u_SkyTexture, vec3(cubeUV, 0.0), 0.0f).rgb * 0.157f;
+                } else if (u_SkyStyle == SKY_PROCEDURAL) {
+                    // Identical to the dome's sky pass: the fog target is the
+                    // same procedural sky at the same view direction.
+                    skyHere = sky_color(dir, u_SkyTexture);
                 } else {
                     skyHere = textureGrad(u_SkyTexture, vec3(skyUV, 0.0), skyUVdx, skyUVdy).rgb * u_Daylight;
                 }

@@ -16,6 +16,20 @@ end portal/gateway screen-space starfield — are documented in
 `docs/dimensions.md` ("End rendering"); the shared GLSL is
 `include/common/end_sky_glsl.hpp`.
 
+The overworld/repheim sky is a procedural dome — palette gradient, sun,
+moon, stars, an interim `sky4`-texture cloud layer, and weather
+(desaturate/dim/fog-band) driven by `WeatherEffects` — resolved once per
+frame by `sky_resolve` into `SkyParams` and evaluated per fragment by
+`sky_color` in `include/common/sky_glsl.hpp`. The horizon colour is
+directional — warm toward the sun's azimuth, dusky `horizon_away`
+opposite (equal outside twilight); the fog/water blend target is
+`sky_fog_color(dir)` under the procedural dome (`SkyParams::fog_color`
+is its azimuth average and the fallback) so distant terrain dissolves
+into the same sky, and `SkyParams::sky_light_tint` (`u_SkyLightTint`, luminance-
+normalised) gives terrain/mob skylight the matching time-of-day hue —
+warm at dawn/dusk, cool blue at night, neutral under overcast.
+See `docs/weather.md`.
+
 ## Pause menu
 
 - Escape (desktop) or the "Menu" button / Back (Android) opens the pause menu
@@ -50,8 +64,10 @@ is `docs/chunks.md`; the light model these tunables feed is
 - `REPGAME_FOG_RANGE` — width of the distance-fog band in blocks (default
   96). The band ends at the render edge so pop-in stays hidden, and is
   capped at 38% of render distance so small render distances look
-  unchanged. In dimensions without a skybox the profile's `fog_*` tint and
-  range apply instead (nether: short red-brown — `docs/dimensions.md`).
+  unchanged (the weather effects scale both the range and the cap —
+  `weather_fog_band`, `docs/weather.md`). In dimensions without a sky dome
+  the profile's `fog_*` tint and range apply instead (nether: short
+  red-brown — `docs/dimensions.md`).
 
   Water fog splits each view ray at the sea-level plane per fragment
   (`chunk_fragment.glsl`/`object_fragment.glsl`/`world_text_fragment.glsl`).

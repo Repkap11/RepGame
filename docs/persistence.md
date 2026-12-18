@@ -17,7 +17,7 @@ chunk/entities/player — all through the real loaders, read-only; see
 <root>/<world>/
     world_type              optional; "flat" selects the flat generator
     player.dat              player position, inventories, settings
-    world.dat               server-side world clock (int64)
+    world.dat               server-side world clock (int64) + weather tail
     world.db                sqlite: all per-chunk records (see below)
     world.db-wal            sqlite write-ahead log (live writes)
     chunk_<x>_<y>_<z>       player-edit runs per chunk (v1); legacy saves
@@ -362,6 +362,11 @@ spawn_overlay <0|1>
 game_mode <int>
 peaceful <0|1>
 world_time <int64>
+weather_kind <int>
+weather_prev <int>
+weather_transition <int64>
+weather_remaining <int64>
+weather_transition_ticks <int64>
 render_distance <int>
 min_ambient <float>
 music_volume <float>
@@ -412,6 +417,12 @@ written only when non-empty, absent means init defaults to `Player`.
 The saved value is the name the player asked for — the server's
 deduped form is never persisted.
 
+`weather_*` is the singleplayer weather state (`docs/weather.md`):
+`weather_kind`/`weather_prev` are `WeatherKind` ids, the rest are tick
+counts (`weather_transition_ticks` is the in-flight fade length). Absent in old saves (`-1` defaults) means CLEAR with no
+transition — the first tick rolls a fresh duration. Out-of-range kinds
+are ignored on read.
+
 `spawn` is the bed respawn point set by `repgame_try_sleep`
 (`docs/player.md`): the line is written only while a point is set, so old
 saves and un-set players respawn at the world-spawn column.
@@ -425,10 +436,15 @@ layout parses.
 
 ## `world.dat`
 
-A single `int64` — the server's world clock in ticks. Written by
+An `int64` world clock in ticks followed by the weather tail —
+`u8 kind, u8 prev, u32 transition_elapsed, u32 remaining, u32 rng,
+u32 transition_ticks` (26 bytes; `docs/weather.md`). Written by
 `ServerLogic` (periodic flush + shutdown) and read on `init`; clients
-don't write it (their clock lives in `player.dat`'s `world_time`). See
-`docs/multiplayer.md`.
+don't write it (their clock lives in `player.dat`'s `world_time`).
+Legacy files still read: the 8-byte bare `int64` comes back as CLEAR
+defaults that roll on the first tick, and the v29 22-byte layout (no
+`transition_ticks`) takes the kind's profile fade length; any other
+size is rejected. See `docs/multiplayer.md`.
 
 ## Migration rules
 

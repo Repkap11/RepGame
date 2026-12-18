@@ -12,6 +12,9 @@
 #include "common/harness/run_policy.hpp"
 #include "common/utils/env_config.hpp"
 #include "common/light.hpp"
+#include "common/dimension.hpp"
+#include "common/sky.hpp"
+#include "common/weather.hpp"
 #include "common/game/game_internal.hpp"
 #include "common/utils/angles.hpp"
 #include "common/constants_sim.hpp"
@@ -237,7 +240,8 @@ void RepGame::draw_vr_ui( unsigned int fbo, int width, int height ) {
     // alpha itself accumulates coverage (ONE, ONE_MINUS_SRC_ALPHA).
     glBlendFuncSeparate( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA );
     const glm::dvec3 render_pos = globalGameState.camera.pos + glm::dvec3( 0.0, globalGameState.camera.eye_height_render, 0.0 );
-    const float daylight = glm::max( light_daylight_factor( globalGameState.world_time ), imgui_overlay_get_imgui_debug_vars( ).night_ambient );
+    const float daylight = render_daylight( globalGameState.world_time, imgui_overlay_get_imgui_debug_vars( ).night_ambient,
+                                            weather_effects( globalGameState.weather, dimension_of_pos( globalGameState.camera.pos ) ) );
     draw_ui_pass( render_pos, daylight, false, 0.0f );
     glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
     FrameBuffer::set_display( 0 );

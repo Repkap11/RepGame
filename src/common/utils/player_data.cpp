@@ -34,6 +34,7 @@
 // sees a wrong-size file and falls back to a fresh spawn.
 
 #include "common/player_data.hpp"
+#include "common/weather.hpp" // WEATHER_COUNT
 #include "common/Logging.hpp"
 #include "common/constants_inventory.hpp"
 
@@ -212,6 +213,16 @@ std::string player_data_serialize( const PlayerData &data ) {
     out += line;
     snprintf( line, sizeof( line ), "world_time %lld\n", static_cast<long long>( data.world_time ) );
     out += line;
+    snprintf( line, sizeof( line ), "weather_kind %d\n", data.weather_kind );
+    out += line;
+    snprintf( line, sizeof( line ), "weather_prev %d\n", data.weather_prev );
+    out += line;
+    snprintf( line, sizeof( line ), "weather_transition %lld\n", static_cast<long long>( data.weather_transition ) );
+    out += line;
+    snprintf( line, sizeof( line ), "weather_remaining %lld\n", static_cast<long long>( data.weather_remaining ) );
+    out += line;
+    snprintf( line, sizeof( line ), "weather_transition_ticks %lld\n", static_cast<long long>( data.weather_transition_ticks ) );
+    out += line;
     snprintf( line, sizeof( line ), "render_distance %d\n", data.render_distance );
     out += line;
     snprintf( line, sizeof( line ), "min_ambient %.9g\n", data.min_ambient );
@@ -385,6 +396,26 @@ static bool player_data_parse_text( const char *buf, size_t len, PlayerData &out
         } else if ( key_len == 10 && memcmp( s, "world_time", 10 ) == 0 ) {
             if ( parse_int( v, &v, iv ) ) {
                 out.world_time = static_cast<int64_t>( iv );
+            }
+        } else if ( key_len == 12 && memcmp( s, "weather_kind", 12 ) == 0 ) {
+            if ( parse_int( v, &v, iv ) && iv >= 0 && iv < WEATHER_COUNT ) {
+                out.weather_kind = static_cast<int>( iv );
+            }
+        } else if ( key_len == 12 && memcmp( s, "weather_prev", 12 ) == 0 ) {
+            if ( parse_int( v, &v, iv ) && iv >= 0 && iv < WEATHER_COUNT ) {
+                out.weather_prev = static_cast<int>( iv );
+            }
+        } else if ( key_len == 18 && memcmp( s, "weather_transition", 18 ) == 0 ) {
+            if ( parse_int( v, &v, iv ) && iv >= 0 ) {
+                out.weather_transition = iv;
+            }
+        } else if ( key_len == 17 && memcmp( s, "weather_remaining", 17 ) == 0 ) {
+            if ( parse_int( v, &v, iv ) && iv >= 0 ) {
+                out.weather_remaining = iv;
+            }
+        } else if ( key_len == 24 && memcmp( s, "weather_transition_ticks", 24 ) == 0 ) {
+            if ( parse_int( v, &v, iv ) && iv >= 0 ) {
+                out.weather_transition_ticks = iv;
             }
         } else if ( key_len == 15 && memcmp( s, "render_distance", 15 ) == 0 ) {
             if ( parse_int( v, &v, iv ) ) {

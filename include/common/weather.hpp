@@ -1,0 +1,110 @@
+#pragma once
+
+// ---------------------------------------------------------------------------
+// weather.hpp — table-driven weather state and blended effects.
+//
+// One row per WeatherKind; every effect is read from one blended
+// WeatherEffects struct. Adding a kind = adding a table row; adding an
+// effect = adding a column plus one consumer.
+//
+// Effect -> consumer index:
+//   cloud_cover      -> sky_resolve/sky_glsl (interim sky4 cloud layer + veil)
+//   sky_desaturate   -> sky_resolve/sky_glsl (u_SkyGrade.x)
+//   sky_brightness   -> sky_resolve/sky_glsl (u_SkyGrade.y)
+//   sun_visibility   -> sky_resolve/sky_glsl (u_SunParams.z: disc, glow, moon)
+//   daylight_scale   -> render_daylight (render only — mobs not yet)
+//   fog_range_scale  -> weather_fog_band in World::draw
+//   fog_max_frac     -> weather_fog_band in World::draw
+// ---------------------------------------------------------------------------
+
+#include <stdint.h>
+
+#include "common/constants_sim.hpp" // UPS_RATE
+#include "common/dimension.hpp"
+
+// Wire/disk-stable ids (WEATHER packet, world.dat/player.dat in the
+// multiplayer/persistence phase) — never renumbered.
+enum WeatherKind : uint8_t {
+    WEATHER_CLEAR = 0,
+    WEATHER_OVERCAST = 1,
+    WEATHER_COUNT,
+};
+
+typedef struct {
+    const char *name;
+    // Player-facing line shown in chat when this kind arrives (roll or
+    // /weather) — plain language, no technical wording.
+    const char *arrive_msg;
+    // Scheduling (authority roll): relative pick weight, state duration
+    // range, and blend length — all in ticks (UPS_RATE per second).
+    int roll_weight;
+    uint32_t min_ticks;
+    uint32_t max_ticks;
+    uint32_t transition_ticks;
+    // Effects (see the consumer index above).
+    float cloud_cover;
+    float sky_desaturate;
+    float sky_brightness;
+    float sun_visibility;
+    float daylight_scale;
+    float fog_range_scale;
+    float fog_max_frac;
+} WeatherProfile;
+
+// The effect columns of a WeatherProfile, blended between rows during a
+// transition. All weather-sensitive rendering reads this one struct.
+typedef struct {
+    float cloud_cover;
+    float sky_desaturate;
+    float sky_brightness;
+    float sun_visibility;
+    float daylight_scale;
+    float fog_range_scale;
+    float fog_max_frac;
+} WeatherEffects;
+
+// Counts down in ticks on its own clock, separate from world_time, so
+// /time set never disturbs a transition.
+struct WeatherState {
+    WeatherKind kind = WEATHER_CLEAR; // blend target / current
+    WeatherKind prev = WEATHER_CLEAR; // row the transition started from
+    uint32_t transition_elapsed = 0;  // ticks into the prev->kind blend
+    // Length of the current transition in ticks, captured when it began
+    // (profile transition_ticks for rolls, shorter for commands). 0 = no
+    // transition in progress / already arrived (progress is 1).
+    uint32_t transition_ticks = 0;
+    uint32_t remaining = 0;           // ticks left in `kind` before a re-roll
+};
+
+// Fade length for command-driven sets (/weather, dbgcmd, mp_test ctl) —
+// natural rolls keep the profile's transition_ticks. The server clamps a
+// requested fade to <= the profile's transition_ticks.
+#define WEATHER_COMMAND_FADE_TICKS ( 5 * UPS_RATE )
+
+// Table lookup; invalid kinds clamp to CLEAR.
+const WeatherProfile *weather_profile( WeatherKind kind );
+// "<kind>" -> WeatherKind, or WEATHER_COUNT on no match (env var, /weather).
+WeatherKind weather_kind_from_name( const char *name );
+
+// Authority tick (singleplayer client or server): advances the transition,
+// counts `remaining` down and, at 0, rolls the next kind by weight.
+// rng_state is a caller-owned xorshift32 state (0 is reseeded).
+void weather_tick( WeatherState &weather, uint32_t &rng_state );
+// Non-authority advance (multiplayer client between server syncs): the
+// transition and remaining count down, but no roll ever happens.
+void weather_count_down( WeatherState &weather );
+// Force a kind (chat command / ImGui): starts a transition from the current
+// kind. duration_ticks 0 = the new profile's min_ticks; transition_ticks 0 =
+// the new profile's transition_ticks (commands pass a shorter fade).
+void weather_set( WeatherState &weather, WeatherKind kind, uint32_t duration_ticks, uint32_t transition_ticks = 0 );
+
+// Blended effects: smoothstep of the transition progress lerps the prev row
+// into the kind row; progress 0 is exactly prev's row, 1 exactly kind's.
+// Dimensions whose profile has has_weather == 0 always get the CLEAR row.
+WeatherEffects weather_effects( const WeatherState &weather, DimensionId dim );
+
+// The distance-fog band, shared by every dimension: fog_far sits at the
+// render edge, fog_near starts `base_range * fog_range_scale` blocks earlier
+// (capped at `fog_max_frac` of the render distance). CLEAR reproduces the
+// historical 0.38-capped band exactly.
+void weather_fog_band( float render_distance, float base_range_blocks, const WeatherEffects &fx, float &fog_near, float &fog_far );

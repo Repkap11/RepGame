@@ -14,7 +14,9 @@
 
 #include "common/RepGame.hpp"
 #include "common/chat.hpp"
+#include "common/constants_sim.hpp" // UPS_RATE
 #include "common/constants_world.hpp"
+#include "common/weather.hpp"
 #include "common/item.hpp"
 #include "common/map_gen.hpp"
 #include "common/harness/debug_commands.hpp"
@@ -40,7 +42,7 @@ struct ChatCmd {
 };
 
 // Defined at the bottom, after every handler; cmd_help iterates it too.
-extern const ChatCmd CHAT_COMMANDS_TABLE[ 24 ];
+extern const ChatCmd CHAT_COMMANDS_TABLE[ 25 ];
 
 // One coordinate token: a plain number, '~' (the player's component), or
 // '~N'/'~-N' (player-relative offset). `base` is the feet-relative origin
@@ -386,6 +388,35 @@ static void cmd_time( RepGameState &state, const std::vector<std::string> &args 
     chat_info( state, buf );
 }
 
+static void cmd_weather( RepGameState &state, const std::vector<std::string> &args ) {
+    if ( args.size( ) == 1 || args == std::vector<std::string>{ "weather", "query" } ) {
+        const char *name = weather_profile( state.weather.kind )->name;
+        const uint32_t seconds_left = state.weather.remaining / UPS_RATE;
+        char buf[ 96 ];
+        char cap_name[ 16 ];
+        snprintf( cap_name, sizeof( cap_name ), "%c%s", toupper( name[ 0 ] ), name + 1 );
+        if ( seconds_left >= 60 ) {
+            snprintf( buf, sizeof( buf ), "Weather: %s, about %u minutes left", cap_name, ( seconds_left + 30 ) / 60 );
+        } else {
+            snprintf( buf, sizeof( buf ), "Weather: %s, less than a minute left", cap_name );
+        }
+        chat_info( state, buf );
+        return;
+    }
+    if ( args.size( ) != 2 && args.size( ) != 3 ) {
+        chat_err( state, "Usage: /weather clear|overcast" );
+        return;
+    }
+    std::string err;
+    if ( !dbgcmd::set_weather( state, args[ 1 ].c_str( ), args.size( ) == 3 ? args[ 2 ].c_str( ) : nullptr, &err ) ) {
+        chat_err( state, err );
+        return;
+    }
+    // Feedback comes from dbgcmd::set_weather itself: singleplayer chats
+    // the kind's arrive_msg (and "It's already <name>." on a no-op), and
+    // in multiplayer the server's broadcast snap does the same.
+}
+
 static void cmd_fly( RepGameState &state, const std::vector<std::string> &args ) {
     if ( args.size( ) == 1 ) {
         state.input.player_flying = !state.input.player_flying;
@@ -617,7 +648,7 @@ static void cmd_me( RepGameState &state, const std::vector<std::string> &args ) 
     }
 }
 
-const ChatCmd CHAT_COMMANDS_TABLE[ 24 ] = {
+const ChatCmd CHAT_COMMANDS_TABLE[ 25 ] = {
     { "help", "", "/help [command]", "List commands, or one command's usage.", cmd_help },
     { "clear", "", "/clear", "Clear the chat log.", cmd_clear },
     { "pos", "", "/pos", "Where you are: feet position, block, chunk, facing.", cmd_pos },
@@ -631,6 +662,7 @@ const ChatCmd CHAT_COMMANDS_TABLE[ 24 ] = {
     { "give", "", "/give <item> [count]", "Add items to the hotbar like a pickup.", cmd_give },
     { "gamemode", "gm", "/gamemode <survival|creative>", "Switch game mode (s/c/0/1 also work).", cmd_gamemode },
     { "time", "", "/time <set|add> <ticks|day|noon|night|midnight>", "Set or add to the world clock.", cmd_time },
+    { "weather", "", "/weather <clear|overcast> [seconds]", "Set or query the weather.", cmd_weather },
     { "fly", "", "/fly [on|off]", "Toggle flight.", cmd_fly },
     { "peaceful", "", "/peaceful <on|off>", "Toggle hostile-mob immunity + regen.", cmd_peaceful },
     { "setblock", "", "/setblock <x> <y> <z> <block>", "Place one block ('~' = current pos).", cmd_setblock },

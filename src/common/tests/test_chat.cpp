@@ -404,6 +404,26 @@ int test_chat( ) {
         check_bool( "chat cmd: /time set night keeps the day index",
                     gs.world_time == 5 * DAY_LENGTH_TICKS + 3 * DAY_LENGTH_TICKS / 4 );
 
+        chat_submit( gs, "/weather overcast 30" );
+        check_bool( "chat cmd: /weather overcast 30 sets kind + duration",
+                    gs.weather.kind == WEATHER_OVERCAST && gs.weather.remaining == 30 * UPS_RATE );
+        check_bool( "chat cmd: /weather chats the arrive message",
+                    gs.chat.entries( ).back( ).kind == CHAT_KIND_INFO &&
+                        gs.chat.entries( ).back( ).text == "Clouds roll in." );
+        check_bool( "chat cmd: /weather fades over the command length",
+                    gs.weather.transition_ticks == WEATHER_COMMAND_FADE_TICKS );
+        chat_submit( gs, "/weather query" );
+        check_bool( "chat cmd: /weather query leaves the state alone",
+                    gs.weather.kind == WEATHER_OVERCAST );
+        check_bool( "chat cmd: /weather query is friendly",
+                    gs.chat.entries( ).back( ).text == "Weather: Overcast, less than a minute left" );
+        chat_submit( gs, "/weather overcast" );
+        check_bool( "chat cmd: /weather same kind says so",
+                    gs.chat.entries( ).back( ).text == "It's already overcast." );
+        chat_submit( gs, "/weather bogus" );
+        check_bool( "chat cmd: /weather bogus rejected",
+                    gs.chat.entries( ).back( ).kind == CHAT_KIND_ERROR && gs.weather.kind == WEATHER_OVERCAST );
+
         chat_submit( gs, "/name bad name!" );
         check_bool( "chat cmd: invalid /name errors + keeps the name",
                     gs.chat.entries( ).back( ).kind == CHAT_KIND_ERROR && gs.player_name == "Tester" );

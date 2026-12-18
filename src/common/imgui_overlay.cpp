@@ -6,9 +6,11 @@
 #include "common/audio.hpp"
 #include "common/block_definitions.hpp"
 #include "common/dimension_profile.hpp"
+#include "common/weather.hpp"
 #include "common/map_gen.hpp"
 #include "common/utils/frame_stats.hpp"
 #include "common/constants_world.hpp"
+#include "common/constants_sim.hpp" // UPS_RATE
 
 ImGuiDebugVars debug_vars;
 
@@ -321,6 +323,38 @@ void imgui_overlay_draw( ImGuiOverlay *imgui_overlay, Input &input, RepGameState
 
         if ( imgui_live_tune( ) ) {
             ImGui::Separator( );
+            if ( ImGui::CollapsingHeader( "Sky / Weather", ImGuiTreeNodeFlags_DefaultOpen ) ) {
+                // Singleplayer only: a multiplayer client's weather state is
+                // the server's (synced snapshots overwrite local edits).
+                const bool weather_local = !state.multiplayer.is_active( );
+                int kind = static_cast<int>( state.weather.kind );
+                ImGui::BeginDisabled( !weather_local );
+                if ( ImGui::Combo( "Weather", &kind, "Clear\0Overcast\0" ) ) {
+                    weather_set( state.weather, static_cast<WeatherKind>( kind ), 0 );
+                }
+                const int fade_ticks = state.weather.transition_ticks > 0
+                                           ? static_cast<int>( state.weather.transition_ticks )
+                                           : static_cast<int>( weather_profile( state.weather.kind )->transition_ticks );
+                int elapsed = static_cast<int>( state.weather.transition_elapsed );
+                if ( ImGui::SliderInt( "Transition", &elapsed, 0, fade_ticks ) ) {
+                    state.weather.transition_elapsed = static_cast<uint32_t>( elapsed );
+                }
+                ImGui::EndDisabled( );
+                if ( !weather_local ) {
+                    ImGui::SameLine( );
+                    ImGui::TextDisabled( "(server-owned)" );
+                }
+                ImGui::Text( "prev=%s remaining=%us", weather_profile( state.weather.prev )->name,
+                             state.weather.remaining / UPS_RATE );
+                ImGui::SliderFloat( "Sunlight tint", &debug_vars.sky_light_tint_strength, 0.0f, 2.0f, "%.2f" );
+                ImGui::Checkbox( "Sky override", &debug_vars.sky_override );
+                if ( debug_vars.sky_override ) {
+                    ImGui::SliderFloat( "Sun size", &debug_vars.sky_sun_size, 0.990f, 0.9999f, "%.4f" );
+                    ImGui::SliderFloat( "Sun glow", &debug_vars.sky_sun_glow, 0.0f, 2.0f, "%.2f" );
+                    ImGui::ColorEdit3( "Zenith", &debug_vars.sky_zenith.x );
+                    ImGui::ColorEdit3( "Horizon", &debug_vars.sky_horizon.x );
+                }
+            }
             if ( ImGui::CollapsingHeader( "Water", ImGuiTreeNodeFlags_DefaultOpen ) ) {
                 bool water_dirty = false;
                 water_dirty |= ImGui::Checkbox( "Dry-view fog", &debug_vars.water_fog );
