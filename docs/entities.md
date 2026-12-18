@@ -587,7 +587,12 @@ against the type's breed foods (`MobTypeDef::breed_items` plus
 (NET_ACTION_SHEAR — `shearable()` re-validates `item == SHEARS` plus the
 adult/unshorn state before the owner's `shear()` applies it);
 PICKUP_REQUEST/PICKUP_RESULT arbitrate item pickup races server-side
-(exactly one grant, partial pickups reduce the count via a server state);
+(exactly one grant, partial pickups reduce the count via a server state) —
+hopper suction rides the same arbitration: the lease holder requests the
+net id with the hopper's free space as `room`, records it in
+`NetContainers::hopper_pickups`, and the granted RESULT inserts into the
+hopper (overflow spills back as an item entity) instead of the player
+inventory (`docs/multiplayer.md` "Containers");
 CHUNK_POPULATED marks a chunk's natural-mob roll done for this coverage
 (the server's `rolled` flag is in-memory only — a re-covered chunk
 reports `populated=0` and re-rolls, since pristine products were

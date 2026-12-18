@@ -247,6 +247,49 @@ void ItemEntities::drop_render_instance( ItemEntity &it ) {
     }
 }
 
+void ItemEntities::collect_box( const glm::dvec3 &lo, const glm::dvec3 &hi, int ( *accept )( ItemID, int, void * ), void *ctx ) {
+    const double half = ITEM_SIZE * 0.5;
+    for ( size_t i = 0; i < this->items.size( ); i++ ) {
+        ItemEntity &it = this->items[ i ];
+        if ( it.pickup_delay > 0 || it.pickup_pending || it.net.mirror || it.net.id != 0 || it.count <= 0 ) {
+            continue;
+        }
+        // pos is the box's bottom-center.
+        if ( it.pos.x + half <= lo.x || it.pos.x - half >= hi.x ||
+             it.pos.y + ITEM_SIZE <= lo.y || it.pos.y >= hi.y ||
+             it.pos.z + half <= lo.z || it.pos.z - half >= hi.z ) {
+            continue;
+        }
+        int take = accept( it.item, it.count, ctx );
+        if ( take > it.count ) {
+            take = it.count;
+        }
+        if ( take <= 0 ) {
+            continue;
+        }
+        it.count -= take;
+        if ( it.count <= 0 ) {
+            remove_item( i );
+            i--;
+        }
+    }
+}
+
+void ItemEntities::for_each_net_in_box( const glm::dvec3 &lo, const glm::dvec3 &hi, void ( *visit )( ItemEntity &, void * ), void *ctx ) {
+    const double half = ITEM_SIZE * 0.5;
+    for ( ItemEntity &it : this->items ) {
+        if ( it.pickup_delay > 0 || it.pickup_pending || it.net.mirror || it.net.id == 0 || it.count <= 0 ) {
+            continue;
+        }
+        if ( it.pos.x + half <= lo.x || it.pos.x - half >= hi.x ||
+             it.pos.y + ITEM_SIZE <= lo.y || it.pos.y >= hi.y ||
+             it.pos.z + half <= lo.z || it.pos.z - half >= hi.z ) {
+            continue;
+        }
+        visit( it, ctx );
+    }
+}
+
 void ItemEntities::remove_item( const size_t i ) {
     ItemEntity &it = this->items[ i ];
     drop_render_instance( it );

@@ -451,6 +451,257 @@ bool net_deserialize_container_set_slot( PacketReader &r, NetContainerSetSlotPay
     return true;
 }
 
+// ---------------------------------------------------------------------------
+// Container lease / ops (v28).
+// ---------------------------------------------------------------------------
+
+// Bounds for the variable-length sections (validated before allocation,
+// like CONTAINER_CONTENTS).
+static constexpr uint16_t NET_CONTAINER_MAX_LEASE_ENTRIES = 2048;
+static constexpr uint8_t NET_CONTAINER_MAX_CAS = 64;
+
+void net_serialize_container_claim( PacketWriter &w, const NetContainerClaimPayload &p ) {
+    w.write_i32( p.cx );
+    w.write_i32( p.cy );
+    w.write_i32( p.cz );
+}
+
+bool net_deserialize_container_claim( PacketReader &r, NetContainerClaimPayload &p ) {
+    if ( !r.read_i32( p.cx ) ) return false;
+    if ( !r.read_i32( p.cy ) ) return false;
+    if ( !r.read_i32( p.cz ) ) return false;
+    return true;
+}
+
+static void net_write_lease_entry( PacketWriter &w, const NetContainerLeaseEntry &e ) {
+    w.write_u8( static_cast<uint8_t>( e.kind ) );
+    w.write_i32( e.x );
+    w.write_i32( e.y );
+    w.write_i32( e.z );
+    w.write_u8( static_cast<uint8_t>( e.slots.size( ) ) );
+    for ( const InventorySlot &slot : e.slots ) {
+        net_write_inventory_slot( w, slot );
+    }
+    w.write_u8( static_cast<uint8_t>( e.aux.size( ) ) );
+    for ( const int32_t a : e.aux ) {
+        w.write_i32( a );
+    }
+}
+
+static bool net_read_lease_entry( PacketReader &r, NetContainerLeaseEntry &e ) {
+    uint8_t kind;
+    if ( !r.read_u8( kind ) ) return false;
+    const NetContainerKindDef *def = net_container_kind_def( kind );
+    if ( def == nullptr ) {
+        net_pr_debug( "lease entry bad kind:%u", kind );
+        return false;
+    }
+    e.kind = static_cast<NetContainerKind>( kind );
+    if ( !r.read_i32( e.x ) ) return false;
+    if ( !r.read_i32( e.y ) ) return false;
+    if ( !r.read_i32( e.z ) ) return false;
+    uint8_t n_slots;
+    if ( !r.read_u8( n_slots ) ) return false;
+    if ( n_slots > NET_CONTAINER_MAX_SLOTS || n_slots != def->slots ) {
+        net_pr_debug( "lease entry kind:%u n_slots:%u != %u", kind, n_slots, def->slots );
+        return false;
+    }
+    e.slots.resize( n_slots );
+    for ( int i = 0; i < n_slots; i++ ) {
+        if ( !net_read_inventory_slot( r, e.slots[ i ] ) ) return false;
+    }
+    uint8_t n_aux;
+    if ( !r.read_u8( n_aux ) ) return false;
+    if ( n_aux > NET_CONTAINER_MAX_AUX || n_aux != def->aux ) {
+        net_pr_debug( "lease entry kind:%u n_aux:%u != %u", kind, n_aux, def->aux );
+        return false;
+    }
+    e.aux.resize( n_aux );
+    for ( int i = 0; i < n_aux; i++ ) {
+        if ( !r.read_i32( e.aux[ i ] ) ) return false;
+    }
+    return true;
+}
+
+void net_serialize_container_lease( PacketWriter &w, const NetContainerLeasePayload &p ) {
+    w.write_i32( p.cx );
+    w.write_i32( p.cy );
+    w.write_i32( p.cz );
+    w.write_u16( static_cast<uint16_t>( p.entries.size( ) ) );
+    for ( const NetContainerLeaseEntry &e : p.entries ) {
+        net_write_lease_entry( w, e );
+    }
+}
+
+bool net_deserialize_container_lease( PacketReader &r, NetContainerLeasePayload &p ) {
+    if ( !r.read_i32( p.cx ) ) return false;
+    if ( !r.read_i32( p.cy ) ) return false;
+    if ( !r.read_i32( p.cz ) ) return false;
+    uint16_t n;
+    if ( !r.read_u16( n ) ) return false;
+    if ( n > NET_CONTAINER_MAX_LEASE_ENTRIES ) {
+        net_pr_debug( "lease entries:%u over bound:%u", n, NET_CONTAINER_MAX_LEASE_ENTRIES );
+        return false;
+    }
+    p.entries.resize( n );
+    for ( uint16_t i = 0; i < n; i++ ) {
+        if ( !net_read_lease_entry( r, p.entries[ i ] ) ) return false;
+    }
+    return true;
+}
+
+void net_serialize_container_state( PacketWriter &w, const NetContainerStatePayload &p ) {
+    w.write_u8( static_cast<uint8_t>( p.kind ) );
+    w.write_i32( p.x );
+    w.write_i32( p.y );
+    w.write_i32( p.z );
+    w.write_u8( p.flags );
+    w.write_u8( static_cast<uint8_t>( p.slots.size( ) ) );
+    for ( const InventorySlot &slot : p.slots ) {
+        net_write_inventory_slot( w, slot );
+    }
+    w.write_u8( static_cast<uint8_t>( p.aux.size( ) ) );
+    for ( const int32_t a : p.aux ) {
+        w.write_i32( a );
+    }
+}
+
+bool net_deserialize_container_state( PacketReader &r, NetContainerStatePayload &p ) {
+    uint8_t kind;
+    if ( !r.read_u8( kind ) ) return false;
+    const NetContainerKindDef *def = net_container_kind_def( kind );
+    if ( def == nullptr ) {
+        net_pr_debug( "CONTAINER_STATE bad kind:%u", kind );
+        return false;
+    }
+    p.kind = static_cast<NetContainerKind>( kind );
+    if ( !r.read_i32( p.x ) ) return false;
+    if ( !r.read_i32( p.y ) ) return false;
+    if ( !r.read_i32( p.z ) ) return false;
+    if ( !r.read_u8( p.flags ) ) return false;
+    if ( p.flags & ~NET_CONTAINER_STATE_SEED ) {
+        net_pr_debug( "CONTAINER_STATE bad flags:%u", p.flags );
+        return false;
+    }
+    uint8_t n_slots;
+    if ( !r.read_u8( n_slots ) ) return false;
+    if ( n_slots > NET_CONTAINER_MAX_SLOTS || n_slots != def->slots ) {
+        net_pr_debug( "CONTAINER_STATE kind:%u n_slots:%u != %u", kind, n_slots, def->slots );
+        return false;
+    }
+    p.slots.resize( n_slots );
+    for ( int i = 0; i < n_slots; i++ ) {
+        if ( !net_read_inventory_slot( r, p.slots[ i ] ) ) return false;
+    }
+    uint8_t n_aux;
+    if ( !r.read_u8( n_aux ) ) return false;
+    if ( n_aux > NET_CONTAINER_MAX_AUX || n_aux != def->aux ) {
+        net_pr_debug( "CONTAINER_STATE kind:%u n_aux:%u != %u", kind, n_aux, def->aux );
+        return false;
+    }
+    p.aux.resize( n_aux );
+    for ( int i = 0; i < n_aux; i++ ) {
+        if ( !r.read_i32( p.aux[ i ] ) ) return false;
+    }
+    return true;
+}
+
+void net_serialize_container_op( PacketWriter &w, const NetContainerOpPayload &p ) {
+    w.write_u32( p.op_id );
+    w.write_u8( static_cast<uint8_t>( p.kind ) );
+    w.write_i32( p.x );
+    w.write_i32( p.y );
+    w.write_i32( p.z );
+    w.write_u8( static_cast<uint8_t>( p.type ) );
+    w.write_u8( static_cast<uint8_t>( p.from ) );
+    w.write_i32( p.item );
+    w.write_i32( p.count );
+    w.write_u8( static_cast<uint8_t>( p.cas.size( ) ) );
+    for ( const SlotCas &c : p.cas ) {
+        w.write_u32( c.slot );
+        net_write_inventory_slot( w, c.expected );
+        net_write_inventory_slot( w, c.value );
+    }
+}
+
+bool net_deserialize_container_op( PacketReader &r, NetContainerOpPayload &p ) {
+    if ( !r.read_u32( p.op_id ) ) return false;
+    uint8_t kind;
+    if ( !r.read_u8( kind ) ) return false;
+    const NetContainerKindDef *def = net_container_kind_def( kind );
+    if ( def == nullptr ) {
+        net_pr_debug( "CONTAINER_OP bad kind:%u", kind );
+        return false;
+    }
+    p.kind = static_cast<NetContainerKind>( kind );
+    if ( !r.read_i32( p.x ) ) return false;
+    if ( !r.read_i32( p.y ) ) return false;
+    if ( !r.read_i32( p.z ) ) return false;
+    uint8_t type;
+    if ( !r.read_u8( type ) ) return false;
+    if ( type > static_cast<uint8_t>( NetContainerOpType::EXTRACT ) ) {
+        net_pr_debug( "CONTAINER_OP bad type:%u", type );
+        return false;
+    }
+    p.type = static_cast<NetContainerOpType>( type );
+    uint8_t from;
+    if ( !r.read_u8( from ) ) return false;
+    if ( from > static_cast<uint8_t>( InsertFrom::ANY ) ) {
+        net_pr_debug( "CONTAINER_OP bad from:%u", from );
+        return false;
+    }
+    p.from = static_cast<InsertFrom>( from );
+    if ( !r.read_i32( p.item ) ) return false;
+    if ( !r.read_i32( p.count ) ) return false;
+    uint8_t n_cas;
+    if ( !r.read_u8( n_cas ) ) return false;
+    if ( n_cas > NET_CONTAINER_MAX_CAS ) {
+        net_pr_debug( "CONTAINER_OP n_cas:%u over bound:%u", n_cas, NET_CONTAINER_MAX_CAS );
+        return false;
+    }
+    p.cas.resize( n_cas );
+    for ( int i = 0; i < n_cas; i++ ) {
+        if ( !r.read_u32( p.cas[ i ].slot ) ) return false;
+        if ( p.cas[ i ].slot >= def->slots ) {
+            net_pr_debug( "CONTAINER_OP kind:%u bad cas slot:%u", kind, p.cas[ i ].slot );
+            return false;
+        }
+        if ( !net_read_inventory_slot( r, p.cas[ i ].expected ) ) return false;
+        if ( !net_read_inventory_slot( r, p.cas[ i ].value ) ) return false;
+    }
+    // Kind/shape sanity: CAS needs triples, INSERT/EXTRACT a positive count.
+    if ( p.type == NetContainerOpType::CAS && p.cas.empty( ) ) {
+        net_pr_debug( "CONTAINER_OP CAS with no triples" );
+        return false;
+    }
+    if ( p.type != NetContainerOpType::CAS && p.count <= 0 ) {
+        net_pr_debug( "CONTAINER_OP type:%u bad count:%d", type, p.count );
+        return false;
+    }
+    return true;
+}
+
+void net_serialize_container_op_result( PacketWriter &w, const NetContainerOpResultPayload &p ) {
+    w.write_u32( p.op_id );
+    w.write_u8( static_cast<uint8_t>( p.status ) );
+    w.write_i32( p.item );
+    w.write_i32( p.count );
+}
+
+bool net_deserialize_container_op_result( PacketReader &r, NetContainerOpResultPayload &p ) {
+    if ( !r.read_u32( p.op_id ) ) return false;
+    uint8_t status;
+    if ( !r.read_u8( status ) ) return false;
+    if ( status > static_cast<uint8_t>( NetContainerOpStatus::NOT_AUTHORITY ) ) {
+        net_pr_debug( "CONTAINER_OP_RESULT bad status:%u", status );
+        return false;
+    }
+    p.status = static_cast<NetContainerOpStatus>( status );
+    if ( !r.read_i32( p.item ) ) return false;
+    if ( !r.read_i32( p.count ) ) return false;
+    return true;
+}
+
 void net_serialize_world_time( PacketWriter &w, const NetWorldTimePayload &p ) {
     w.write_i64( p.world_time );
 }
@@ -1068,6 +1319,59 @@ void NetCodec<NetContainerSetSlotPayload>::fill( NetContainerSetSlotPayload &p )
     p.slot_value = { STONE, 8 };
     p.revision = 11;
 }
+void NetCodec<NetContainerClaimPayload>::fill( NetContainerClaimPayload &p ) {
+    p = { -3, 1, 7 };
+}
+
+void NetCodec<NetContainerLeasePayload>::fill( NetContainerLeasePayload &p ) {
+    p.cx = -1;
+    p.cy = 0;
+    p.cz = 2;
+    NetContainerLeaseEntry e;
+    e.kind = NetContainerKind::CHEST;
+    e.x = 4;
+    e.y = 5;
+    e.z = -6;
+    e.slots.assign( CHEST_SLOTS, InventorySlot{ LAST_BLOCK_ID, 0 } );
+    e.slots[ 2 ] = InventorySlot{ static_cast<BlockID>( 1 ), 33 };
+    p.entries.push_back( e );
+}
+
+void NetCodec<NetContainerStatePayload>::fill( NetContainerStatePayload &p ) {
+    p.kind = NetContainerKind::FURNACE;
+    p.x = 7;
+    p.y = 8;
+    p.z = 9;
+    p.flags = NET_CONTAINER_STATE_SEED;
+    p.slots.assign( FURNACE_INVENTORY_SLOTS, InventorySlot{ LAST_BLOCK_ID, 0 } );
+    p.slots[ 0 ] = InventorySlot{ static_cast<BlockID>( 1 ), 12 };
+    p.aux.assign( { 40, 90 } );
+}
+
+void NetCodec<NetContainerOpPayload>::fill( NetContainerOpPayload &p ) {
+    p.op_id = 0x01020304;
+    p.kind = NetContainerKind::HOPPER;
+    p.x = -5;
+    p.y = 6;
+    p.z = 7;
+    p.type = NetContainerOpType::CAS;
+    p.from = InsertFrom::ANY;
+    p.item = 0;
+    p.count = 0;
+    SlotCas c;
+    c.slot = 1;
+    c.expected = InventorySlot{ LAST_BLOCK_ID, 0 };
+    c.value = InventorySlot{ static_cast<BlockID>( 1 ), 4 };
+    p.cas.push_back( c );
+}
+
+void NetCodec<NetContainerOpResultPayload>::fill( NetContainerOpResultPayload &p ) {
+    p.op_id = 0x01020304;
+    p.status = NetContainerOpStatus::RETRY;
+    p.item = static_cast<int32_t>( static_cast<BlockID>( 1 ) );
+    p.count = 3;
+}
+
 void NetCodec<NetWorldTimePayload>::fill( NetWorldTimePayload &p ) {
     p.world_time = 123456789;
 }
@@ -1291,6 +1595,12 @@ const NetCodecEntry kCodecTable[] = {
     NET_ROW( NetMsgType::PLAYER_NAME, NetPlayerNamePayload ),
     NET_EMPTY_ROW( NetMsgType::CHUNK_DIFF_DONE ),
     NET_ROW( NetMsgType::TIMER_HANDOFF, NetTimerHandoffPayload ),
+    NET_ROW( NetMsgType::CONTAINER_CLAIM, NetContainerClaimPayload ),
+    NET_ROW( NetMsgType::CONTAINER_LEASE, NetContainerLeasePayload ),
+    NET_ROW( NetMsgType::CONTAINER_RELEASE, NetContainerLeasePayload ),
+    NET_ROW( NetMsgType::CONTAINER_STATE, NetContainerStatePayload ),
+    NET_ROW( NetMsgType::CONTAINER_OP, NetContainerOpPayload ),
+    NET_ROW( NetMsgType::CONTAINER_OP_RESULT, NetContainerOpResultPayload ),
 };
 } // namespace
 

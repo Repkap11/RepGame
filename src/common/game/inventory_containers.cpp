@@ -14,6 +14,7 @@
 #include "common/harness/debug_commands.hpp"
 #include "common/light.hpp"
 #include "common/furnace.hpp"
+#include "common/hopper_sim.hpp"
 #include "common/smelting.hpp"
 #include "common/ui_layout.hpp"
 #include "common/game/game_internal.hpp"
@@ -37,6 +38,9 @@ void repgame_loot_container( RepGameState &state, const glm::ivec3 &pos, const I
 void RepGame::open_chest( RepGameState &state, const glm::ivec3 &pos ) {
     if ( state.ui.furnace.open ) {
         RepGame::close_furnace( state );
+    }
+    if ( state.ui.hopper.open ) {
+        RepGame::close_hopper( state );
     }
     // A clicked half of a consistent pair opens the pair: `pos` is
     // normalized to the LEFT half (which fills the panel's top three rows)
@@ -165,10 +169,17 @@ static void chest_sync_slot( RepGameState &state, int slot_index, const Inventor
     int local_index;
     InventoryRenderer *renderer;
     chest_slot_parts( state, slot_index, pos, local_index, renderer );
+    // Visitor edit (no lease on this chunk): the write is optimistic; the
+    // CAS op carries the pre-write value for both verification and the
+    // rejection rollback's delta.
+    const ChestContents *before = state.world.get_chest_contents( pos );
+    const InventorySlot expected = before != nullptr ? before->slots[ local_index ] : InventorySlot{ LAST_BLOCK_ID, 0 };
     state.world.set_chest_slot( pos, local_index, slot );
     renderer->changeSlotItem( local_index, slot );
     state.ui.chest.drawn[ slot_index ] = slot;
-    state.multiplayer.containers.set_slot( NetContainerKind::CHEST, pos, static_cast<uint32_t>( local_index ), slot );
+    if ( state.multiplayer.is_active( ) && !container_authority( state, pos ) ) {
+        state.multiplayer.containers.record_slot_write( NetContainerKind::CHEST, pos, static_cast<uint32_t>( local_index ), expected, slot );
+    }
 }
 
 void chest_pickup_or_swap( RepGameState &state, int slot_index ) {
@@ -410,10 +421,15 @@ static InventoryRenderer &furnace_slot_renderer( RepGameState &state, int slot )
 }
 
 static void furnace_sync_slot( RepGameState &state, int slot_index, const InventorySlot &slot ) {
-    state.world.set_furnace_slot( state.ui.furnace.pos, slot_index, slot );
+    const glm::ivec3 pos = state.ui.furnace.pos;
+    const FurnaceContents *before = state.world.get_furnace_contents( pos );
+    const InventorySlot expected = before != nullptr ? before->slots[ slot_index ] : InventorySlot{ LAST_BLOCK_ID, 0 };
+    state.world.set_furnace_slot( pos, slot_index, slot );
     furnace_slot_renderer( state, slot_index ).changeSlotItem( 0, slot );
     state.ui.furnace.drawn[ slot_index ] = slot;
-    state.multiplayer.containers.set_slot( NetContainerKind::FURNACE, state.ui.furnace.pos, static_cast<uint32_t>( slot_index ), slot );
+    if ( state.multiplayer.is_active( ) && !container_authority( state, pos ) ) {
+        state.multiplayer.containers.record_slot_write( NetContainerKind::FURNACE, pos, static_cast<uint32_t>( slot_index ), expected, slot );
+    }
 }
 
 void furnace_pickup_or_swap( RepGameState &state, int slot_index ) {
@@ -652,6 +668,9 @@ void RepGame::open_furnace( RepGameState &state, const glm::ivec3 &pos ) {
         // One container UI at a time (the panels would overlap).
         RepGame::close_chest( state );
     }
+    if ( state.ui.hopper.open ) {
+        RepGame::close_hopper( state );
+    }
     if ( state.ui.furnace.open && state.ui.furnace.pos != pos ) {
         RepGame::close_furnace( state );
     }
@@ -821,4 +840,286 @@ bool armor_item_equip( RepGameState &state, InventorySlot &from ) {
     }
     armor_sync_slot( state, slot );
     return true;
+}
+
+// --- Hopper helpers ----------------------------------------------------------
+// Same interaction model as the chest helpers: every mutation funnels
+// through hopper_sync_slot so the chunk gets dirtied, the icon repaints,
+// and the server hears about it. One 5x1 renderer, no halves.
+
+static void hopper_sync_slot( RepGameState &state, int slot_index, const InventorySlot &slot ) {
+    const glm::ivec3 pos = state.ui.hopper.pos;
+    const HopperContents *before = state.world.get_hopper_contents( pos );
+    const InventorySlot expected = before != nullptr ? before->slots[ slot_index ] : InventorySlot{ LAST_BLOCK_ID, 0 };
+    state.world.set_hopper_slot( pos, slot_index, slot );
+    state.ui.hopper.inventory_renderer.changeSlotItem( slot_index, slot );
+    state.ui.hopper.drawn[ slot_index ] = slot;
+    if ( state.multiplayer.is_active( ) && !container_authority( state, pos ) ) {
+        state.multiplayer.containers.record_slot_write( NetContainerKind::HOPPER, pos, static_cast<uint32_t>( slot_index ), expected, slot );
+    }
+}
+
+// Panel index of the hopper cell under the cursor, or -1.
+int hopper_slot_at_point( RepGameState &state, int x, int y ) {
+    return state.ui.hopper.inventory_renderer.whichSlotClicked( x, y );
+}
+
+void hopper_pickup_or_swap( RepGameState &state, int slot_index ) {
+    HopperContents *contents = state.world.get_or_create_hopper_contents( state.ui.hopper.pos );
+    if ( contents == nullptr ) {
+        return;
+    }
+    InventorySlot slot = contents->slots[ slot_index ];
+    InventorySlot &held = state.ui.held_slot;
+    if ( !state.ui.holding_slot ) {
+        if ( slot.item_id == LAST_BLOCK_ID || slot.quantity <= 0 ) {
+            return;
+        }
+        held = slot;
+        slot.item_id = LAST_BLOCK_ID;
+        slot.quantity = 0;
+        state.ui.holding_slot = true;
+    } else if ( slot.item_id == held.item_id && slot.quantity > 0 && slot.quantity < item_max_stack( held.item_id ) ) {
+        const int space = item_max_stack( held.item_id ) - slot.quantity;
+        const int to_move = held.quantity < space ? held.quantity : space;
+        slot.quantity += to_move;
+        held.quantity -= to_move;
+        if ( held.quantity <= 0 ) {
+            held.item_id = LAST_BLOCK_ID;
+            state.ui.holding_slot = false;
+        }
+    } else {
+        const InventorySlot tmp = slot;
+        slot = held;
+        held = tmp;
+        if ( held.item_id == LAST_BLOCK_ID || held.quantity <= 0 ) {
+            state.ui.holding_slot = false;
+        }
+    }
+    hopper_sync_slot( state, slot_index, slot );
+}
+
+void hopper_right_click( RepGameState &state, int slot_index ) {
+    HopperContents *contents = state.world.get_or_create_hopper_contents( state.ui.hopper.pos );
+    if ( contents == nullptr ) {
+        return;
+    }
+    InventorySlot slot = contents->slots[ slot_index ];
+    InventorySlot &held = state.ui.held_slot;
+    if ( !state.ui.holding_slot ) {
+        // Pick up half the stack, rounded up.
+        if ( slot.item_id == LAST_BLOCK_ID || slot.quantity <= 0 ) {
+            return;
+        }
+        const int take = ( slot.quantity + 1 ) / 2;
+        held.item_id = slot.item_id;
+        held.quantity = take;
+        slot.quantity -= take;
+        if ( slot.quantity <= 0 ) {
+            slot.item_id = LAST_BLOCK_ID;
+            slot.quantity = 0;
+        }
+        state.ui.holding_slot = true;
+    } else {
+        // Place one held item into an empty or matching non-full slot.
+        if ( slot.item_id == LAST_BLOCK_ID || slot.quantity <= 0 ) {
+            slot.item_id = held.item_id;
+            slot.quantity = 1;
+            held.quantity--;
+        } else if ( slot.item_id == held.item_id && slot.quantity < item_max_stack( held.item_id ) ) {
+            slot.quantity++;
+            held.quantity--;
+        } else {
+            return;
+        }
+        if ( held.quantity <= 0 ) {
+            held.item_id = LAST_BLOCK_ID;
+            state.ui.holding_slot = false;
+        }
+    }
+    hopper_sync_slot( state, slot_index, slot );
+}
+
+// Merge a stack into the hopper (shift-click from a player inventory):
+// top up matching stacks first, then fill empty cells left-to-right.
+// Returns the leftover count that didn't fit.
+static int hopper_add( RepGameState &state, ItemID item_id, int quantity ) {
+    HopperContents *contents = state.world.get_or_create_hopper_contents( state.ui.hopper.pos );
+    if ( contents == nullptr ) {
+        return quantity;
+    }
+    int remaining = quantity;
+    for ( int fill_pass = 0; fill_pass < 2 && remaining > 0; fill_pass++ ) {
+        for ( int i = 0; i < HOPPER_SLOTS && remaining > 0; i++ ) {
+            InventorySlot &slot = contents->slots[ i ];
+            if ( fill_pass == 0 ) {
+                if ( slot.item_id == item_id && slot.quantity > 0 && slot.quantity < item_max_stack( item_id ) ) {
+                    const int space = item_max_stack( item_id ) - slot.quantity;
+                    const int to_add = remaining < space ? remaining : space;
+                    slot.quantity += to_add;
+                    remaining -= to_add;
+                    hopper_sync_slot( state, i, slot );
+                }
+            } else if ( slot.item_id == LAST_BLOCK_ID || slot.quantity <= 0 ) {
+                const int to_add = remaining < item_max_stack( item_id ) ? remaining : item_max_stack( item_id );
+                slot.item_id = item_id;
+                slot.quantity = to_add;
+                remaining -= to_add;
+                hopper_sync_slot( state, i, slot );
+            }
+        }
+    }
+    return remaining;
+}
+
+// Shift-click on a hopper slot: move the stack to the player inventory.
+void hopper_slot_to_player( RepGameState &state, int slot_index ) {
+    HopperContents *contents = state.world.get_or_create_hopper_contents( state.ui.hopper.pos );
+    if ( contents == nullptr ) {
+        return;
+    }
+    InventorySlot slot = contents->slots[ slot_index ];
+    if ( slot.item_id == LAST_BLOCK_ID || slot.quantity <= 0 ) {
+        return;
+    }
+    int leftover = state.survival_inventory.addItem( slot.item_id, slot.quantity );
+    if ( leftover > 0 ) {
+        const int hotbar_space = state.hotbar.spaceFor( slot.item_id );
+        const int to_hotbar = leftover < hotbar_space ? leftover : hotbar_space;
+        if ( to_hotbar > 0 ) {
+            state.hotbar.addItemWithQuantity( slot.item_id, to_hotbar, false );
+            leftover -= to_hotbar;
+        }
+    }
+    if ( leftover <= 0 ) {
+        slot.item_id = LAST_BLOCK_ID;
+        slot.quantity = 0;
+    } else {
+        slot.quantity = leftover;
+    }
+    hopper_sync_slot( state, slot_index, slot );
+}
+
+void hopper_move_to_player( RepGameState &state, int slot_index, bool half ) {
+    if ( !half ) {
+        hopper_slot_to_player( state, slot_index );
+        return;
+    }
+    HopperContents *contents = state.world.get_or_create_hopper_contents( state.ui.hopper.pos );
+    if ( contents == nullptr ) {
+        return;
+    }
+    InventorySlot slot = contents->slots[ slot_index ];
+    if ( slot.item_id == LAST_BLOCK_ID || slot.quantity <= 0 ) {
+        return;
+    }
+    const int want = ( slot.quantity + 1 ) / 2;
+    int moved = want - state.survival_inventory.addItem( slot.item_id, want );
+    if ( moved <= 0 ) {
+        return;
+    }
+    slot.quantity -= moved;
+    if ( slot.quantity <= 0 ) {
+        slot.item_id = LAST_BLOCK_ID;
+        slot.quantity = 0;
+    }
+    hopper_sync_slot( state, slot_index, slot );
+}
+
+// Shift-click on a survival-inventory slot while a hopper is open.
+void survival_slot_to_hopper( RepGameState &state, int slot_index, bool half ) {
+    InventorySlot &slot = state.survival_inventory.getSlotsMut( )[ slot_index ];
+    if ( slot.item_id == LAST_BLOCK_ID || slot.quantity <= 0 ) {
+        return;
+    }
+    const int want = half ? ( slot.quantity + 1 ) / 2 : slot.quantity;
+    const int moved = want - hopper_add( state, slot.item_id, want );
+    if ( moved <= 0 ) {
+        return;
+    }
+    slot.quantity -= moved;
+    if ( slot.quantity <= 0 ) {
+        slot.item_id = LAST_BLOCK_ID;
+        slot.quantity = 0;
+    }
+    state.survival_inventory.inventory_renderer.changeSlotItem( slot_index, slot );
+}
+
+void hotbar_slot_to_hopper( RepGameState &state, int slot_index, bool half ) {
+    InventorySlot slot = state.hotbar.getSlotContents( slot_index );
+    if ( slot.item_id == LAST_BLOCK_ID || slot.quantity <= 0 ) {
+        return;
+    }
+    const int want = half ? ( slot.quantity + 1 ) / 2 : slot.quantity;
+    const int moved = want - hopper_add( state, slot.item_id, want );
+    if ( moved <= 0 ) {
+        return;
+    }
+    slot.quantity -= moved;
+    if ( slot.quantity <= 0 ) {
+        slot.item_id = LAST_BLOCK_ID;
+        slot.quantity = 0;
+    }
+    state.hotbar.setSlotContents( slot_index, slot );
+    state.ui.overlay.set_holding_item( state.hotbar.getSelectedItem( ) );
+}
+
+void RepGame::open_hopper( RepGameState &state, const glm::ivec3 &pos ) {
+    if ( state.ui.chest.open ) {
+        // One container UI at a time (the panels would overlap).
+        RepGame::close_chest( state );
+    }
+    if ( state.ui.furnace.open ) {
+        RepGame::close_furnace( state );
+    }
+    if ( state.ui.hopper.open && state.ui.hopper.pos != pos ) {
+        RepGame::close_hopper( state );
+    }
+    state.ui.hopper.open = true;
+    state.ui.hopper.pos = pos;
+    state.input.inventory_open = true;
+    audio_play_sfx( "chest" );
+    state.pending_container_loot.erase( pos );
+    if ( state.multiplayer.is_active( ) ) {
+        state.multiplayer.containers.open( NetContainerKind::HOPPER, pos );
+    }
+    // Ensure a local entry exists (empty until CONTAINER_CONTENTS arrives in
+    // multiplayer; the hopper file contents in singleplayer) and repaint.
+    const HopperContents *contents = state.world.get_or_create_hopper_contents( pos );
+    for ( int i = 0; i < HOPPER_SLOTS; i++ ) {
+        const InventorySlot slot = contents != nullptr ? contents->slots[ i ] : InventorySlot{ LAST_BLOCK_ID, 0 };
+        state.ui.hopper.inventory_renderer.changeSlotItem( i, slot );
+        state.ui.hopper.drawn[ i ] = slot;
+    }
+}
+
+// Repaints hopper slot icons whose world contents changed since the last
+// push — the hopper sim mutates chunk contents each transfer, bypassing the
+// click handlers that normally repaint.
+void repgame_hopper_sync_icons( RepGameState &state ) {
+    if ( !state.ui.hopper.open ) {
+        return;
+    }
+    const HopperContents *contents = state.world.get_hopper_contents( state.ui.hopper.pos );
+    if ( contents == nullptr ) {
+        return;
+    }
+    for ( int i = 0; i < HOPPER_SLOTS; i++ ) {
+        const InventorySlot &slot = contents->slots[ i ];
+        if ( slot.item_id != state.ui.hopper.drawn[ i ].item_id || slot.quantity != state.ui.hopper.drawn[ i ].quantity ) {
+            state.ui.hopper.inventory_renderer.changeSlotItem( i, slot );
+            state.ui.hopper.drawn[ i ] = slot;
+        }
+    }
+}
+
+void RepGame::close_hopper( RepGameState &state ) {
+    if ( !state.ui.hopper.open ) {
+        return;
+    }
+    state.ui.hopper.open = false;
+    audio_play_sfx( "chest_close" );
+    if ( state.multiplayer.is_active( ) ) {
+        state.multiplayer.containers.close( NetContainerKind::HOPPER, state.ui.hopper.pos );
+    }
 }

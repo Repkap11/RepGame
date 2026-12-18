@@ -10,6 +10,7 @@
 #include "common/chunk_dimensions.hpp"
 #include "common/chest.hpp"
 #include "common/furnace.hpp"
+#include "common/hopper.hpp"
 #include "common/sign.hpp"
 #include "common/chunk_occlusion.hpp"
 #include "common/render_order.hpp"
@@ -329,6 +330,10 @@ struct ChunkContainers {
     // entry; the lit swap never erases it.
     mutable std::map<int, FurnaceContents> furnaces;
     mutable int furnaces_loaded;
+    // Hopper contents — same pattern as furnaces above, backed by the
+    // chunk's hopper sidecar file. cooldown_gt/pending_in are client-local.
+    mutable std::map<int, HopperContents> hoppers;
+    mutable int hoppers_loaded;
     // Sign front text — same sidecar pattern as chests, keyed by in-chunk
     // block index. Entries with empty() text are never stored.
     mutable std::map<int, SignText> signs;

@@ -40,6 +40,7 @@ void repgame_set_screen_size( RepGameState &state, int w, int h );
 // of UI internals.
 void repgame_chest_sync_icons( RepGameState &state );
 void repgame_furnace_sync_icons( RepGameState &state );
+void repgame_hopper_sync_icons( RepGameState &state );
 // Repaints armor column cells whose equipped piece changed outside the
 // click handlers (inventory_containers.cpp).
 void repgame_armor_sync_icons( RepGameState &state );

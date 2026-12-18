@@ -833,6 +833,39 @@ static inline void cauldron_box_faces( const Block *block, int box_index, unsign
         face[ f ] = fluid;
     }
 }
+// ---- Hoppers ----------------------------------------------------------------
+// The seven-box hopper model, in the facing's own pixel space: box 0 is the
+// 16x1x16 bowl floor at y 10..11, boxes 1-4 the 2px bowl walls rising to
+// the cell top, box 5 the middle funnel section (8x6x8), and box 6 the
+// spout. rotation uses the piston encoding (piston_facing_dir): 0-3 are
+// the side facings with the canonical spout poking out +z — the mesher's
+// face_shift and pick-time block_rotate_box apply the yaw like signs —
+// while PISTON_ROTATE_DOWN (5) emits the world-baked down-facing model
+// (face_shift >= 4 is a shader no-op). skip_faces drops the quads buried
+// in a neighbouring box of the same model.
+#define HOPPER_MAX_BOXES 7
+int hopper_boxes( unsigned char rotation, BlockBox out[ HOPPER_MAX_BOXES ] );
+// The pick/outline/collision model: the rendered boxes yawed to world
+// space for the side facings (the down model is world-baked already).
+int hopper_pick_boxes( unsigned char rotation, BlockBox out[ HOPPER_MAX_BOXES ] );
+// Per-box faces for the hopper model: the bowl floor's top face draws
+// hopper_inside (the def's bottom slot), the wall rims hopper_top (the
+// def's top slot), and everything else hopper_outside (the def's side
+// slots).
+static inline void hopper_box_faces( const Block *block, int box_index, unsigned short face[ NUM_FACES_IN_CUBE ] ) {
+    for ( int f = 0; f < NUM_FACES_IN_CUBE; f++ ) {
+        face[ f ] = block->textures[ FACE_BACK ];
+    }
+    if ( box_index == 0 ) {
+        face[ FACE_TOP ] = block->textures[ FACE_BOTTOM ];
+    } else if ( box_index >= 1 && box_index <= 4 ) {
+        face[ FACE_TOP ] = block->textures[ FACE_TOP ];
+    }
+}
+// Icon/pickup shape for a hopper item: the down-facing model reads as a
+// hopper in the iso slot. Returns HOPPER_MAX_BOXES.
+int hopper_icon_boxes( BlockBox out[ HOPPER_MAX_BOXES ] );
+
 // ---- Levers -----------------------------------------------------------------
 // The two-box lever model (cobblestone base + wood stick). rotation encodes
 // the mount, not a plain yaw: 0-3 are wall yaws on the canonical -z-wall
@@ -1104,9 +1137,11 @@ static inline int block_wall_variant_rotation( const Block *block, const glm::iv
 // rotation is the bite count, not an orientation — and so do rails, whose
 // rotation is a rail shape (0-5, see common/rail.hpp), not a yaw. Bamboo
 // masks to 0 as well — its rotation is a leaf tier (see is_bamboo), and
-// the symmetric stalk box has no yaw to give.
+// the symmetric stalk box has no yaw to give. Hopper rotations of 4 or
+// more (the world-baked down model) mask to yaw 0 for the same reason.
 static inline unsigned char block_yaw( const Block *b, unsigned char rot ) {
-    return ( b->is_fence_gate || b->is_door || b->is_stairs || b->is_slab ) ? ( rot & 3 ) : ( b->is_cake || b->is_rail || b->is_bamboo ? 0 : rot );
+    return ( b->is_fence_gate || b->is_door || b->is_stairs || b->is_slab ) ? ( rot & 3 )
+         : ( b->is_cake || b->is_rail || b->is_bamboo || ( b->is_hopper && rot >= 4 ) ? 0 : rot );
 }
 
 // face_shift flag bits: the low nibble holds the yaw rotation (0-7).

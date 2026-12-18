@@ -194,6 +194,12 @@ void RepGame::break_selected_block( ) {
                     globalGameState.input.inventory_open = false;
                 }
                 break;
+            case NetContainerKind::HOPPER:
+                if ( globalGameState.ui.hopper.open && globalGameState.ui.hopper.pos == pos ) {
+                    RepGame::close_hopper( globalGameState );
+                    globalGameState.input.inventory_open = false;
+                }
+                break;
         }
     }
     if ( globalGameState.game_mode == GameMode_Survival && previous_block != LAST_BLOCK_ID && previous_block != AIR ) {

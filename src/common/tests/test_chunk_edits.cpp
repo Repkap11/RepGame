@@ -495,5 +495,19 @@ int test_chunk_edits( ) {
         free_chunk( c );
     }
 
+    // --- 11. hopper edits emplace a ticking (possibly empty) contents entry --
+    {
+        MapStorage storage;
+        storage.init( "TestChunkEditsHopper" );
+        const glm::ivec3 pos( 14, 0, 14 );
+        const BlockState HOPPER_EDIT{ HOPPER, PISTON_ROTATE_DOWN, 0, HOPPER, 0 };
+        storage.persist_chunk_edits( pos, { { 30u, 1u, HOPPER_EDIT }, { 40u, 1u, TNT_EDIT } } );
+        Chunk *c = gen_chunk( storage, pos );
+        check_bool( "hopper edit: cell applied", c->state_at( 30 ).id == HOPPER );
+        check_bool( "hopper edit: contents emplaced", c->containers.hoppers.count( 30 ) == 1 );
+        check_bool( "hopper edit: non-hopper gets none", c->containers.hoppers.count( 40 ) == 0 );
+        free_chunk( c );
+    }
+
     return failures;
 }

@@ -84,18 +84,22 @@ int test_net_containers( ) {
     // Kind table: every enum value resolves, out-of-range is rejected.
     const NetContainerKindDef *cd = net_container_kind_def( static_cast<uint8_t>( NetContainerKind::CHEST ) );
     const NetContainerKindDef *fd = net_container_kind_def( static_cast<uint8_t>( NetContainerKind::FURNACE ) );
+    const NetContainerKindDef *hd = net_container_kind_def( static_cast<uint8_t>( NetContainerKind::HOPPER ) );
+    report( "container kind: count is 3", NET_CONTAINER_KIND_COUNT == 3 );
     report( "container kind: chest def resolves", cd != nullptr && cd->kind == NetContainerKind::CHEST );
     report( "container kind: furnace def resolves", fd != nullptr && fd->kind == NetContainerKind::FURNACE );
     report( "container kind: out of range rejected",
             net_container_kind_def( NET_CONTAINER_KIND_COUNT ) == nullptr && net_container_kind_def( 200 ) == nullptr );
     report( "container kind: chest arity 27/0", cd != nullptr && cd->slots == CHEST_SLOTS && cd->aux == 0 );
-    report( "container kind: furnace arity 3/2 + hooks",
-            fd != nullptr && fd->slots == FURNACE_INVENTORY_SLOTS && fd->aux == 2 && fd->tick != nullptr && fd->active != nullptr && fd->lit != nullptr );
-    report( "container kind: furnace lit pair", fd != nullptr && fd->unlit_block == FURNACE && fd->lit_block == LIT_FURNACE );
+    report( "container kind: furnace arity 3/2",
+            fd != nullptr && fd->slots == FURNACE_INVENTORY_SLOTS && fd->aux == 2 );
+    report( "container kind: hopper def resolves", hd != nullptr && hd->kind == NetContainerKind::HOPPER );
+    report( "container kind: hopper arity 5/0", hd != nullptr && hd->slots == HOPPER_SLOTS && hd->aux == 0 );
     // Block routing: both furnace ids land on one kind; others reject.
     report( "container kind: CHEST block routes", net_container_kind_of_block( CHEST ) == cd );
     report( "container kind: FURNACE block routes", net_container_kind_of_block( FURNACE ) == fd );
     report( "container kind: LIT_FURNACE routes same", net_container_kind_of_block( LIT_FURNACE ) == fd );
+    report( "container kind: HOPPER block routes", net_container_kind_of_block( HOPPER ) == hd );
     report( "container kind: non-container rejected",
             net_container_kind_of_block( STONE ) == nullptr && net_container_kind_of_block( AIR ) == nullptr );
 
@@ -118,6 +122,111 @@ int test_net_containers( ) {
         PacketReader r( w.buf( ).data( ), w.buf( ).size( ) );
         NetContainerPosPayload in{};
         report( "container pos: bad kind rejected", !net_deserialize_container_pos( r, in ) );
+    }
+
+    // CONTAINER_* lease/ops round trips (protocol v28).
+    {
+        NetContainerClaimPayload out{ -3, 0, 7 };
+        PacketWriter w;
+        net_serialize_container_claim( w, out );
+        PacketReader r( w.buf( ).data( ), w.buf( ).size( ) );
+        NetContainerClaimPayload in{};
+        report( "container claim: round trip", net_deserialize_container_claim( r, in ) && in.cx == -3 && in.cy == 0 && in.cz == 7 );
+    }
+    {
+        NetContainerLeasePayload out{};
+        out.cx = 2;
+        out.cy = -1;
+        out.cz = 9;
+        NetContainerLeaseEntry e{};
+        e.kind = NetContainerKind::CHEST;
+        e.x = 33;
+        e.y = 64;
+        e.z = 145;
+        e.slots.resize( CHEST_SLOTS );
+        e.slots[ 0 ] = InventorySlot{ IRON_INGOT, 5 };
+        e.slots[ 26 ] = InventorySlot{ STICK, 1 };
+        out.entries.push_back( e );
+        PacketWriter w;
+        net_serialize_container_lease( w, out );
+        PacketReader r( w.buf( ).data( ), w.buf( ).size( ) );
+        NetContainerLeasePayload in{};
+        report( "container lease: round trip",
+                net_deserialize_container_lease( r, in ) && in.cx == 2 && in.cy == -1 && in.cz == 9 && in.entries.size( ) == 1 &&
+                    in.entries[ 0 ].kind == NetContainerKind::CHEST && in.entries[ 0 ].slots.size( ) == CHEST_SLOTS &&
+                    in.entries[ 0 ].slots[ 0 ].item_id == IRON_INGOT && in.entries[ 0 ].slots[ 0 ].quantity == 5 &&
+                    in.entries[ 0 ].slots[ 26 ].item_id == STICK );
+        PacketReader rt( w.buf( ).data( ), w.buf( ).size( ) - 4 );
+        NetContainerLeasePayload junk{};
+        report( "container lease: truncated fails", !net_deserialize_container_lease( rt, junk ) );
+    }
+    {
+        NetContainerStatePayload out{};
+        out.kind = NetContainerKind::FURNACE;
+        out.x = -10;
+        out.y = 60;
+        out.z = 77;
+        out.flags = NET_CONTAINER_STATE_SEED;
+        out.slots.resize( FURNACE_INVENTORY_SLOTS );
+        out.slots[ FURNACE_SLOT_INPUT ] = InventorySlot{ IRON_BLOCK, 3 };
+        out.aux = { 42, 7 };
+        PacketWriter w;
+        net_serialize_container_state( w, out );
+        PacketReader r( w.buf( ).data( ), w.buf( ).size( ) );
+        NetContainerStatePayload in{};
+        report( "container state: round trip",
+                net_deserialize_container_state( r, in ) && in.kind == NetContainerKind::FURNACE && in.x == -10 && in.flags == NET_CONTAINER_STATE_SEED &&
+                    in.slots[ FURNACE_SLOT_INPUT ].item_id == IRON_BLOCK && in.aux.size( ) == 2 && in.aux[ 0 ] == 42 );
+        PacketReader rt( w.buf( ).data( ), w.buf( ).size( ) - 3 );
+        NetContainerStatePayload junk{};
+        report( "container state: truncated fails", !net_deserialize_container_state( rt, junk ) );
+    }
+    {
+        NetContainerOpPayload out{};
+        out.op_id = 91;
+        out.kind = NetContainerKind::HOPPER;
+        out.x = 5;
+        out.y = 61;
+        out.z = -20;
+        out.type = NetContainerOpType::CAS;
+        out.from = InsertFrom::SIDE;
+        out.cas = { SlotCas{ 0, InventorySlot{ LAST_BLOCK_ID, 0 }, InventorySlot{ COBBLESTONE, 2 } },
+                    SlotCas{ 4, InventorySlot{ STICK, 1 }, InventorySlot{ LAST_BLOCK_ID, 0 } } };
+        PacketWriter w;
+        net_serialize_container_op( w, out );
+        PacketReader r( w.buf( ).data( ), w.buf( ).size( ) );
+        NetContainerOpPayload in{};
+        report( "container op CAS: round trip",
+                net_deserialize_container_op( r, in ) && in.op_id == 91 && in.kind == NetContainerKind::HOPPER &&
+                    in.type == NetContainerOpType::CAS && in.cas.size( ) == 2 && in.cas[ 0 ].slot == 0 &&
+                    in.cas[ 0 ].value.item_id == COBBLESTONE && in.cas[ 1 ].expected.item_id == STICK );
+        NetContainerOpPayload ins = out;
+        ins.type = NetContainerOpType::INSERT;
+        ins.item = IRON_INGOT;
+        ins.count = 1;
+        ins.cas.clear( );
+        PacketWriter w2;
+        net_serialize_container_op( w2, ins );
+        PacketReader r2( w2.buf( ).data( ), w2.buf( ).size( ) );
+        NetContainerOpPayload in2{};
+        report( "container op INSERT: round trip",
+                net_deserialize_container_op( r2, in2 ) && in2.type == NetContainerOpType::INSERT && in2.item == IRON_INGOT && in2.count == 1 &&
+                    in2.from == InsertFrom::SIDE );
+        PacketReader rt( w.buf( ).data( ), w.buf( ).size( ) - 5 );
+        NetContainerOpPayload junk{};
+        report( "container op: truncated fails", !net_deserialize_container_op( rt, junk ) );
+    }
+    {
+        NetContainerOpResultPayload out{ 77, NetContainerOpStatus::REJECTED, IRON_INGOT, 0 };
+        PacketWriter w;
+        net_serialize_container_op_result( w, out );
+        PacketReader r( w.buf( ).data( ), w.buf( ).size( ) );
+        NetContainerOpResultPayload in{};
+        report( "container op result: round trip",
+                net_deserialize_container_op_result( r, in ) && in.op_id == 77 && in.status == NetContainerOpStatus::REJECTED );
+        PacketReader rt( w.buf( ).data( ), w.buf( ).size( ) - 2 );
+        NetContainerOpResultPayload junk{};
+        report( "container op result: truncated fails", !net_deserialize_container_op_result( rt, junk ) );
     }
 
     // container_clean_slot: invalid -> empty, over-stack -> clamped.

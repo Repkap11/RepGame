@@ -63,6 +63,11 @@ Chunk *World::get_loaded_chunk( const glm::ivec3 &block_pos ) const {
     return this->chunkLoader.get_chunk( chunk_pos );
 }
 
+bool World::chunk_is_live( const glm::ivec3 &chunk_pos ) const {
+    const Chunk *c = this->chunkLoader.get_chunk( chunk_pos );
+    return c != nullptr && c->load_state == CHUNK_LIVE;
+}
+
 BlockState World::get_block_from_chunk( const Chunk &chunk, const glm::ivec3 &block_pos ) {
     constexpr glm::ivec3 chunk_size = glm::ivec3( CHUNK_SIZE_X, CHUNK_SIZE_Y, CHUNK_SIZE_Z );
     const glm::ivec3 diff = block_pos - ( chunk.chunk_pos * chunk_size );
@@ -238,7 +243,36 @@ void World::set_loaded_block( const glm::ivec3 &block_pos, BlockState blockState
                 }
             }
         }
+        // Leased-container break loot: the lease holder owns the chunk and
+        // simulates its containers, so when one of them is replaced here
+        // (its own break or a relayed remote edit) it scatters the contents
+        // locally — the server erased its store copy without a snapshot.
+        ContainerContents loot;
+        bool have_loot = false;
+        if ( this->multiplayer != nullptr && this->multiplayer->containers.lease_held( chunk_pos ) ) {
+            const BlockState old_state = chunk.get_block( diff );
+            const NetContainerKindDef *def = net_container_kind_of_block( old_state.id );
+            if ( def != nullptr && !def->block_is( blockState.id ) ) {
+                have_loot = this->get_container_contents( def->kind, block_pos, loot );
+            }
+        }
         chunk.set_block( diff, blockState );
+        if ( have_loot ) {
+            const glm::dvec3 drop_pos = glm::dvec3( block_pos ) + glm::dvec3( 0.5 );
+            const auto r = [ ]( ) { return rand( ) / ( double )RAND_MAX; };
+            for ( const InventorySlot &slot : loot.slots ) {
+                if ( slot.item_id == LAST_BLOCK_ID || slot.quantity <= 0 ) {
+                    continue;
+                }
+                this->items.spawn( slot.item_id, slot.quantity, drop_pos,
+                                   glm::dvec3( ( r( ) - 0.5 ) * 0.008, 0.018 + r( ) * 0.007, ( r( ) - 0.5 ) * 0.008 ), 10 );
+            }
+        }
+        if ( block_is_hopper( blockState.id ) ) {
+            // set_block emplaced the (possibly empty) contents entry — mark
+            // the slot so the sim visits it; the marker is cleared lazily.
+            this->chunkLoader.mark_slot_ticking( chunk );
+        }
         chunk.dirty = 1;
         chunk.sidecars.player_edited = 1;
         chunk.needs_repopulation = 1;

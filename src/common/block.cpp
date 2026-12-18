@@ -1063,6 +1063,95 @@ int lever_boxes( unsigned char rotation, bool powered, BlockBox out[ LEVER_MAX_B
     return LEVER_MAX_BOXES;
 }
 
+// Hopper model, in the facing's own pixel space: the bowl floor and four
+// walls on top, the middle funnel section below, and the spout. rotation
+// 0-3 return the canonical side-facing model — the spout poking out +z —
+// for the mesher's face_shift / pick-time block_rotate_box to yaw like
+// signs; PISTON_ROTATE_DOWN returns the world-baked down model (face_shift
+// >= 4 is a no-op). The bowl floor's top face is the hopper_inside tile,
+// the wall rims hopper_top, everything else hopper_outside
+// (hopper_box_faces).
+int hopper_boxes( unsigned char rotation, BlockBox out[ HOPPER_MAX_BOXES ] ) {
+    // Bowl floor (y 10..11): the visible interior bottom.
+    out[ 0 ].scale[ 0 ] = 16;
+    out[ 0 ].scale[ 1 ] = 1;
+    out[ 0 ].scale[ 2 ] = 16;
+    out[ 0 ].offset[ 0 ] = 0;
+    out[ 0 ].offset[ 1 ] = 10;
+    out[ 0 ].offset[ 2 ] = 0;
+    out[ 0 ].skip_faces = 0;
+    // The four 2px bowl walls (y 11..16): west/east span the full z extent,
+    // north/south fill the 12px between them, so no wall volumes overlap.
+    // The wall bottoms are coplanar with the floor's top quad — skipped.
+    const signed char wall_scale[ 4 ][ 3 ] = {
+        { 2, 5, 16 },
+        { 2, 5, 16 },
+        { 12, 5, 2 },
+        { 12, 5, 2 },
+    };
+    const signed char wall_offset[ 4 ][ 3 ] = {
+        { 0, 11, 0 },
+        { 14, 11, 0 },
+        { 2, 11, 0 },
+        { 2, 11, 14 },
+    };
+    for ( int i = 0; i < 4; i++ ) {
+        for ( int a = 0; a < 3; a++ ) {
+            out[ i + 1 ].scale[ a ] = wall_scale[ i ][ a ];
+            out[ i + 1 ].offset[ a ] = wall_offset[ i ][ a ];
+        }
+        out[ i + 1 ].skip_faces = 1u << FACE_BOTTOM;
+    }
+    // Middle funnel section (y 4..10): its top cap is buried under the
+    // bowl floor — skipped.
+    out[ 5 ].scale[ 0 ] = 8;
+    out[ 5 ].scale[ 1 ] = 6;
+    out[ 5 ].scale[ 2 ] = 8;
+    out[ 5 ].offset[ 0 ] = 4;
+    out[ 5 ].offset[ 1 ] = 4;
+    out[ 5 ].offset[ 2 ] = 4;
+    out[ 5 ].skip_faces = 1u << FACE_TOP;
+    if ( rotation >= 4 ) {
+        // Down-facing spout (y 0..4 under the funnel): its top cap is
+        // buried in the funnel's bottom face — skipped.
+        out[ 6 ].scale[ 0 ] = 4;
+        out[ 6 ].scale[ 1 ] = 4;
+        out[ 6 ].scale[ 2 ] = 4;
+        out[ 6 ].offset[ 0 ] = 6;
+        out[ 6 ].offset[ 1 ] = 0;
+        out[ 6 ].offset[ 2 ] = 6;
+        out[ 6 ].skip_faces = 1u << FACE_TOP;
+    } else {
+        // Side-facing spout (y 4..8, poking out +z to the cell edge): its
+        // -z cap is buried in the funnel's +z face — skipped.
+        out[ 6 ].scale[ 0 ] = 4;
+        out[ 6 ].scale[ 1 ] = 4;
+        out[ 6 ].scale[ 2 ] = 4;
+        out[ 6 ].offset[ 0 ] = 6;
+        out[ 6 ].offset[ 1 ] = 4;
+        out[ 6 ].offset[ 2 ] = 12;
+        out[ 6 ].skip_faces = 1u << FACE_BACK;
+    }
+    return HOPPER_MAX_BOXES;
+}
+
+int hopper_pick_boxes( unsigned char rotation, BlockBox out[ HOPPER_MAX_BOXES ] ) {
+    const int n = hopper_boxes( rotation, out );
+    if ( rotation < 4 ) {
+        // The side-facing model is def-space — yaw it to world space like
+        // the mesher does with face_shift (the down model is world-baked).
+        for ( int i = 0; i < n; i++ ) {
+            block_rotate_box( rotation, &out[ i ] );
+        }
+    }
+    return n;
+}
+
+int hopper_icon_boxes( BlockBox out[ HOPPER_MAX_BOXES ] ) {
+    // The down-facing model reads as a hopper in the iso slot.
+    return hopper_boxes( PISTON_ROTATE_DOWN, out );
+}
+
 int lever_pick_boxes( unsigned char rotation, bool powered, BlockBox out[ LEVER_MAX_BOXES ] ) {
     const int n = lever_boxes( rotation, powered, out );
     if ( rotation < LEVER_ROT_FLOOR ) {
@@ -1221,6 +1310,11 @@ int block_icon_boxes( const Block *block, BlockBox out[ ICON_MAX_BOXES ] ) {
         // The real four-box model, un-yawed — yawing the icon would desync
         // the top tile's stripe from the slab's long axis.
         return anvil_boxes( out );
+    }
+    if ( block->is_hopper ) {
+        // The real hopper model, down-facing — reads as a hopper in the
+        // iso slot.
+        return hopper_icon_boxes( out );
     }
     if ( block->is_cauldron ) {
         // The hollow vessel model — the empty cauldron is the inventory item —
@@ -1563,6 +1657,22 @@ unsigned char block_placement_rotation( const Block *block, float yaw_deg, float
             rotation = static_cast<unsigned char>( x_axis ? LEVER_ROT_FLOOR_X : LEVER_ROT_FLOOR );
         } else if ( face == FACE_BOTTOM ) {
             rotation = static_cast<unsigned char>( x_axis ? LEVER_ROT_CEILING_X : LEVER_ROT_CEILING );
+        }
+    }
+    // Hoppers: the spout points into the clicked block — a side click gives
+    // the side-facing model whose spout enters that block (the clicked
+    // face's opposite, as a piston yaw); top/bottom clicks give the
+    // down-facing model. Hoppers can never face up.
+    if ( block->is_hopper ) {
+        if ( face == FACE_TOP || face == FACE_BOTTOM ) {
+            rotation = PISTON_ROTATE_DOWN;
+        } else {
+            switch ( OPPOSITE_FACE[ face ] ) {
+                case FACE_FRONT: rotation = BLOCK_ROTATE_0; break;
+                case FACE_LEFT: rotation = BLOCK_ROTATE_90; break;
+                case FACE_BACK: rotation = BLOCK_ROTATE_180; break;
+                default: rotation = BLOCK_ROTATE_270; break;
+            }
         }
     }
     // Pistons and observers can also face up/down: the head/output points

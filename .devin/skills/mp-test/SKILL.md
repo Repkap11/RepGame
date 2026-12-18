@@ -84,7 +84,7 @@ active artifact dirs are never touched. Override with
 | `role x y z` | emit a `role` event with the client's role for that chunk |
 | `copen kind x y z` | subscribe to the container (CONTAINER_OPEN) |
 | `cclose kind x y z` | unsubscribe (CONTAINER_CLOSE) |
-| `cset kind x y z slot item n` | optimistic slot write + CONTAINER_SET_SLOT |
+| `cset kind x y z slot item n` | optimistic slot write (+ CONTAINER_OP CAS when not the container-lease holder) |
 | `cprobe kind x y z` | emit a `cprobe` event with the world-owned contents `{kind,pos,is,rev,slots:[{slot,name,count}],aux}` — the sync result the server left |
 | `mode survival\|creative` | pin game mode each tick (survival also pins walking — the FLY pin can't undo it) |
 | `peaceful on\|off` | hostile-mob targeting (off = targetable; survival alone no longer does it) |

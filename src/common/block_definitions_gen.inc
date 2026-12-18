@@ -9985,10 +9985,14 @@ block_definitions[ 642 ].textures[ FACE_BACK ] = TEX_HOPPER_OUTSIDE;
 block_definitions[ 642 ].icon_texture = TEX_HOPPER_TOP;
 block_definitions[ 642 ].casts_shadow = false;
 block_definitions[ 642 ].hardness = 0.35f;
+block_definitions[ 642 ].icon_is_isometric = true;
+block_definitions[ 642 ].is_hopper = true;
+block_definitions[ 642 ].is_redstone_mechanism = true;
 block_definitions[ 642 ].is_seethrough = true;
 block_definitions[ 642 ].mineable = MINEABLE_PICKAXE;
 block_definitions[ 642 ].no_light = 6815743;
 block_definitions[ 642 ].piston_immovable = true;
+block_definitions[ 642 ].rotate_on_placement = true;
 
 // HORN_CORAL_BLOCK (643)
 block_definitions[ 643 ].textures[ FACE_TOP ] = TEX_CORAL_YELLOW;

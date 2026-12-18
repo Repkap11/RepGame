@@ -49,6 +49,7 @@ int test_chest_pair( );
 int test_held_swing( );
 int test_items( );
 int test_furnace( );
+int test_hopper( );
 int test_item_entities( );
 int test_slime( );
 int test_save_migration( );

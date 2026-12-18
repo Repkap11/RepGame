@@ -172,7 +172,7 @@ queued power write. MC's two power strengths map onto the stored level:
   (always feeds down), or a redstone torch beside it that isn't attached
   to it. Weak power turns torches off and activates mechanisms but is
   *not* read by dust.
-- **Mechanisms** (`is_redstone_mechanism`: pistons, lamps, doors, TNT)
+- **Mechanisms** (`is_redstone_mechanism`: pistons, lamps, doors, TNT, hoppers)
   activate next to any powered emitting block — powered solids, pressed
   buttons/plates, thrown levers — but their stored level is capped at 1 ("activated,
   not emitting"), so two adjacent mechanisms can't latch each other.
@@ -508,6 +508,33 @@ off-tick through the move. An observer that lands unpowered arms a pulse
 own facing), so it fires once 2 gt after landing — what flying machines
 rely on. The arm runs before the powered reset, so a moved powered
 observer just turns off without a fresh pulse (Java; Bedrock differs).
+
+**Hoppers** (`is_hopper`, `HOPPER`) are powered mechanisms too: any
+`current_redstone_power > 0` on the hopper cell locks it — no push,
+pull, or item suction until the power drops. The transfer sim lives in
+`src/common/hopper_sim.cpp`: `repgame_tick_containers` runs hoppers
+once per new redstone tick (`redstone_tick_now` edge, tracked in
+`RepGameState::hopper_last_gt`) under `container_authority` — always
+true in singleplayer, and true in multiplayer while the client holds
+the chunk's container lease (the server never ticks containers —
+`docs/multiplayer.md` "Containers"). A push/pull aimed at a foreign
+container goes through a `CONTAINER_OP` INSERT/EXTRACT routed to that
+container's holder; item suction claims net-synced drops via
+`PICKUP_REQUEST` (`NetContainers::hopper_pickups`). Each active hopper
+tick decrements `HopperContents::cooldown_gt`, then — at 0 — pushes one
+item along the spout (`piston_facing_dir(rotation)`; inserts through
+the target's top face when facing down, a side face otherwise), pulls
+one item from the container above, and sucks resting item entities
+through the bowl when the cell above isn't a container or a full
+collision block. A successful transfer charges an 8 gt cooldown
+(`HOPPER_COOLDOWN_GT`), and a hopper that went empty→non-empty (an
+inbound push) charges the same cooldown — so chained hoppers advance
+one item per hop per 8 gt. Face rules for the insert/extract live in
+`src/common/container_ops.cpp`: chests and hoppers merge into the first
+empty-or-mergeable slot, a furnace fed from above takes input, from a
+side takes fuel items only, from below rejects everything, and only
+the furnace output extracts. A double chest reads as one combined
+inventory (left half first) via `World::get_chest_pair`.
 
 ## Unload/load persistence
 

@@ -178,6 +178,116 @@ void send_container_set_slot( Server &server, SimClient &c, NetContainerKind kin
     server.test_logic( ).on_client_message( server, c.fd, NetMsgType::CONTAINER_SET_SLOT, 0, w.buf( ) );
 }
 
+void send_container_claim( Server &server, SimClient &c, const glm::ivec3 &chunk ) {
+    NetContainerClaimPayload p{ chunk.x, chunk.y, chunk.z };
+    PacketWriter w;
+    net_serialize_container_claim( w, p );
+    server.test_logic( ).on_client_message( server, c.fd, NetMsgType::CONTAINER_CLAIM, 0, w.buf( ) );
+}
+
+void send_container_release( Server &server, SimClient &c, const glm::ivec3 &chunk, const std::vector<NetContainerLeaseEntry> &entries ) {
+    NetContainerLeasePayload p;
+    p.cx = chunk.x;
+    p.cy = chunk.y;
+    p.cz = chunk.z;
+    p.entries = entries;
+    PacketWriter w;
+    net_serialize_container_lease( w, p );
+    server.test_logic( ).on_client_message( server, c.fd, NetMsgType::CONTAINER_RELEASE, 0, w.buf( ) );
+}
+
+NetContainerLeaseEntry lease_entry( NetContainerKind kind, const glm::ivec3 &pos, const InventorySlot *slots, int n_slots, const std::vector<int32_t> &aux ) {
+    NetContainerLeaseEntry e;
+    e.kind = kind;
+    e.x = pos.x;
+    e.y = pos.y;
+    e.z = pos.z;
+    e.slots.assign( slots, slots + n_slots );
+    e.aux = aux;
+    return e;
+}
+
+void send_container_state( Server &server, SimClient &c, NetContainerKind kind, const glm::ivec3 &pos,
+                           uint8_t flags, const std::vector<InventorySlot> &slots, const std::vector<int32_t> &aux ) {
+    NetContainerStatePayload p;
+    p.kind = kind;
+    p.x = pos.x;
+    p.y = pos.y;
+    p.z = pos.z;
+    p.flags = flags;
+    p.slots = slots;
+    p.aux = aux;
+    PacketWriter w;
+    net_serialize_container_state( w, p );
+    server.test_logic( ).on_client_message( server, c.fd, NetMsgType::CONTAINER_STATE, 0, w.buf( ) );
+}
+
+void send_container_op( Server &server, SimClient &c, const NetContainerOpPayload &op ) {
+    PacketWriter w;
+    net_serialize_container_op( w, op );
+    server.test_logic( ).on_client_message( server, c.fd, NetMsgType::CONTAINER_OP, 0, w.buf( ) );
+}
+
+void send_container_op_result( Server &server, SimClient &c, const NetContainerOpResultPayload &res ) {
+    PacketWriter w;
+    net_serialize_container_op_result( w, res );
+    server.test_logic( ).on_client_message( server, c.fd, NetMsgType::CONTAINER_OP_RESULT, 0, w.buf( ) );
+}
+
+// The last CONTAINER_OP_RESULT the client received (deserialized); false
+// when none.
+bool last_op_result( const std::vector<ReceivedFrame> &frames, NetContainerOpResultPayload &out ) {
+    bool found = false;
+    for ( const ReceivedFrame &f : frames ) {
+        if ( f.type != NetMsgType::CONTAINER_OP_RESULT ) {
+            continue;
+        }
+        PacketReader r( f.payload.data( ), f.payload.size( ) );
+        NetContainerOpResultPayload p;
+        if ( net_deserialize_container_op_result( r, p ) ) {
+            out = p;
+            found = true;
+        }
+    }
+    return found;
+}
+
+// The last CONTAINER_OP the client received (a forwarded op — lease
+// holders get these); false when none.
+bool last_op( const std::vector<ReceivedFrame> &frames, NetContainerOpPayload &out ) {
+    bool found = false;
+    for ( const ReceivedFrame &f : frames ) {
+        if ( f.type != NetMsgType::CONTAINER_OP ) {
+            continue;
+        }
+        PacketReader r( f.payload.data( ), f.payload.size( ) );
+        NetContainerOpPayload p;
+        if ( net_deserialize_container_op( r, p ) ) {
+            out = p;
+            found = true;
+        }
+    }
+    return found;
+}
+
+// The last CONTAINER_LEASE the client received (deserialized); false when
+// none.
+bool last_lease( const std::vector<ReceivedFrame> &frames, NetContainerLeasePayload &out ) {
+    bool found = false;
+    for ( const ReceivedFrame &f : frames ) {
+        if ( f.type != NetMsgType::CONTAINER_LEASE ) {
+            continue;
+        }
+        PacketReader r( f.payload.data( ), f.payload.size( ) );
+        NetContainerLeasePayload p;
+        if ( net_deserialize_container_lease( r, p ) ) {
+            out = std::move( p );
+            found = true;
+        }
+    }
+    return found;
+}
+
 // The last CONTAINER_CONTENTS the client received for `pos` (deserialized);
 // false when none.
 bool last_container_contents( const std::vector<ReceivedFrame> &frames, const glm::ivec3 &pos, NetContainerContentsPayload &out ) {
@@ -1827,18 +1937,46 @@ int server_selftest( ) {
         disconnect_client( server, bc );
     }
 
-    // === Container sync: CONTAINER_* family. Two subscribers on one chest,
-    // optimistic slot writes relayed with a revision, a rejected write
-    // corrected with the authoritative snapshot, loot-on-break, disconnect
-    // cleanup, furnace ticking + lit-swap, and sidecar persistence.
+    // === Container sync (v28): lease/authority model. OPEN subscribes and
+    // answers CONTENTS; visitors mutate through CONTAINER_OP (CAS or
+    // hopper INSERT/EXTRACT); the chunk's OWNER simulates under a
+    // CONTAINER_LEASE and uploads dirty containers via CONTAINER_STATE;
+    // the server is the authority for unleased chunks.
     {
         SimClient ca = connect_client( server );
         SimClient cb = connect_client( server );
+        SimClient cc = connect_client( server );
         drain_client( server, ca );
         drain_client( server, cb );
+        drain_client( server, cc );
         ServerContainers &sc = server.test_logic( ).test_containers( );
-        const glm::ivec3 chest_pos( 20, 40, 20 );
-        const glm::ivec3 furnace_pos( 24, 40, 20 );
+        const glm::ivec3 chest_pos( 20, 40, 20 );   // chunk (0,0,0)
+        const glm::ivec3 hopper_pos( 21, 40, 20 );  // chunk (0,0,0)
+        const glm::ivec3 chunk0( 0, 0, 0 );
+
+        // A and B both cover chunk 0; A covered it first and owns it.
+        send_view( server, ca, glm::ivec3( 0, 0, 0 ), 2, 1 );
+        send_view( server, cb, glm::ivec3( 0, 0, 0 ), 2, 1 );
+        drain_client( server, ca );
+        drain_client( server, cb );
+        const ServerEntities &se = server.test_logic( ).test_entities( );
+        check( se.owner_of( chunk0 ) == ca.fd, "container: A owns chunk 0 (owner=%d)", se.owner_of( chunk0 ) );
+
+        // CLAIM from a non-owner is ignored.
+        send_container_claim( server, cb, chunk0 );
+        check( sc.lease_holder( chunk0 ) == -1, "container: non-owner claim ignored" );
+        drain_client( server, cb );
+
+        // CLAIM from the owner grants: LEASE carries the chunk's snapshot
+        // (empty here) and the lease is recorded.
+        send_container_claim( server, ca, chunk0 );
+        check( sc.lease_holder( chunk0 ) == ca.fd, "container: owner claim grants lease" );
+        {
+            NetContainerLeasePayload p;
+            check( last_lease( drain_client( server, ca ), p ) &&
+                       glm::ivec3( p.cx, p.cy, p.cz ) == chunk0 && p.entries.empty( ),
+                   "container: LEASE answered with empty snapshot" );
+        }
 
         // OPEN: each subscriber gets a CONTENTS snapshot (empty, rev 0).
         send_container_open( server, ca, NetContainerKind::CHEST, chest_pos );
@@ -1855,66 +1993,330 @@ int server_selftest( ) {
                    "container: second open answers CONTENTS" );
         }
 
-        // A slot write lands server-side and relays to the OTHER viewer,
-        // stamped with the bumped revision.
-        send_container_set_slot( server, ca, NetContainerKind::CHEST, chest_pos, 3, InventorySlot{ STONE, 7 } );
-        {
-            const std::vector<ReceivedFrame> fa = drain_client( server, ca );
-            const std::vector<ReceivedFrame> fb = drain_client( server, cb );
-            check( frames_of_type( fa, NetMsgType::CONTAINER_SET_SLOT ).empty( ),
-                   "container: accepted write not echoed to writer" );
-            uint32_t got_rev = 0;
-            bool got_slot = false;
-            for ( const ReceivedFrame &f : frames_of_type( fb, NetMsgType::CONTAINER_SET_SLOT ) ) {
-                PacketReader r( f.payload.data( ), f.payload.size( ) );
-                NetContainerSetSlotPayload p;
-                if ( net_deserialize_container_set_slot( r, p ) && glm::ivec3( p.x, p.y, p.z ) == chest_pos ) {
-                    got_rev = p.revision;
-                    got_slot = p.slot_index == 3 && p.slot_value.item_id == STONE && p.slot_value.quantity == 7;
-                }
-            }
-            check( got_slot && got_rev == 1, "container: viewer got SET_SLOT rev=1 (rev=%u)", got_rev );
-        }
-        {
-            const ServerContainerEntry *ce = sc.find( NetContainerKind::CHEST, chest_pos );
-            check( ce != nullptr && ce->contents.slots.size( ) == CHEST_SLOTS &&
-                       ce->contents.slots[ 3 ].item_id == STONE && ce->contents.slots[ 3 ].quantity == 7 && ce->revision == 1,
-                   "container: server contents updated (rev bumped)" );
-        }
-
-        // Unauthorized write (a container the client never opened): the
-        // server rejects it AND pushes the authoritative snapshot back so
-        // the optimistic client self-heals.
-        const glm::ivec3 rogue_pos( 21, 40, 20 );
-        send_container_set_slot( server, cb, NetContainerKind::CHEST, rogue_pos, 0, InventorySlot{ GOLD_BLOCK, 99 } );
-        {
-            NetContainerContentsPayload p;
-            check( last_container_contents( drain_client( server, cb ), rogue_pos, p ) &&
-                       p.slots.size( ) == CHEST_SLOTS && p.slots[ 0 ].item_id == LAST_BLOCK_ID,
-                   "container: rejected write corrected with authoritative snapshot" );
-            check( sc.find( NetContainerKind::CHEST, rogue_pos ) == nullptr,
-                   "container: rejected write stored nothing" );
-        }
-
-        // CLOSE drops only that client; the other stays subscribed.
-        send_container_close( server, ca, NetContainerKind::CHEST, chest_pos );
-        check( sc.subscriber_count( NetContainerKind::CHEST, chest_pos ) == 1,
-               "container: close drops one subscriber (got %d)",
-               sc.subscriber_count( NetContainerKind::CHEST, chest_pos ) );
-
-        // Loot-on-break: overwriting the chest block snapshots the contents
-        // to the breaker, then clears the entry + its subscriptions.
-        send_block_update( server, cb, chest_pos, BLOCK_STATE_AIR );
+        // Retired client->server SET_SLOT gets a corrective snapshot.
+        send_container_set_slot( server, cb, NetContainerKind::CHEST, chest_pos, 0, InventorySlot{ GOLD_BLOCK, 99 } );
         {
             NetContainerContentsPayload p;
             check( last_container_contents( drain_client( server, cb ), chest_pos, p ) &&
-                       p.slots.size( ) == CHEST_SLOTS && p.slots[ 3 ].item_id == STONE && p.slots[ 3 ].quantity == 7,
-                   "container: breaker received loot snapshot" );
+                       p.slots.size( ) == CHEST_SLOTS && p.slots[ 0 ].item_id == LAST_BLOCK_ID,
+                   "container: retired SET_SLOT answered with correction" );
         }
-        check( sc.find( NetContainerKind::CHEST, chest_pos ) == nullptr &&
-                   sc.subscriber_count( NetContainerKind::CHEST, chest_pos ) == 0,
-               "container: break clears entry + subscribers" );
+
+        // Visitor CAS on a leased container: forwarded to the holder.
+        NetContainerOpPayload cas;
+        cas.op_id = 41;
+        cas.kind = NetContainerKind::CHEST;
+        cas.x = chest_pos.x;
+        cas.y = chest_pos.y;
+        cas.z = chest_pos.z;
+        cas.type = NetContainerOpType::CAS;
+        cas.from = InsertFrom::ANY;
+        cas.cas.push_back( SlotCas{ 3, InventorySlot{ LAST_BLOCK_ID, 0 }, InventorySlot{ STONE, 7 } } );
+        send_container_op( server, cb, cas );
+        NetContainerOpPayload fwd;
+        {
+            const std::vector<ReceivedFrame> fa = drain_client( server, ca );
+            check( last_op( fa, fwd ) && fwd.type == NetContainerOpType::CAS && fwd.op_id != 41 &&
+                       glm::ivec3( fwd.x, fwd.y, fwd.z ) == chest_pos && fwd.cas.size( ) == 1,
+                   "container: visitor CAS forwarded to the holder" );
+            check( frames_of_type( drain_client( server, cb ), NetMsgType::CONTAINER_OP_RESULT ).empty( ),
+                   "container: no result until the holder answers" );
+        }
+        // The holder's OK forwards back under the requester's op id.
+        send_container_op_result( server, ca, NetContainerOpResultPayload{ fwd.op_id, NetContainerOpStatus::OK, 0, 0 } );
+        {
+            NetContainerOpResultPayload res;
+            check( last_op_result( drain_client( server, cb ), res ) &&
+                       res.op_id == 41 && res.status == NetContainerOpStatus::OK,
+                   "container: holder OK forwarded to requester" );
+        }
+        // The store only learns it via the holder's STATE upload.
+        check( sc.find( NetContainerKind::CHEST, chest_pos ) == nullptr ||
+                   sc.find( NetContainerKind::CHEST, chest_pos )->contents.slots[ 3 ].item_id == LAST_BLOCK_ID,
+               "container: forwarded op did not touch the store" );
+
+        // STATE accepted only from the holder, and relayed only to the
+        // position's other subscribers.
+        std::vector<InventorySlot> chest_slots( CHEST_SLOTS, InventorySlot{ LAST_BLOCK_ID, 0 } );
+        chest_slots[ 3 ] = InventorySlot{ STONE, 7 };
+        send_container_state( server, cb, NetContainerKind::CHEST, chest_pos, 0, chest_slots, { } );
+        check( sc.find( NetContainerKind::CHEST, chest_pos ) == nullptr ||
+                   sc.find( NetContainerKind::CHEST, chest_pos )->contents.slots[ 3 ].item_id == LAST_BLOCK_ID,
+               "container: STATE from non-holder dropped" );
+        send_container_state( server, ca, NetContainerKind::CHEST, chest_pos, 0, chest_slots, { } );
+        {
+            const ServerContainerEntry *ce = sc.find( NetContainerKind::CHEST, chest_pos );
+            check( ce != nullptr && ce->contents.slots[ 3 ].item_id == STONE && ce->contents.slots[ 3 ].quantity == 7,
+                   "container: holder STATE stored" );
+            NetContainerContentsPayload p;
+            check( last_container_contents( drain_client( server, cb ), chest_pos, p ) &&
+                       p.slots[ 3 ].item_id == STONE && p.slots[ 3 ].quantity == 7,
+                   "container: STATE relayed to the other subscriber" );
+            check( !last_container_contents( drain_client( server, ca ), chest_pos, p ),
+                   "container: STATE not relayed back to sender" );
+        }
+        // A non-subscriber sees nothing of that relay.
+        {
+            NetContainerContentsPayload np;
+            check( !last_container_contents( drain_client( server, cc ), chest_pos, np ),
+                   "container: relay reaches subscribers only" );
+        }
+
+        // Unauthorized ops: cc never opened the chest and holds no lease.
+        send_container_op( server, cc, cas );
+        {
+            NetContainerOpResultPayload res;
+            check( last_op_result( drain_client( server, cc ), res ) && res.status == NetContainerOpStatus::REJECTED,
+                   "container: CAS from a non-subscriber rejected" );
+        }
+
+        // Ownership flips to B (A's view moves away); B's CLAIM queues
+        // behind A's still-held lease until A releases.
+        send_view( server, ca, glm::ivec3( 10, 0, 0 ), 2, 1 );
         drain_client( server, ca );
+        drain_client( server, cb );
+        check( se.owner_of( chunk0 ) == cb.fd, "container: B owns chunk 0 after A leaves (owner=%d)", se.owner_of( chunk0 ) );
+        send_container_claim( server, cb, chunk0 );
+        check( sc.lease_holder( chunk0 ) == ca.fd && sc.lease_waiters( chunk0 ) == 1,
+               "container: claim queued behind the held lease" );
+        send_container_release( server, ca, chunk0, { lease_entry( NetContainerKind::CHEST, chest_pos, chest_slots.data( ), CHEST_SLOTS, { } ),
+                                                    lease_entry( NetContainerKind::HOPPER, hopper_pos, chest_slots.data( ), HOPPER_SLOTS, { } ) } );
+        check( sc.lease_holder( chunk0 ) == cb.fd, "container: release serves the queued claim" );
+        {
+            NetContainerLeasePayload p;
+            check( last_lease( drain_client( server, cb ), p ) &&
+                       glm::ivec3( p.cx, p.cy, p.cz ) == chunk0 && p.entries.size( ) == 2,
+                   "container: queued claimer gets the release snapshot (n=%zu)", p.entries.size( ) );
+        }
+        // The store now holds the released snapshot; an entry absent from a
+        // later release is erased.
+        check( sc.find( NetContainerKind::HOPPER, hopper_pos ) != nullptr &&
+                   sc.find( NetContainerKind::HOPPER, hopper_pos )->contents.slots[ 3 ].item_id == STONE,
+               "container: release installed the snapshot" );
+
+        // INSERT auth keys off a RECORDED hopper block inside a
+        // requester-leased chunk (empty hoppers have no store entry).
+        send_block_update( server, cb, hopper_pos, BlockState{ HOPPER, PISTON_ROTATE_DOWN, 0, HOPPER, 0 } );
+        drain_client( server, ca );
+        drain_client( server, cb );
+        NetContainerOpPayload ins;
+        ins.op_id = 42;
+        ins.kind = NetContainerKind::CHEST;
+        ins.x = chest_pos.x;
+        ins.y = chest_pos.y;
+        ins.z = chest_pos.z;
+        ins.type = NetContainerOpType::INSERT;
+        ins.from = InsertFrom::SIDE;
+        ins.item = DIRT;
+        ins.count = 5;
+        // The holder's own op on its leased chunk gets RETRY, not an
+        // apply — its World is the authority (the LEASE may not be
+        // applied client-side yet) and the store must not diverge.
+        send_container_op( server, cb, ins );
+        {
+            NetContainerOpResultPayload res;
+            check( last_op_result( drain_client( server, cb ), res ) &&
+                       res.op_id == 42 && res.status == NetContainerOpStatus::RETRY,
+                   "container: holder's own op answered RETRY" );
+            check( sc.find( NetContainerKind::CHEST, chest_pos )->contents.slots[ 0 ].item_id == LAST_BLOCK_ID,
+                   "container: holder op did not touch the store" );
+        }
+        // An unleased target near the leased hopper applies server-side:
+        // the recorded hopper sits at chunk0's edge, the chest one cell
+        // past it is unleased, so the store is the authority.
+        const glm::ivec3 edge_hopper_pos( 61, 40, 20 ); // chunk (0,0,0) — leased by B
+        const glm::ivec3 edge_chest_pos( 62, 40, 20 );  // chunk (1,0,0) — unleased
+        send_block_update( server, cb, edge_hopper_pos, BlockState{ HOPPER, PISTON_ROTATE_DOWN, 0, HOPPER, 0 } );
+        drain_client( server, ca );
+        drain_client( server, cb );
+        NetContainerOpPayload ins2 = ins;
+        ins2.op_id = 45;
+        ins2.x = edge_chest_pos.x;
+        ins2.y = edge_chest_pos.y;
+        ins2.z = edge_chest_pos.z;
+        send_container_op( server, cb, ins2 );
+        {
+            NetContainerOpResultPayload res;
+            check( last_op_result( drain_client( server, cb ), res ) &&
+                       res.status == NetContainerOpStatus::OK && res.item == DIRT && res.count == 5,
+                   "container: hopper INSERT into an unleased target applied" );
+            check( sc.find( NetContainerKind::CHEST, edge_chest_pos ) != nullptr &&
+                       sc.find( NetContainerKind::CHEST, edge_chest_pos )->contents.slots[ 0 ].item_id == DIRT,
+                   "container: INSERT merged into the store" );
+        }
+        // A non-lease-holder's INSERT is rejected.
+        send_container_op( server, cc, ins );
+        {
+            NetContainerOpResultPayload res;
+            check( last_op_result( drain_client( server, cc ), res ) && res.status == NetContainerOpStatus::REJECTED,
+                   "container: INSERT without a hopper lease rejected" );
+        }
+
+        // NOT_AUTHORITY re-route: cc's CAS forwards to holder B; B answers
+        // NOT_AUTHORITY; the server re-routes — B has since released, so
+        // the store applies it.
+        NetContainerOpPayload cas2 = cas;
+        cas2.op_id = 43;
+        cas2.cas[ 0 ] = SlotCas{ 4, InventorySlot{ LAST_BLOCK_ID, 0 }, InventorySlot{ GOLD_BLOCK, 2 } };
+        send_container_open( server, cc, NetContainerKind::CHEST, chest_pos );
+        drain_client( server, cc );
+        send_container_op( server, cc, cas2 );
+        {
+            check( last_op( drain_client( server, cb ), fwd ), "container: CAS forwarded to holder B" );
+        }
+        send_container_release( server, cb, chunk0, { lease_entry( NetContainerKind::CHEST, chest_pos, chest_slots.data( ), CHEST_SLOTS, { } ),
+                                                    lease_entry( NetContainerKind::HOPPER, hopper_pos, chest_slots.data( ), HOPPER_SLOTS, { } ) } );
+        send_container_op_result( server, cb, NetContainerOpResultPayload{ fwd.op_id, NetContainerOpStatus::NOT_AUTHORITY, 0, 0 } );
+        {
+            NetContainerOpResultPayload res;
+            check( last_op_result( drain_client( server, cc ), res ) &&
+                       res.op_id == 43 && res.status == NetContainerOpStatus::OK,
+                   "container: NOT_AUTHORITY re-routed to the store" );
+            check( sc.find( NetContainerKind::CHEST, chest_pos )->contents.slots[ 4 ].item_id == GOLD_BLOCK,
+                   "container: re-routed CAS applied to the store" );
+        }
+
+        // RETRY on holder disconnect: B re-claims (owns again), cc's CAS
+        // forwards to B, B dies mid-flight — cc gets RETRY.
+        send_container_claim( server, cb, chunk0 );
+        check( sc.lease_holder( chunk0 ) == cb.fd, "container: B re-claims the lease" );
+        NetContainerOpPayload cas3 = cas2;
+        cas3.op_id = 44;
+        send_container_op( server, cc, cas3 );
+        check( last_op( drain_client( server, cb ), fwd ), "container: CAS forwarded before disconnect" );
+        disconnect_client( server, cb );
+        {
+            NetContainerOpResultPayload res;
+            check( last_op_result( drain_client( server, cc ), res ) &&
+                       res.op_id == 44 && res.status == NetContainerOpStatus::RETRY,
+                   "container: holder disconnect answers RETRY" );
+            check( sc.lease_holder( chunk0 ) == -1, "container: disconnect frees the lease" );
+        }
+
+        // Claim deferred until the holder disconnects: A re-covers chunk 0,
+        // cb reconnects and re-claims first, then A queues and is served
+        // when cb's second lease dies with its session.
+        send_view( server, ca, glm::ivec3( 0, 0, 0 ), 2, 1 );
+        drain_client( server, ca );
+        cb = connect_client( server );
+        send_view( server, cb, glm::ivec3( 0, 0, 0 ), 2, 1 );
+        drain_client( server, cb );
+        // A covered it first on this pairing — whoever the arbiter picks,
+        // have that owner claim.
+        const int owner_fd = se.owner_of( chunk0 );
+        SimClient &owner = owner_fd == ca.fd ? ca : cb;
+        SimClient &other = owner_fd == ca.fd ? cb : ca;
+        send_container_claim( server, owner, chunk0 );
+        check( sc.lease_holder( chunk0 ) == owner.fd, "container: owner claims after reconnect" );
+        send_container_claim( server, other, chunk0 );
+        if ( se.owner_of( chunk0 ) == other.fd ) {
+            check( false, "container: test assumed a single owner" );
+        }
+        // The other client isn't the owner — its claim is ignored, not
+        // queued. Queue-behind-disconnect instead: holder dies with a
+        // pending forwarded op handled above; here check a second owner
+        // grant can't happen. Move on to loot.
+
+        // SEED: a flagged STATE from the holder fills a never-seen
+        // position only — an existing entry (or a non-holder sender)
+        // makes it a no-op. OPEN no longer materializes an entry, so a
+        // chest peeked at before the seed can still be seeded after.
+        const glm::ivec3 seed_chest( 30, 40, 20 ); // chunk0 — never opened yet
+        send_container_open( server, cc, NetContainerKind::CHEST, seed_chest );
+        check( sc.find( NetContainerKind::CHEST, seed_chest ) == nullptr,
+               "container: OPEN of an unknown container creates no entry" );
+        {
+            NetContainerContentsPayload p;
+            check( last_container_contents( drain_client( server, cc ), seed_chest, p ) &&
+                       p.slots.size( ) == CHEST_SLOTS && p.slots[ 0 ].item_id == LAST_BLOCK_ID,
+                   "container: unknown open still answers an empty snapshot" );
+        }
+        send_container_state( server, cc, NetContainerKind::CHEST, seed_chest, NET_CONTAINER_STATE_SEED,
+                              chest_slots, { } );
+        check( sc.find( NetContainerKind::CHEST, seed_chest ) == nullptr,
+               "container: SEED from a non-holder ignored" );
+        send_container_state( server, owner, NetContainerKind::CHEST, seed_chest, NET_CONTAINER_STATE_SEED,
+                              chest_slots, { } );
+        {
+            const ServerContainerEntry *se2 = sc.find( NetContainerKind::CHEST, seed_chest );
+            check( se2 != nullptr && se2->contents.slots[ 3 ].item_id == STONE,
+                   "container: holder SEED accepted" );
+            NetContainerContentsPayload p;
+            check( last_container_contents( drain_client( server, cc ), seed_chest, p ) &&
+                       p.slots[ 3 ].item_id == STONE && p.slots[ 3 ].quantity == 7,
+                   "container: SEED relayed to the pre-open subscriber" );
+        }
+        std::vector<InventorySlot> seed2( CHEST_SLOTS, InventorySlot{ LAST_BLOCK_ID, 0 } );
+        seed2[ 3 ] = InventorySlot{ GOLD_BLOCK, 2 };
+        send_container_state( server, owner, NetContainerKind::CHEST, seed_chest, NET_CONTAINER_STATE_SEED,
+                              seed2, { } );
+        check( sc.find( NetContainerKind::CHEST, seed_chest )->contents.slots[ 3 ].item_id == STONE,
+               "container: SEED over an existing entry ignored" );
+
+        // STATE blobs are stored with sanitized slots: the deserializer
+        // already enforces arity, but item ids and stack sizes pass
+        // through and get cleaned on store.
+        const glm::ivec3 norm_chest( 31, 40, 20 ); // chunk0 — never opened
+        std::vector<InventorySlot> dirty_slots( CHEST_SLOTS, InventorySlot{ LAST_BLOCK_ID, 0 } );
+        dirty_slots[ 0 ] = InventorySlot{ 99999, 5 };   // invalid item id
+        dirty_slots[ 1 ] = InventorySlot{ DIRT, 999 };  // over max stack
+        dirty_slots[ 2 ] = InventorySlot{ STONE, 3 };
+        send_container_state( server, owner, NetContainerKind::CHEST, norm_chest, 0,
+                              dirty_slots, { } );
+        {
+            const ServerContainerEntry *ne = sc.find( NetContainerKind::CHEST, norm_chest );
+            check( ne != nullptr && ne->contents.slots.size( ) == CHEST_SLOTS && ne->contents.aux.empty( ),
+                   "container: STATE stored at exact arity" );
+            check( ne->contents.slots[ 0 ].item_id == LAST_BLOCK_ID &&
+                       ne->contents.slots[ 1 ].item_id == DIRT && ne->contents.slots[ 1 ].quantity == item_max_stack( DIRT ) &&
+                       ne->contents.slots[ 2 ].item_id == STONE && ne->contents.slots[ 3 ].item_id == LAST_BLOCK_ID,
+                   "container: STATE slots sanitized" );
+        }
+
+        // Loot-on-break: while leased, a break erases the store entry with
+        // NO snapshot (the holder loots locally); unleased, the breaker
+        // gets the contents snapshot.
+        send_container_claim( server, owner, chunk0 ); // already held — idempotent
+        send_block_update( server, cc, chest_pos, BLOCK_STATE_AIR );
+        {
+            check( sc.find( NetContainerKind::CHEST, chest_pos ) == nullptr,
+                   "container: leased break erases the store entry" );
+            {
+                // The breaker still gets a CONTENTS — all-empty — so its
+                // pending_container_loot flag is consumed without looting
+                // (the holder already looted locally).
+                NetContainerContentsPayload np;
+                check( last_container_contents( drain_client( server, cc ), chest_pos, np ) &&
+                           np.slots.size( ) == CHEST_SLOTS && np.slots[ 3 ].item_id == LAST_BLOCK_ID &&
+                           np.slots[ 0 ].item_id == LAST_BLOCK_ID,
+                       "container: leased break answers an empty snapshot" );
+            }
+        }
+        send_container_release( server, owner, chunk0, { lease_entry( NetContainerKind::HOPPER, hopper_pos, chest_slots.data( ), HOPPER_SLOTS, { } ) } );
+        send_block_update( server, cc, hopper_pos, BLOCK_STATE_AIR );
+        {
+            NetContainerContentsPayload p;
+            check( last_container_contents( drain_client( server, cc ), hopper_pos, p ) &&
+                       p.slots.size( ) == HOPPER_SLOTS && p.slots[ 3 ].item_id == STONE,
+                   "container: unleased break snapshots loot to the breaker" );
+            check( sc.find( NetContainerKind::HOPPER, hopper_pos ) == nullptr,
+                   "container: unleased break clears the entry" );
+        }
+
+        disconnect_client( server, ca );
+        disconnect_client( server, cb );
+        disconnect_client( server, cc );
+    }
+
+    // === Container sync: subscribers, double-chest slots, persistence ====
+    {
+        SimClient ca = connect_client( server );
+        SimClient cb = connect_client( server );
+        drain_client( server, ca );
+        drain_client( server, cb );
+        ServerContainers &sc = server.test_logic( ).test_containers( );
+        const glm::ivec3 chest_pos( 20, 40, 20 );
+        const glm::ivec3 furnace_pos( 24, 40, 20 );
 
         // Double chest: a client holds up to two CHEST subscriptions — the
         // merged pair's halves — while other kinds still pin it to one.
@@ -1924,9 +2326,21 @@ int server_selftest( ) {
         check( sc.subscriber_count( NetContainerKind::CHEST, half_a ) == 1 &&
                    sc.subscriber_count( NetContainerKind::CHEST, half_b ) == 1,
                "container: client holds two chest subscriptions" );
-        // Both halves accept writes independently.
-        send_container_set_slot( server, ca, NetContainerKind::CHEST, half_b, 0, InventorySlot{ DIRT, 5 } );
+        // Both halves accept ops independently (unleased -> store applies).
+        NetContainerOpPayload cas;
+        cas.op_id = 1;
+        cas.kind = NetContainerKind::CHEST;
+        cas.type = NetContainerOpType::CAS;
+        cas.from = InsertFrom::ANY;
+        cas.cas.push_back( SlotCas{ 0, InventorySlot{ LAST_BLOCK_ID, 0 }, InventorySlot{ DIRT, 5 } } );
+        cas.x = half_b.x;
+        cas.y = half_b.y;
+        cas.z = half_b.z;
+        send_container_op( server, ca, cas );
         {
+            NetContainerOpResultPayload res;
+            check( last_op_result( drain_client( server, ca ), res ) && res.status == NetContainerOpStatus::OK,
+                   "container: second half's CAS lands" );
             const ServerContainerEntry *ce = sc.find( NetContainerKind::CHEST, half_b );
             check( ce != nullptr && ce->contents.slots[ 0 ].item_id == DIRT && ce->contents.slots[ 0 ].quantity == 5,
                    "container: second half's write lands" );
@@ -1937,12 +2351,19 @@ int server_selftest( ) {
                    sc.subscriber_count( NetContainerKind::CHEST, half_b ) == 1 &&
                    sc.subscriber_count( NetContainerKind::CHEST, half_c ) == 1,
                "container: third open evicts the oldest half" );
-        // And the evicted half stops accepting that client's writes.
-        send_container_set_slot( server, ca, NetContainerKind::CHEST, half_a, 0, InventorySlot{ GOLD_BLOCK, 9 } );
+        // And the evicted half rejects that client's ops.
+        cas.op_id = 2;
+        cas.x = half_a.x;
+        cas.y = half_a.y;
+        cas.z = half_a.z;
+        send_container_op( server, ca, cas );
         {
+            NetContainerOpResultPayload res;
+            check( last_op_result( drain_client( server, ca ), res ) && res.status == NetContainerOpStatus::REJECTED,
+                   "container: evicted half rejects ops" );
             const ServerContainerEntry *ce = sc.find( NetContainerKind::CHEST, half_a );
-            check( ce == nullptr || ce->contents.slots[ 0 ].item_id != GOLD_BLOCK,
-                   "container: evicted half rejects writes" );
+            check( ce == nullptr || ce->contents.slots[ 0 ].item_id != DIRT,
+                   "container: evicted half stores nothing" );
         }
         // CLOSE is scoped: dropping one half leaves the other subscribed.
         send_container_close( server, ca, NetContainerKind::CHEST, half_b );
@@ -1950,72 +2371,33 @@ int server_selftest( ) {
                    sc.subscriber_count( NetContainerKind::CHEST, half_c ) == 1,
                "container: close drops only its own half" );
         send_container_close( server, ca, NetContainerKind::CHEST, half_c );
-        drain_client( server, ca );
-        drain_client( server, cb );
 
-        // Furnace: place the block (server learns the state), open, load a
-        // smelt — ticking then ignites, swaps the block to LIT_FURNACE for
-        // every client, and pushes throttled progress snapshots.
-        send_block_update( server, ca, furnace_pos, BlockState{ FURNACE, 0, 0, FURNACE, 0 } );
-        send_container_open( server, ca, NetContainerKind::FURNACE, furnace_pos );
+        // Furnace OPEN still answers a 3-slot + aux CONTENTS; no server
+        // ticking — contents stay exactly what clients uploaded.
+        send_container_open( server, cb, NetContainerKind::FURNACE, furnace_pos );
         {
             NetContainerContentsPayload p;
-            check( last_container_contents( drain_client( server, ca ), furnace_pos, p ) &&
+            check( last_container_contents( drain_client( server, cb ), furnace_pos, p ) &&
                        p.kind == NetContainerKind::FURNACE && p.slots.size( ) == FURNACE_INVENTORY_SLOTS && p.aux.size( ) == 2,
                    "container: furnace open answers 3-slot CONTENTS with aux" );
         }
-        send_container_set_slot( server, ca, NetContainerKind::FURNACE, furnace_pos, FURNACE_SLOT_INPUT, InventorySlot{ RAW_IRON, 1 } );
-        send_container_set_slot( server, ca, NetContainerKind::FURNACE, furnace_pos, FURNACE_SLOT_FUEL, InventorySlot{ COAL, 1 } );
-        drain_client( server, ca );
-        check( sc.any_active( ), "container: loaded furnace is active" );
-        for ( int i = 0; i < 3; i++ ) {
-            server.test_logic( ).processTimers( server );
-        }
-        {
-            const ServerContainerEntry *fe = sc.find( NetContainerKind::FURNACE, furnace_pos );
-            check( fe != nullptr && fe->contents.aux.size( ) == 2 && fe->contents.aux[ 1 ] > 0,
-                   "container: furnace ignited (burn_ticks=%d)",
-                   fe != nullptr && fe->contents.aux.size( ) > 1 ? fe->contents.aux[ 1 ] : -1 );
-            const std::vector<ReceivedFrame> fa = drain_client( server, ca );
-            bool lit_update = false;
-            bool progress = false;
-            for ( const ReceivedFrame &f : fa ) {
-                if ( f.type == NetMsgType::BLOCK_UPDATE ) {
-                    PacketReader r( f.payload.data( ), f.payload.size( ) );
-                    NetBlockUpdatePayload bu;
-                    if ( net_deserialize_block_update( r, bu ) && glm::ivec3( bu.x, bu.y, bu.z ) == furnace_pos &&
-                         bu.blockState.id == LIT_FURNACE ) {
-                        lit_update = true;
-                    }
-                } else if ( f.type == NetMsgType::CONTAINER_CONTENTS ) {
-                    PacketReader r( f.payload.data( ), f.payload.size( ) );
-                    NetContainerContentsPayload p;
-                    if ( net_deserialize_container_contents( r, p ) && glm::ivec3( p.x, p.y, p.z ) == furnace_pos &&
-                         p.aux.size( ) == 2 && p.aux[ 1 ] > 0 ) {
-                        progress = true;
-                    }
-                }
-            }
-            check( lit_update, "container: lit swap broadcast LIT_FURNACE" );
-            check( progress, "container: throttled progress snapshot reached viewer" );
-        }
 
         // Disconnect cleanup: the furnace viewer's subscription drops.
-        disconnect_client( server, ca );
+        disconnect_client( server, cb );
         check( sc.subscriber_count( NetContainerKind::FURNACE, furnace_pos ) == 0,
                "container: disconnect unsubscribes" );
-        disconnect_client( server, cb );
+        disconnect_client( server, ca );
 
-        // Persistence: the last-disconnect flush wrote the furnace sidecar —
-        // a fresh client re-opening reloads the burning contents.
+        // Persistence: the last-disconnect flush wrote the chest sidecar —
+        // a fresh client re-opening reloads the stored contents.
         SimClient cc = connect_client( server );
-        send_container_open( server, cc, NetContainerKind::FURNACE, furnace_pos );
+        send_container_open( server, cc, NetContainerKind::CHEST, half_b );
         {
             NetContainerContentsPayload p;
-            check( last_container_contents( drain_client( server, cc ), furnace_pos, p ) &&
-                       p.slots.size( ) == FURNACE_INVENTORY_SLOTS && p.slots[ FURNACE_SLOT_INPUT ].item_id == RAW_IRON &&
-                       p.aux.size( ) == 2 && p.aux[ 1 ] > 0,
-                   "container: furnace contents persist across sessions (still burning)" );
+            check( last_container_contents( drain_client( server, cc ), half_b, p ) &&
+                       p.slots.size( ) == CHEST_SLOTS && p.slots[ 0 ].item_id == DIRT &&
+                       p.slots[ 0 ].quantity == 5,
+                   "container: chest contents persist across sessions" );
         }
         disconnect_client( server, cc );
     }

@@ -70,7 +70,12 @@ heightfield's mid-frequency octave; protocol 20 added `CHUNK_DIFF_DONE`
 diffs"). Protocol 27 added the optional trailing
 `uint32_t armor[4]` to `NetPlayerPayload` — one `ItemID` per `ArmorSlot`
 (`docs/player.md` "Health & food"); old peers that omit it decode as
-empty slots (see "Session handshake").
+empty slots (see "Session handshake"). Protocol 28 replaced the
+server-authoritative container model with the owner-lease protocol —
+`CONTAINER_CLAIM`/`LEASE`/`RELEASE`/`STATE`/`OP`/`OP_RESULT`, retired
+client→server `CONTAINER_SET_SLOT`, and removed all server-side
+container ticking (see "Containers"): old peers' SET_SLOT writes are
+rejected while new holders claim leases a v27 client never sends.
 
 ## Transports
 
@@ -279,63 +284,114 @@ file format is the same `docs/persistence.md` describes.
 
 ## Containers
 
-Synced containers (chests, furnaces, and any future kind) share one wire
-family and one sync model — the `CONTAINER_*` messages all carry a
-`NetContainerKind` byte plus a block position, and the per-kind
+Synced containers (chests, furnaces, hoppers, and any future kind) share
+one wire family and one sync model — the `CONTAINER_*` messages all carry
+a `NetContainerKind` byte plus a block position, and the per-kind
 differences are data in a `NetContainerKindDef` row
 (`include/common/container.hpp`): slot/aux arity, the block predicate,
-sidecar load/persist hooks, and an optional authoritative tick +
-lit-swap pair. Adding a kind is a new row plus client World storage,
-not another copy of the subscribe/tick/broadcast machinery.
+and sidecar load/persist hooks. Adding a kind is a new row plus client
+World storage, not another copy of the sync machinery.
 
+The authority model mirrors the block-update one: the client holding
+OWNER for a chunk also holds its *container lease* and is the sole
+simulator and writer of that chunk's containers. The server is a
+store + router — it never ticks containers.
+
+- `CONTAINER_CLAIM` (client→server): sent when a CHUNK_ROLE OWNER grant
+  applies. The server answers `CONTAINER_LEASE` — the grant plus a full
+  snapshot of every container it holds in the chunk (or queues the claim
+  while another client still holds the lease). Applying a lease REPLACES
+  the chunk's World containers and starts local simulation (hoppers,
+  furnaces) under `container_authority`
+  (`src/common/hopper_sim.cpp`) — true in singleplayer or while the
+  lease is held.
+- `CONTAINER_RELEASE` (client→server): the departing holder uploads a
+  final snapshot of the same shape on ownership loss, chunk unload, or
+  quit; entries absent from it are erased server-side. The next queued
+  claimant that still owns the chunk gets the lease.
+- `CONTAINER_STATE` (client→server): the holder's dirty upload — every
+  container its sims or local writes touched, flushed every 4 game
+  ticks. Accepted only from the lease holder; the server stores it,
+  bumps the entry's revision, and relays `CONTAINER_CONTENTS` to that
+  position's *other* subscribers. `flags` bit0
+  (`NET_CONTAINER_STATE_SEED`) marks a first-write seed: a chest entry
+  rolled client-side at chunk load (`StructureGen::place_fortress_loot`)
+  that the server has never seen — a `SEED` is accepted only from the
+  holder and only when the store has no entry for the position, so
+  player edits and persisted records always win. Applying a LEASE keeps
+  such non-empty local chest entries (absent from the snapshot) and
+  uploads them as SEED (`World::replace_chunk_containers`).
+- `CONTAINER_OP` / `CONTAINER_OP_RESULT`: mutations by non-holders. A
+  GUI edit batches the click's slot writes into one all-or-nothing
+  `CAS` ({slot, expected, value} triples — `container_cas` in
+  `src/common/container_ops.cpp`); a hopper pushing into a foreign
+  container sends `INSERT`, pulling sends `EXTRACT`. CAS requires the
+  requester to have the position open; INSERT/EXTRACT require the
+  requester to hold the lease of a chunk containing a hopper within 1
+  block of the target (plus 1 extra for a double-chest partner). With
+  no lease, the server applies the op on its store directly; with a
+  lease it forwards under a server-minted op id and relays the holder's
+  `OP_RESULT`. `NOT_AUTHORITY` answers are re-routed to the current
+  holder; `RETRY`/`REJECTED` hand back to the requester.
 - `CONTAINER_OPEN` subscribes the client to that position (a client
   holds at most one open container per non-chest kind and up to two
   open chest positions — the merged double chest's halves — with the
   oldest evicted past the cap); the server answers with
   `CONTAINER_CONTENTS`, a full snapshot: the kind's slot array plus
   its aux ints (furnaces carry `cook_progress` and `burn_ticks`).
-- `CONTAINER_SET_SLOT` is an optimistic single-slot write in *both*
-  directions — the client applies locally then sends; the server
-  sanitizes (`container_clean_slot`), bumps the entry's revision, and
-  relays to the *other* subscribers stamped with the new revision.
-- A write from a client that isn't subscribed to that container is
-  rejected — and answered with the authoritative `CONTAINER_CONTENTS`
-  for the position so the optimistic copy self-heals instead of
-  diverging until the next snapshot.
+  Opening a position the store has never seen answers an empty
+  snapshot without creating an entry, so a later SEED can still fill it.
+- `CONTAINER_SET_SLOT` is retired client→server: the server ignores it
+  and answers `CONTAINER_CONTENTS` as a correction. Server→client the
+  frame still carries single-slot relays.
 - `CONTAINER_CLOSE` unsubscribes just the named position (a double
   chest closes one half at a time); disconnect drops all subscriptions.
-- Overwriting a container block triggers a `CONTAINER_CONTENTS`
-  snapshot to the breaker, consumed via
-  `RepGameState::pending_container_loot` so its contents drop as loot.
+- Overwriting a container block in a leased chunk is looted by the
+  holder's own write path (contents spawn as item entities before the
+  erase); the server just erases its store copy. In an *unleased*
+  chunk it triggers the old `CONTAINER_CONTENTS` snapshot to the
+  breaker, consumed via `RepGameState::pending_container_loot`.
+
+CAS rejection/RETRY is the visitor-edit race path: the click's write
+was already applied optimistically to World, so on failure the client
+re-opens the container (the server's CONTENTS self-heals the optimistic
+copy) and reverses the player side by conservation — the CAS triples'
+per-item delta is taken back from the cursor→hotbar→survival or given
+back (`NetContainers::cas_reverse_player`), overflow dropping at the
+player.
 
 A double chest needs no protocol additions: each latch half is a
 position-keyed chest container like any other, so a client opening a
 pair simply sends `CONTAINER_OPEN` for both cells and every
-`SET_SLOT`/`CONTENTS`/loot flow stays per half. Two viewers of the same
-pair share the two halves' contents through the same relay as a single
-chest. Merge/split travel as ordinary `BLOCK_UPDATE`s (`CHEST` ↔
+CAS/CONTENTS/loot flow stays per half — a CAS or push aimed at the
+combined inventory tries one half then the other
+(`World::get_chest_pair`). Two viewers of the same pair share the two
+halves' contents through the same relay as a single chest.
+Merge/split travel as ordinary `BLOCK_UPDATE`s (`CHEST` ↔
 `DOUBLE_CHEST_*_LATCH`); the server treats the latch ids as chest-
 family (`block_is_chest`) so a merge preserves both contents entries
 and a split loots only the broken half (`docs/ui.md`).
 
 Client side, `NetContainers` (`state.multiplayer.containers`,
-`src/common/net_containers.cpp`) sends and applies the family —
-inbound frames only update World-owned container state via the generic
-`World::get/set_container_contents` / `set_container_slot` accessors;
-the open UI panel repaints itself by pulling from World each tick
-(`docs/ui.md`). Server side, `ServerContainers`
-(`src/server/server_containers.cpp`) owns the per-chunk container cache,
-subscriber maps, lazy sidecar IO (`chest_*`/`furnace_*` files,
-`docs/persistence.md`), ticking, and the correction path — `ServerLogic`
-just delegates to it.
+`src/common/net_containers.cpp`) owns the lease lifecycle: CLAIM on
+OWNER grants (`NetEntities::apply_chunk_role`), RELEASE on role loss /
+unload / quit (the same funnels as the timer handoff), dirty STATE
+flushes, the CAS op journal, and hopper INSERT/EXTRACT reservations
+(`hopper_inflight`, one op per hopper; failure doubles the cooldown up
+to 32 gt, and the reserved item is put back or spilled). Hopper item
+suction in MP goes through `PICKUP_REQUEST` on net-synced item
+entities, with `hopper_pickups` routing the `PICKUP_RESULT` into the
+hopper instead of the player inventory (`docs/entities.md`).
 
-Ticking kinds (furnaces) run server-side at `UPS_RATE` driven by the
-epoll wake schedule: contents mutations mark the chunk dirty and get a
-throttled `CONTAINER_CONTENTS` rebroadcast to subscribers; a lit-state
-edge additionally broadcasts `BLOCK_UPDATE` (`FURNACE`↔`LIT_FURNACE`,
-rotation preserved from the last-seen block state) recorded as a chunk
-edit. Clients never tick furnaces while connected — the server is
-authoritative.
+Server side, `ServerContainers`
+(`src/server/server_containers.cpp`) owns the per-chunk container cache,
+the lease table (`leases[chunk] = {fd, waiting deque}`), subscriber
+maps, lazy sidecar IO (`chest_*`/`furnace_*`/`hopper_*` files,
+`docs/persistence.md`), op routing/authorization, and the correction
+path — `ServerLogic` just delegates to it. Leases survive chunk cache
+eviction (a leased or subscribed chunk cache is never evicted);
+disconnect frees held leases (the store keeps the last upload), serves
+waiters, and answers the holder's pending forwarded ops with RETRY.
 
 ## Signs
 
@@ -527,8 +583,9 @@ unloaded chunks. The rules:
   it's the body's terminal effect, scheduled only by whichever client
   simulates the body (or its transfer-reschedule), so it follows the
   body's sim like `settle_land`'s landing write — a blast into a
-  foreign chunk writes on the causer and relays. Furnaces are already
-  server-authoritative.
+  foreign chunk writes on the causer and relays. Furnaces and hoppers
+  follow the container lease of their chunk — the lease holder ticks
+  them, not the server (see "Containers").
   Revival candidates (`docs/redstone.md`) evaluate only on the owner.
 - `NET_PROTOCOL_VERSION` 26 carries this semantic: a v25 peer would
   double-simulate (it never gates) or leave cells frozen (it never
@@ -643,16 +700,25 @@ frozen gate in that case, exactly as before handoff existed.
 - `RepGameServer --selftest` (`src/server/server_selftest.cpp`,
   `make server-test`) simulates clients against `ServerLogic` directly:
   WELCOME sessions, VIEW/CHUNK_ROLE coverage, transfers, and the
-  container conversation (subscribe, relayed writes with revisions,
-  rejected-write correction, loot-on-break, furnace ticking +
-  lit-swap, sidecar persistence), the timer-handoff store (merge →
+  container conversation (CLAIM→LEASE, deferred claims and holder-
+  disconnect service, holder-only STATE + subscriber relays, op
+  routing/forwarding, server-applied ops when unleased, NOT_AUTHORITY
+  re-route, RETRY on disconnect, lease-aware loot, sidecar
+  persistence), the timer-handoff store (merge →
   OWNER-grant attach, forward-to-owner, persist → reload deduped), plus
   the sign conversation (edit →
   broadcast, rejection on non-sign cells, sanitization, diff-request
   re-sync, clear-on-break, sidecar persist/reload).
 - `make mp-test` drives real server + headless clients through JSONL
   assertions — see the `mp-test` skill and `docs/entities.md`; the
-  `containers` scenario drives `copen`/`cset`/`cprobe` end to end,
+  `containers` scenario drives `copen`/`cset`/`cprobe` end to end
+  (holder writes, visitor CAS, unauthorized-write correction, break
+  loot, double chest, lease-holder furnace tick, restart persistence);
+  `hopper_chain_owner` covers in-chunk transfer with visitor relays,
+  `hopper_cross_owner` pushes across the ownership border via
+  CONTAINER_OP, `container_handoff` quits the holder mid-transfer +
+  mid-smelt, and `visitor_cas_reject` collides two visitors' CAS writes
+  on one slot (conservation rollback),
   `sign_text` drives `signedit`/`signprobe` (edit broadcast, late-join
   sync, clear-on-break) and `redstone_clock_rejoin` drives a torch
   clock through owner disconnect + fresh-join revival

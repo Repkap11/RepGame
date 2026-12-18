@@ -64,7 +64,8 @@ constexpr Test all_tests[] = {  //
     MK_TEST( chest_pair ),      //
     MK_TEST( held_swing ),       //
     MK_TEST( items ),          //
-    MK_TEST( furnace ),        //
+    MK_TEST( furnace ),
+    MK_TEST( hopper ),        //
     MK_TEST( item_entities ),  //
     MK_TEST( slime ),          //
     MK_TEST( save_migration ),  //

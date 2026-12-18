@@ -92,6 +92,9 @@ struct UiLayoutInput {
     float craft_grid3_slab = 0;
     float craft_out_slab = 0;
     float furnace_slab = 0;
+    // Hopper's 5x1 items slab at the survival stride.
+    float hopper_slab_w = 0;
+    float hopper_slab_h = 0;
     // The survival screen's armor column (1x4 slab at the survival stride)
     // and the paperdoll preview viewport beside it.
     float armor_slab_w = 0;
@@ -188,6 +191,8 @@ struct UiLayoutRects {
     // Furnace: input + output on the top row (furnace_mid is the text
     // gap between them), fuel centered below.
     UiRect furnace_input, furnace_mid, furnace_output, furnace_fuel;
+    // Hopper: one 5x1 items slab, bottom edge pinned like the chest's.
+    UiRect hopper_items;
     // Window backdrops: each container screen draws two frames — the
     // shared surv_backdrop hugging the survival slab, plus the screen's
     // own rect hugging its floating panel group — each padded by the
@@ -200,6 +205,7 @@ struct UiLayoutRects {
     UiRect chest_backdrop2;
     UiRect crafting_backdrop2, crafting_backdrop3;
     UiRect furnace_backdrop;
+    UiRect hopper_backdrop;
     UiRect creative_backdrop;
 
     // Pause menu (modal, centered; always laid out, drawn/hit-tested only
@@ -273,6 +279,7 @@ enum UiOverflow : unsigned {
     UI_OVERFLOW_CHAT = 1u << 9,
     UI_OVERFLOW_TOUCH = 1u << 10,
     UI_OVERFLOW_ARMOR = 1u << 11,
+    UI_OVERFLOW_HOPPER = 1u << 12,
 };
 
 // 16:9-normalized height basis shared by UI sizing: the UI stays a

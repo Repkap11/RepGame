@@ -18,6 +18,7 @@
 #include "common/block_definitions.hpp" // InventorySlot, BlockID
 #include "common/chest.hpp"             // Compare_I_Vec3, CHEST_SLOTS, block_is_chest
 #include "common/furnace.hpp"           // FURNACE_INVENTORY_SLOTS, block_is_furnace
+#include "common/hopper.hpp"            // HOPPER_SLOTS, block_is_hopper
 
 class MapStorage;
 
@@ -26,8 +27,9 @@ class MapStorage;
 enum class NetContainerKind : uint8_t {
     CHEST = 0,
     FURNACE = 1,
+    HOPPER = 2,
 };
-static constexpr int NET_CONTAINER_KIND_COUNT = 2;
+static constexpr int NET_CONTAINER_KIND_COUNT = 3;
 
 // Bounds for the variable-length sections of CONTAINER_CONTENTS (validated
 // before allocation in the deserializer).
@@ -41,6 +43,7 @@ static constexpr uint8_t NET_CONTAINER_MAX_AUX = 4;
 // the boundary.
 //   CHEST   aux: (none)
 //   FURNACE aux: [0]=cook_progress ticks, [1]=burn_ticks remaining
+//   HOPPER  aux: (none) — cooldown/pending are local sim state
 struct ContainerContents {
     std::vector<InventorySlot> slots;
     std::vector<int32_t> aux;
@@ -51,9 +54,8 @@ struct ContainerContents {
 typedef std::map<glm::ivec3, ContainerContents, Compare_I_Vec3> ContainerContentsMap;
 
 // Per-kind description: wire arity (slots + aux counts), the block
-// predicate, chunk-sidecar persistence, and the optional authoritative
-// behaviour (server ticking / lit-block swap). The table lives in
-// container.cpp; null/0 members mean "no such behaviour".
+// predicate, and chunk-sidecar persistence. The table lives in
+// container.cpp.
 struct NetContainerKindDef {
     NetContainerKind kind;
     const char *name; // logs/debug: "chest" / "furnace"
@@ -64,19 +66,9 @@ struct NetContainerKindDef {
     // unchanged). load merges file contents into `out`.
     void ( *load )( MapStorage &storage, const glm::ivec3 &chunk_pos, ContainerContentsMap &out );
     void ( *persist )( MapStorage &storage, const glm::ivec3 &chunk_pos, const ContainerContentsMap &contents );
-    // Server-authoritative ticking, or nullptr for unticked kinds.
-    // `active` reports whether this container could still change on its
-    // own (gates the UPS_RATE wake). `tick` advances one tick; *changed
-    // reports a contents/progress mutation (dirty + snapshot broadcast),
-    // *lit_changed reports a burn>0 edge so the server can swap
-    // unlit_block<->lit_block (the `lit` predicate reads the post-tick
-    // state to pick which).
-    bool ( *active )( const ContainerContents &contents );
-    bool ( *tick )( ContainerContents &contents, bool *lit_changed, bool *changed );
-    bool ( *lit )( const ContainerContents &contents );
-    // Lit/unlit block pair for ticking kinds (LAST_BLOCK_ID = no swap).
-    BlockID unlit_block;
-    BlockID lit_block;
+    // Containers tick under the chunk OWNER's sim (hopper_sim.cpp runs
+    // furnaces + hoppers via container_authority); the server only stores
+    // and syncs contents — no per-kind tick hooks.
 };
 
 // Kind table lookup by wire value (nullptr for out-of-range), and by block
@@ -95,4 +87,6 @@ InventorySlot container_clean_slot( InventorySlot slot );
 ContainerContents container_to_blob( const ChestContents &c );
 ContainerContents container_to_blob( const FurnaceContents &f );
 void container_from_blob( const ContainerContents &c, ChestContents &out );
+ContainerContents container_to_blob( const HopperContents &h );
 void container_from_blob( const ContainerContents &c, FurnaceContents &out );
+void container_from_blob( const ContainerContents &c, HopperContents &out );

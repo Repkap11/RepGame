@@ -29,7 +29,7 @@ int repgame_crafting_dim( const RepGameState &state ) {
 }
 
 bool repgame_crafting_grid_visible( const RepGameState &state ) {
-    return state.input.inventory_open && !state.ui.chest.open && !state.ui.furnace.open && ( state.ui.crafting.table_open || state.game_mode == GameMode_Survival );
+    return state.input.inventory_open && !state.ui.chest.open && !state.ui.furnace.open && !state.ui.hopper.open && ( state.ui.crafting.table_open || state.game_mode == GameMode_Survival );
 }
 
 InventoryRenderer &repgame_crafting_grid( RepGameState &state ) {

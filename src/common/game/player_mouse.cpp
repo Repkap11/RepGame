@@ -306,6 +306,12 @@ void RepGame::process_mouse_events( ) {
             RepGame::open_furnace( globalGameState, globalGameState.block_selection.pos_destroy );
             globalGameState.input.click_delay_right = 30;
         }
+        // Right-clicking a hopper opens its 5-slot UI instead of placing
+        // against it — same sneak-skip rule as the chest above.
+        if ( block_is_hopper( target_state.id ) && !globalGameState.input.movement.sneakPressed ) {
+            RepGame::open_hopper( globalGameState, globalGameState.block_selection.pos_destroy );
+            globalGameState.input.click_delay_right = 30;
+        }
         // Right-clicking a sign opens the text editor instead of placing
         // against it. Sneaking skips the interaction so a block can be
         // placed.

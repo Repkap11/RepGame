@@ -10,6 +10,7 @@
 #include "common/block_update_events/schedule.hpp"
 #include "common/block_update_events/TntExplodeEvent.hpp"
 #include "common/item.hpp"
+#include "common/hopper_sim.hpp"
 #include "common/multiplayer.hpp"
 #include "common/net_entities.hpp"
 #include "common/constants_inventory.hpp"
@@ -442,8 +443,17 @@ bool dbgcmd::cset( RepGameState &state, const NetContainerKindDef *def, const gl
         return false;
     }
     const InventorySlot value{ id, count };
+    // Like a GUI click: local write, and when the chunk isn't ours a CAS
+    // op (expected = the slot's pre-write value) rides out for the holder.
+    ContainerContents before;
+    InventorySlot expected{ LAST_BLOCK_ID, 0 };
+    if ( state.world.get_container_contents( def->kind, pos, before ) && slot < static_cast<int>( before.slots.size( ) ) ) {
+        expected = before.slots[ slot ];
+    }
     state.world.set_container_slot( def->kind, pos, slot, value );
-    state.multiplayer.containers.set_slot( def->kind, pos, static_cast<uint32_t>( slot ), value );
+    if ( state.multiplayer.is_active( ) && !container_authority( state, pos ) ) {
+        state.multiplayer.containers.record_slot_write( def->kind, pos, static_cast<uint32_t>( slot ), expected, value );
+    }
     return true;
 }
 

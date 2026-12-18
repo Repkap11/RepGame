@@ -25,6 +25,7 @@
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp"
 #include "common/block_update_events/PistonEvent.hpp"
 #include "common/game/game_internal.hpp"
+#include "common/hopper_sim.hpp"
 #include "common/piston_push.hpp"
 #include "common/constants_sim.hpp"
 #include "common/map_gen_consts.hpp"
@@ -93,17 +94,16 @@ void RepGame::tick( ) {
     tick_vitals( );
     repgame_portal_tick( globalGameState );
     tick_entities( );
-    // Furnaces burn and cook only in singleplayer; in multiplayer the server
-    // ticks them authoritatively and streams CONTAINER_CONTENTS + lit-state
-    // BLOCK_UPDATEs back.
-    if ( !globalGameState.multiplayer.is_active( ) ) {
-        globalGameState.world.tick_furnaces( );
-    }
+    // Container sim: furnaces burn/cook and hoppers push/pull under
+    // container_authority — singleplayer ticks everything; in multiplayer
+    // the container-lease holder ticks and uploads CONTAINER_STATE.
+    repgame_tick_containers( globalGameState );
     // Tick-driven furnace changes (singleplayer) and inbound container
     // writes (multiplayer) converge here: icons follow the live contents —
     // the net layer never touches UI state directly.
     repgame_chest_sync_icons( globalGameState );
     repgame_furnace_sync_icons( globalGameState );
+    repgame_hopper_sync_icons( globalGameState );
     repgame_armor_sync_icons( globalGameState );
     RepGame::process_pressure_plates( );
     tick_fly_flight( );
@@ -246,6 +246,17 @@ void RepGame::close_out_of_reach_containers( ) {
         const double dist = glm::length( globalGameState.camera.pos - furnace_center );
         if ( !block_is_furnace( furnace_state.id ) || dist > REACH_DISTANCE + 2.0 ) {
             RepGame::close_furnace( globalGameState );
+            in.inventory_open = false;
+        }
+    }
+
+    // Same for an open hopper.
+    if ( globalGameState.ui.hopper.open ) {
+        const BlockState hopper_state = globalGameState.world.get_loaded_block( globalGameState.ui.hopper.pos );
+        const glm::dvec3 hopper_center = glm::dvec3( globalGameState.ui.hopper.pos ) + glm::dvec3( 0.5 );
+        const double dist = glm::length( globalGameState.camera.pos - hopper_center );
+        if ( !block_is_hopper( hopper_state.id ) || dist > REACH_DISTANCE + 2.0 ) {
+            RepGame::close_hopper( globalGameState );
             in.inventory_open = false;
         }
     }
@@ -501,6 +512,7 @@ void RepGame::tick_entities( ) {
     // Entity sync: apply pending role grants, advertise the VIEW, stream
     // ENTITY_STATE for owned entities. No-op in single player.
     gs.multiplayer.entities.tick( gs );
+    gs.multiplayer.containers.tick( gs );
     for ( const MobPlayerHit &hit : mob_out.player_hits ) {
         if ( hit.target_player_id < 0 ) {
             RepGame::player_hurt( gs, hit.from, hit.damage );

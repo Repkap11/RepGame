@@ -163,6 +163,17 @@ class ItemEntities {
     // second keyframe). `tick_number` drives the keyframe cadence.
     void collect_net_state( NetEntities &net, std::vector<NetEntityStateEntry> &out, long tick_number );
 
+    // Hopper suction (singleplayer path): for every locally simulated item
+    // whose 0.25 cube overlaps [lo, hi) with pickup_delay == 0, offer its
+    // stack to `accept` (returns how many were taken — up to count), deduct
+    // the take, and remove emptied entities. Mirrors, net-synced entities
+    // and pickup-pending items are never touched.
+    void collect_box( const glm::dvec3 &lo, const glm::dvec3 &hi, int ( *accept )( ItemID item, int count, void *ctx ), void *ctx );
+    // Net-owned entities overlapping the box (MP hopper suction): skips
+    // the same non-eligible set as collect_box plus net.id == 0; the
+    // callback sends PICKUP_REQUESTs rather than mutating.
+    void for_each_net_in_box( const glm::dvec3 &lo, const glm::dvec3 &hi, void ( *visit )( ItemEntity &it, void *ctx ), void *ctx );
+
     // rep_tests seams: bind the sync hub and mutate entities without a full
     // RepGameState tick.
     void test_bind_net( NetEntities *n ) { this->net = n; }

@@ -295,6 +295,15 @@ typedef struct {
     // scale stays the full cube — only a fallback for consumers without the
     // shaped model.
     bool is_cauldron;
+    // Hoppers draw as a seven-box model (hopper_boxes in block.cpp): the
+    // bowl floor and four walls, the middle funnel section, and a spout
+    // whose direction comes from the piston rotation encoding — 0-3 the
+    // four side facings (0=front/+z, canonical spout pokes out +z and the
+    // mesher's face_shift yaws it like the lever wall model),
+    // PISTON_ROTATE_DOWN (5) down. Up-facing hoppers can't exist:
+    // top/bottom clicks place the down model and the downward spout is
+    // world-baked, so block_yaw masks rotations >= 4 to yaw 0.
+    bool is_hopper;
     // Bamboo draws its def box (a thin stalk) into its own render order
     // plus, when BlockState::rotation is a leaf tier (0 none, 1 small,
     // 2 large — MC's leaves property, kept by bamboo_grow_try), a leaf

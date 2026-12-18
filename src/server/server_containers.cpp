@@ -2,17 +2,22 @@
 // the generic merge of what used to be ~500 lines of near-verbatim
 // chest/furnace machinery in server_logic.cpp: the differences that remain
 // are the NetContainerKindDef rows (wire arity, block predicate, sidecar
-// file, ticking/lit-swap hooks) in common/container.cpp.
+// file) in common/container.cpp.
+//
+// v28: no server ticking — the chunk OWNER simulates containers under the
+// lease and uploads CONTAINER_STATE; the server keeps the store, routes
+// CONTAINER_OP requests, and relays CONTENTS to open GUIs only.
 
 #include "server/server_containers.hpp"
 
 #include <stdio.h>
 
 #include <algorithm>
+#include <cmath>
 
 #include "common/chunk.hpp"
 #include "common/constants_world.hpp"
-#include "common/constants_sim.hpp"
+#include "common/container_ops.hpp"
 #include "server/server.hpp"
 #include "server/server_logic.hpp"
 
@@ -23,7 +28,6 @@ void ServerContainers::init( ServerLogic *logic ) {
     for ( int i = 0; i < NET_CONTAINER_KIND_COUNT; i++ ) {
         this->sets[ i ].def = net_container_kind_def( static_cast<uint8_t>( i ) );
     }
-    this->next_tick = std::chrono::steady_clock::now( );
 }
 
 ServerContainerChunk &ServerContainers::ensureChunk( Set &set, const glm::ivec3 &chunk_pos ) {
@@ -65,7 +69,6 @@ void ServerContainers::persistChunk( Set &set, const glm::ivec3 &chunk_pos ) {
     }
     set.def->persist( this->logic->map_storage, chunk_pos, contents );
     it->second.dirty = false;
-    it->second.progress_dirty.clear( );
 }
 
 bool ServerContainers::chunkHasSubscribers( const Set &set, const glm::ivec3 &chunk_pos ) const {
@@ -82,6 +85,16 @@ bool ServerContainers::chunkHasSubscribers( const Set &set, const glm::ivec3 &ch
     return false;
 }
 
+int ServerContainers::leaseHolder( const glm::ivec3 &chunk_pos ) const {
+    const auto it = this->leases.find( chunk_pos );
+    return it == this->leases.end( ) ? -1 : it->second.fd;
+}
+
+int ServerContainers::lease_waiters( const glm::ivec3 &chunk_pos ) const {
+    const auto it = this->leases.find( chunk_pos );
+    return it == this->leases.end( ) ? 0 : static_cast<int>( it->second.waiting.size( ) );
+}
+
 void ServerContainers::sendContents( Server &server, int client_fd, const Set &set, const glm::ivec3 &pos, const ServerContainerEntry &entry ) {
     NetContainerContentsPayload p;
     p.kind = set.def->kind;
@@ -92,6 +105,24 @@ void ServerContainers::sendContents( Server &server, int client_fd, const Set &s
     p.slots = entry.contents.slots;
     p.aux = entry.contents.aux;
     server.send( client_fd, NetMsgType::CONTAINER_CONTENTS, p );
+}
+
+void ServerContainers::sendContentsToSubscribers( Server &server, const Set &set, const glm::ivec3 &pos, const ServerContainerEntry &entry, int exclude_fd ) {
+    const auto sit = set.subscribers.find( pos );
+    if ( sit == set.subscribers.end( ) ) {
+        return;
+    }
+    NetContainerContentsPayload p;
+    p.kind = set.def->kind;
+    p.x = pos.x;
+    p.y = pos.y;
+    p.z = pos.z;
+    p.revision = entry.revision;
+    p.slots = entry.contents.slots;
+    p.aux = entry.contents.aux;
+    PacketWriter w;
+    net_serialize_container_contents( w, p );
+    server.broadcast_to( sit->second, NetMsgType::CONTAINER_CONTENTS, 0, w.buf( ), exclude_fd );
 }
 
 void ServerContainers::sendCorrection( Server &server, int client_fd, const Set &set, const glm::ivec3 &pos ) {
@@ -118,7 +149,7 @@ void ServerContainers::unsubscribePos( Set &set, int client_fd, const glm::ivec3
         return;
     }
     std::vector<glm::ivec3> &positions = it->second;
-    const auto pit = std::find( positions.begin( ), positions.end( ), pos );
+    const auto pit = std::find( positions.begin( ), positions.end(), pos );
     if ( pit == positions.end( ) ) {
         return;
     }
@@ -134,7 +165,7 @@ void ServerContainers::unsubscribePos( Set &set, int client_fd, const glm::ivec3
         }
     }
     const glm::ivec3 chunk_pos = glm::floor( glm::vec3( pos ) / CHUNK_SIZE_F );
-    if ( !this->chunkHasSubscribers( set, chunk_pos ) ) {
+    if ( this->leaseHolder( chunk_pos ) < 0 && !this->chunkHasSubscribers( set, chunk_pos ) ) {
         // Last viewer closed: evict an unmodified cache now, or let the
         // idle timer write+evict a dirty one.
         const auto cit = set.chunks.find( chunk_pos );
@@ -158,16 +189,8 @@ void ServerContainers::unsubscribe( Set &set, int client_fd ) {
 }
 
 void ServerContainers::handleOpen( Server &server, Set &set, int client_fd, const glm::ivec3 &pos ) {
-    // A client holds at most one open container of each other kind — a new
-    // open drops those subscriptions (the client's CLOSE is best-effort).
-    for ( Set &other : this->sets ) {
-        if ( &other != &set ) {
-            this->unsubscribe( other, client_fd );
-        }
-    }
-    // Chests allow two open positions so a merged double chest subscribes
-    // both halves; every other kind still pins the client to one. Opens
-    // beyond the cap evict the oldest.
+    // One open container per client: a second OPEN closes the previous
+    // subscriptions (a double chest counts as one).
     const size_t max_open = set.def->kind == NetContainerKind::CHEST ? 2 : 1;
     while ( true ) {
         const auto oit = set.client_open.find( client_fd );
@@ -179,57 +202,24 @@ void ServerContainers::handleOpen( Server &server, Set &set, int client_fd, cons
         this->unsubscribePos( set, client_fd, evict_pos );
     }
     const glm::ivec3 chunk_pos = glm::floor( glm::vec3( pos ) / CHUNK_SIZE_F );
-    ServerContainerChunk &chunk = this->ensureChunk( set, chunk_pos );
-    // Trust the client that a container block is here — the server has no
-    // terrain view. Empty default entry for a container first opened before
-    // anything was put in it.
-    ServerContainerEntry &entry = this->entryFor( set, chunk, pos );
+    // ensureChunk loads the sidecar but does NOT materialize an entry —
+    // a never-seen container stays absent so a later SEED STATE (fortress
+    // loot rolled client-side) can still seed it.
+    this->ensureChunk( set, chunk_pos );
     set.subscribers[ pos ].insert( client_fd );
     std::vector<glm::ivec3> &positions = set.client_open[ client_fd ];
     if ( std::find( positions.begin( ), positions.end( ), pos ) == positions.end( ) ) {
         positions.push_back( pos );
     }
-    this->sendContents( server, client_fd, set, pos, entry );
+    // Answer with the existing entry or an empty snapshot (sendCorrection
+    // does exactly that without creating one).
+    this->sendCorrection( server, client_fd, set, pos );
 }
 
-void ServerContainers::handleSetSlot( Server &server, Set &set, int client_fd, const glm::ivec3 &pos, uint32_t slot_index, const InventorySlot &value ) {
-    const auto it = set.client_open.find( client_fd );
-    if ( it == set.client_open.end( ) || std::find( it->second.begin( ), it->second.end( ), pos ) == it->second.end( ) ) {
-        // Unauthorized write — the optimistic client already applied it, so
-        // push the authoritative snapshot back; the client self-heals.
-        pr_debug( "CONTAINER_SET_SLOT %s from unsubscribed client:%d — sending correction", set.def->name, client_fd );
-        this->sendCorrection( server, client_fd, set, pos );
-        return;
-    }
-    const InventorySlot clean = container_clean_slot( value );
-    const glm::ivec3 chunk_pos = glm::floor( glm::vec3( pos ) / CHUNK_SIZE_F );
-    ServerContainerChunk &chunk = this->ensureChunk( set, chunk_pos );
-    ServerContainerEntry &entry = this->entryFor( set, chunk, pos );
-    entry.contents.slots[ slot_index ] = clean;
-    entry.revision++;
-    chunk.dirty = true;
-    this->logic->scheduleChunkSave( chunk_pos );
-
-    // Broadcast the accepted write, stamped with its new revision, to the
-    // other viewers.
-    NetContainerSetSlotPayload p;
-    p.kind = set.def->kind;
-    p.x = pos.x;
-    p.y = pos.y;
-    p.z = pos.z;
-    p.slot_index = slot_index;
-    p.slot_value = clean;
-    p.revision = entry.revision;
-    PacketWriter w;
-    net_serialize_container_set_slot( w, p );
-    const auto sit = set.subscribers.find( pos );
-    if ( sit != set.subscribers.end( ) ) {
-        server.broadcast_to( sit->second, NetMsgType::CONTAINER_SET_SLOT, client_fd, w.buf( ), client_fd );
-    }
-}
-
-// A block update turned a container into something else. Send the contents
-// to the breaker so it can loot them, drop the entry, and persist.
+// A block update turned a container into something else while the chunk
+// was UNLEASED: send the contents to the breaker so it can loot them,
+// drop the entry, and persist. (Leased chunks take the erase-only branch
+// in on_block_update — the holder loots locally.)
 void ServerContainers::handleRemoved( Server &server, Set &set, int client_fd, const glm::ivec3 &pos ) {
     const glm::ivec3 chunk_pos = glm::floor( glm::vec3( pos ) / CHUNK_SIZE_F );
     ServerContainerChunk &chunk = this->ensureChunk( set, chunk_pos );
@@ -239,8 +229,6 @@ void ServerContainers::handleRemoved( Server &server, Set &set, int client_fd, c
     }
     this->sendContents( server, client_fd, set, pos, it->second );
     chunk.entries.erase( it );
-    chunk.states.erase( pos );
-    chunk.progress_dirty.erase( pos );
     chunk.dirty = true;
     this->logic->scheduleChunkSave( chunk_pos );
     const auto sit = set.subscribers.find( pos );
@@ -258,6 +246,307 @@ void ServerContainers::handleRemoved( Server &server, Set &set, int client_fd, c
         set.subscribers.erase( sit );
     }
 }
+
+// ---------------------------------------------------------------------------
+// Lease protocol
+// ---------------------------------------------------------------------------
+
+// Grants `chunk_pos`'s container lease to client_fd and sends the store's
+// snapshot of every container in the chunk.
+void ServerContainers::grantLease( Server &server, int client_fd, const glm::ivec3 &chunk_pos ) {
+    NetContainerLeasePayload p;
+    p.cx = chunk_pos.x;
+    p.cy = chunk_pos.y;
+    p.cz = chunk_pos.z;
+    for ( Set &set : this->sets ) {
+        ServerContainerChunk &chunk = this->ensureChunk( set, chunk_pos );
+        for ( auto &pair : chunk.entries ) {
+            NetContainerLeaseEntry e;
+            e.kind = set.def->kind;
+            e.x = pair.first.x;
+            e.y = pair.first.y;
+            e.z = pair.first.z;
+            e.slots = pair.second.contents.slots;
+            e.aux = pair.second.contents.aux;
+            p.entries.push_back( std::move( e ) );
+        }
+    }
+    server.send( client_fd, NetMsgType::CONTAINER_LEASE, p );
+    this->leases[ chunk_pos ].fd = client_fd;
+}
+
+// Serves the claim queue once a lease frees: the next waiter still owning
+// the chunk gets it; stale entries (disconnected, lost ownership) drop.
+void ServerContainers::serveWaiters( Server &server, const glm::ivec3 &chunk_pos ) {
+    Lease &lease = this->leases[ chunk_pos ];
+    while ( lease.fd == -1 && !lease.waiting.empty( ) ) {
+        const int fd = lease.waiting.front( );
+        lease.waiting.pop_front( );
+        if ( this->logic->entities.owner_of( chunk_pos ) != fd ) {
+            continue;
+        }
+        this->grantLease( server, fd, chunk_pos );
+    }
+    if ( lease.fd == -1 && lease.waiting.empty( ) ) {
+        this->leases.erase( chunk_pos );
+    }
+}
+
+void ServerContainers::handleClaim( Server &server, int client_fd, const glm::ivec3 &chunk_pos ) {
+    // Only the chunk's OWNER may claim it.
+    if ( this->logic->entities.owner_of( chunk_pos ) != client_fd ) {
+        return;
+    }
+    Lease &lease = this->leases[ chunk_pos ];
+    if ( lease.fd == -1 || lease.fd == client_fd ) {
+        this->grantLease( server, client_fd, chunk_pos );
+        return;
+    }
+    // Held by someone else: queue. Served on release/disconnect, and only
+    // if the claimer still owns the chunk then.
+    if ( std::find( lease.waiting.begin( ), lease.waiting.end( ), client_fd ) == lease.waiting.end( ) ) {
+        lease.waiting.push_back( client_fd );
+    }
+}
+
+// Force a client-supplied contents blob to the kind's exact arity with
+// sanitized slots (pad empty/0, truncate extra).
+static void normalize_contents( const NetContainerKindDef *def, ContainerContents &contents ) {
+    contents.slots.resize( def->slots, InventorySlot{ LAST_BLOCK_ID, 0 } );
+    for ( InventorySlot &slot : contents.slots ) {
+        slot = container_clean_slot( slot );
+    }
+    contents.aux.resize( def->aux, 0 );
+}
+
+void ServerContainers::handleRelease( Server &server, int client_fd, const NetContainerLeasePayload &p ) {
+    const glm::ivec3 chunk_pos( p.cx, p.cy, p.cz );
+    const auto it = this->leases.find( chunk_pos );
+    if ( it == this->leases.end( ) || it->second.fd != client_fd ) {
+        return; // not the holder — a stale release changes nothing
+    }
+    // The holder's snapshot replaces the store for the chunk, per kind;
+    // entries absent from the snapshot are erased.
+    for ( Set &set : this->sets ) {
+        ServerContainerChunk &chunk = this->ensureChunk( set, chunk_pos );
+        std::map<glm::ivec3, ServerContainerEntry, Compare_I_Vec3> keep;
+        for ( const auto &pair : chunk.entries ) {
+            keep[ pair.first ] = pair.second;
+        }
+        chunk.entries.clear( );
+        for ( const NetContainerLeaseEntry &e : p.entries ) {
+            if ( e.kind != set.def->kind ) {
+                continue;
+            }
+            const glm::ivec3 pos( e.x, e.y, e.z );
+            ServerContainerEntry &entry = chunk.entries[ pos ];
+            entry.contents.slots = e.slots;
+            entry.contents.aux = e.aux;
+            normalize_contents( set.def, entry.contents );
+            const auto kit = keep.find( pos );
+            entry.revision = kit == keep.end( ) ? 0 : kit->second.revision + 1;
+        }
+        chunk.dirty = true;
+        this->logic->scheduleChunkSave( chunk_pos );
+    }
+    it->second.fd = -1;
+    this->serveWaiters( server, chunk_pos );
+}
+
+void ServerContainers::handleState( Server &server, int client_fd, const NetContainerStatePayload &p ) {
+    const glm::ivec3 pos( p.x, p.y, p.z );
+    const glm::ivec3 chunk_pos = glm::floor( glm::vec3( pos ) / CHUNK_SIZE_F );
+    // Uploads are accepted only from the chunk's lease holder — a stale
+    // STATE arriving after a release drops.
+    if ( this->leaseHolder( chunk_pos ) != client_fd ) {
+        return;
+    }
+    Set &set = this->sets[ static_cast<uint8_t>( p.kind ) ];
+    ServerContainerChunk &chunk = this->ensureChunk( set, chunk_pos );
+    if ( ( p.flags & NET_CONTAINER_STATE_SEED ) && chunk.entries.count( pos ) ) {
+        // SEED fills a never-seen position only — ensureChunk already
+        // loaded the sidecar, so any existing entry (player edits or a
+        // persisted record) wins and the seed drops silently.
+        return;
+    }
+    ServerContainerEntry &entry = this->entryFor( set, chunk, pos );
+    entry.contents.slots = p.slots;
+    entry.contents.aux = p.aux;
+    normalize_contents( set.def, entry.contents );
+    entry.revision++;
+    chunk.dirty = true;
+    this->logic->scheduleChunkSave( chunk_pos );
+    // Relay to this position's other viewers — an open GUI sees the
+    // owner's sim; the sender already knows.
+    this->sendContentsToSubscribers( server, set, pos, entry, client_fd );
+}
+
+// ---------------------------------------------------------------------------
+// Confirmed ops
+// ---------------------------------------------------------------------------
+
+// CAS/EXTRACT need the position open like CONTAINER_SET_SLOT did. INSERT/
+// EXTRACT from a hopper owner need the requester to hold the lease on a
+// chunk whose store has a hopper within 1 block of pos (plus 1 extra hop
+// for a double-chest partner) — the same trust level as handleOpen.
+bool ServerContainers::opAuthorized( int client_fd, const NetContainerOpPayload &p ) const {
+    const glm::ivec3 pos( p.x, p.y, p.z );
+    const Set &set = this->sets[ static_cast<uint8_t>( p.kind ) ];
+    if ( p.type == NetContainerOpType::CAS ) {
+        const auto it = set.client_open.find( client_fd );
+        return it != set.client_open.end( ) &&
+               std::find( it->second.begin( ), it->second.end( ), pos ) != it->second.end( );
+    }
+    // INSERT/EXTRACT: the requester holds the lease of a chunk containing
+    // a recorded HOPPER block within 1 block of pos — or within 1 of a
+    // recorded chest adjacent to pos (double-chest partner). Recorded
+    // edits, not the store: empty hoppers have no store entry.
+    const auto holds_lease = [ this, client_fd ]( const glm::ivec3 &cell ) {
+        const glm::ivec3 c = glm::floor( glm::vec3( cell ) / CHUNK_SIZE_F );
+        const auto it = this->leases.find( c );
+        return it != this->leases.end( ) && it->second.fd == client_fd;
+    };
+    const auto hopper_at = [ this, &holds_lease ]( const glm::ivec3 &cell ) {
+        BlockState bs;
+        return this->logic->recorded_block_at( cell, bs ) && bs.id == HOPPER && holds_lease( cell );
+    };
+    for ( int dx = -1; dx <= 1; dx++ ) {
+        for ( int dy = -1; dy <= 1; dy++ ) {
+            for ( int dz = -1; dz <= 1; dz++ ) {
+                const glm::ivec3 cell = pos + glm::ivec3( dx, dy, dz );
+                if ( hopper_at( cell ) ) {
+                    return true;
+                }
+                if ( p.kind != NetContainerKind::CHEST ) {
+                    continue;
+                }
+                BlockState bs;
+                if ( !this->logic->recorded_block_at( cell, bs ) || bs.id != CHEST ) {
+                    continue;
+                }
+                // Double-chest partner: a hopper reaching it reaches pos.
+                for ( int ddx = -1; ddx <= 1; ddx++ ) {
+                    for ( int ddy = -1; ddy <= 1; ddy++ ) {
+                        for ( int ddz = -1; ddz <= 1; ddz++ ) {
+                            if ( hopper_at( cell + glm::ivec3( ddx, ddy, ddz ) ) ) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return false;
+}
+
+// Applies one op to a contents blob; returns the result status and echoes
+// the granted item/count for INSERT/EXTRACT.
+static NetContainerOpStatus container_apply_op( const NetContainerOpPayload &p, ContainerContents &contents,
+                                                int32_t &item, int32_t &count ) {
+    item = p.item;
+    count = 0;
+    switch ( p.type ) {
+        case NetContainerOpType::CAS:
+            return container_cas( contents, p.cas ) ? NetContainerOpStatus::OK : NetContainerOpStatus::REJECTED;
+        case NetContainerOpType::INSERT:
+            count = container_insert( p.kind, contents, static_cast<ItemID>( p.item ), p.count, p.from );
+            return count > 0 ? NetContainerOpStatus::OK : NetContainerOpStatus::REJECTED;
+        case NetContainerOpType::EXTRACT: {
+            // One extract per op: take up to `count` items one at a time.
+            int32_t got = 0;
+            ItemID got_item = LAST_BLOCK_ID;
+            for ( int32_t i = 0; i < p.count; i++ ) {
+                InventorySlot out;
+                if ( !container_extract_one( p.kind, contents, out ) ) {
+                    break;
+                }
+                got_item = out.item_id;
+                got += out.quantity;
+            }
+            item = static_cast<int32_t>( got_item );
+            count = got;
+            return got > 0 ? NetContainerOpStatus::OK : NetContainerOpStatus::REJECTED;
+        }
+    }
+    return NetContainerOpStatus::REJECTED;
+}
+
+void ServerContainers::routeOp( Server &server, int client_fd, const NetContainerOpPayload &p ) {
+    const glm::ivec3 pos( p.x, p.y, p.z );
+    const glm::ivec3 chunk_pos = glm::floor( glm::vec3( pos ) / CHUNK_SIZE_F );
+    NetContainerOpResultPayload result;
+    result.op_id = p.op_id;
+    result.item = p.item;
+    result.count = 0;
+    if ( !this->opAuthorized( client_fd, p ) ) {
+        result.status = NetContainerOpStatus::REJECTED;
+        server.send( client_fd, NetMsgType::CONTAINER_OP_RESULT, result );
+        return;
+    }
+    const int holder = this->leaseHolder( chunk_pos );
+    if ( holder >= 0 && holder != client_fd ) {
+        // Forward to the lease holder under a server-minted op id; its
+        // OP_RESULT comes back through handleOpResult.
+        NetContainerOpPayload fwd = p;
+        const uint32_t sid = this->next_op_id++;
+        if ( this->next_op_id == 0 ) {
+            this->next_op_id = 1;
+        }
+        fwd.op_id = sid;
+        this->pending_ops[ sid ] = PendingOp{ client_fd, p.op_id, holder, p };
+        server.send( holder, NetMsgType::CONTAINER_OP, fwd );
+        return;
+    }
+    if ( holder == client_fd ) {
+        // The holder asking about its own chunk: its World is the
+        // authority — its LEASE was sent but not yet applied (chunk not
+        // live). Applying to the store would diverge the two.
+        result.status = NetContainerOpStatus::RETRY;
+        server.send( client_fd, NetMsgType::CONTAINER_OP_RESULT, result );
+        return;
+    }
+    // Unleased: the server is the authority — apply to the store.
+    Set &set = this->sets[ static_cast<uint8_t>( p.kind ) ];
+    ServerContainerChunk &chunk = this->ensureChunk( set, chunk_pos );
+    ServerContainerEntry &entry = this->entryFor( set, chunk, pos );
+    int32_t item, count;
+    result.status = container_apply_op( p, entry.contents, item, count );
+    result.item = item;
+    result.count = count;
+    if ( result.status == NetContainerOpStatus::OK ) {
+        entry.revision++;
+        chunk.dirty = true;
+        this->logic->scheduleChunkSave( chunk_pos );
+        this->sendContentsToSubscribers( server, set, pos, entry, client_fd );
+    }
+    server.send( client_fd, NetMsgType::CONTAINER_OP_RESULT, result );
+}
+
+void ServerContainers::handleOpResult( Server &server, int client_fd, const NetContainerOpResultPayload &p ) {
+    const auto it = this->pending_ops.find( p.op_id );
+    if ( it == this->pending_ops.end( ) ) {
+        return; // unknown or already settled
+    }
+    const PendingOp pending = it->second;
+    this->pending_ops.erase( it );
+    if ( pending.holder_fd != client_fd ) {
+        return; // not the fd the op was forwarded to — ignore
+    }
+    if ( p.status == NetContainerOpStatus::NOT_AUTHORITY ) {
+        // The holder just released: re-route the original request through
+        // the same decision (new holder, or the store).
+        NetContainerOpPayload original = pending.op;
+        original.op_id = pending.requester_op_id;
+        this->routeOp( server, pending.requester_fd, original );
+        return;
+    }
+    NetContainerOpResultPayload fwd = p;
+    fwd.op_id = pending.requester_op_id;
+    server.send( pending.requester_fd, NetMsgType::CONTAINER_OP_RESULT, fwd );
+}
+
+// ---------------------------------------------------------------------------
 
 bool ServerContainers::on_client_message( Server &server, int client_fd, NetMsgType type, PacketReader &r ) {
     switch ( type ) {
@@ -284,13 +573,60 @@ bool ServerContainers::on_client_message( Server &server, int client_fd, NetMsgT
             return true;
         }
         case NetMsgType::CONTAINER_SET_SLOT: {
+            // v28 removed client->server slot writes — visitors use
+            // CONTAINER_OP/CAS. Drain the payload and correct the sender.
             NetContainerSetSlotPayload p;
             if ( !net_deserialize_container_set_slot( r, p ) ) {
                 pr_debug( "Malformed CONTAINER_SET_SLOT from:%d", client_fd );
                 return true;
             }
-            this->handleSetSlot( server, this->sets[ static_cast<uint8_t>( p.kind ) ], client_fd,
-                                 glm::ivec3( p.x, p.y, p.z ), p.slot_index, p.slot_value );
+            pr_debug( "CONTAINER_SET_SLOT from:%d is retired — sending correction", client_fd );
+            this->sendCorrection( server, client_fd, this->sets[ static_cast<uint8_t>( p.kind ) ], glm::ivec3( p.x, p.y, p.z ) );
+            return true;
+        }
+        case NetMsgType::CONTAINER_CLAIM: {
+            NetContainerClaimPayload p;
+            if ( !net_deserialize_container_claim( r, p ) ) {
+                pr_debug( "Malformed CONTAINER_CLAIM from:%d", client_fd );
+                return true;
+            }
+            this->handleClaim( server, client_fd, glm::ivec3( p.cx, p.cy, p.cz ) );
+            return true;
+        }
+        case NetMsgType::CONTAINER_RELEASE: {
+            NetContainerLeasePayload p;
+            if ( !net_deserialize_container_lease( r, p ) ) {
+                pr_debug( "Malformed CONTAINER_RELEASE from:%d", client_fd );
+                return true;
+            }
+            this->handleRelease( server, client_fd, p );
+            return true;
+        }
+        case NetMsgType::CONTAINER_STATE: {
+            NetContainerStatePayload p;
+            if ( !net_deserialize_container_state( r, p ) ) {
+                pr_debug( "Malformed CONTAINER_STATE from:%d", client_fd );
+                return true;
+            }
+            this->handleState( server, client_fd, p );
+            return true;
+        }
+        case NetMsgType::CONTAINER_OP: {
+            NetContainerOpPayload p;
+            if ( !net_deserialize_container_op( r, p ) ) {
+                pr_debug( "Malformed CONTAINER_OP from:%d", client_fd );
+                return true;
+            }
+            this->routeOp( server, client_fd, p );
+            return true;
+        }
+        case NetMsgType::CONTAINER_OP_RESULT: {
+            NetContainerOpResultPayload p;
+            if ( !net_deserialize_container_op_result( r, p ) ) {
+                pr_debug( "Malformed CONTAINER_OP_RESULT from:%d", client_fd );
+                return true;
+            }
+            this->handleOpResult( server, client_fd, p );
             return true;
         }
         default:
@@ -301,152 +637,80 @@ bool ServerContainers::on_client_message( Server &server, int client_fd, NetMsgT
 void ServerContainers::on_block_update( Server &server, int client_fd, const glm::ivec3 &pos, const BlockState &state ) {
     const glm::ivec3 chunk_pos = glm::floor( glm::vec3( pos ) / CHUNK_SIZE_F );
     for ( Set &set : this->sets ) {
-        ServerContainerChunk &chunk = this->ensureChunk( set, chunk_pos );
         if ( set.def->block_is( state.id ) ) {
-            // Placement: lit-swap kinds keep the last-seen block state so a
-            // future swap preserves rotation/extras.
-            if ( set.def->lit != nullptr ) {
-                chunk.states[ pos ] = state;
-            }
+            continue; // placement: nothing to do — entries appear on demand
+        }
+        ServerContainerChunk &chunk = this->ensureChunk( set, chunk_pos );
+        if ( chunk.entries.find( pos ) == chunk.entries.end( ) ) {
+            continue;
+        }
+        if ( this->leaseHolder( chunk_pos ) >= 0 ) {
+            // Leased: the holder loots locally — drop the store entry and
+            // answer the breaker's pending_container_loot with an empty
+            // snapshot so the pending flag can't swallow a later
+            // CONTENTS for a new container at the same position.
+            const auto eit = chunk.entries.find( pos );
+            NetContainerContentsPayload ep;
+            ep.kind = set.def->kind;
+            ep.x = pos.x;
+            ep.y = pos.y;
+            ep.z = pos.z;
+            ep.revision = eit->second.revision;
+            ep.slots.assign( set.def->slots, InventorySlot{ LAST_BLOCK_ID, 0 } );
+            server.send( client_fd, NetMsgType::CONTAINER_CONTENTS, ep );
+            chunk.entries.erase( pos );
+            chunk.dirty = true;
+            this->logic->scheduleChunkSave( chunk_pos );
         } else {
-            chunk.states.erase( pos );
-            if ( chunk.entries.find( pos ) != chunk.entries.end( ) ) {
-                this->handleRemoved( server, set, client_fd, pos );
-            }
+            this->handleRemoved( server, set, client_fd, pos );
         }
     }
 }
 
-void ServerContainers::on_client_disconnected( int client_fd ) {
+void ServerContainers::on_client_disconnected( Server &server, int client_fd ) {
     for ( Set &set : this->sets ) {
         this->unsubscribe( set, client_fd );
     }
-}
-
-bool ServerContainers::any_active( ) const {
-    for ( const Set &set : this->sets ) {
-        if ( set.def->active == nullptr ) {
-            continue;
-        }
-        for ( const auto &chunk_pair : set.chunks ) {
-            for ( const auto &pair : chunk_pair.second.entries ) {
-                if ( set.def->active( pair.second.contents ) ) {
-                    return true;
-                }
-            }
+    // Free the fd's lease holdings (the store keeps its last upload) and
+    // drop it from any claim queues.
+    for ( auto &pair : this->leases ) {
+        Lease &lease = pair.second;
+        lease.waiting.erase( std::remove( lease.waiting.begin( ), lease.waiting.end( ), client_fd ),
+                             lease.waiting.end( ) );
+        if ( lease.fd == client_fd ) {
+            lease.fd = -1;
         }
     }
-    return false;
-}
-
-void ServerContainers::next_wake( std::chrono::steady_clock::time_point &wake ) const {
-    if ( this->any_active( ) && this->next_tick < wake ) {
-        wake = this->next_tick;
-    }
-}
-
-// Advance every cached container of a ticking kind one tick: contents
-// mutations mark the chunk dirty + progress_dirty (throttled snapshot
-// broadcast below), and a lit edge swaps the kind's unlit/lit block for
-// every client while recording the edit into the chunk diff.
-void ServerContainers::tickSet( Server &server, Set &set ) {
-    static constexpr int BROADCAST_INTERVAL = 5;
-    for ( auto &chunk_pair : set.chunks ) {
-        const glm::ivec3 &chunk_pos = chunk_pair.first;
-        ServerContainerChunk &chunk = chunk_pair.second;
-        if ( !chunk.loaded ) {
-            continue;
-        }
-        for ( auto &pair : chunk.entries ) {
-            bool lit_changed = false;
-            bool changed = false;
-            set.def->tick( pair.second.contents, &lit_changed, &changed );
-            if ( !changed && !lit_changed ) {
-                continue;
-            }
-            pair.second.revision++;
-            chunk.dirty = true;
-            chunk.progress_dirty.insert( pair.first );
-            this->logic->scheduleChunkSave( chunk_pos );
-            if ( lit_changed ) {
-                const glm::ivec3 &pos = pair.first;
-                BlockState state{ AIR, 0, 0, AIR, 0 };
-                const auto sit = chunk.states.find( pos );
-                if ( sit != chunk.states.end( ) ) {
-                    state = sit->second;
-                } else {
-                    const glm::ivec3 diff = pos - chunk_pos * CHUNK_SIZE_I;
-                    const int index = Chunk::get_index_from_coords( diff );
-                    const auto cit = this->logic->world_cache.find( chunk_pos );
-                    if ( cit != this->logic->world_cache.end( ) ) {
-                        const auto bit = cit->second.blocks.find( index );
-                        if ( bit != cit->second.blocks.end( ) ) {
-                            state = bit->second;
-                        }
-                    }
-                }
-                state.id = set.def->lit( pair.second.contents ) ? set.def->lit_block : set.def->unlit_block;
-                state.display_id = state.id;
-                chunk.states[ pos ] = state;
-                this->logic->record_block( pos, state );
-                NetBlockUpdatePayload bp;
-                bp.x = pos.x;
-                bp.y = pos.y;
-                bp.z = pos.z;
-                bp.blockState = state;
-                bp.flags = NET_BU_FLAG_NO_DEBRIS; // lit swap is in-place, not a break
-                PacketWriter w;
-                net_serialize_block_update( w, bp );
-                server.broadcast( NetMsgType::BLOCK_UPDATE, 0, w.buf( ) );
-            }
+    // Ops that were forwarded to the dead holder are unanswerable — RETRY
+    // so the requester can resend once the store or a new holder answers.
+    for ( auto it = this->pending_ops.begin( ); it != this->pending_ops.end( ); ) {
+        const PendingOp &pending = it->second;
+        const glm::ivec3 chunk_pos = glm::floor( glm::vec3( pending.op.x, pending.op.y, pending.op.z ) / CHUNK_SIZE_F );
+        const auto lit = this->leases.find( chunk_pos );
+        if ( lit != this->leases.end( ) && lit->second.fd == -1 ) {
+            NetContainerOpResultPayload result;
+            result.op_id = pending.requester_op_id;
+            result.status = NetContainerOpStatus::RETRY;
+            result.item = pending.op.item;
+            result.count = 0;
+            server.send( pending.requester_fd, NetMsgType::CONTAINER_OP_RESULT, result );
+            it = this->pending_ops.erase( it );
+        } else {
+            ++it;
         }
     }
-    // Throttled progress broadcast to viewers.
-    if ( --set.broadcast_countdown <= 0 ) {
-        set.broadcast_countdown = BROADCAST_INTERVAL;
-        for ( auto &chunk_pair : set.chunks ) {
-            ServerContainerChunk &chunk = chunk_pair.second;
-            for ( const glm::ivec3 &pos : chunk.progress_dirty ) {
-                const auto eit = chunk.entries.find( pos );
-                const auto sit = set.subscribers.find( pos );
-                if ( eit == chunk.entries.end( ) || sit == set.subscribers.end( ) ) {
-                    continue;
-                }
-                NetContainerContentsPayload p;
-                p.kind = set.def->kind;
-                p.x = pos.x;
-                p.y = pos.y;
-                p.z = pos.z;
-                p.revision = eit->second.revision;
-                p.slots = eit->second.contents.slots;
-                p.aux = eit->second.contents.aux;
-                PacketWriter w;
-                net_serialize_container_contents( w, p );
-                server.broadcast_to( sit->second, NetMsgType::CONTAINER_CONTENTS, 0, w.buf( ) );
-            }
-            chunk.progress_dirty.clear( );
+    // Serve the claim queues of the freed leases (new owners get granted
+    // with the store's snapshot — the disconnected holder's last upload).
+    for ( auto it = this->leases.begin( ); it != this->leases.end( ); ) {
+        if ( it->second.fd == -1 && !it->second.waiting.empty( ) ) {
+            const glm::ivec3 chunk_pos = it->first;
+            ++it;
+            this->serveWaiters( server, chunk_pos );
+        } else if ( it->second.fd == -1 && it->second.waiting.empty( ) ) {
+            it = this->leases.erase( it );
+        } else {
+            ++it;
         }
-    }
-}
-
-void ServerContainers::tick_due( Server &server, std::chrono::steady_clock::time_point now ) {
-    const auto tick_interval = std::chrono::microseconds( 1000000 / UPS_RATE );
-    if ( this->any_active( ) ) {
-        int catch_up = 0;
-        while ( now >= this->next_tick && catch_up < 8 ) {
-            for ( Set &set : this->sets ) {
-                if ( set.def->tick != nullptr ) {
-                    this->tickSet( server, set );
-                }
-            }
-            this->next_tick += tick_interval;
-            catch_up++;
-        }
-        if ( now >= this->next_tick ) {
-            this->next_tick = now + tick_interval;
-        }
-    } else {
-        this->next_tick = now + tick_interval;
     }
 }
 
@@ -457,9 +721,12 @@ void ServerContainers::persist_chunk( const glm::ivec3 &chunk_pos ) {
 }
 
 void ServerContainers::evict_unwatched( const glm::ivec3 &chunk_pos ) {
-    // Container data survives eviction only while nobody is viewing it;
-    // subscribers keep the entry (and its file stays saved) so an open
-    // container remains editable.
+    // Container data survives eviction only while nobody is viewing or
+    // leasing it; subscribers/leases keep the entry (and its file stays
+    // saved) so an open or simulated container remains editable.
+    if ( this->leaseHolder( chunk_pos ) >= 0 ) {
+        return;
+    }
     for ( Set &set : this->sets ) {
         if ( !this->chunkHasSubscribers( set, chunk_pos ) ) {
             set.chunks.erase( chunk_pos );
@@ -477,6 +744,8 @@ void ServerContainers::persist_all( ) {
         set.subscribers.clear( );
         set.client_open.clear( );
     }
+    this->leases.clear( );
+    this->pending_ops.clear( );
 }
 
 const ServerContainerEntry *ServerContainers::find( NetContainerKind kind, const glm::ivec3 &pos ) const {

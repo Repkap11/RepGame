@@ -1423,17 +1423,35 @@ def sc_natural_persist(run, A, B):
     run.wait("mobs file for home chunk", lambda: want in mobs_files(), timeout=30)
 
 
+def chunk_of_block(x, y, z):
+    return [int(math.floor(x / 62.0)), int(math.floor(y / 62.0)),
+            int(math.floor(z / 62.0))]
+
+
+def owner_of(run, A, B, x, y, z):
+    """Which of the two clients holds OWNER for the pos's chunk (2=OWNER)."""
+    cx, cy, cz = chunk_of_block(x, y, z)
+    ra = role_of(run, A, cx, cy, cz)
+    rb = role_of(run, B, cx, cy, cz)
+    if ra == 2:
+        return A, B
+    if rb == 2:
+        return B, A
+    raise Fail("neither client owns chunk %s (a=%s b=%s)" % ([cx, cy, cz], ra, rb))
+
+
 def sc_containers(run, A, B):
-    """Unified CONTAINER_* sync: viewers see each other's slot writes with a
-    bumped revision, a write to a container the client never opened is
-    corrected by the authoritative snapshot, breaking the chest loots the
-    breaker, the furnace ticks server-side (LIT_FURNACE swap + progress
-    aux), and contents persist across a server restart."""
+    """Unified CONTAINER_* sync under the v28 lease model: the chunk's
+    OWNER client claims the container lease and simulates/uploads the
+    contents; visitors see relays, edit through CONTAINER_OP CAS ops, an
+    unsubscribed write is rejected and self-heals, breaking loots the
+    lease holder's copy, and contents persist across a server restart."""
     gy = settle(run, A, B)
     cx, cy, cz = 135, gy, 10  # chunk 2 — inside both clients' view radii
+    owner, visitor = owner_of(run, A, B, cx, cy, cz)
 
-    A.cmd("setblock %d %d %d STONE" % (cx, cy - 1, cz))
-    A.cmd("setblock %d %d %d CHEST" % (cx, cy, cz))
+    owner.cmd("setblock %d %d %d STONE" % (cx, cy - 1, cz))
+    owner.cmd("setblock %d %d %d CHEST" % (cx, cy, cz))
     wait_block(run, A, cx, cy, cz, "CHEST")
     wait_block(run, B, cx, cy, cz, "CHEST")
 
@@ -1442,33 +1460,36 @@ def sc_containers(run, A, B):
     B.cmd("copen chest %d %d %d" % (cx, cy, cz))
     run.sleep_ticks(20)
 
-    # A's optimistic write lands locally and relays to B (rev bumped).
-    A.cmd("cset chest %d %d %d 3 STONE 7" % (cx, cy, cz))
-    wait_cslot(run, A, "chest", (cx, cy, cz), 3, "STONE", 7, desc="A optimistic write")
-    db = wait_cslot(run, B, "chest", (cx, cy, cz), 3, "STONE", 7, desc="B relayed write")
+    # The lease holder's write lands locally and rides the dirty STATE
+    # upload to the server, which relays CONTENTS to the visitor.
+    owner.cmd("cset chest %d %d %d 3 STONE 7" % (cx, cy, cz))
+    wait_cslot(run, owner, "chest", (cx, cy, cz), 3, "STONE", 7, desc="owner write")
+    db = wait_cslot(run, visitor, "chest", (cx, cy, cz), 3, "STONE", 7, desc="visitor relayed write")
     if db.get("rev", 0) < 1:
-        raise Fail("B saw no revision bump: %s" % db)
+        raise Fail("visitor saw no revision bump: %s" % db)
 
-    # B edits a different slot; A sees it through the same relay.
-    B.cmd("cset chest %d %d %d 5 GOLD_BLOCK 3" % (cx, cy, cz))
-    wait_cslot(run, A, "chest", (cx, cy, cz), 5, "GOLD_BLOCK", 3, desc="A sees B's write")
+    # A visitor edit is an optimistic write + CAS op routed to the holder;
+    # the holder's STATE upload then relays it back to the visitor.
+    visitor.cmd("cset chest %d %d %d 5 GOLD_BLOCK 3" % (cx, cy, cz))
+    wait_cslot(run, owner, "chest", (cx, cy, cz), 5, "GOLD_BLOCK", 3,
+               desc="holder applies visitor CAS", timeout=90)
 
     # Unauthorized write: C writes to a chest it never opened — the server
-    # rejects it and pushes the authoritative snapshot; C's optimistic copy
-    # self-heals back to empty.
+    # rejects the CAS and pushes the authoritative snapshot; C's
+    # optimistic copy self-heals back to empty.
     fx, fy, fz = 135, gy, 12
-    A.cmd("setblock %d %d %d STONE" % (fx, fy - 1, fz))
-    A.cmd("setblock %d %d %d CHEST" % (fx, fy, fz))
-    C = run.client("C", (140.0, 90.0, 12.0))
+    owner.cmd("setblock %d %d %d STONE" % (fx, fy - 1, fz))
+    owner.cmd("setblock %d %d %d CHEST" % (fx, fy, fz))
+    C = run.client("C", (260.0, 90.0, 12.0))
     run.wait_ready(C)
     wait_block(run, C, fx, fy, fz, "CHEST")
     C.cmd("cset chest %d %d %d 0 GOLD_BLOCK 99" % (fx, fy, fz))
     wait_cslot(run, C, "chest", (fx, fy, fz), 0, None, desc="unauthorized write corrected")
 
-    # Loot-on-break: A breaks the chest; the CONTENTS loot snapshot spills
-    # the contents as item entities (collected by whoever's nearby).
+    # Loot-on-break: the lease holder loots — breaking the chest spills
+    # its contents as item entities (collected by whoever's nearby).
     before = loot_count(A.dump.last_state(), "STONE") + loot_count(B.dump.last_state(), "STONE")
-    A.cmd("setblock %d %d %d AIR" % (cx, cy, cz))
+    owner.cmd("setblock %d %d %d AIR" % (cx, cy, cz))
     run.wait("loot snapshot drops the contents",
              lambda: loot_count(A.dump.last_state(), "STONE") + loot_count(B.dump.last_state(), "STONE") >= before + 7, timeout=60)
 
@@ -1478,9 +1499,9 @@ def sc_containers(run, A, B):
     # every viewer, and breaking one half loots only that half while the
     # survivor reverts to a plain chest keeping its inventory.
     dx, dy, dz = 137, gy, 10
-    A.cmd("setblock %d %d %d CHEST" % (dx, dy, dz))
+    owner.cmd("setblock %d %d %d CHEST" % (dx, dy, dz))
     wait_block(run, A, dx, dy, dz, "CHEST")
-    A.cmd("setblock %d %d %d CHEST" % (dx + 1, dy, dz))
+    owner.cmd("setblock %d %d %d CHEST" % (dx + 1, dy, dz))
     wait_block(run, A, dx, dy, dz, "DOUBLE_CHEST_LEFT_LATCH")
     wait_block(run, B, dx + 1, dy, dz, "DOUBLE_CHEST_RIGHT_LATCH")
 
@@ -1490,34 +1511,36 @@ def sc_containers(run, A, B):
     B.cmd("copen chest %d %d %d" % (dx + 1, dy, dz))
     run.sleep_ticks(20)
 
-    A.cmd("cset chest %d %d %d 0 DIAMOND 2" % (dx, dy, dz))
-    wait_cslot(run, B, "chest", (dx, dy, dz), 0, "DIAMOND", 2, desc="left half relays")
-    B.cmd("cset chest %d %d %d 1 EMERALD 4" % (dx + 1, dy, dz))
-    wait_cslot(run, A, "chest", (dx + 1, dy, dz), 1, "EMERALD", 4, desc="right half relays")
+    owner.cmd("cset chest %d %d %d 0 DIAMOND 2" % (dx, dy, dz))
+    wait_cslot(run, visitor, "chest", (dx, dy, dz), 0, "DIAMOND", 2, desc="left half relays")
+    visitor.cmd("cset chest %d %d %d 1 EMERALD 4" % (dx + 1, dy, dz))
+    wait_cslot(run, owner, "chest", (dx + 1, dy, dz), 1, "EMERALD", 4,
+               desc="right half relays", timeout=90)
 
     before = loot_count(A.dump.last_state(), "EMERALD") + loot_count(B.dump.last_state(), "EMERALD")
-    A.cmd("setblock %d %d %d AIR" % (dx + 1, dy, dz))
+    owner.cmd("setblock %d %d %d AIR" % (dx + 1, dy, dz))
     run.wait("half break loots only its own slots",
              lambda: loot_count(A.dump.last_state(), "EMERALD") + loot_count(B.dump.last_state(), "EMERALD") >= before + 4, timeout=60)
     wait_block(run, A, dx, dy, dz, "CHEST")
     wait_block(run, B, dx, dy, dz, "CHEST")
     wait_cslot(run, A, "chest", (dx, dy, dz), 0, "DIAMOND", 2, desc="survivor keeps contents")
 
-    # Furnace: place, open, load a smelt — the server ticks it, swaps the
-    # block to LIT_FURNACE for everyone, and streams progress aux to viewers.
-    A.cmd("setblock %d %d %d FURNACE" % (cx, cy, cz))
-    wait_block(run, A, cx, cy, cz, "FURNACE")
-    A.cmd("copen furnace %d %d %d" % (cx, cy, cz))
-    A.cmd("cset furnace %d %d %d 0 RAW_IRON 1" % (cx, cy, cz))  # input
-    A.cmd("cset furnace %d %d %d 1 COAL 1" % (cx, cy, cz))      # fuel
-    wait_block(run, A, cx, cy, cz, "LIT_FURNACE", timeout=90)
-    wait_block(run, B, cx, cy, cz, "LIT_FURNACE", timeout=60)
-    df = wait_cslot(run, A, "furnace", (cx, cy, cz), 0, "RAW_IRON", 1, desc="burning input")
+    # Furnace: the lease holder ticks it — the sim_write_block lit swap
+    # propagates LIT_FURNACE to everyone, progress aux rides the STATE
+    # upload, and a server restart keeps the burn for the next owner.
+    owner.cmd("setblock %d %d %d FURNACE" % (cx, cy, cz))
+    wait_block(run, owner, cx, cy, cz, "FURNACE")
+    owner.cmd("copen furnace %d %d %d" % (cx, cy, cz))
+    owner.cmd("cset furnace %d %d %d 0 RAW_IRON 1" % (cx, cy, cz))  # input
+    owner.cmd("cset furnace %d %d %d 1 COAL 1" % (cx, cy, cz))      # fuel
+    wait_block(run, owner, cx, cy, cz, "LIT_FURNACE", timeout=90)
+    wait_block(run, visitor, cx, cy, cz, "LIT_FURNACE", timeout=60)
+    df = wait_cslot(run, owner, "furnace", (cx, cy, cz), 0, "RAW_IRON", 1, desc="burning input")
     if not df.get("aux") or df["aux"][1] <= 0:
-        raise Fail("furnace not burning on client: aux=%s" % df.get("aux"))
+        raise Fail("furnace not burning on holder: aux=%s" % df.get("aux"))
 
-    # Persistence: a server restart flushes the sidecars; a fresh client
-    # reopening the furnace sees it still burning.
+    # Persistence: a server restart flushes the store; the fresh client's
+    # OWNER grant -> CLAIM -> LEASE hands it the still-burning furnace.
     for c in list(run.clients.values()):
         c.quit()
     run.sleep_ticks(10)
@@ -1529,6 +1552,356 @@ def sc_containers(run, A, B):
     dd = wait_cslot(run, D, "furnace", (cx, cy, cz), 0, "RAW_IRON", 1, desc="persisted input")
     if not dd.get("aux") or dd["aux"][1] <= 0:
         raise Fail("persisted furnace lost its burn: aux=%s" % dd.get("aux"))
+
+
+def hopper_item_total(c, hpos, cpos):
+    """STICK count in the (hopper, chest) pair as `c` sees it."""
+    tot = 0
+    d = cprobe(c, "hopper", *hpos)
+    if d:
+        tot += sum(s["count"] for s in d.get("slots", []) if s["name"] == "STICK")
+    d = cprobe(c, "chest", *cpos)
+    if d:
+        tot += sum(s["count"] for s in d.get("slots", []) if s["name"] == "STICK")
+    return tot
+
+
+def sc_hopper_chain_owner(run, A, B):
+    """A hopper chain inside one client's owned chunk: chest -> hopper ->
+    chest moves one item per 8 gt, fully client-simulated under the lease,
+    with the dirty STATE upload keeping the visitor's view in step."""
+    gy = settle(run, A, B)
+    hx, hz = 135, 20  # chunk 2
+    owner, visitor = owner_of(run, A, B, hx, gy, hz)
+    hy = gy
+    top, mid, bot = (hx, hy + 2, hz), (hx, hy + 1, hz), (hx, hy, hz)
+    owner.cmd("setblock %d %d %d CHEST" % bot)
+    owner.cmd("setblock %d %d %d HOPPER 5" % mid)   # spout down
+    owner.cmd("setblock %d %d %d CHEST" % top)
+    wait_block(run, owner, *mid, "HOPPER")
+    visitor.cmd("copen chest %d %d %d" % bot)
+    owner.cmd("cset chest %d %d %d 0 STICK 4" % top)
+    # 4 sticks at 1/8gt plus pull/push phases — generous bound.
+    wait_cslot(run, owner, "chest", bot, 0, "STICK", 4, desc="chain drains into bottom chest", timeout=150)
+    wait_cslot(run, owner, "chest", top, 0, None, desc="top chest empty")
+    # The visitor's subscribed view caught up through the relays.
+    wait_cslot(run, visitor, "chest", bot, 0, "STICK", 4, desc="visitor sees bottom chest", timeout=60)
+
+
+def sc_hopper_cross_owner(run, A, B):
+    """A hopper on one client's side of the ownership border pushes into a
+    chest on the other side: the push is a CONTAINER_OP INSERT routed to
+    the chest's lease holder. Item totals stay conserved."""
+    gy = settle(run, A, B)
+    # Find the ownership boundary along x in row z=10, y-chunk of the pads.
+    cy = chunk_of_block(10, gy, 10)[1]
+    boundary = None  # (block x of the boundary cell in the left chunk)
+    for cxi in range(0, 8):
+        ra = role_of(run, A, cxi, cy, 0)
+        rb = role_of(run, B, cxi, cy, 0)
+        rn = role_of(run, A, cxi + 1, cy, 0)
+        rn_b = role_of(run, B, cxi + 1, cy, 0)
+        left_owner = A if ra == 2 else B if rb == 2 else None
+        right_owner = A if rn == 2 else B if rn_b == 2 else None
+        if left_owner is not None and right_owner is not None and left_owner is not right_owner:
+            boundary = (cxi, left_owner, right_owner)
+            break
+    if boundary is None:
+        raise Fail("no ownership boundary found along x")
+    cxi, left_owner, right_owner = boundary
+    hz = 10
+    if left_owner is A:
+        # A's hopper at the right edge of its chunk spouts +x into B's chest.
+        hx, cx, rot = (cxi + 1) * 62 - 1, (cxi + 1) * 62, 3
+    else:
+        # A owns the right chunk: hopper at its left edge spouts -x.
+        hx, cx, rot = (cxi + 1) * 62, (cxi + 1) * 62 - 1, 1
+    owner, visitor = A, B
+    hy = gy
+    visitor.cmd("setblock %d %d %d CHEST" % (cx, hy, hz))
+    wait_block(run, visitor, cx, hy, hz, "CHEST")
+    owner.cmd("setblock %d %d %d HOPPER %d" % (hx, hy, hz, rot))
+    wait_block(run, owner, hx, hy, hz, "HOPPER")
+    owner.cmd("cset hopper %d %d %d 0 STICK 3" % (hx, hy, hz))
+    # Items leave the hopper and appear in the foreign chest — nothing
+    # created or lost across the lease boundary.
+    wait_cslot(run, visitor, "chest", (cx, hy, hz), 0, "STICK", 3,
+               desc="cross-owner chest full", timeout=200)
+    wait_cslot(run, owner, "hopper", (hx, hy, hz), 0, None, desc="hopper drained")
+
+
+def sc_hopper_empty_pull_owner(run, A, B):
+    """An EMPTY placed hopper — never cset, so never dirty, never
+    uploaded, no store entry anywhere — still ticks under the lease
+    (the chunk-diff apply emplaces its entry and the LEASE's replace
+    keeps it). Also: the holder's local slot write survives the server's
+    CONTENTS answer to its own OPEN (leased-chunk snapshots don't
+    overwrite the holder's World)."""
+    gy = settle(run, A, B)
+    hx, hz = 135, 20  # chunk 2
+    owner, visitor = owner_of(run, A, B, hx, gy, hz)
+    hy = gy
+    top, mid, bot = (hx, hy + 2, hz), (hx, hy + 1, hz), (hx, hy, hz)
+    owner.cmd("setblock %d %d %d CHEST" % bot)
+    owner.cmd("setblock %d %d %d HOPPER 5" % mid)   # empty, spout down
+    owner.cmd("setblock %d %d %d CHEST" % top)
+    wait_block(run, owner, *mid, "HOPPER")
+    owner.cmd("cset chest %d %d %d 0 STICK 4" % top)
+    # The never-uploaded hopper still pulls and pushes under the lease.
+    wait_cslot(run, owner, "chest", bot, 0, "STICK", 4, desc="empty hopper chain drains", timeout=200)
+    wait_cslot(run, owner, "chest", top, 0, None, desc="top chest empty")
+    # Holder-side CONTENTS suppression: a local write right before OPEN —
+    # the server's snapshot answer must not clobber the holder's truth.
+    owner.cmd("cset chest %d %d %d 1 GOLD_BLOCK 9" % bot)
+    owner.cmd("copen chest %d %d %d" % bot)
+    run.sleep_ticks(10)
+    d = cprobe(owner, "chest", *bot)
+    s1 = cslot(d, 1)
+    if s1 is None or s1["name"] != "GOLD_BLOCK" or s1["count"] != 9:
+        raise Fail("store CONTENTS clobbered the holder's local edit: slot1=%s" % (s1,))
+
+
+def sc_hopper_pull_cross_owner(run, A, B):
+    """An EMPTY hopper just below a y-chunk ownership boundary pulls from
+    the chest directly above it in the other client's chunk: the EXTRACT
+    op authorizes off the recorded HOPPER block (the empty hopper has no
+    store entry) and routes to the chest's lease holder."""
+    gy = settle(run, A, B)
+    # Find a y-boundary: a chunk whose upper neighbour is owned by the
+    # other client (scan the pad row z=10 -> cz=0).
+    pair = None
+    for cxi in range(0, 8):
+        for cyi in range(0, 4):
+            la = role_of(run, A, cxi, cyi, 0)
+            lb = role_of(run, B, cxi, cyi, 0)
+            ua = role_of(run, A, cxi, cyi + 1, 0)
+            ub = role_of(run, B, cxi, cyi + 1, 0)
+            lower = A if la == 2 else B if lb == 2 else None
+            upper = A if ua == 2 else B if ub == 2 else None
+            if lower is not None and upper is not None and lower is not upper:
+                pair = (cxi, cyi, lower, upper)
+                break
+        if pair is not None:
+            break
+    if pair is None:
+        raise Fail("no y ownership boundary found")
+    cxi, cyi, lower, upper = pair
+    hx, hz = cxi * 62 + 30, 10
+    hy = (cyi + 1) * 62 - 1      # top cell of the lower chunk
+    hx2, hy2 = hx, hy + 1        # bottom cell of the upper chunk
+    lower.cmd("setblock %d %d %d HOPPER 5" % (hx, hy, hz))   # empty hopper
+    wait_block(run, lower, hx, hy, hz, "HOPPER")
+    upper.cmd("setblock %d %d %d CHEST" % (hx2, hy2, hz))
+    wait_block(run, lower, hx2, hy2, hz, "CHEST")
+    upper.cmd("cset chest %d %d %d 0 STICK 3" % (hx2, hy2, hz))
+    # The empty border hopper extracts across the ownership line.
+    wait_cslot(run, lower, "hopper", (hx, hy, hz), 0, "STICK", 3,
+               desc="empty border hopper pulls cross-owner", timeout=200)
+    d = cprobe(upper, "chest", hx2, hy2, hz)
+    if cslot(d, 0) is not None:
+        raise Fail("source chest not drained: %s" % (cslot(d, 0),))
+
+
+def boxprobe(c, x0, y0, z0, x1, y1, z1, timeout=10):
+    """Issue one boxprobe and poll for the matching event; returns the
+    newest detail for this box, or None on timeout."""
+    base = len(c.dump.events)
+    c.cmd("boxprobe %d %d %d %d %d %d" % (x0, y0, z0, x1, y1, z1))
+    end = time.time() + timeout
+    while time.time() < end:
+        c.dump.poll()
+        hits = [e for e in c.dump.events[base:]
+                if e.get("name") == "boxprobe"
+                and e.get("detail", {}).get("box") == [x0, y0, z0, x1, y1, z1]]
+        if hits:
+            return hits[-1]["detail"]
+        time.sleep(0.05)
+    return None
+
+
+def chest_slots_nonempty(d):
+    return sum(1 for sl in (d or {}).get("slots", []) if sl and sl.get("count", 0) > 0)
+
+
+def sc_fortress_seed(run, A, B):
+    """Fortress-chest seeding (SEED flag): a chest rolled client-side by
+    StructureGen::place_fortress_loot is kept through the holder's LEASE
+    apply and uploaded flagged SEED, so the server's store learns it.
+    Proof: after the seeder quits, the surviving client's LEASE snapshot
+    still carries the loot — without the seed upload the snapshot would
+    be empty and the replace would erase the chest."""
+    A.cmd("chat /fly on")
+    A.cmd("chat /nether")
+    run.wait("A in nether band",
+             lambda: (A.dump.last_state() or {}).get("pos", [0, 0, 0])[1] < -2000,
+             timeout=180)
+
+    # Find a fortress chest in the loaded neighbourhood: fortresses roll
+    # ~1 per 384-block cell with decks ~world y -5858..-5835; scan a
+    # y-slice over the surroundings, hopping +x until one shows.
+    chest = None
+    for hop in range(8):
+        p = (A.dump.last_state() or {}).get("pos", [0, 0, 0])
+        px, pz = int(p[0]), int(p[2])
+        for bx in range(px - 93, px + 94, 62):
+            for bz in range(pz - 93, pz + 94, 62):
+                d = boxprobe(A, bx, -5870, bz, bx + 61, -5821, bz + 61)
+                if d is None:
+                    continue
+                for cell in d.get("cells", []):
+                    if cell.get("name") == "CHEST":
+                        chest = cell["pos"]
+                        break
+                if chest is not None:
+                    break
+            if chest is not None:
+                break
+        if chest is not None:
+            break
+        nx, ny, nz = px + 300, float(p[1]), float(pz)
+        A.goto(nx, ny, nz)
+        run.wait("hop %d landed" % hop,
+                 lambda t=(nx, ny, nz): dist((A.dump.last_state() or {}).get("pos", [0, 0, 0]), t) < 5,
+                 timeout=60)
+        run.sleep_ticks(60)  # let the new chunks stream in
+    if chest is None:
+        raise Fail("no fortress chest found within scan range")
+    cx, cy, cz = chest
+    # A must own the chest's chunk to hold its lease (it covered it first).
+    run.wait("A owns the chest chunk",
+             lambda: role_of(run, A, *chunk_of_block(cx, cy, cz)) == 2, timeout=60)
+
+    # A second client spawns pinned right at the chest (REPGAME_FLY pins
+    # work cross-dimension — the spawn pos is already band-y). Its local
+    # roll fills the same chest identically, so it's non-empty on both.
+    C = run.client("C", (cx + 1.5, cy + 3.0, cz + 0.5))
+    run.wait_ready(C)
+    wait_block(run, C, cx, cy, cz, "CHEST", timeout=120)
+    run.wait("C sees rolled loot",
+             lambda: chest_slots_nonempty(cprobe(C, "chest", cx, cy, cz)) > 0, timeout=60)
+
+    # The seeder quits: its RELEASE uploads the store state, C gains the
+    # OWNER grant -> CLAIM -> LEASE. With the seed applied, the snapshot
+    # still carries the loot and C's replace preserves the chest.
+    A.quit()
+    run.wait("C owns the chest chunk",
+             lambda: role_of(run, C, *chunk_of_block(cx, cy, cz)) == 2, timeout=120)
+    run.sleep_ticks(60)  # CLAIM -> LEASE -> apply
+    d = cprobe(C, "chest", cx, cy, cz)
+    if chest_slots_nonempty(d) == 0:
+        raise Fail("fortress chest lost across the handoff: %s" % (d,))
+
+
+def sc_container_handoff(run, A, B):
+    """The lease holder quits mid-transfer: its RELEASE uploads the last
+    contents, the server re-grants ownership to the surviving client,
+    and the new holder's LEASE snapshot resumes the hopper transfer and
+    the furnace burn with nothing lost or duplicated."""
+    gy = settle(run, A, B)
+    hx, hz = 135, 10
+    owner, visitor = owner_of(run, A, B, hx, gy, hz)
+    hy = gy
+    top, mid, bot = (hx, hy + 2, hz), (hx, hy + 1, hz), (hx, hy, hz)
+    owner.cmd("setblock %d %d %d CHEST" % bot)
+    owner.cmd("setblock %d %d %d HOPPER 5" % mid)
+    owner.cmd("setblock %d %d %d CHEST" % top)
+    wait_block(run, owner, *mid, "HOPPER")
+    owner.cmd("cset chest %d %d %d 0 STICK 4" % top)
+    fx, fy, fz = hx + 2, hy, hz
+    owner.cmd("setblock %d %d %d FURNACE" % (fx, fy, fz))
+    wait_block(run, owner, fx, fy, fz, "FURNACE")
+    owner.cmd("cset furnace %d %d %d 0 RAW_IRON 1" % (fx, fy, fz))
+    owner.cmd("cset furnace %d %d %d 1 COAL 1" % (fx, fy, fz))
+    wait_block(run, owner, fx, fy, fz, "LIT_FURNACE", timeout=90)
+    # A second chain with an EMPTY hopper (never written, never uploaded
+    # — no store entry exists for it anywhere) beside an empty top chest.
+    hx2, hz2 = hx + 4, hz
+    top2, mid2, bot2 = (hx2, hy + 2, hz2), (hx2, hy + 1, hz2), (hx2, hy, hz2)
+    owner.cmd("setblock %d %d %d CHEST" % bot2)
+    owner.cmd("setblock %d %d %d HOPPER 5" % mid2)
+    owner.cmd("setblock %d %d %d CHEST" % top2)
+    wait_block(run, owner, *mid2, "HOPPER")
+    # Let a couple of items move, then the holder vanishes mid-transfer.
+    run.sleep_ticks(40)
+    owner.quit()
+    # The survivor becomes owner, CLAIM -> LEASE, and the chain resumes.
+    visitor.cmd("copen chest %d %d %d" % bot)
+    wait_cslot(run, visitor, "chest", bot, 0, "STICK", 4,
+               desc="handoff: bottom chest gets all sticks", timeout=200)
+    wait_cslot(run, visitor, "chest", top, 0, None, desc="handoff: top drained")
+    wait_block(run, visitor, fx, fy, fz, "LIT_FURNACE", timeout=90)
+    # The empty hopper's local entry survived the LEASE apply (absent from
+    # the snapshot = empty server-side, not gone): feed the second chain
+    # and it flows under the new owner.
+    visitor.cmd("copen chest %d %d %d" % bot2)
+    visitor.cmd("cset chest %d %d %d 0 STICK 3" % top2)
+    wait_cslot(run, visitor, "chest", bot2, 0, "STICK", 3,
+               desc="handoff: kept empty-hopper entry transfers", timeout=200)
+
+
+def sc_visitor_cas_reject(run, A, B):
+    """Two visitors CAS-collide on one slot of an owned chest: exactly one
+    CAS wins, the loser is rejected and rolls back by conservation (the
+    deposited item returns to its pockets), and every client's view of
+    the chest converges on the winner. A live hopper chain runs beside it
+    so holder-side churn is happening while the CASes land."""
+    gy = settle(run, A, B)
+    hx, hz = 135, 10
+    owner, _ = owner_of(run, A, B, hx, gy, hz)
+    hy = gy
+    # Hopper chain: top chest -> hopper -> bottom chest, sticks flowing.
+    top, mid, bot = (hx, hy + 2, hz), (hx, hy + 1, hz), (hx, hy, hz)
+    owner.cmd("setblock %d %d %d CHEST" % bot)
+    owner.cmd("setblock %d %d %d HOPPER 5" % mid)
+    owner.cmd("setblock %d %d %d CHEST" % top)
+    wait_block(run, owner, *mid, "HOPPER")
+    owner.cmd("cset chest %d %d %d 0 STICK 10" % top)
+    # The contended chest, owned by the same holder.
+    vx, vz = hx + 3, hz
+    owner.cmd("setblock %d %d %d CHEST" % (vx, hy, vz))
+    wait_block(run, owner, vx, hy, vz, "CHEST")
+    C = run.client("C", (260.0, 90.0, 10.0))
+    D = run.client("D", (260.0, 90.0, 14.0))
+    run.wait_ready(C)
+    run.wait_ready(D)
+    C.cmd("copen chest %d %d %d" % (vx, hy, vz))
+    D.cmd("copen chest %d %d %d" % (vx, hy, vz))
+    run.sleep_ticks(20)
+    # Simultaneous optimistic writes to slot 0: both expected EMPTY, so
+    # whichever CAS lands second must be rejected.
+    C.cmd("cset chest %d %d %d 0 STONE 5" % (vx, hy, vz))
+    D.cmd("cset chest %d %d %d 0 GOLD_BLOCK 2" % (vx, hy, vz))
+    run.sleep_ticks(60)
+    winner = cprobe(owner, "chest", vx, hy, vz)
+    s0 = cslot(winner, 0)
+    if s0 is None or s0["name"] not in ("STONE", "GOLD_BLOCK"):
+        raise Fail("contended slot neither item: %s" % s0)
+    win_name, lose_name, lose_n = ("STONE", "GOLD_BLOCK", 2) if s0["name"] == "STONE" \
+        else ("GOLD_BLOCK", "STONE", 5)
+    if s0["count"] != (5 if win_name == "STONE" else 2):
+        raise Fail("winner count wrong: %s" % s0)
+    # Both visitors' views converge on the winner (the loser's optimistic
+    # write self-heals through the reject's CONTENTS re-fetch + relays).
+    for c in (C, D):
+        wait_cslot(run, c, "chest", (vx, hy, vz), 0, win_name, s0["count"],
+                   desc="converged view", timeout=60)
+    # Conservation: the loser's rejected deposit came back.
+    loser = D if lose_name == "GOLD_BLOCK" else C
+    run.wait("rejected deposit returned",
+             lambda: inv_count(loser.dump.last_state(), lose_name) +
+             item_count(loser.dump.last_state(), lose_name) >= lose_n, timeout=60)
+    # And the running chain stayed conserved: every stick is inside the
+    # three containers — none lost to the concurrent op traffic.
+    wait_cslot(run, owner, "chest", top, 0, None, desc="top drained", timeout=200)
+    run.sleep_ticks(20)
+    tot = 0
+    for pos in (top, mid, bot):
+        kind = "hopper" if pos == mid else "chest"
+        d = cprobe(owner, kind, *pos)
+        if d:
+            tot += sum(x["count"] for x in d.get("slots", []) if x["name"] == "STICK")
+    if tot != 10:
+        raise Fail("hopper chain lost items under CAS race: %d/10" % tot)
 
 
 def sc_sign_text(run, A, B):
@@ -2673,6 +3046,13 @@ SCENARIOS = [
     ("dimension", sc_dimension),
     ("nether_spawner", sc_nether_spawner),
     ("containers", sc_containers),
+    ("hopper_chain_owner", sc_hopper_chain_owner),
+    ("hopper_cross_owner", sc_hopper_cross_owner),
+    ("hopper_empty_pull_owner", sc_hopper_empty_pull_owner),
+    ("hopper_pull_cross_owner", sc_hopper_pull_cross_owner),
+    ("fortress_seed", sc_fortress_seed),
+    ("container_handoff", sc_container_handoff),
+    ("visitor_cas_reject", sc_visitor_cas_reject),
     ("sign_text", sc_sign_text),
     ("chat", sc_chat),
 ]

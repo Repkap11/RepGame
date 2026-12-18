@@ -313,8 +313,12 @@ units. Ore *blocks* drop themselves (not `RAW_*`) via their `"drops"`
 entries; the raw items remain valid furnace input for saves/mining tools
 that produce them.
 
-`World::tick_furnaces` advances each loaded chunk's furnaces one game tick
-(singleplayer; the server is authoritative in multiplayer). It scans
+`repgame_tick_containers` (`src/common/hopper_sim.cpp`) advances each
+loaded chunk's furnaces one game tick (gated by `container_authority`
+— the chunk's container-lease holder in multiplayer,
+`docs/multiplayer.md`) via `World::tick_furnaces`, then ticks
+hoppers once per redstone tick — see `docs/redstone.md` "Mechanisms"
+for the push/pull/suction transfer rules. The furnace walk scans
 `ChunkLoader::slot_tickers` — a per-slot byte set wherever a tickable
 container can appear (chunk finalize, `get_or_create_furnace_contents`)
 and cleared lazily once a live slot's maps are empty — instead of walking

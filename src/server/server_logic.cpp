@@ -345,10 +345,6 @@ void ServerLogic::processTimers( Server &server ) {
         pr_debug( "Idle-saving chunk:%d %d %d", chunk_pos.x, chunk_pos.y, chunk_pos.z );
         this->evictChunk( eit );
     }
-    // Furnace ticking runs at UPS_RATE, but only while some ticking
-    // container can still change — an idle cached container doesn't earn a
-    // wake. When a message wakes the loop anyway, up to 8 catch-up ticks run.
-    this->containers.tick_due( server, now );
     if ( this->world_time_running && now >= this->next_time_broadcast ) {
         this->next_time_broadcast += std::chrono::seconds( WORLD_TIME_SYNC_SECONDS );
         // If we fell a full interval behind (long event loop stall), don't
@@ -421,7 +417,6 @@ int ServerLogic::nextWakeTimeoutMs( ) const {
     if ( this->world_time_running && this->next_time_broadcast < wake ) {
         wake = this->next_time_broadcast;
     }
-    this->containers.next_wake( wake );
     if ( wake == std::chrono::steady_clock::time_point::max( ) ) {
         return -1;
     }
@@ -642,7 +637,7 @@ void ServerLogic::on_client_message( Server &server, int client_fd, NetMsgType t
 }
 
 void ServerLogic::on_client_disconnected( Server &server, int client_fd ) {
-    this->containers.on_client_disconnected( client_fd );
+    this->containers.on_client_disconnected( server, client_fd );
     this->entities.on_client_disconnected( server, client_fd );
     this->chat.on_client_disconnected( server, client_fd );
     server.broadcast_empty( NetMsgType::PLAYER_DISCONNECTED, client_fd, client_fd );

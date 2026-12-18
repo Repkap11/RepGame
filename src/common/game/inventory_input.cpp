@@ -53,6 +53,12 @@ static bool off_inventory_panels( RepGameState &state ) {
            ui_rects.furnace_backdrop.contains( cx, cy ) ) ) {
         return false;
     }
+    if ( state.ui.hopper.open &&
+         ( state.ui.hopper.inventory_renderer.containsItemsPoint( x, y ) ||
+           ui_rects.surv_backdrop.contains( cx, cy ) ||
+           ui_rects.hopper_backdrop.contains( cx, cy ) ) ) {
+        return false;
+    }
     if ( repgame_crafting_grid_visible( state ) &&
          ( repgame_crafting_grid( state ).containsItemsPoint( x, y ) || state.ui.crafting.output.containsItemsPoint( x, y ) ||
            ( repgame_crafting_dim( state ) == 2 && state.ui.armor.inventory_renderer.containsItemsPoint( x, y ) ) ||
@@ -63,7 +69,7 @@ static bool off_inventory_panels( RepGameState &state ) {
     // The palette slab is only on screen in creative mode with no
     // container open; in a container screen the survival slab shows
     // instead (its backdrop check above already covers it).
-    const bool creative_palette = state.game_mode == GameMode_Creative && !state.ui.chest.open && !state.ui.furnace.open && !state.ui.crafting.table_open;
+    const bool creative_palette = state.game_mode == GameMode_Creative && !state.ui.chest.open && !state.ui.furnace.open && !state.ui.hopper.open && !state.ui.crafting.table_open;
     if ( creative_palette ) {
         if ( state.ui.creative.inventory_renderer.containsItemsPoint( x, y ) || ( state.input.search_focused && state.ui.creative.searchBoxContainsPoint( x, y ) ) ||
              ui_rects.creative_backdrop.contains( cx, cy ) ) {
@@ -144,7 +150,7 @@ void RepGame::process_inventory_events( ) {
     {
         Input &in = globalGameState.input;
         CreativeInventory &creative = globalGameState.ui.creative;
-        const bool palette = in.inventory_open && globalGameState.game_mode == GameMode_Creative && !globalGameState.ui.chest.open && !globalGameState.ui.furnace.open && !globalGameState.ui.crafting.table_open;
+        const bool palette = in.inventory_open && globalGameState.game_mode == GameMode_Creative && !globalGameState.ui.chest.open && !globalGameState.ui.furnace.open && !globalGameState.ui.hopper.open && !globalGameState.ui.crafting.table_open;
         if ( in.search_toggle && palette ) {
             in.search_focused = !in.search_focused;
             if ( !in.search_focused ) {
@@ -367,6 +373,9 @@ void RepGame::process_inventory_events( ) {
         const int furnace_slot = globalGameState.ui.furnace.open
                                      ? furnace_slot_clicked( globalGameState, globalGameState.input.mouse.absPosition.x, globalGameState.input.mouse.absPosition.y )
                                      : -1;
+        const int hopper_slot = globalGameState.ui.hopper.open
+                                    ? hopper_slot_at_point( globalGameState, globalGameState.input.mouse.absPosition.x, globalGameState.input.mouse.absPosition.y )
+                                    : -1;
         // The armor column only exists on the 2x2 (non-table) survival
         // screen; armor_slot_at_point also gates on the dim.
         const int armor_slot = craft_ui ? armor_slot_at_point( globalGameState, globalGameState.input.mouse.absPosition.x, globalGameState.input.mouse.absPosition.y ) : -1;
@@ -461,6 +470,34 @@ void RepGame::process_inventory_events( ) {
                         }
                     }
                 }
+            } else if ( globalGameState.ui.hopper.open ) {
+                // Hopper UI: hopper slots win, then survival, then hotbar.
+                if ( hopper_slot >= 0 ) {
+                    if ( globalGameState.input.shift_held ) {
+                        hopper_slot_to_player( globalGameState, hopper_slot );
+                    } else {
+                        hopper_pickup_or_swap( globalGameState, hopper_slot );
+                    }
+                } else {
+                    const int slot = globalGameState.survival_inventory.whichSlotClicked( globalGameState.input.mouse.absPosition.x, globalGameState.input.mouse.absPosition.y );
+                    if ( slot >= 0 ) {
+                        if ( globalGameState.input.shift_held ) {
+                            survival_slot_to_hopper( globalGameState, slot, false );
+                        } else {
+                            globalGameState.survival_inventory.pickupOrSwapSlot( slot, globalGameState.ui.held_slot, globalGameState.ui.holding_slot );
+                        }
+                    } else {
+                        const int hotbar_slot = globalGameState.hotbar.inventory_renderer.whichSlotClicked( globalGameState.input.mouse.absPosition.x, globalGameState.input.mouse.absPosition.y );
+                        if ( hotbar_slot >= 0 ) {
+                            if ( globalGameState.input.shift_held ) {
+                                hotbar_slot_to_hopper( globalGameState, hotbar_slot, false );
+                            } else {
+                                globalGameState.hotbar.pickupOrSwapSlot( hotbar_slot, globalGameState.ui.held_slot, globalGameState.ui.holding_slot );
+                            }
+                            globalGameState.ui.overlay.set_holding_item( globalGameState.hotbar.getSelectedItem( ) );
+                        }
+                    }
+                }
             } else if ( globalGameState.game_mode == GameMode_Creative && !craft_ui ) {
                 const int mx = globalGameState.input.mouse.absPosition.x;
                 const int my = globalGameState.input.mouse.absPosition.y;
@@ -541,6 +578,10 @@ void RepGame::process_inventory_events( ) {
             } else if ( globalGameState.ui.furnace.open ) {
                 if ( furnace_slot >= 0 ) {
                     furnace_slot_to_player( globalGameState, furnace_slot );
+                }
+            } else if ( globalGameState.ui.hopper.open ) {
+                if ( hopper_slot >= 0 ) {
+                    hopper_slot_to_player( globalGameState, hopper_slot );
                 }
             } else if ( globalGameState.game_mode == GameMode_Survival ) {
                 // Survival mode: middle-clicking a survival inventory slot moves
@@ -635,6 +676,33 @@ void RepGame::process_inventory_events( ) {
                         }
                     }
                 }
+            } else if ( globalGameState.ui.hopper.open ) {
+                if ( hopper_slot >= 0 ) {
+                    if ( globalGameState.input.shift_held ) {
+                        hopper_move_to_player( globalGameState, hopper_slot, true );
+                    } else {
+                        hopper_right_click( globalGameState, hopper_slot );
+                    }
+                } else {
+                    const int slot = globalGameState.survival_inventory.whichSlotClicked( globalGameState.input.mouse.absPosition.x, globalGameState.input.mouse.absPosition.y );
+                    if ( slot >= 0 ) {
+                        if ( globalGameState.input.shift_held ) {
+                            survival_slot_to_hopper( globalGameState, slot, true );
+                        } else {
+                            globalGameState.survival_inventory.rightClickSlot( slot, globalGameState.ui.held_slot, globalGameState.ui.holding_slot );
+                        }
+                    } else {
+                        const int hotbar_slot = globalGameState.hotbar.inventory_renderer.whichSlotClicked( globalGameState.input.mouse.absPosition.x, globalGameState.input.mouse.absPosition.y );
+                        if ( hotbar_slot >= 0 ) {
+                            if ( globalGameState.input.shift_held ) {
+                                hotbar_slot_to_hopper( globalGameState, hotbar_slot, true );
+                            } else {
+                                globalGameState.hotbar.rightClickSlot( hotbar_slot, globalGameState.ui.held_slot, globalGameState.ui.holding_slot );
+                            }
+                            globalGameState.ui.overlay.set_holding_item( globalGameState.hotbar.getSelectedItem( ) );
+                        }
+                    }
+                }
             } else if ( globalGameState.game_mode == GameMode_Survival || craft_ui ) {
                 int slot = globalGameState.survival_inventory.whichSlotClicked( globalGameState.input.mouse.absPosition.x, globalGameState.input.mouse.absPosition.y );
                 if ( globalGameState.input.shift_held ) {
@@ -688,11 +756,12 @@ void RepGame::process_inventory_events( ) {
         globalGameState.input.mouse.buttons.left_click_handled = true;
         globalGameState.input.mouse.buttons.right_click_handled = true;
         globalGameState.input.mouse.buttons.middle_click_handled = true;
-        // Closing the inventory (E / tap) also closes any open chest/furnace
+        // Closing the inventory (E / tap) also closes any open chest/furnace/hopper
         // and returns any crafting-grid contents to the player (idempotent —
         // this branch runs every tick while the inventory is closed).
         RepGame::close_chest( globalGameState );
         RepGame::close_furnace( globalGameState );
+        RepGame::close_hopper( globalGameState );
         repgame_crafting_return_grid( globalGameState );
         // If we were holding an inventory item when the inventory closed, return
         // it to the survival inventory to avoid item loss.

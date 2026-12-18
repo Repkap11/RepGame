@@ -685,12 +685,13 @@ static bool exec_line( RepGameState &state, ChunkLoader &loader, const std::vect
         results::assert_( state, line, argv[ 0 ].c_str( ), !found.empty( ), want.c_str( ), found.c_str( ) );
         return false;
     }
-    // container chest|furnace|table x y z — opens that container UI as a
-    // right-click on the block would (single-player offline path);
+    // container chest|furnace|hopper|table x y z — opens that container UI
+    // as a right-click on the block would (single-player offline path);
     // container none closes any open container screen.
     if ( strcmp( cmd, "container" ) == 0 && argc == 2 && strcmp( argv[ 1 ].c_str( ), "none" ) == 0 ) {
         RepGame::close_chest( state );
         RepGame::close_furnace( state );
+        RepGame::close_hopper( state );
         if ( state.ui.crafting.table_open ) {
             state.ui.crafting.table_open = false;
             repgame_apply_ui_layout( state );
@@ -705,13 +706,15 @@ static bool exec_line( RepGameState &state, ChunkLoader &loader, const std::vect
             RepGame::open_chest( state, pos );
         } else if ( strcmp( kind, "furnace" ) == 0 ) {
             RepGame::open_furnace( state, pos );
+        } else if ( strcmp( kind, "hopper" ) == 0 ) {
+            RepGame::open_hopper( state, pos );
         } else if ( strcmp( kind, "table" ) == 0 ) {
             state.ui.crafting.table_open = true;
             state.ui.crafting.table_pos = pos;
             state.input.inventory_open = true;
             repgame_apply_ui_layout( state );
         } else {
-            cmd_error( state, line, "container: want chest|furnace|table|none" );
+            cmd_error( state, line, "container: want chest|furnace|hopper|table|none" );
         }
         return false;
     }
@@ -731,9 +734,10 @@ static bool exec_line( RepGameState &state, ChunkLoader &loader, const std::vect
         };
         results::event( state.tick_number, "uistate",
                         "\"overflow\":%u,"
-                        "\"open\":{\"chest\":%d,\"furnace\":%d,\"table\":%d},"
+                        "\"open\":{\"chest\":%d,\"furnace\":%d,\"hopper\":%d,\"table\":%d},"
                         "\"chest\":{\"rect\":\"%s\",\"slab\":\"%s\",\"paired\":%d,\"rect2\":\"%s\",\"slab2\":\"%s\"},"
                         "\"furnace\":{\"in\":\"%s\",\"fuel\":\"%s\",\"out\":\"%s\",\"in_slab\":\"%s\",\"fuel_slab\":\"%s\",\"out_slab\":\"%s\"},"
+                        "\"hopper\":{\"rect\":\"%s\",\"slab\":\"%s\"},"
                         "\"craft3\":{\"grid\":\"%s\",\"grid_slab\":\"%s\"},"
                         "\"armor\":{\"rect\":\"%s\",\"slab\":\"%s\",\"doll\":\"%s\",\"bar\":\"%s\"},"
                         "\"surv\":{\"rect\":\"%s\",\"slab\":\"%s\"},"
@@ -743,11 +747,12 @@ static bool exec_line( RepGameState &state, ChunkLoader &loader, const std::vect
                         "\"ai_status\":\"%s\","
                         "\"touch\":{\"joy\":\"%s\",\"jump\":\"%s\",\"sneak\":\"%s\",\"menu\":\"%s\",\"chat\":\"%s\",\"brk\":\"%s\",\"pick\":\"%s\",\"place\":\"%s\",\"inv\":\"%s\",\"close\":\"%s\",\"prev\":\"%s\",\"next\":\"%s\"}",
                         r.overflow,
-                        state.ui.chest.open ? 1 : 0, state.ui.furnace.open ? 1 : 0, state.ui.crafting.table_open ? 1 : 0,
+                        state.ui.chest.open ? 1 : 0, state.ui.furnace.open ? 1 : 0, state.ui.hopper.open ? 1 : 0, state.ui.crafting.table_open ? 1 : 0,
                         urect( r.chest_items ).c_str( ), slab( state.ui.chest.inventory_renderer ).c_str( ),
                         state.ui.chest.paired ? 1 : 0, urect( r.chest_items2 ).c_str( ), slab( state.ui.chest.inventory_renderer2 ).c_str( ),
                         urect( r.furnace_input ).c_str( ), urect( r.furnace_fuel ).c_str( ), urect( r.furnace_output ).c_str( ),
                         slab( state.ui.furnace.input ).c_str( ), slab( state.ui.furnace.fuel ).c_str( ), slab( state.ui.furnace.output ).c_str( ),
+                        urect( r.hopper_items ).c_str( ), slab( state.ui.hopper.inventory_renderer ).c_str( ),
                         urect( r.crafting_grid3 ).c_str( ), slab( state.ui.crafting.grid3 ).c_str( ),
                         urect( r.armor_items ).c_str( ), slab( state.ui.armor.inventory_renderer ).c_str( ),
                         urect( r.armor_doll ).c_str( ), urect( r.armor_bar ).c_str( ),

@@ -29,7 +29,8 @@ void repgame_layout_containers( RepGameState &state ) {
     const float stride = state.survival_inventory.inventory_renderer.getCellStride( );
     for ( InventoryRenderer *r : { &state.ui.chest.inventory_renderer, &state.ui.chest.inventory_renderer2, &state.ui.crafting.grid2,
                                    &state.ui.crafting.grid3, &state.ui.crafting.output, &state.ui.furnace.input, &state.ui.furnace.fuel,
-                                   &state.ui.furnace.output, &state.ui.armor.inventory_renderer } ) {
+                                   &state.ui.furnace.output, &state.ui.armor.inventory_renderer,
+                                   &state.ui.hopper.inventory_renderer } ) {
         r->options.fixed_cell_stride = stride;
         r->compute_layout( w, h );
     }
@@ -114,5 +115,15 @@ void repgame_apply_ui_layout( RepGameState &state ) {
     place( state.ui.furnace.input, r.furnace_input, &contents->slots[ FURNACE_SLOT_INPUT ] );
     place( state.ui.furnace.fuel, r.furnace_fuel, &contents->slots[ FURNACE_SLOT_FUEL ] );
     place( state.ui.furnace.output, r.furnace_output, &contents->slots[ FURNACE_SLOT_OUTPUT ] );
+
+    // Hopper panel: live contents when open, empty otherwise.
+    static const HopperContents empty_hopper;
+    const HopperContents *hopper_contents = &empty_hopper;
+    if ( state.ui.hopper.open ) {
+        if ( const HopperContents *live = state.world.get_hopper_contents( state.ui.hopper.pos ) ) {
+            hopper_contents = live;
+        }
+    }
+    place( state.ui.hopper.inventory_renderer, r.hopper_items, hopper_contents->slots );
 }
 

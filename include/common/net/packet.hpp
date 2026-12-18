@@ -19,6 +19,7 @@
 #include "common/chat.hpp"
 #include "common/chunk_dimensions.hpp"
 #include "common/container.hpp"
+#include "common/container_ops.hpp" // InsertFrom, SlotCas
 #include "common/map_gen_consts.hpp"
 #include "common/sign.hpp"
 #include "common/utils/map_storage.hpp" // TimerFileRecord
@@ -66,7 +67,13 @@ static constexpr uint32_t NET_MAGIC = 0x52475054u; // 'R','G','P','T' little-end
 // departing owner's in-flight redstone-queue records through the server
 // to the next owner, CHUNK_ROLE's OWNER grant piggybacks the stored
 // records, and the server persists them in the timers_* sidecar.
-static constexpr uint8_t NET_PROTOCOL_VERSION = 27;
+// v28 = owner-authoritative containers: the chunk OWNER simulates its
+// containers (furnaces, hoppers) under a CONTAINER_LEASE, uploads dirty
+// state via CONTAINER_STATE, and non-owners go through confirmed
+// CONTAINER_OP requests. Server furnace ticking and client->server
+// CONTAINER_SET_SLOT are gone — a mixed pair would double-simulate or
+// leave containers frozen.
+static constexpr uint8_t NET_PROTOCOL_VERSION = 28;
 // Largest payload we will accept. Chunk diffs dominate; a chunk can have at
 // most CHUNK_BLOCK_SIZE (~35k) diffs, each ~12 bytes -> ~420KB. Round up.
 static constexpr uint32_t NET_MAX_PAYLOAD_LEN = 1u << 20; // 1 MiB
@@ -129,10 +136,23 @@ enum class NetMsgType : uint8_t {
     // NetChunkRolePayload::timers). remaining_gt is frozen while records
     // are in transit or stored — see docs/multiplayer.md.
     TIMER_HANDOFF = 38,
+    // Container lease/authority family (v28) — see docs/multiplayer.md.
+    // CLAIM: client requests the container lease for a chunk it was just
+    // granted OWNER of. LEASE: server grants it with a contents snapshot.
+    // RELEASE: departing owner uploads the final contents snapshot.
+    // STATE: lease holder's dirty upload (flags reserved for SEED). OP /
+    // OP_RESULT: confirmed non-authority requests (GUI CAS, hopper
+    // INSERT/EXTRACT) routed by the server to the lease holder.
+    CONTAINER_CLAIM = 39,
+    CONTAINER_LEASE = 40,
+    CONTAINER_RELEASE = 41,
+    CONTAINER_STATE = 42,
+    CONTAINER_OP = 43,
+    CONTAINER_OP_RESULT = 44,
 };
 // One past the highest NetMsgType value; the codec table (below) has exactly
 // this many rows, one per wire id.
-static constexpr int NET_MSG_TYPE_COUNT = 39;
+static constexpr int NET_MSG_TYPE_COUNT = 45;
 
 // NetCodec<P>: compile-time map from a payload struct to its wire codec.
 // Specializations are declared next to the registry at the bottom of this
@@ -475,6 +495,98 @@ struct NetContainerSetSlotPayload {
 void net_serialize_container_set_slot( PacketWriter &w, const NetContainerSetSlotPayload &p );
 bool net_deserialize_container_set_slot( PacketReader &r, NetContainerSetSlotPayload &p );
 
+// CONTAINER_CLAIM (client -> server): the sender was just granted OWNER of
+// `chunk` and wants its container lease. Ignored unless the server agrees
+// the sender owns the chunk; queued while another client holds the lease.
+struct NetContainerClaimPayload {
+    int32_t cx, cy, cz;
+};
+void net_serialize_container_claim( PacketWriter &w, const NetContainerClaimPayload &p );
+bool net_deserialize_container_claim( PacketReader &r, NetContainerClaimPayload &p );
+
+// One container snapshot inside a CONTAINER_LEASE / CONTAINER_RELEASE
+// chunk payload — kind + world pos + contents blob (wire arity validated
+// against the kind table like CONTAINER_CONTENTS).
+struct NetContainerLeaseEntry {
+    NetContainerKind kind;
+    int32_t x, y, z;
+    std::vector<InventorySlot> slots;
+    std::vector<int32_t> aux;
+};
+
+// CONTAINER_LEASE (server -> client): grants the chunk's container lease
+// and snapshots every container the server holds there. The client
+// REPLACES the chunk's World containers and starts simulating.
+// CONTAINER_RELEASE (client -> server): the departing holder's final
+// snapshot of the same shape — entries absent from it are erased.
+struct NetContainerLeasePayload {
+    int32_t cx, cy, cz;
+    std::vector<NetContainerLeaseEntry> entries;
+};
+void net_serialize_container_lease( PacketWriter &w, const NetContainerLeasePayload &p );
+bool net_deserialize_container_lease( PacketReader &r, NetContainerLeasePayload &p );
+
+// CONTAINER_STATE (client -> server): the lease holder's upload of one
+// container it changed (dirty flush, every 4 game ticks). Accepted only
+// from the holder; `flags` is reserved (bit0 = SEED for fortress-chest
+// seeding, Phase 5).
+struct NetContainerStatePayload {
+    NetContainerKind kind;
+    int32_t x, y, z;
+    uint8_t flags;
+    std::vector<InventorySlot> slots;
+    std::vector<int32_t> aux;
+};
+void net_serialize_container_state( PacketWriter &w, const NetContainerStatePayload &p );
+bool net_deserialize_container_state( PacketReader &r, NetContainerStatePayload &p );
+
+// CONTAINER_STATE flag bits.
+static constexpr uint8_t NET_CONTAINER_STATE_SEED = 0x01;
+
+// CONTAINER_OP request types (wire u8).
+enum class NetContainerOpType : uint8_t {
+    CAS = 0,     // visitor GUI edit: all-or-nothing slot compare-and-swap
+    INSERT = 1,  // hopper push into a foreign container
+    EXTRACT = 2, // hopper pull from a foreign container
+};
+
+// CONTAINER_OP_RESULT statuses (wire u8). NOT_AUTHORITY is answered by a
+// lease holder that just released — the server re-routes the op.
+enum class NetContainerOpStatus : uint8_t {
+    OK = 0,
+    REJECTED = 1,     // CAS expected values mismatched / op not permitted
+    RETRY = 2,        // authority went away mid-flight; caller may resend
+    NOT_AUTHORITY = 3,
+};
+
+// CONTAINER_OP (client -> server, forwarded to the lease holder):
+// CAS carries the slot triples; INSERT/EXTRACT carry item+count (`from`
+// is the insert face for INSERT, unused otherwise). op_id is the sender's
+// request id (the server substitutes its own when forwarding).
+struct NetContainerOpPayload {
+    uint32_t op_id;
+    NetContainerKind kind;
+    int32_t x, y, z;
+    NetContainerOpType type;
+    InsertFrom from;
+    int32_t item;  // ItemID for INSERT
+    int32_t count; // for INSERT/EXTRACT
+    std::vector<SlotCas> cas;
+};
+void net_serialize_container_op( PacketWriter &w, const NetContainerOpPayload &p );
+bool net_deserialize_container_op( PacketReader &r, NetContainerOpPayload &p );
+
+// CONTAINER_OP_RESULT (server -> requester, or lease holder -> server):
+// item/count echo the granted amount (INSERT accepts <= count).
+struct NetContainerOpResultPayload {
+    uint32_t op_id;
+    NetContainerOpStatus status;
+    int32_t item;
+    int32_t count;
+};
+void net_serialize_container_op_result( PacketWriter &w, const NetContainerOpResultPayload &p );
+bool net_deserialize_container_op_result( PacketReader &r, NetContainerOpResultPayload &p );
+
 // WORLD_TIME (both directions): server -> client is an authoritative sync of
 // the day/night clock; client -> server is a set request (e.g. PageUp/PgDn).
 // world_time is in RepGame::tick units (DAY_LENGTH_TICKS per day).
@@ -785,6 +897,31 @@ template <> struct NetCodec<NetContainerSetSlotPayload> {
     static void ser( PacketWriter &w, const NetContainerSetSlotPayload &p ) { net_serialize_container_set_slot( w, p ); }
     static bool de( PacketReader &r, NetContainerSetSlotPayload &p ) { return net_deserialize_container_set_slot( r, p ); }
     static void fill( NetContainerSetSlotPayload &p );
+};
+template <> struct NetCodec<NetContainerClaimPayload> {
+    static void ser( PacketWriter &w, const NetContainerClaimPayload &p ) { net_serialize_container_claim( w, p ); }
+    static bool de( PacketReader &r, NetContainerClaimPayload &p ) { return net_deserialize_container_claim( r, p ); }
+    static void fill( NetContainerClaimPayload &p );
+};
+template <> struct NetCodec<NetContainerLeasePayload> {
+    static void ser( PacketWriter &w, const NetContainerLeasePayload &p ) { net_serialize_container_lease( w, p ); }
+    static bool de( PacketReader &r, NetContainerLeasePayload &p ) { return net_deserialize_container_lease( r, p ); }
+    static void fill( NetContainerLeasePayload &p );
+};
+template <> struct NetCodec<NetContainerStatePayload> {
+    static void ser( PacketWriter &w, const NetContainerStatePayload &p ) { net_serialize_container_state( w, p ); }
+    static bool de( PacketReader &r, NetContainerStatePayload &p ) { return net_deserialize_container_state( r, p ); }
+    static void fill( NetContainerStatePayload &p );
+};
+template <> struct NetCodec<NetContainerOpPayload> {
+    static void ser( PacketWriter &w, const NetContainerOpPayload &p ) { net_serialize_container_op( w, p ); }
+    static bool de( PacketReader &r, NetContainerOpPayload &p ) { return net_deserialize_container_op( r, p ); }
+    static void fill( NetContainerOpPayload &p );
+};
+template <> struct NetCodec<NetContainerOpResultPayload> {
+    static void ser( PacketWriter &w, const NetContainerOpResultPayload &p ) { net_serialize_container_op_result( w, p ); }
+    static bool de( PacketReader &r, NetContainerOpResultPayload &p ) { return net_deserialize_container_op_result( r, p ); }
+    static void fill( NetContainerOpResultPayload &p );
 };
 template <> struct NetCodec<NetWorldTimePayload> {
     static void ser( PacketWriter &w, const NetWorldTimePayload &p ) { net_serialize_world_time( w, p ); }

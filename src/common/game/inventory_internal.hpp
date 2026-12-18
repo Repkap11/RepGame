@@ -30,6 +30,16 @@ void furnace_move_to_player( RepGameState &state, int slot_index, bool half );
 void survival_slot_to_furnace( RepGameState &state, int slot_index, bool half );
 void hotbar_slot_to_furnace( RepGameState &state, int slot_index, bool half );
 
+// Hopper interaction helpers (inventory_containers.cpp), used by the
+// inventory input dispatcher.
+int hopper_slot_at_point( RepGameState &state, int x, int y );
+void hopper_pickup_or_swap( RepGameState &state, int slot_index );
+void hopper_right_click( RepGameState &state, int slot_index );
+void hopper_slot_to_player( RepGameState &state, int slot_index );
+void hopper_move_to_player( RepGameState &state, int slot_index, bool half );
+void survival_slot_to_hopper( RepGameState &state, int slot_index, bool half );
+void hotbar_slot_to_hopper( RepGameState &state, int slot_index, bool half );
+
 // Crafting-grid mutation helpers (inventory_crafting.cpp), used by the
 // inventory input dispatcher.
 void crafting_recompute( RepGameState &state );

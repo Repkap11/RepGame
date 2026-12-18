@@ -1,0 +1,1 @@
+{ "pattern": [ "# #", "#C#", " # " ], "key": { "#": "IRON_INGOT", "C": "CHEST" }, "result": "HOPPER" }

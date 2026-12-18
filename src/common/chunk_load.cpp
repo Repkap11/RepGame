@@ -255,6 +255,13 @@ void Chunk::load_terrain( MapStorage &map_storage ) {
     long long t_load_disk = 0, t_map_gen = 0, t_struct = 0, t_pop = 0;
     long long t0 = now_us( );
 #endif
+    // chunkArray is calloc'd (the zero-init contract) — a never-used
+    // slot's containers.hoppers is a zeroed std::map, which crashes on
+    // insert. clear() repairs the header without disturbing the (always
+    // empty) tree; the edit overlay below emplaces placed hoppers and the
+    // sidecar load assigns file entries. Chunk reuse already cleared via
+    // Chunk::release_terrain, so this is a repair, not a wipe.
+    this->containers.hoppers.clear( );
     // Saved edits apply over generated terrain, so generation always runs.
     // applying_edits keeps the structure-gen set_block calls (and the overlay
     // itself) from being recorded as runtime edits.
@@ -488,8 +495,14 @@ apply_edits:
                     if ( block_is_furnace( old_state.id ) && !block_is_furnace( run.state.id ) ) {
                         this->containers.furnaces.erase( i );
                     }
+                    if ( block_is_hopper( old_state.id ) && !block_is_hopper( run.state.id ) ) {
+                        this->containers.hoppers.erase( i );
+                    }
                     if ( block_is_sign( old_state.id ) && !block_is_sign( run.state.id ) ) {
                         this->containers.signs.erase( i );
+                    }
+                    if ( block_is_hopper( run.state.id ) ) {
+                        this->containers.hoppers.emplace( i, HopperContents( ) );
                     }
                     this->store_state( i, run.state );
                     light_air_mask_set( *this, i, run.state.id );
@@ -551,6 +564,18 @@ apply_edits:
             continue;
         }
         this->containers.furnaces[ Chunk::get_index_from_coords( diff ) ] = pair.second;
+    }
+    // Hopper contents: same sidecar pattern as furnaces — the file
+    // entries overwrite the overlay's emplaced empties where they exist
+    // (the map was repaired at apply_edits).
+    HopperContentsMap hopper_world_map;
+    this->containers.hoppers_loaded = map_storage.load_hoppers( this->chunk_pos, hopper_world_map ) ? 1 : 0;
+    for ( const auto &pair : hopper_world_map ) {
+        const glm::ivec3 diff = pair.first - this->chunk_pos * CHUNK_SIZE_I;
+        if ( diff.x < 0 || diff.x >= CHUNK_SIZE_X || diff.y < 0 || diff.y >= CHUNK_SIZE_Y || diff.z < 0 || diff.z >= CHUNK_SIZE_Z ) {
+            continue;
+        }
+        this->containers.hoppers[ Chunk::get_index_from_coords( diff ) ] = pair.second;
     }
     // Sign text: same sidecar pattern, loaded after the block edits above
     // so records over cells that are no longer signs drop here.

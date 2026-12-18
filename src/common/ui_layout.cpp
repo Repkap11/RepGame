@@ -393,6 +393,14 @@ void UiLayout::compute( const UiLayoutInput &in ) {
                             CLAY( { .id = CLAY_ID( "furnace_fuel" ),
                                     .layout = { .sizing = { CLAY_SIZING_FIXED( in.furnace_slab ), CLAY_SIZING_FIXED( in.furnace_slab ) } } } ) { }
                         }
+                        // Hopper: a single 5x1 items slab, bottom edge
+                        // pinned stack_gap above the survival slab like the
+                        // other container screens.
+                        CLAY( { .id = CLAY_ID( "hopper_items" ),
+                                .layout = { .sizing = { CLAY_SIZING_FIXED( in.hopper_slab_w ), CLAY_SIZING_FIXED( in.hopper_slab_h ) } },
+                                .floating = { .offset = { 0, -stack_gap },
+                                              .attachPoints = { .element = CLAY_ATTACH_POINT_CENTER_BOTTOM, .parent = CLAY_ATTACH_POINT_CENTER_TOP },
+                                              .attachTo = CLAY_ATTACH_TO_PARENT } } ) { }
                     }
                 }
             }
@@ -625,6 +633,7 @@ void UiLayout::compute( const UiLayoutInput &in ) {
     this->rects_.furnace_mid = rect_of( CLAY_ID( "furnace_mid" ) );
     this->rects_.furnace_output = rect_of( CLAY_ID( "furnace_output" ) );
     this->rects_.furnace_fuel = rect_of( CLAY_ID( "furnace_fuel" ) );
+    this->rects_.hopper_items = rect_of( CLAY_ID( "hopper_items" ) );
 
     // Window backdrops: every container screen draws two frames — a
     // shared one hugging the survival slab and one hugging the screen's
@@ -659,6 +668,7 @@ void UiLayout::compute( const UiLayoutInput &in ) {
                                                     uni( this->rects_.armor_items, this->rects_.armor_doll ) ) );
     this->rects_.crafting_backdrop3 = inflate( uni( this->rects_.crafting_grid3, this->rects_.crafting_out3 ) );
     this->rects_.furnace_backdrop = inflate( uni( uni( this->rects_.furnace_input, this->rects_.furnace_output ), this->rects_.furnace_fuel ) );
+    this->rects_.hopper_backdrop = inflate( this->rects_.hopper_items );
     // The creative window frames just the palette slab — the search bar is
     // its own floating quad above it.
     this->rects_.creative_backdrop = inflate( this->rects_.creative_items );
@@ -751,6 +761,7 @@ void UiLayout::validate( const UiLayoutInput &in, const float strip_h ) {
     screen( UI_OVERFLOW_ARMOR, "armor_doll", r.armor_doll );
     screen( UI_OVERFLOW_CRAFTING3, "crafting3", r.crafting_backdrop3 );
     screen( UI_OVERFLOW_FURNACE, "furnace", r.furnace_backdrop );
+    screen( UI_OVERFLOW_HOPPER, "hopper", r.hopper_backdrop );
     screen( UI_OVERFLOW_PAUSE, "pause_panel", r.pause_panel );
     screen( UI_OVERFLOW_SIGN, "sign_panel", r.sign_panel );
     screen( UI_OVERFLOW_CHAT, "chat_input", r.chat_input );
@@ -806,6 +817,7 @@ void UiLayout::validate( const UiLayoutInput &in, const float strip_h ) {
         overlap( 1ull << 9, "furnace_input/fuel", r.furnace_input, r.furnace_fuel );
         overlap( 1ull << 10, "furnace_output/fuel", r.furnace_output, r.furnace_fuel );
         overlap( 1ull << 11, "furnace_input/output", r.furnace_input, r.furnace_output );
+        overlap( 1ull << 59, "hopper_items/survival_items", r.hopper_items, r.survival_items );
         // Armor column + paperdoll hang left of the 2x2 crafting row,
         // clear of each other, the grid and the survival slab.
         if ( in.armor_slab_w > 0.0f ) {
@@ -873,6 +885,9 @@ UiLayoutInput ui_layout_input( const RepGameState &state ) {
     in.craft_grid3_slab = slab_w( state.ui.crafting.grid3 );
     in.craft_out_slab = slab_w( state.ui.crafting.output );
     in.furnace_slab = slab_w( state.ui.furnace.input );
+    const InventoryRenderer &hopper = state.ui.hopper.inventory_renderer;
+    in.hopper_slab_w = slab_w( hopper );
+    in.hopper_slab_h = static_cast<float>( hopper.getItemsTop( ) - hopper.getItemsBottom( ) );
     const InventoryRenderer &armor = state.ui.armor.inventory_renderer;
     in.armor_slab_w = slab_w( armor );
     in.armor_slab_h = static_cast<float>( armor.getItemsTop( ) - armor.getItemsBottom( ) );

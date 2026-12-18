@@ -276,7 +276,7 @@ void ChunkLoader::finalize_loaded_chunk( Chunk &chunk, Multiplayer &multiplayer,
     chunk.accept_late_diff = accept_late_diff;
     // The worker filled the container maps during load — flag the slot for
     // the per-tick tickables scan.
-    if ( !chunk.containers.furnaces.empty( ) ) {
+    if ( !chunk.containers.furnaces.empty( ) || !chunk.containers.hoppers.empty( ) ) {
         this->mark_slot_ticking( chunk );
     }
     this->live_finalize_count++;
@@ -1359,6 +1359,10 @@ void ChunkLoader::apply_diff_block( Chunk &chunk, int index, const BlockState *b
     const bool async = this->async_remesh_enabled( );
     if ( !chunk.set_block_by_index_if_different( index, blockState ) ) {
         return;
+    }
+    if ( block_is_hopper( blockState->id ) ) {
+        // The emplaced hopper entry ticks (suction/pull even while empty).
+        this->mark_slot_ticking( chunk );
     }
     // Async server-diff remesh: the write set needs_repopulation even for a
     // fully interior diff, so mark the chunk itself here — the sync path

@@ -83,7 +83,7 @@ BOOL_FIELDS = {
     "is_fence", "is_fence_gate", "is_wall", "is_bars", "is_chorus_plant", "falls_with_gravity", "spine_shell",
     "is_stairs", "is_standing_sign", "is_hanging_sign", "is_lantern", "is_solid",
     "is_lightning_rod", "is_end_rod", "is_dragon_egg", "is_end_portal_frame", "is_anvil", "is_cauldron", "climbable", "is_cake", "is_scaffolding",
-    "is_bed", "is_bed_head",
+    "is_bed", "is_bed_head", "is_hopper",
     "is_door", "is_door_upper", "door_redstone_only", "is_rail",
     "is_tall_plant_upper",
     "is_bamboo",
@@ -1541,7 +1541,8 @@ def main():
     # runtime-sliced shapes) — the window math doesn't describe them.
     WINDOW_CHECK_SKIP = ("is_stairs", "is_fence", "is_fence_gate", "is_wall",
                          "is_bars", "is_chorus_plant", "is_cake", "is_lantern", "is_lightning_rod",
-                         "is_end_rod", "is_dragon_egg", "is_end_portal_frame", "is_anvil", "is_piston", "is_piston_head", "spine_shell")
+                         "is_end_rod", "is_dragon_egg", "is_end_portal_frame", "is_anvil", "is_piston", "is_piston_head", "spine_shell",
+                         "is_hopper")
     for bid, b in sorted(blocks.items()):
         if any(b.get(k) for k in WINDOW_CHECK_SKIP):
             continue

@@ -35,6 +35,8 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
     in.craft_grid3_slab = 3.1f * stride;
     in.craft_out_slab = 1.1f * stride;
     in.furnace_slab = 1.1f * stride;
+    in.hopper_slab_w = 5.1f * stride;
+    in.hopper_slab_h = 1.1f * stride;
     // Survival screen: 1x4 armor column at the survival stride plus the
     // ~3-cell paperdoll viewport matching its height, capped to keep
     // the centred armor|doll|grid|out band onscreen (mirrors
@@ -267,6 +269,14 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
     snprintf( what, sizeof( what ), "%s: furnace mid spans the gap", name );
     near_to( what, r.furnace_mid.left, r.furnace_input.right( ) );
     near_to( what, r.furnace_mid.right( ), r.furnace_output.left );
+    // Hopper: one 5x1 slab pinned above the survival slab like the chest's.
+    snprintf( what, sizeof( what ), "%s: hopper bottom pins above survival", name );
+    near_to( what, r.hopper_items.bottom, surv_top + 0.4f * s2 );
+    snprintf( what, sizeof( what ), "%s: hopper slab centered", name );
+    near_to( what, r.hopper_items.center_x( ), r.survival_items.center_x( ) );
+    snprintf( what, sizeof( what ), "%s: hopper slab is 5x1 at stride", name );
+    near_to( what, r.hopper_items.width, 5.1f * s2 );
+    near_to( what, r.hopper_items.height, 1.1f * s2 );
     // Backdrops: the shared survival-slab frame plus a per-screen frame
     // hugging the floating panel group, each padded by bpad on all edges.
     const float bp = 0.2f * s2 * ( 2.0f / 3.0f );
@@ -293,6 +303,11 @@ static int check_strip( UiLayout &layout, const char *name, float w, float h, fl
     near_to( what, r.furnace_backdrop.right( ), r.furnace_output.right( ) + bp );
     snprintf( what, sizeof( what ), "%s: furnace frame covers fuel", name );
     is_true( what, r.furnace_backdrop.left <= r.furnace_fuel.left && r.furnace_backdrop.bottom <= r.furnace_fuel.bottom );
+    snprintf( what, sizeof( what ), "%s: hopper frame pads the slab", name );
+    near_to( what, r.hopper_backdrop.bottom, r.hopper_items.bottom - bp );
+    near_to( what, r.hopper_backdrop.top( ), r.hopper_items.top( ) + bp );
+    near_to( what, r.hopper_backdrop.left, r.hopper_items.left - bp );
+    near_to( what, r.hopper_backdrop.right( ), r.hopper_items.right( ) + bp );
 
     // Touch controls: fixed screen positions — buttons are 4:3
     // (r wide, 0.75r tall), the joystick a 2r square. They may cover
@@ -440,7 +455,7 @@ int test_ui_layout( ) {
     failures += check_strip( layout, "extreme", 240.0f, 160.0f, 360.0f, 40.0f,
                            UI_OVERFLOW_HUD | UI_OVERFLOW_SURVIVAL | UI_OVERFLOW_CREATIVE | UI_OVERFLOW_CHEST |
                                UI_OVERFLOW_CRAFTING2 | UI_OVERFLOW_CRAFTING3 | UI_OVERFLOW_FURNACE | UI_OVERFLOW_PAUSE |
-                               UI_OVERFLOW_CHAT | UI_OVERFLOW_ARMOR,
+                               UI_OVERFLOW_CHAT | UI_OVERFLOW_ARMOR | UI_OVERFLOW_HOPPER,
                            false );
 
     // Death screen: the menu collapses to Respawn + Exit.

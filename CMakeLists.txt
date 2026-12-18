@@ -563,6 +563,7 @@ if(REPGAME_BUILD_SERVER)
 		src/common/utils/player_data.cpp
 		src/common/chunk_buffer_pool.cpp
 		src/common/container.cpp
+		src/common/container_ops.cpp
 		src/common/furnace.cpp
 		src/common/net/packet.cpp
 		src/common/net/framed_socket.cpp

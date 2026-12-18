@@ -8,6 +8,9 @@
 #include "common/block_update_events/TntExplodeEvent.hpp"
 #include "common/block_update_events/redstone_persist.hpp"
 #include "common/chunk.hpp"
+#include "common/container_ops.hpp"
+#include "common/game/game_internal.hpp" // repgame_item_drop_hop
+#include "common/hopper.hpp"
 #include "common/item_entities.hpp"
 #include "common/vehicles.hpp"
 #include "common/mp_test.hpp"
@@ -249,8 +252,10 @@ void NetEntities::apply_chunk_role( RepGameState &state, const PendingRole &gran
         // Losing ownership: the drain gate would drop this chunk's queued
         // events — upload its pending timers to the server instead so the
         // next owner (or a reload) resumes them. Runs before the role
-        // update while the records are still meaningfully ours.
+        // update while the records are still meaningfully ours. Same for
+        // the container lease: the snapshot carries the last contents.
         this->send_timer_handoff( state, grant.chunk, redstone_take_chunk_timers( state, grant.chunk ) );
+        state.multiplayer.containers.release( state, grant.chunk );
     }
     if ( grant.role == NET_ROLE_NONE ) {
         this->roles.erase( grant.chunk );
@@ -267,6 +272,10 @@ void NetEntities::apply_chunk_role( RepGameState &state, const PendingRole &gran
         // attached them: a restored event is the exact owed timing the
         // gate scan's confirm-window evaluation would otherwise re-derive.
         this->receive_timers( state, grant.chunk, grant.timers, "grant" );
+        // And claim the container lease — the chunk is live (pending
+        // grants wait for CHUNK_LIVE), so the server's LEASE applies
+        // straight into the World containers.
+        state.multiplayer.containers.claim( state, grant.chunk );
         Chunk *chunk = state.world.get_loaded_chunk( grant.chunk * CHUNK_SIZE_I + CHUNK_SIZE_I / 2 );
         if ( prev_role != NET_ROLE_OWNER && chunk != nullptr && chunk->get_chunk_pos( ) == grant.chunk ) {
             redstone_revive_gates( state, *chunk );
@@ -484,7 +493,25 @@ bool NetEntities::handle( RepGameState &state, NetMsgType type, int32_t player_i
             mp_test::event( &state, "pickup_result", "\"id\":\"%llu\",\"item\":%d,\"granted\":%d",
                             static_cast<unsigned long long>( p.id ), p.item, p.granted );
             ItemEntities::ItemEntity *it = state.world.items.find_by_net_id( p.id );
-            if ( p.granted > 0 ) {
+            // A hopper suction pickup routes into the hopper instead of the
+            // player inventory — even granted==0, so the reservation clears.
+            glm::ivec3 hopper_pos;
+            if ( state.multiplayer.containers.take_hopper_pickup( p.id, &hopper_pos ) ) {
+                if ( p.granted > 0 ) {
+                    HopperContents *h = state.world.get_or_create_hopper_contents( hopper_pos );
+                    int left = p.granted;
+                    if ( h != nullptr ) {
+                        ContainerContents blob = container_to_blob( *h );
+                        left -= container_insert( NetContainerKind::HOPPER, blob, static_cast<ItemID>( p.item ), p.granted, InsertFrom::ANY );
+                        container_from_blob( blob, *h );
+                        state.world.set_hopper_contents( hopper_pos, *h );
+                    }
+                    if ( left > 0 ) {
+                        state.world.items.spawn( static_cast<ItemID>( p.item ), left,
+                                                 glm::dvec3( hopper_pos ) + glm::dvec3( 0.5, 1.0, 0.5 ), repgame_item_drop_hop( ), 10 );
+                    }
+                }
+            } else if ( p.granted > 0 ) {
                 RepGame::give_item_to_player( state, static_cast<ItemID>( p.item ), p.granted );
                 audio_play_sfx_gain( "pop", 0.5f );
                 state.ui.overlay.set_holding_item( state.hotbar.getSelectedItem( ) );

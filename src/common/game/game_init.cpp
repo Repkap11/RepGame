@@ -48,6 +48,7 @@ void RepGame::initializeGameState( const char *world_name ) {
     globalGameState.ui.chest.open = false;
     globalGameState.ui.chest.paired = false;
     globalGameState.ui.furnace.open = false;
+    globalGameState.ui.hopper.open = false;
     globalGameState.pending_container_loot.clear( );
     globalGameState.input.no_clip = false;
     globalGameState.input.mouse.smoothed_dx = 0.0f;
@@ -152,6 +153,7 @@ void RepGame::initializeGameState( const char *world_name ) {
 
     for ( InventoryRenderer *r : { &globalGameState.ui.chest.inventory_renderer2, &globalGameState.ui.crafting.grid2, &globalGameState.ui.crafting.grid3, &globalGameState.ui.crafting.output,
                                    &globalGameState.ui.furnace.input, &globalGameState.ui.furnace.fuel, &globalGameState.ui.furnace.output,
+                                   &globalGameState.ui.hopper.inventory_renderer,
                                    &globalGameState.ui.armor.inventory_renderer } ) {
         r->options.shows_selection_slot = false;
         r->options.fixed_cell_stride = 0.0f;
@@ -349,6 +351,7 @@ RepGameState *RepGame::init( const char *world_name, const bool connect_multi, c
     globalGameState.ui.furnace.input.init( vbl_ui_overlay_vertex, vbl_ui_overlay_instance, 1, 1 );
     globalGameState.ui.furnace.fuel.init( vbl_ui_overlay_vertex, vbl_ui_overlay_instance, 1, 1 );
     globalGameState.ui.furnace.output.init( vbl_ui_overlay_vertex, vbl_ui_overlay_instance, 1, 1 );
+    globalGameState.ui.hopper.inventory_renderer.init( vbl_ui_overlay_vertex, vbl_ui_overlay_instance, HOPPER_SLOTS, 1 );
     globalGameState.ui.crafting.grid2.init( vbl_ui_overlay_vertex, vbl_ui_overlay_instance, 2, 2 );
     globalGameState.ui.crafting.grid3.init( vbl_ui_overlay_vertex, vbl_ui_overlay_instance, 3, 3 );
     globalGameState.ui.crafting.output.init( vbl_ui_overlay_vertex, vbl_ui_overlay_instance, 1, 1 );
@@ -476,6 +479,7 @@ void RepGame::cleanup( ) {
     globalGameState.hotbar.cleanup( );
     globalGameState.ui.chest.inventory_renderer.cleanup( );
     globalGameState.ui.chest.inventory_renderer2.cleanup( );
+    globalGameState.ui.hopper.inventory_renderer.cleanup( );
     globalGameState.ui.crafting.grid2.cleanup( );
     globalGameState.ui.crafting.grid3.cleanup( );
     globalGameState.ui.crafting.output.cleanup( );

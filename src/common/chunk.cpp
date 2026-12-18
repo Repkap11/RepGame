@@ -142,6 +142,8 @@ void Chunk::release_terrain( ) {
     this->containers.chests_loaded = 0;
     this->containers.furnaces.clear( );
     this->containers.furnaces_loaded = 0;
+    this->containers.hoppers.clear( );
+    this->containers.hoppers_loaded = 0;
     this->containers.signs.clear( );
     this->containers.signs_loaded = 0;
     this->sidecars.mobs.clear( );
@@ -246,8 +248,16 @@ void Chunk::set_block( const glm::ivec3 &pos, const BlockState &blockState ) con
     if ( block_is_furnace( old_state.id ) && !block_is_furnace( blockState.id ) ) {
         this->containers.furnaces.erase( index );
     }
+    if ( block_is_hopper( old_state.id ) && !block_is_hopper( blockState.id ) ) {
+        this->containers.hoppers.erase( index );
+    }
     if ( block_is_sign( old_state.id ) && !block_is_sign( blockState.id ) ) {
         this->containers.signs.erase( index );
+    }
+    if ( block_is_hopper( blockState.id ) ) {
+        // A placed hopper ticks even while empty (it pulls + sucks items) —
+        // keep an entry; never clobber an existing one's contents/cooldown.
+        this->containers.hoppers.emplace( index, HopperContents( ) );
     }
     this->store_state( index, block_state_normalize( old_state, blockState ) );
     light_air_mask_set( *this, index, this->id_at( index ) );
@@ -290,8 +300,14 @@ int Chunk::set_block_by_index_if_different( int index, const BlockState *blockSt
     if ( block_is_furnace( oldBlockState.id ) && !block_is_furnace( blockState->id ) ) {
         this->containers.furnaces.erase( index );
     }
+    if ( block_is_hopper( oldBlockState.id ) && !block_is_hopper( blockState->id ) ) {
+        this->containers.hoppers.erase( index );
+    }
     if ( block_is_sign( oldBlockState.id ) && !block_is_sign( blockState->id ) ) {
         this->containers.signs.erase( index );
+    }
+    if ( block_is_hopper( blockState->id ) ) {
+        this->containers.hoppers.emplace( index, HopperContents( ) );
     }
     this->store_state( index, *blockState );
     light_air_mask_set( *this, index, blockState->id );

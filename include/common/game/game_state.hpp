@@ -164,6 +164,10 @@ struct RepGameState {
     std::unordered_map<glm::ivec3, glm::ivec3> piston_landed;
     long piston_landed_gt = -1;
 
+    // Last redstone tick the hopper sim ran (repgame_tick_containers edges
+    // it against redstone_tick_now — the sim runs once per MC game tick).
+    long hopper_last_gt = -1;
+
     // Local player: input, camera, block interaction, and the player's own
     // inventories (persisted in player.dat; the panels in `ui` render them).
     Input input;

@@ -186,6 +186,11 @@ class RepGame {
     // Furnace open/close (sends CONTAINER_OPEN/CLOSE when connected).
     static void open_furnace( RepGameState &state, const glm::ivec3 &pos );
     static void close_furnace( RepGameState &state );
+
+    // Hopper container UI (inventory_containers.cpp) — same one-open-panel
+    // rule as the chest and furnace.
+    static void open_hopper( RepGameState &state, const glm::ivec3 &pos );
+    static void close_hopper( RepGameState &state );
     // mp_test harness: move the pinned camera (re-aims the REPGAME_FLY
     // origin so the pin sticks, or just teleports the camera otherwise).
     static void mp_test_goto( RepGameState &state, const glm::dvec3 &pos );

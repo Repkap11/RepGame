@@ -688,11 +688,14 @@ void RepGame::draw_ui_pass( const glm::dvec3 &render_pos, float daylight, bool d
         } else if ( globalGameState.ui.furnace.open && globalGameState.world.get_furnace_contents( globalGameState.ui.furnace.pos ) != nullptr ) {
             globalGameState.ui.overlay.draw_panel_backdrop( ui_rects.surv_backdrop, globalGameState.world.renderer, globalGameState.screen.ortho_center );
             globalGameState.ui.overlay.draw_panel_backdrop( ui_rects.furnace_backdrop, globalGameState.world.renderer, globalGameState.screen.ortho_center );
+        } else if ( globalGameState.ui.hopper.open && globalGameState.world.get_hopper_contents( globalGameState.ui.hopper.pos ) != nullptr ) {
+            globalGameState.ui.overlay.draw_panel_backdrop( ui_rects.surv_backdrop, globalGameState.world.renderer, globalGameState.screen.ortho_center );
+            globalGameState.ui.overlay.draw_panel_backdrop( ui_rects.hopper_backdrop, globalGameState.world.renderer, globalGameState.screen.ortho_center );
         } else if ( globalGameState.input.inventory_open && globalGameState.game_mode == GameMode_Creative ) {
             // The creative palette is a single window (slab + search strip).
             globalGameState.ui.overlay.draw_panel_backdrop( ui_rects.creative_backdrop, globalGameState.world.renderer, globalGameState.screen.ortho_center );
         }
-        globalGameState.ui.overlay.draw( globalGameState.ui.creative, globalGameState.survival_inventory, globalGameState.hotbar, globalGameState.game_mode, globalGameState.world.renderer, globalGameState.blocksTexture, globalGameState.input, globalGameState.ui.font, globalGameState.screen.ortho_center, chest_contents ? &globalGameState.ui.chest.inventory_renderer : nullptr, chest_contents, globalGameState.ui.crafting.table_open, globalGameState.ui.furnace.open, held_block_light );
+        globalGameState.ui.overlay.draw( globalGameState.ui.creative, globalGameState.survival_inventory, globalGameState.hotbar, globalGameState.game_mode, globalGameState.world.renderer, globalGameState.blocksTexture, globalGameState.input, globalGameState.ui.font, globalGameState.screen.ortho_center, chest_contents ? &globalGameState.ui.chest.inventory_renderer : nullptr, chest_contents, globalGameState.ui.crafting.table_open, globalGameState.ui.furnace.open || globalGameState.ui.hopper.open, held_block_light );
         // A paired chest draws its right half's 27 slots on the lower slab.
         if ( chest_contents2 != nullptr ) {
             globalGameState.ui.overlay.draw_slot_panel( globalGameState.ui.chest.inventory_renderer2, chest_contents2->slots, CHEST_SLOTS,
@@ -810,6 +813,12 @@ void RepGame::draw_ui_pass( const glm::dvec3 &render_pos, float daylight, bool d
                 globalGameState.world.item_sprite_shader.set_uniform3f( "u_Origin", 0.0f, 0.0f, 0.0f );
                 globalGameState.world.item_sprite_shader.set_uniform1f( "u_ReflectionHeight", 0.0f );
                 globalGameState.world.mobs.draw_preview( globalGameState.world.renderer, globalGameState.world.mob_shader, globalGameState.world.block_object_shader, globalGameState.world.item_sprite_shader );
+            }
+        }
+        if ( globalGameState.ui.hopper.open ) {
+            const HopperContents *contents = globalGameState.world.get_hopper_contents( globalGameState.ui.hopper.pos );
+            if ( contents != nullptr ) {
+                globalGameState.ui.overlay.draw_slot_panel( globalGameState.ui.hopper.inventory_renderer, contents->slots, HOPPER_SLOTS, globalGameState.world.renderer, globalGameState.blocksTexture, globalGameState.ui.font, globalGameState.screen.ortho_center );
             }
         }
         if ( globalGameState.ui.furnace.open ) {

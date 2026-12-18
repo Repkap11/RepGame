@@ -20,6 +20,7 @@ UiState
 ├── chest      ChestUi       open chest panel (at most one; a double
 │              chest is `paired`: two positions, two renderers)
 ├── furnace    FurnaceUi     open furnace panel: input/fuel/output 1x1s
+├── hopper     HopperUi      open hopper panel: one 5x1 row
 ├── sign_edit  SignEditUi    modal sign editor: 4 text lines + cursor
 ├── chat       ChatUi        chat box: one-line editor + scrollback
 └── crafting   CraftingUi    2x2/3x3 grid + output + drag-split state
@@ -144,9 +145,12 @@ touches `ui`); the open panel
 repaints by pulling each tick — `repgame_chest_sync_icons` diffs
 world-owned contents against `ui.chest.drawn[]` and repaints just the
 slots that changed. Every local mutation funnels through
-`chest_sync_slot`: write the chunk, repaint the slot, send
-`CONTAINER_SET_SLOT` (optimistic — the server relays it to other
-viewers or pushes a correcting `CONTAINER_CONTENTS` back).
+`chest_sync_slot`: write the chunk, repaint the slot, and — when the
+chunk's container lease isn't ours — batch the click's writes into one
+`CONTAINER_OP` CAS (a REJECTED/RETRY answer re-opens the position for
+the authoritative snapshot and reverses the player side by
+conservation); the holder's own writes just mark the container dirty
+for its `CONTAINER_STATE` upload (`docs/multiplayer.md`).
 Breaking a chest spills its contents as item entities at the block
 (`repgame_loot_container` locally, or `pending_container_loot` + a
 server snapshot in MP — `docs/multiplayer.md`) — same scatter as block
@@ -214,7 +218,8 @@ sets `ui.furnace.{open,pos}`, raises `inventory_open`, and sends
 and `repgame_furnace_sync_icons` pulls diffs into the three panels each
 tick (slots via `ui.furnace.drawn[]`, aux into `cook_progress`/
 `burn_ticks`). Every local mutation funnels through `furnace_sync_slot`
-(world write + repaint + `CONTAINER_SET_SLOT`). Furnace panels are
+(world write + repaint + the same visitor-CAS flow as chests).
+Furnace panels are
 three 1x1 `InventoryRenderer`s placed by the layout pass — input and
 output on the top row, fuel centered below, all floating above the
 survival inventory. The draw pass adds the window backdrop frames
@@ -223,11 +228,38 @@ a cook-progress percent and remaining burn seconds in the `furnace_mid`
 gap between the input/output panels. `World::tick_furnaces`
 advances every loaded furnace each tick in singleplayer (fuel burn →
 cook progress → output, lit-block swap via `set_loaded_block`); in
-multiplayer the server ticks them instead (`docs/multiplayer.md`).
+multiplayer the container-lease holder ticks it under
+`container_authority` instead (`docs/multiplayer.md`).
 Smelt/fuel tables are data-driven — `docs/items-crafting.md` "Smelting".
 Breaking a furnace spills all three slots as item entities
 (`repgame_loot_container`, or `pending_container_loot` + a server
 snapshot in MP).
+
+## Hoppers
+
+A placed `HOPPER` block is a 5-slot container
+(`include/common/hopper.hpp`, `HOPPER_SLOTS`; `block_is_hopper` is the
+block-id identity check, like chests/furnaces). `HopperContents` also
+carries the client-local `cooldown_gt`/`pending_in` transfer fields —
+never serialized or synced. Contents live in the owning `Chunk`
+(`World::get_hopper_contents`/`get_or_create_hopper_contents`/
+`set_hopper_slot`/`set_hopper_contents`, keyed by in-chunk index,
+`hoppers_loaded` flag, persisted per chunk — `docs/persistence.md`).
+
+`RepGame::open_hopper`/`close_hopper` mirror the chest flow: opening
+sets `ui.hopper.{open,pos}`, raises `inventory_open`, and sends
+`CONTAINER_OPEN`; `repgame_hopper_sync_icons` pulls world-state diffs
+into `ui.hopper.drawn[]` each tick, and every local mutation funnels
+through `hopper_sync_slot` (world write + repaint + the visitor-CAS
+flow in MP). The panel is a single 5x1
+`InventoryRenderer` on the `hopper_items` slab — pinned above the
+survival slab like the chest's, framed by `surv_backdrop` +
+`hopper_backdrop`. The click set (pickup/swap, half-pickup,
+shift-move, middle-move) reuses the single-renderer chest helpers in
+`inventory_containers.cpp`. Right-click opens (sneak places instead);
+the panel closes when the block breaks or leaves reach
+(`close_out_of_reach_containers`). Breaking a hopper spills its slots
+like a chest. The transfer simulation is in `docs/redstone.md`.
 
 ## Signs
 

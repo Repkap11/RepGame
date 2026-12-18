@@ -297,6 +297,9 @@ void redstone_handoff_all( RepGameState &state ) {
             state.multiplayer.entities.send_timer_handoff( state, chunk_pos, records );
         }
     }
+    // Every held lease's snapshot goes out before cleanup — a clean quit
+    // loses no container changes.
+    state.multiplayer.containers.release_all( state );
 }
 
 void World::redstone_drain_revival( RepGameState &state ) {
@@ -386,6 +389,9 @@ void redstone_persist_tick( RepGameState &state ) {
     state.world.redstone_drain_revival( state );
     redstone_revival_tick( state );
     redstone_capture_scan( state, true );
+    // Leased chunks that left the loaded set upload their container
+    // snapshot — same handoff shape as timers.
+    state.multiplayer.containers.release_unloaded( state );
 }
 
 void redstone_persist_all( RepGameState &state ) {

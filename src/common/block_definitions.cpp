@@ -65,6 +65,7 @@ void block_definitions_initilize_definitions( Texture *texture ) {
         block->is_end_portal_frame = false;
         block->is_anvil = false;
         block->is_cauldron = false;
+        block->is_hopper = false;
         block->is_bamboo = false;
         block->is_door = false;
         block->is_door_upper = false;

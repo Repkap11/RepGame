@@ -104,6 +104,12 @@ static int emit_shape_boxes( const BlockEmitParams &p, BlockBox boxes[ FENCE_GAT
         // Floor plate + walls, plus the fluid plate in a filled cauldron.
         return cauldron_boxes( blockState.id, boxes );
     }
+    if ( block->is_hopper ) {
+        // Bowl + funnel + directional spout — def space for the side
+        // facings (the shader's face_shift yaws them), world-baked for
+        // the down model.
+        return hopper_boxes( blockState.rotation, boxes );
+    }
     if ( block->is_lever ) {
         // Base + stick per mount; powered throws the stick.
         return lever_boxes( blockState.rotation, blockState.current_redstone_power != 0, boxes );
@@ -792,6 +798,10 @@ int block_emit_cell( const BlockEmitParams &p, const BlockEmitSink &sink ) {
             if ( block->is_cauldron ) {
                 boxCoord->face_shift |= BLOCK_COORDS_WORLD_TEXOFFSET;
                 cauldron_box_faces( block, i, boxCoord->face );
+            }
+            if ( block->is_hopper ) {
+                boxCoord->face_shift |= BLOCK_COORDS_WORLD_TEXOFFSET;
+                hopper_box_faces( block, i, boxCoord->face );
             }
             // The lever's base (box 0) takes the def's cobblestone faces;
             // the stick (box 1) is spruce wood on every face — its narrow

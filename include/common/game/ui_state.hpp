@@ -17,6 +17,7 @@
 #include "common/block_definitions.hpp" // InventorySlot
 #include "common/chest.hpp"             // CHEST_SLOTS
 #include "common/furnace.hpp"
+#include "common/hopper.hpp"
 #include "common/sign.hpp"
 
 #include <deque>
@@ -94,6 +95,17 @@ struct FurnaceUi {
     InventorySlot drawn[ FURNACE_INVENTORY_SLOTS ];
 };
 
+// Hopper container the player currently has open (at most one). Contents
+// live in the owning chunk (World::get_hopper_contents); one 5x1 renderer
+// draws the row above the player inventory. Same pull-model repaint as the
+// chest: the hopper sim mutates world contents each transfer.
+struct HopperUi {
+    bool open;
+    glm::ivec3 pos;
+    InventoryRenderer inventory_renderer;
+    InventorySlot drawn[ HOPPER_SLOTS ];
+};
+
 // The modal sign editor: four editable lines shown over the world while
 // input.text_input_active captures the keyboard. `text` is the live edit
 // buffer — nothing is committed until close, when the chunk's stored text
@@ -158,6 +170,7 @@ struct UiState {
     ChestUi chest;
     CraftingUi crafting;
     FurnaceUi furnace;
+    HopperUi hopper;
     ArmorUi armor;
     SignEditUi sign_edit;
     ChatUi chat;

@@ -5,7 +5,6 @@
 #include "common/container.hpp"
 
 #include "common/item.hpp"
-#include "common/smelting.hpp"
 #include "common/utils/map_storage.hpp"
 
 // --- ChestContents <-> ContainerContents -----------------------------------
@@ -72,32 +71,34 @@ static void furnace_persist( MapStorage &storage, const glm::ivec3 &chunk_pos, c
     storage.persist_furnaces( chunk_pos, typed );
 }
 
-static bool furnace_active( const ContainerContents &contents ) {
-    FurnaceContents f;
-    container_from_blob( contents, f );
-    if ( f.burn_ticks > 0 ) {
-        return true;
-    }
-    const InventorySlot &input = f.slots[ FURNACE_SLOT_INPUT ];
-    const bool has_work = input.item_id != LAST_BLOCK_ID && smelt_result_item( input.item_id ) != LAST_BLOCK_ID;
-    const InventorySlot &fuel = f.slots[ FURNACE_SLOT_FUEL ];
-    return has_work && fuel.item_id != LAST_BLOCK_ID && fuel.quantity > 0 && furnace_fuel_ticks( fuel.item_id ) > 0;
+// --- HopperContents <-> ContainerContents ---------------------------------
+
+ContainerContents container_to_blob( const HopperContents &h ) {
+    ContainerContents out;
+    out.slots.assign( h.slots, h.slots + HOPPER_SLOTS );
+    return out;
 }
 
-static bool furnace_tick_blob( ContainerContents &contents, bool *lit_changed, bool *changed ) {
-    FurnaceContents f;
-    container_from_blob( contents, f );
-    const bool ret = furnace_tick( f, changed );
-    if ( ret || *changed ) {
-        contents = container_to_blob( f );
+void container_from_blob( const ContainerContents &c, HopperContents &out ) {
+    for ( int i = 0; i < HOPPER_SLOTS; i++ ) {
+        out.slots[ i ] = i < static_cast<int>( c.slots.size( ) ) ? c.slots[ i ] : InventorySlot{ LAST_BLOCK_ID, 0 };
     }
-    *lit_changed = ret;
-    return ret;
 }
 
-static bool furnace_lit( const ContainerContents &contents ) {
-    // aux[1] = burn_ticks.
-    return contents.aux.size( ) > 1 && contents.aux[ 1 ] > 0;
+static void hopper_load( MapStorage &storage, const glm::ivec3 &chunk_pos, ContainerContentsMap &out ) {
+    HopperContentsMap typed;
+    storage.load_hoppers( chunk_pos, typed );
+    for ( auto &pair : typed ) {
+        out[ pair.first ] = container_to_blob( pair.second );
+    }
+}
+
+static void hopper_persist( MapStorage &storage, const glm::ivec3 &chunk_pos, const ContainerContentsMap &contents ) {
+    HopperContentsMap typed;
+    for ( const auto &pair : contents ) {
+        container_from_blob( pair.second, typed[ pair.first ] );
+    }
+    storage.persist_hoppers( chunk_pos, typed );
 }
 
 // ---------------------------------------------------------------------------
@@ -111,11 +112,6 @@ static const NetContainerKindDef kKindDefs[ NET_CONTAINER_KIND_COUNT ] = {
         block_is_chest,
         chest_load,
         chest_persist,
-        nullptr,
-        nullptr,
-        nullptr,
-        static_cast<BlockID>( LAST_BLOCK_ID ),
-        static_cast<BlockID>( LAST_BLOCK_ID ),
     },
     {
         NetContainerKind::FURNACE,
@@ -125,11 +121,15 @@ static const NetContainerKindDef kKindDefs[ NET_CONTAINER_KIND_COUNT ] = {
         block_is_furnace,
         furnace_load,
         furnace_persist,
-        furnace_active,
-        furnace_tick_blob,
-        furnace_lit,
-        FURNACE,
-        LIT_FURNACE,
+    },
+    {
+        NetContainerKind::HOPPER,
+        "hopper",
+        HOPPER_SLOTS,
+        0,
+        block_is_hopper,
+        hopper_load,
+        hopper_persist,
     },
 };
 

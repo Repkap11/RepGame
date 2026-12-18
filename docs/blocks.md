@@ -464,6 +464,25 @@ fall through to the generic `block_supports_present` — and support loss
 pops the lever with normal survival drops. Crafting is a stick over a
 cobblestone; the redstone behaviour is in `docs/redstone.md`.
 
+Hoppers (`is_hopper`, `HOPPER` id 642) draw as seven boxes from
+`hopper_boxes` in block.cpp: a 16x1x16 bowl floor at y 10..11, four
+2px bowl walls rising to the cell top, an 8x6x8 funnel, and a 4px
+spout. `rotation` reuses the piston encoding — 0-3 side facings yaw a
+canonical +z-spout model via `face_shift`/`hopper_pick_boxes`'
+`block_rotate_box` like signs (the click-spout rule in
+`block_placement_rotation` points the spout into the clicked block on
+side clicks; top/bottom clicks give `PISTON_ROTATE_DOWN`, the
+world-baked down model — hoppers never face up), and `block_yaw` masks
+hopper rotations >= 4 to 0. `hopper_box_faces` overrides the faces:
+the bowl floor's top quad draws `hopper_inside` (the def's bottom
+slot), the wall rims draw `hopper_top`, everything else
+`hopper_outside`. The same seven boxes drive mesh emit, ray picking
+(`mouse_selection`), collision (`block_collision_boxes`) and the item
+icon — `hopper_icon_boxes` supplies the down-facing model to the
+isometric icon path (`icon_is_isometric`). The panel and transfer sim
+are in `docs/ui.md`/`docs/redstone.md`; crafting is a chest under a
+5-ingot V.
+
 Corals follow the same pairing pattern: every `*_CORAL_FAN` /
 `DEAD_*_CORAL_FAN` (plus the standing `*_CORAL` plants) is a
 bottom-anchored Flowers cross on `needs_place_on_any_solid.top`,

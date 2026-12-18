@@ -2,6 +2,11 @@
 
 class World;
 struct RepGameState;
+struct NetContainerLeaseEntry;
+
+#include <set>
+#include <tuple>
+#include <vector>
 
 #include "common/container.hpp"
 #include "common/world_draw_quality.hpp"
@@ -169,11 +174,24 @@ class World {
     bool set_furnace_slot( const glm::ivec3 &block_pos, int slot, const InventorySlot &value );
     // Full-state write (CONTAINER_CONTENTS packet / local open); null when not a furnace.
     void set_furnace_contents( const glm::ivec3 &block_pos, const FurnaceContents &contents );
+    // Hopper containers — same shape as the furnace API above. Hoppers
+    // tick via hopper_sim (repgame_tick_containers), not tick_furnaces.
+    const HopperContents *get_hopper_contents( const glm::ivec3 &block_pos ) const;
+    HopperContents *get_or_create_hopper_contents( const glm::ivec3 &block_pos );
+    bool set_hopper_slot( const glm::ivec3 &block_pos, int slot, const InventorySlot &value );
+    void set_hopper_contents( const glm::ivec3 &block_pos, const HopperContents &contents );
     // Advances every loaded chunk's furnaces one tick (fuel burn, cook
-    // progress, output). Singleplayer only — in multiplayer the server is
-    // authoritative and pushes state via CONTAINER_CONTENTS. Swaps
-    // FURNACE<->LIT_FURNACE blocks as furnaces light/extinguish.
-    void tick_furnaces( );
+    // progress, output). Swaps FURNACE<->LIT_FURNACE blocks as furnaces
+    // light/extinguish. `authority` (null = every position) skips
+    // non-authoritative cells (in multiplayer only the chunk owner ticks);
+    // `lit_swap` (null = plain set_loaded_block) receives the lit/unlit
+    // edge write so callers can route it through sim_write_block.
+    void tick_furnaces( RepGameState *state = nullptr,
+                        bool ( *authority )( RepGameState &, const glm::ivec3 &pos ) = nullptr,
+                        void ( *lit_swap )( RepGameState &, const glm::ivec3 &pos, const BlockState &bs ) = nullptr );
+    // Advances every loaded chunk's hoppers one game tick (hopper_sim's
+    // per-hopper step); gated per-cell by container_authority.
+    void tick_hoppers( RepGameState &state );
 
     // Sign front text — same storage pattern as the chest API above.
     // Text for the sign at block_pos, or nullptr when the block isn't a
@@ -209,6 +227,25 @@ class World {
     void set_container_contents( NetContainerKind kind, const glm::ivec3 &block_pos, const ContainerContents &contents );
     // Optimistic per-slot write; false when not a container / chunk unloaded.
     bool set_container_slot( NetContainerKind kind, const glm::ivec3 &block_pos, int slot, const InventorySlot &value );
+
+    // Multiplayer dirty tracking (CONTAINER_STATE uploads): every
+    // container mutator and the hopper/furnace sims mark (kind,pos) here;
+    // NetContainers flushes the leased-chunk subset and clears the rest.
+    std::set<std::tuple<uint8_t, int32_t, int32_t, int32_t>> container_dirty;
+    // Positions whose next CONTAINER_STATE carries NET_CONTAINER_STATE_SEED
+    // (fortress-chest entries kept through a LEASE apply — first upload
+    // seeds the server's store).
+    std::set<std::tuple<uint8_t, int32_t, int32_t, int32_t>> container_seed;
+    void mark_container_dirty( NetContainerKind kind, const glm::ivec3 &pos );
+    void take_container_dirty( std::set<std::tuple<uint8_t, int32_t, int32_t, int32_t>> &out );
+    void take_container_seed( std::set<std::tuple<uint8_t, int32_t, int32_t, int32_t>> &out );
+
+    // CONTAINER_LEASE apply / CONTAINER_RELEASE upload: the chunk's full
+    // container snapshot across all kinds. collect fills `entries`;
+    // replace swaps the chunk's per-kind maps (preserving live hopper sim
+    // fields for positions that still exist) and marks the slot ticking.
+    void collect_chunk_containers( const glm::ivec3 &chunk_pos, std::vector<NetContainerLeaseEntry> &entries ) const;
+    void replace_chunk_containers( const glm::ivec3 &chunk_pos, const std::vector<NetContainerLeaseEntry> &entries );
     // Spawns break particles if prev_state was a real block that new_id
     // removed. No-op for air, same-id state changes, and liquids.
     void spawn_block_debris( const glm::ivec3 &block_pos, const BlockState &prev_state, BlockID new_id, int num_particles = DEBRIS_PER_BLOCK );
@@ -233,6 +270,8 @@ class World {
 
     static BlockState get_block_from_chunk( const Chunk &chunk, const glm::ivec3 &block );
     Chunk *get_loaded_chunk( const glm::ivec3 &block ) const;
+    // True when `chunk_pos` is loaded and CHUNK_LIVE (net lease plumbing).
+    bool chunk_is_live( const glm::ivec3 &chunk_pos ) const;
     void init( const glm::dvec3 &camera_pos, int width, int height, MapStorage &map_storage, int render_radius );
     void change_size( int width, int height );
     void render( Multiplayer &multiplayer, const glm::dvec3 &camera_pos, int limit_render, const glm::mat4 &rotation );

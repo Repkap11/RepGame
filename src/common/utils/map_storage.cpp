@@ -50,9 +50,10 @@ static inline bool world_storage_off( ) {
 // FILE_ROOT_* format and name prefix per MapFileKind (enum order).
 static const char *const KIND_FILE_ROOT[ MAP_FILE_KIND_COUNT ] = {
     FILE_ROOT_CHUNK, FILE_ROOT_MOBS, FILE_ROOT_ITEMS, FILE_ROOT_CARTS,
-    FILE_ROOT_CHEST, FILE_ROOT_FURNACE, FILE_ROOT_SIGN, FILE_ROOT_TIMERS };
+    FILE_ROOT_CHEST, FILE_ROOT_FURNACE, FILE_ROOT_SIGN, FILE_ROOT_TIMERS,
+    FILE_ROOT_HOPPER };
 static const char *const KIND_PREFIX[ MAP_FILE_KIND_COUNT ] = {
-    "chunk_", "mobs_", "items_", "carts_", "chest_", "furnace_", "sign_", "timers_" };
+    "chunk_", "mobs_", "items_", "carts_", "chest_", "furnace_", "sign_", "timers_", "hopper_" };
 
 namespace {
 // In-memory stream the codecs encode into; store_kind_blob commits it.
@@ -1037,6 +1038,19 @@ void MapStorage::persist_chunk( const Chunk &chunk ) {
             }
             this->persist_furnaces( chunk.chunk_pos, furnace_world_map );
         }
+        if ( chunk.containers.hoppers_loaded ) {
+            // Hopper sidecar file, same world-pos keying as chests.
+            HopperContentsMap hopper_world_map;
+            const glm::ivec3 chunk_origin = chunk.chunk_pos * CHUNK_SIZE_I;
+            for ( const auto &pair : chunk.containers.hoppers ) {
+                const int index = pair.first;
+                const glm::ivec3 internal_pos( ( ( index / CHUNK_SIZE_INTERNAL_Z ) % CHUNK_SIZE_INTERNAL_X ) - 1,
+                                               ( index / ( CHUNK_SIZE_INTERNAL_Z * CHUNK_SIZE_INTERNAL_X ) ) - 1,
+                                               ( index % CHUNK_SIZE_INTERNAL_Z ) - 1 );
+                hopper_world_map[ chunk_origin + internal_pos ] = pair.second;
+            }
+            this->persist_hoppers( chunk.chunk_pos, hopper_world_map );
+        }
         if ( chunk.containers.signs_loaded ) {
             // Sign sidecar file, same world-pos keying as chests.
             SignTextMap sign_world_map;
@@ -1289,6 +1303,112 @@ int MapStorage::load_furnaces( const glm::ivec3 &chunk_offset, FurnaceContentsMa
             memcpy( &contents.burn_ticks, record + tail_prefix + sizeof( contents.cook_progress ), sizeof( contents.burn_ticks ) );
         }
         for ( int s = 0; s < FURNACE_INVENTORY_SLOTS; s++ ) {
+            if ( save_slot_id_is_empty( contents.slots[ s ].item_id ) ) {
+                contents.slots[ s ].item_id = LAST_BLOCK_ID;
+                contents.slots[ s ].quantity = 0;
+            }
+        }
+        out[ pos ] = contents;
+    }
+    return 1;
+}
+
+// Hopper file layout: same envelope as the chest file — u32 record_size,
+// u32 num_hoppers, then per hopper:
+//   { i32 x, i32 y, i32 z (world block pos), InventorySlot slots[HOPPER_SLOTS] }.
+// cooldown_gt/pending_in are client-local sim state and are never saved.
+struct __attribute__( ( packed ) ) HopperFileRecord {
+    int x;
+    int y;
+    int z;
+    InventorySlot slots[ HOPPER_SLOTS ];
+};
+
+static bool hopper_contents_empty( const HopperContents &hc ) {
+    for ( int s = 0; s < HOPPER_SLOTS; s++ ) {
+        if ( hc.slots[ s ].item_id != LAST_BLOCK_ID && hc.slots[ s ].quantity > 0 ) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void MapStorage::persist_hoppers( const glm::ivec3 &chunk_offset, const HopperContentsMap &hoppers ) {
+    if ( world_storage_off( ) ) {
+        return;
+    }
+    if ( !this->chunk_io_enabled.load( std::memory_order_relaxed ) ) {
+        return;
+    }
+    uint32_t num_hoppers = 0;
+    for ( const auto &pair : hoppers ) {
+        if ( !hopper_contents_empty( pair.second ) ) {
+            num_hoppers++;
+        }
+    }
+    if ( num_hoppers == 0 ) {
+        this->remove_kind( MAP_FILE_HOPPER, chunk_offset );
+        return;
+    }
+    BlobWriter w;
+    w.data.reserve( 2 * sizeof( uint32_t ) + num_hoppers * sizeof( HopperFileRecord ) );
+    const uint32_t record_size = sizeof( HopperFileRecord );
+    w.put( record_size );
+    w.put( num_hoppers );
+    for ( const auto &pair : hoppers ) {
+        if ( hopper_contents_empty( pair.second ) ) {
+            continue;
+        }
+        HopperFileRecord record;
+        record.x = pair.first.x;
+        record.y = pair.first.y;
+        record.z = pair.first.z;
+        memcpy( record.slots, pair.second.slots, sizeof( record.slots ) );
+        w.put( record );
+    }
+    this->store_kind_blob( MAP_FILE_HOPPER, chunk_offset, w.data.data( ), w.data.size( ) );
+}
+
+int MapStorage::load_hoppers( const glm::ivec3 &chunk_offset, HopperContentsMap &out ) {
+    if ( world_storage_off( ) ) {
+        return 0;
+    }
+    if ( !this->chunk_io_enabled.load( std::memory_order_relaxed ) ) {
+        return 0;
+    }
+    if ( this->index_miss( MAP_FILE_HOPPER, chunk_offset ) ) {
+        return 0;
+    }
+    std::vector<unsigned char> blob;
+    if ( !this->read_kind_blob( MAP_FILE_HOPPER, chunk_offset, blob ) ) {
+        return 0;
+    }
+    BlobReader r{ blob.data( ), blob.size( ), 0 };
+    uint32_t record_size = 0;
+    if ( !r.get( record_size ) ) {
+        return 0;
+    }
+    uint32_t num_hoppers = 0;
+    if ( !r.get( num_hoppers ) || num_hoppers > CHUNK_BLOCK_SIZE ) {
+        return 0;
+    }
+    // Same forward/backward-compat record read as chests: copy only the
+    // shared prefix per record.
+    const int slot_prefix = offsetof( HopperFileRecord, slots );
+    const size_t num_read = r.records( record_size ) < num_hoppers ? r.records( record_size ) : num_hoppers;
+    for ( size_t i = 0; i < num_read; i++ ) {
+        const char *record = reinterpret_cast<const char *>( r.at( ) ) + i * record_size;
+        HopperContents contents; // default: all empty
+        glm::ivec3 pos( 0 );
+        memcpy( &pos, record, sizeof( glm::ivec3 ) <= (size_t)record_size ? sizeof( glm::ivec3 ) : (size_t)record_size );
+        if ( record_size > (uint32_t)slot_prefix ) {
+            int slot_bytes = record_size - slot_prefix;
+            if ( slot_bytes > (int)sizeof( contents.slots ) ) {
+                slot_bytes = (int)sizeof( contents.slots );
+            }
+            memcpy( contents.slots, record + slot_prefix, slot_bytes );
+        }
+        for ( int s = 0; s < HOPPER_SLOTS; s++ ) {
             if ( save_slot_id_is_empty( contents.slots[ s ].item_id ) ) {
                 contents.slots[ s ].item_id = LAST_BLOCK_ID;
                 contents.slots[ s ].quantity = 0;

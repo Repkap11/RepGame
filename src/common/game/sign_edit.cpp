@@ -64,6 +64,7 @@ void repgame_open_sign_editor( RepGameState &state, const glm::ivec3 &pos ) {
     RepGame::close_chest( state );
     state.ui.crafting.table_open = false;
     state.ui.furnace.open = false;
+    state.ui.hopper.open = false;
     SignEditUi &edit = state.ui.sign_edit;
     edit.pos = pos;
     edit.line = 0;

@@ -29,6 +29,7 @@ chunk/entities/player — all through the real loaders, read-only; see
     items_<x>_<y>_<z>       dropped-item records for a chunk     [files backend]
     carts_<x>_<y>_<z>       vehicle records for a chunk          [files backend]
     timers_<x>_<y>_<z>      in-flight redstone timer events      [files backend]
+    hopper_<x>_<y>_<z>      hopper contents for a chunk          [files backend]
 ```
 
 The `world_type` marker file is read once by
@@ -39,7 +40,7 @@ a sandstone floor and skip normal terrain (see `docs/mapgen.md`,
 ## Storage backends: `world.db` vs loose files
 
 Every per-chunk record kind (`chunk`/`chest`/`furnace`/`sign`/`mobs`/
-`items`/`carts`/`timers`) is a **blob** — the byte payload described by the format
+`items`/`carts`/`timers`/`hopper`) is a **blob** — the byte payload described by the format
 sections below. `MapStorage` has two backends for storing blobs:
 
 - **`world.db` (sqlite)** — built where `REPGAME_MAP_SQLITE` links the
@@ -176,8 +177,16 @@ contents are rolled deterministically from the chest's world position by
 an untouched fortress writes no `chest_*` file at all, and the same chest
 re-derives on every load. The roll only fills slots that still hold a
 generated chest block and have no sidecar entry, so player edits (and
-server-authoritative contents) always win; once any edit dirties the
+container-authority contents) always win; once any edit dirties the
 chunk its touched chest persists like any other.
+
+Multiplayer: the server has no terrain view, so a freshly rolled
+fortress chest exists only on the loading client until that client
+holds the chunk's container lease — applying the LEASE keeps the local
+entry (absent from the snapshot) and uploads it as a `CONTAINER_STATE`
+with the `SEED` flag. The server accepts a SEED only when it has no
+store entry or sidecar record for the position, so the first seed wins
+and later rolls never overwrite player edits (see `docs/multiplayer.md`).
 
 ## Furnace files (`furnace_x_y_z`)
 
@@ -198,6 +207,23 @@ records from either side of the progress-fields addition still parse.
 `FURNACE` and `LIT_FURNACE` blocks share one entry (keyed by position);
 the lit state itself lives in the chunk's block data, while
 `burn_ticks > 0` is what makes a loaded furnace resume burning.
+
+## Hopper files (`hopper_x_y_z`)
+
+Same envelope as the chest file (`load_hoppers`/`persist_hoppers`,
+`MAP_FILE_HOPPER` appended last in the `MAP_FILE_*` enum — kind ids are
+never renumbered):
+
+```
+u32 record_size              // sizeof(HopperFileRecord)
+u32 num_hoppers
+record: { i32 x, y, z        // world block position
+          InventorySlot slots[HOPPER_SLOTS] }  // 5 slots
+```
+
+`cooldown_gt`/`pending_in` are client-local sim state and are never
+saved. `persist_hoppers` removes the file when every stored hopper is
+empty, like chests/furnaces.
 
 ## Sign files (`sign_x_y_z`)
 
