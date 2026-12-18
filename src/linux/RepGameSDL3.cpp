@@ -488,9 +488,11 @@ void repgame_linux_process_window_and_pointer_state( RepGame &repgame ) {
 #endif
 
 // Shared by the flat and VR main loops: fixed-step tick bookkeeping plus the
-// once-per-second performance report.
+// once-per-second performance report. next_game_step is on the SDL_GetTicksNS
+// clock (nanoseconds — the integer-ms step truncated at UPS_RATE 144 and the
+// sim ran ~16% fast, visible as the sun snapping back on each WORLD_TIME).
 struct MainLoopStats {
-    long next_game_step;
+    double next_game_step;
     long fps_last_report_time;
     long fps_frame_count;
     long long acc_render;
@@ -506,8 +508,8 @@ struct MainLoopStats {
 // Run all due fixed-step ticks (SDL events + pointer state are pumped before
 // each tick) and return the render interpolation alpha.
 static float main_loop_ticks( RepGame &repgame, MainLoopStats &stats ) {
-    constexpr int time_step_ms = 1000 / UPS_RATE;
-    const long now = static_cast<long>( SDL_GetTicks( ) );
+    constexpr double time_step_ns = 1e9 / static_cast<double>( UPS_RATE );
+    const double now = static_cast<double>( SDL_GetTicksNS( ) );
 
     int computer_is_too_slow_limit = 10; // max number of advances per render, if you can't get 20 fps, slow the game's UPS
 
@@ -520,14 +522,14 @@ static float main_loop_ticks( RepGame &repgame, MainLoopStats &stats ) {
         repgame.tick( );
         repgame.profiling.us_tick = now_us( ) - t_tick;
         // num_ticks_in_frame++;
-        stats.next_game_step += time_step_ms; // count 1 game tick done
+        stats.next_game_step += time_step_ns; // count 1 game tick done
     }
     // pr_debug( "slow:%d num_ticks_in_frame:%d fps:%f", computer_is_too_slow_limit, num_ticks_in_frame, ( float )( UPS_RATE ) / ( float )num_ticks_in_frame );
 
     // Interpolation factor: how far we are between the last executed tick
-    // (at next_game_step - time_step_ms) and the next scheduled tick (next_game_step).
-    const long render_now = static_cast<long>( SDL_GetTicks( ) );
-    float alpha = static_cast<float>( render_now - ( stats.next_game_step - time_step_ms ) ) / static_cast<float>( time_step_ms );
+    // (at next_game_step - time_step_ns) and the next scheduled tick (next_game_step).
+    const double render_now = static_cast<double>( SDL_GetTicksNS( ) );
+    float alpha = static_cast<float>( ( render_now - ( stats.next_game_step - time_step_ns ) ) / time_step_ns );
     if ( alpha < 0.0f ) {
         alpha = 0.0f;
     } else if ( alpha > 1.0f ) {
@@ -573,12 +575,12 @@ static void main_loop_fps_log( RepGame &repgame, MainLoopStats &stats ) {
 
 void main_loop_full( RepGame &repgame ) {
 
-    MainLoopStats stats = { static_cast<long>( SDL_GetTicks( ) ), // initial value
+    MainLoopStats stats = { static_cast<double>( SDL_GetTicksNS( ) ), // initial value
                             static_cast<long>( SDL_GetTicks( ) ),
                             0, 0, 0, 0, 0, 0, 0, 0, { } };
 
     while ( !repgame.shouldExit( ) && !exit_signal_received ) {
-        const long now = static_cast<long>( SDL_GetTicks( ) );
+        const double now = static_cast<double>( SDL_GetTicksNS( ) );
 
         if ( ( ( stats.next_game_step - now ) <= 0 ) || !SW_VSYNC_ENABLED ) {
             const float alpha = main_loop_ticks( repgame, stats );
@@ -591,7 +593,7 @@ void main_loop_full( RepGame &repgame ) {
 
             main_loop_fps_log( repgame, stats );
         } else {
-            SDL_Delay( stats.next_game_step - now );
+            SDL_DelayNS( static_cast<Uint64>( stats.next_game_step - now ) );
         }
     }
 }
@@ -610,7 +612,7 @@ static bool vr_mirror_enabled( ) {
 }
 
 void main_loop_vr( RepGame &repgame, OpenXRSession &xr ) {
-    MainLoopStats stats = { static_cast<long>( SDL_GetTicks( ) ),
+    MainLoopStats stats = { static_cast<double>( SDL_GetTicksNS( ) ),
                             static_cast<long>( SDL_GetTicks( ) ),
                             0, 0, 0, 0, 0, 0, 0, 0, { } };
     RenderView views[ 2 ] = {};

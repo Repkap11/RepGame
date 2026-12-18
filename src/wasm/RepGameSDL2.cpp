@@ -588,7 +588,9 @@ void main_loop_wasm( void *arg ) {
     // Fixed-timestep accumulator, same shape as the desktop main_loop_full:
     // rAF fires once per display refresh, so on a 60Hz monitor each callback
     // owes UPS_RATE/60 (~2.4) ticks to keep the simulation at real-time speed.
-    constexpr int time_step_ms = 1000 / UPS_RATE;
+    // Double ms: UPS_RATE 144 doesn't divide 1000 evenly — an integer-ms
+    // step would run the sim ~16% fast.
+    constexpr double time_step_ms = 1000.0 / static_cast<double>( UPS_RATE );
     static double next_game_step = -1.0;
     // Snap forward on the first frame and after long stalls — a backgrounded
     // tab stops rAF entirely, and on return the backlog would be thousands of

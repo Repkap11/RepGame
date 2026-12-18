@@ -12,6 +12,12 @@ list of named phases: gameplay phases live in `game_tick.cpp`, the
 scripted/debug-only phases (capture, fly, walktest, results, script) in
 `src/common/game/game_harness.cpp`, and the VR phases in `vr.cpp`.
 
+The platform main loops schedule `RepGame::tick` at exactly `UPS_RATE`
+per wall second: SDL3 uses `SDL_GetTicksNS` nanoseconds (wasm/Android use
+double-milliseconds) with a 10-tick catch-up cap per frame — an
+integer-ms step (6 ms at 144 UPS) ran the sim ~16% fast and made the
+client race ahead of the server's world clock between WORLD_TIME syncs.
+
 ## Key bindings (Linux/SDL, `src/linux/input.cpp`)
 
 | Input | Action |
