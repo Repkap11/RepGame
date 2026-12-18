@@ -84,23 +84,12 @@ vec3 sky_horizon_at( vec3 dir ) {
 // Directional fog target — the CPU fog_color formula (sky.cpp, azimuth
 // average) evaluated at this fragment's horizon so distant terrain fades
 // into the dome colour it's actually in front of. Same veil + grade.
-vec3 sky_fog_color( vec3 dir ) {
-    float sky_light = mix( SKY_LIGHT_FLOOR, 1.0f, smoothstep( -0.25f, 0.25f, u_SunDir.y ) );
-    vec3 fog = mix( sky_horizon_at( dir ), u_SkyZenith, 0.25f );
-    fog = mix( fog, SKY_VEIL_COLOR * sky_light, u_CloudCover * SKY_VEIL_MIX );
-    float lum = 0.2126f * fog.r + 0.7152f * fog.g + 0.0722f * fog.b;
-    return mix( fog, vec3( lum ), u_SkyGrade.x ) * u_SkyGrade.y;
-}
 
-vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
-    dir = normalize( dir );
-
-    // Sky-light factor: how day-lit the dome is (faint moonlit floor at
-    // night). Dims the cloud layer and the overcast veil so neither glows
-    // at midnight. Keep the constants in sync with sky.cpp's
-    // sky_light_factor (CPU fog_color needs the same value).
-    float sky_light = mix( SKY_LIGHT_FLOOR, 1.0f, smoothstep( -0.25f, 0.25f, u_SunDir.y ) );
-
+// Steps 1-2 of sky_color — the smooth dome without the sun disc, moon,
+// stars or clouds. Shared with sky_fog_color so the fog target is the
+// actual sky behind each fragment, including the dark below-horizon
+// ground seen from altitude.
+vec3 sky_gradient( vec3 dir ) {
     // 1. Gradient: horizon->zenith curve above, a soft haze fade to ground
     // below (a hard step here reads as a seam line at the horizon). The
     // horizon colour is directional (twilight's warmth hugs the sun's
@@ -124,6 +113,33 @@ vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
     float scatter = pow( max( sun_d, 0.0f ), 12.0f ) * ( 0.35f + 2.4f * low_sun * exp( -abs( dir.y ) * 5.0f ) );
     vec3 scatter_col = u_SunColor * vec3( 1.0f, 0.84f, 0.62f );
     col = mix( col, scatter_col, clamp( scatter * 0.55f, 0.0f, 1.0f ) );
+
+    return col;
+}
+
+// Fog target: the sky gradient behind the fragment with the same overcast
+// veil and weather grade sky_color applies (no sun disc/stars/clouds, so
+// distant terrain never gets them stamped onto it).
+vec3 sky_fog_color( vec3 dir ) {
+    dir = normalize( dir );
+    float sky_light = mix( SKY_LIGHT_FLOOR, 1.0f, smoothstep( -0.25f, 0.25f, u_SunDir.y ) );
+    vec3 fog = sky_gradient( dir );
+    fog = mix( fog, SKY_VEIL_COLOR * sky_light, u_CloudCover * SKY_VEIL_MIX );
+    float lum = 0.2126f * fog.r + 0.7152f * fog.g + 0.0722f * fog.b;
+    return mix( fog, vec3( lum ), u_SkyGrade.x ) * u_SkyGrade.y;
+}
+
+vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
+    dir = normalize( dir );
+
+    // Sky-light factor: how day-lit the dome is (faint moonlit floor at
+    // night). Dims the cloud layer and the overcast veil so neither glows
+    // at midnight. Keep the constants in sync with sky.cpp's
+    // sky_light_factor (CPU fog_color needs the same value).
+    float sky_light = mix( SKY_LIGHT_FLOOR, 1.0f, smoothstep( -0.25f, 0.25f, u_SunDir.y ) );
+
+    vec3 col = sky_gradient( dir );
+    float sun_d = dot( dir, u_SunDir );
 
     // 3. Sun disc with limb darkening + exponential glow, weather-faded.
     float edge = u_SunParams.x;
