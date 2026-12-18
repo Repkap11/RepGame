@@ -376,7 +376,7 @@ void repgame_tick_chat( RepGameState &state );
 // chat_tab_complete. rep_tests drive it directly.
 bool chat_edit_apply_input( ChatUi &chat, const Input &in, std::string *submitted );
 // One Tab press: completes the command name of a '/' line (or the
-// argument of `/help <cmd>`) against chat_command_names. A unique match
+// first argument of `/help <cmd>` / `/weather <kind|query>`). A unique match
 // completes with a trailing space, an ambiguous one extends to the
 // longest common prefix, and further Tabs cycle through the matches.
 void chat_tab_complete( ChatUi &chat );

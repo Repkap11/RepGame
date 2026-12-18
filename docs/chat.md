@@ -7,9 +7,11 @@ into `line`) and Delete erases the char at it, Up/Down recalls previously
 sent lines
 (`ChatUi::sent`, capped at `CHAT_HISTORY_MAX`, deduped, with the
 in-progress line stashed in `draft`), and Tab completes command names
-(`chat_tab_complete`: a `/` line's first token, or the argument of
-`/help <cmd>`, matched case-insensitively against `chat_command_names` —
-names + aliases. A unique match completes with a trailing space, an
+(`chat_tab_complete`: a `/` line's first token against
+`chat_command_names` — names + aliases — or the first argument of a
+command listed in `chat_arg_candidates`: `/help <cmd>` (command names)
+and `/weather` (weather kind names + `query`); matching is
+case-insensitive. A unique match completes with a trailing space, an
 ambiguous one extends to the longest common prefix, then further Tabs
 cycle the candidates; any other edit ends the cycle). While open it owns text capture
 exactly like the sign editor — `input.text_input_active` releases the
@@ -111,8 +113,8 @@ mutations are optimistic local edits (server-authoritative state can
 overrule), and `/time` broadcasts like the PgUp/PgDn keys do. `/weather`
 in multiplayer sends the WEATHER set request and waits for the server's
 broadcast snap rather than applying locally — the snap's arrive message
-("The sky clears up." / "Clouds roll in.") is the feedback. Setting the
-current kind answers "It's already <name>."; the change fades over 5 s
+("Weather is now clear." / "Weather is now overcast.") is the feedback. Setting the
+current kind answers "Weather is already <name>."; the change fades over 5 s
 (natural weather rolls take the profile's 60 s).
 
 ## Testing

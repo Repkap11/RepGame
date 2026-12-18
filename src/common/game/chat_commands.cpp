@@ -413,7 +413,7 @@ static void cmd_weather( RepGameState &state, const std::vector<std::string> &ar
         return;
     }
     // Feedback comes from dbgcmd::set_weather itself: singleplayer chats
-    // the kind's arrive_msg (and "It's already <name>." on a no-op), and
+    // the kind's arrive_msg (and "Weather is already <name>." on a no-op), and
     // in multiplayer the server's broadcast snap does the same.
 }
 

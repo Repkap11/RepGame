@@ -47,7 +47,7 @@ stable — never renumber):
 | field | consumer |
 |---|---|
 | `name` | `/weather`, `REPGAME_WEATHER`, dumps |
-| `arrive_msg` | chat line when this kind arrives (e.g. "Clouds roll in.") |
+| `arrive_msg` | chat line when this kind arrives (e.g. "Weather is now overcast.") |
 | `roll_weight` | `weather_tick` next-kind roll |
 | `min_ticks`/`max_ticks`/`transition_ticks` | durations in UPS ticks (`UPS_RATE`) |
 | `cloud_cover` | `sky_glsl` sky4 cloud threshold + grey veil |
@@ -146,7 +146,7 @@ and `SkyBox::get_avg_color`/`World::draw` switch on `u_SkyStyle`
   on a real kind change — SP when `weather_tick` rolls or `/weather`
   sets one, MP when a snap differs from the client's kind (the join
   snap is silent). `/weather` for the current kind answers
-  "It's already <name>." and `query` reports the kind plus the time
+  "Weather is already <name>." and `query` reports the kind plus the time
   left in friendly terms.
 - Client: singleplayer is its own authority (`weather_tick` in
   `advance_clocks`, rng seeded from world time); a connected client only

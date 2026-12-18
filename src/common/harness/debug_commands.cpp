@@ -562,7 +562,7 @@ bool dbgcmd::set_weather( RepGameState &state, const char *kind_name, const char
     // the request itself stays silent.
     if ( kind == state.weather.kind ) {
         state.chat.push( CHAT_KIND_INFO, "", "",
-                         std::string( "It's already " ) + weather_profile( kind )->name + ".", state.tick_number );
+                         std::string( "Weather is already " ) + weather_profile( kind )->name + ".", state.tick_number );
     }
     if ( state.multiplayer.is_active( ) ) {
         state.multiplayer.send_weather( static_cast<uint8_t>( kind ), ticks, WEATHER_COMMAND_FADE_TICKS );

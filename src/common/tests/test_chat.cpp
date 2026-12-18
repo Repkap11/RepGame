@@ -310,6 +310,25 @@ int test_chat( ) {
         in.text_tabs = 1;
         drain( );
         check_bool( "chat tab: /help arg completes a command", chat.line == "/help peaceful " );
+        chat.line = "/weather o";
+        in.text_tabs = 1;
+        drain( );
+        check_bool( "chat tab: /weather arg completes a kind", chat.line == "/weather overcast " );
+        chat.line = "/weather Q";
+        in.text_tabs = 1;
+        drain( );
+        check_bool( "chat tab: /weather completes query", chat.line == "/weather query " );
+        chat.line = "/weather ";
+        in.text_tabs = 1;
+        drain( );
+        check_bool( "chat tab: /weather empty arg starts the cycle", chat.line == "/weather clear" );
+        in.text_tabs = 1;
+        drain( );
+        check_bool( "chat tab: /weather cycles the options", chat.line == "/weather overcast" );
+        type( " 3" );
+        in.text_tabs = 1;
+        drain( );
+        check_bool( "chat tab: /weather seconds arg untouched", chat.line == "/weather overcast 3" );
         chat.line = "hello /g";
         in.text_tabs = 1;
         drain( );
@@ -409,7 +428,7 @@ int test_chat( ) {
                     gs.weather.kind == WEATHER_OVERCAST && gs.weather.remaining == 30 * UPS_RATE );
         check_bool( "chat cmd: /weather chats the arrive message",
                     gs.chat.entries( ).back( ).kind == CHAT_KIND_INFO &&
-                        gs.chat.entries( ).back( ).text == "Clouds roll in." );
+                        gs.chat.entries( ).back( ).text == "Weather is now overcast." );
         check_bool( "chat cmd: /weather fades over the command length",
                     gs.weather.transition_ticks == WEATHER_COMMAND_FADE_TICKS );
         chat_submit( gs, "/weather query" );
@@ -419,7 +438,7 @@ int test_chat( ) {
                     gs.chat.entries( ).back( ).text == "Weather: Overcast, less than a minute left" );
         chat_submit( gs, "/weather overcast" );
         check_bool( "chat cmd: /weather same kind says so",
-                    gs.chat.entries( ).back( ).text == "It's already overcast." );
+                    gs.chat.entries( ).back( ).text == "Weather is already overcast." );
         chat_submit( gs, "/weather bogus" );
         check_bool( "chat cmd: /weather bogus rejected",
                     gs.chat.entries( ).back( ).kind == CHAT_KIND_ERROR && gs.weather.kind == WEATHER_OVERCAST );

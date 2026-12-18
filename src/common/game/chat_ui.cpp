@@ -11,12 +11,33 @@
 #include "common/constants_sim.hpp"
 #include "common/ui_layout.hpp"
 #include "common/font_renderer.hpp"
+#include "common/weather.hpp"
 
 #include <strings.h>
 
 static void chat_complete_reset( ChatUi &chat ) {
     chat.complete_matches.clear( );
     chat.complete_idx = -1;
+}
+
+// First-argument completions for `/<cmd> <arg>`, or nullptr when the
+// command's arguments don't complete.
+static const std::vector<std::string> *chat_arg_candidates( const std::string &cmd ) {
+    if ( strcasecmp( cmd.c_str( ), "help" ) == 0 ) {
+        return &chat_command_names( );
+    }
+    if ( strcasecmp( cmd.c_str( ), "weather" ) == 0 ) {
+        static const std::vector<std::string> weather_args = [ ] {
+            std::vector<std::string> out;
+            for ( int i = 0; i < WEATHER_COUNT; i++ ) {
+                out.emplace_back( weather_profile( static_cast<WeatherKind>( i ) )->name );
+            }
+            out.emplace_back( "query" );
+            return out;
+        }( );
+        return &weather_args;
+    }
+    return nullptr;
 }
 
 void chat_tab_complete( ChatUi &chat ) {
@@ -31,11 +52,13 @@ void chat_tab_complete( ChatUi &chat ) {
         return;
     }
     // The token to complete: the command name, or the single argument of
-    // `/help <cmd>` (which names a command too).
+    // a command with known sub-options (chat_arg_candidates).
     size_t at = 1;
+    const std::vector<std::string> *candidates = &chat_command_names( );
     const size_t space = chat.line.find( ' ' );
     if ( space != std::string::npos ) {
-        if ( strncasecmp( chat.line.c_str( ) + 1, "help", 4 ) != 0 || space != 5 ) {
+        candidates = chat_arg_candidates( chat.line.substr( 1, space - 1 ) );
+        if ( candidates == nullptr ) {
             return;
         }
         at = chat.line.find_first_not_of( ' ', space );
@@ -47,7 +70,7 @@ void chat_tab_complete( ChatUi &chat ) {
     }
     const std::string stem = chat.line.substr( at );
     std::vector<std::string> matches;
-    for ( const std::string &name : chat_command_names( ) ) {
+    for ( const std::string &name : *candidates ) {
         if ( strncasecmp( name.c_str( ), stem.c_str( ), stem.size( ) ) == 0 ) {
             matches.push_back( name );
         }

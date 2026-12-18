@@ -8,8 +8,8 @@
 
 static const WeatherProfile weather_profiles[ WEATHER_COUNT ] = {
     // name        arrive_msg            weight min          max           transition  cloud desat  bright sun   daylight fog_range fog_max
-    { "clear",    "The sky clears up.", 3, 10 * 60 * UPS_RATE, 30 * 60 * UPS_RATE, 60 * UPS_RATE, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.38f },
-    { "overcast", "Clouds roll in.",    1, 5 * 60 * UPS_RATE, 15 * 60 * UPS_RATE, 60 * UPS_RATE, 0.85f, 0.7f, 0.65f, 0.1f, 0.7f, 2.0f, 0.7f },
+    { "clear",    "Weather is now clear.", 3, 10 * 60 * UPS_RATE, 30 * 60 * UPS_RATE, 60 * UPS_RATE, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.38f },
+    { "overcast", "Weather is now overcast.", 1, 5 * 60 * UPS_RATE, 15 * 60 * UPS_RATE, 60 * UPS_RATE, 0.85f, 0.7f, 0.65f, 0.1f, 0.7f, 2.0f, 0.7f },
 };
 
 const WeatherProfile *weather_profile( const WeatherKind kind ) {
