@@ -139,6 +139,9 @@ class RepGame {
     // effect — VR always renders first person, capture mode follows
     // REPGAME_CAPTURE_CAMERA, otherwise input.camera_mode.
     static CameraMode effective_camera_mode( const RepGameState &state );
+    // Flying off the ground (not riding): the avatar's walk gait freezes —
+    // the self avatar and NET_PLAYER_FLAG_FLYING for remote peers.
+    static bool player_gait_flying( const RepGameState &state );
     // The boom position for a third-person camera: `dir` from `eye` at the
     // largest distance <= `dist` whose probe box stays clear of solid
     // blocks (unloaded cells count as solid). Stateless — computed per

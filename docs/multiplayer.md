@@ -128,7 +128,9 @@ The client's side after that is driven by data it already produces:
   The `flags` byte carries `NET_PLAYER_FLAG_TARGETABLE` (not peaceful &&
   !no_clip && !dead) for mob targeting, `NET_PLAYER_FLAG_NO_CLIP` so a
   no-clipping avatar is excluded from soft entity crowding (zero health
-  excludes it too), and `NET_PLAYER_FLAG_SWINGING` — the sender's
+  excludes it too), `NET_PLAYER_FLAG_FLYING` (sender flying off the
+  ground — the avatar's walk gait freezes, docs/mobs.md), and
+  `NET_PLAYER_FLAG_SWINGING` — the sender's
   `held_swing` input latch (any world-aimed left/right button hold:
   mining, mob hits, placement, air swings). The receiver latches it onto
   the avatar's `Mob::swing` (`set_remote_swinging`) and `tick_remote`

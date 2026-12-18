@@ -8,6 +8,10 @@ class World;
 // Bedrock modified_distance_moved / Java limbSwing advance about 4 units per
 // block; the quadruped walk anim's 38.17°/unit is calibrated against that.
 #define MOB_GAIT_UNITS_PER_BLOCK 4.0f
+// Remote/self player avatars advance their walk_dist at this fraction of the
+// distance actually covered: player walk/sprint speeds made the full-rate
+// arm/leg swing read too fast.
+#define REMOTE_PLAYER_GAIT_RATE 0.5f
 
 // Breeding timers (UPS ticks): love mode lasts until a mate reaches the
 // mob; a mated pair can't re-breed for 2 min; a baby grows up in ~5 min.

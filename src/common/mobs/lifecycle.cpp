@@ -479,6 +479,15 @@ void MobManager::set_remote_swinging( const uint32_t uid, const bool swinging ) 
     }
 }
 
+void MobManager::set_remote_flying( const uint32_t uid, const bool flying ) {
+    for ( Mob &mob : this->mobs ) {
+        if ( mob.uid == uid ) {
+            mob.flying = flying ? 1 : 0;
+            return;
+        }
+    }
+}
+
 void MobManager::set_remote_armor( const uint32_t uid, const ItemID armor[ ARMOR_SLOT_COUNT ] ) {
     for ( Mob &mob : this->mobs ) {
         if ( mob.uid == uid ) {

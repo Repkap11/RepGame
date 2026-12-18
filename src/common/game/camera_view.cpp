@@ -41,6 +41,10 @@ glm::dvec3 RepGame::third_person_camera_pos( World &world, const glm::dvec3 &eye
     return eye + dir * t;
 }
 
+bool RepGame::player_gait_flying( const RepGameState &state ) {
+    return state.input.player_flying && !state.camera.standing_on_solid && state.camera.riding_vehicle == 0;
+}
+
 void repgame_sync_self_avatar( RepGameState &gs ) {
     const CameraMode mode = RepGame::effective_camera_mode( gs );
     const bool wanted = mode != CAMERA_FIRST && !gs.vitals.dead && !gs.spawn_pending;
@@ -59,6 +63,7 @@ void repgame_sync_self_avatar( RepGameState &gs ) {
     gs.world.mobs.set_remote_exact_pose( uid, feet, gs.camera.angle_H, gs.camera.angle_V, static_cast<float>( gs.camera.eye_height ) );
     gs.world.mobs.set_remote_held_item( uid, gs.hotbar.getSelectedItem( ) );
     gs.world.mobs.set_remote_swinging( uid, gs.held_swing.held );
+    gs.world.mobs.set_remote_flying( uid, RepGame::player_gait_flying( gs ) );
     ItemID armor_ids[ ARMOR_SLOT_COUNT ];
     for ( int i = 0; i < ARMOR_SLOT_COUNT; i++ ) {
         armor_ids[ i ] = static_cast<ItemID>( gs.armor[ i ].item_id );

@@ -211,6 +211,9 @@ class MobManager {
         // (NET_PLAYER_FLAG_SWINGING) and tick_remote advances the same
         // HeldSwing chop the sender's first-person item plays.
         HeldSwing swing;
+        // Remote avatar flying off the ground (NET_PLAYER_FLAG_FLYING):
+        // tick_remote eases the walk gait to rest instead of advancing it.
+        int flying = 0;
         // Hostile AI state.
         int despawnable;    // night-spawner mobs: removed on distance/unload, never persisted
         int targeting;      // currently chasing the player
@@ -482,6 +485,8 @@ class MobManager {
     // NET_PLAYER_FLAG_SWINGING: latches the avatar's arm-swing input —
     // tick_remote advances Mob::swing while set.
     void set_remote_swinging( uint32_t uid, bool swinging );
+    // NET_PLAYER_FLAG_FLYING: arms and legs hold still while set.
+    void set_remote_flying( uint32_t uid, bool flying );
     // The remote player's equipped armor (NetPlayerPayload::armor — one
     // ItemID per ArmorSlot, LAST_BLOCK_ID for empty). update_render draws
     // each piece's cubes on the avatar's same-named bones.

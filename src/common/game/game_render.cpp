@@ -144,7 +144,8 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
                                                     : static_cast<float>( globalGameState.camera.eye_height_render );
     const uint8_t send_flags = ( RepGame::player_targetable( globalGameState ) ? NET_PLAYER_FLAG_TARGETABLE : 0 ) |
                                ( globalGameState.input.no_clip ? NET_PLAYER_FLAG_NO_CLIP : 0 ) |
-                               ( globalGameState.held_swing.held ? NET_PLAYER_FLAG_SWINGING : 0 );
+                               ( globalGameState.held_swing.held ? NET_PLAYER_FLAG_SWINGING : 0 ) |
+                               ( RepGame::player_gait_flying( globalGameState ) ? NET_PLAYER_FLAG_FLYING : 0 );
     if ( !globalGameState.spawn_pending ) {
         const Vehicles::Vehicle *ridden =
             globalGameState.camera.riding_vehicle != 0 ? globalGameState.world.vehicles.find( globalGameState.camera.riding_vehicle ) : nullptr;

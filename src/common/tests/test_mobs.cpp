@@ -1002,6 +1002,37 @@ int test_mobs( ) {
         }
         check_bool( "remote: amp decays when stopped", mobs.mobs[ 0 ].leg_amp < 0.05f );
 
+        // NET_PLAYER_FLAG_FLYING: flying at the same speed neither advances
+        // the gait nor raises the swing amplitude; landing resumes it at
+        // REMOTE_PLAYER_GAIT_RATE of the distance covered.
+        mobs.set_remote_flying( uid, true );
+        const float fly_walk_start = mobs.mobs[ 0 ].walk_dist;
+        for ( int i = 0; i < 40; i++ ) {
+            const double tx = mobs.mobs[ 0 ].target.x + 0.2;
+            mobs.set_remote_pose( uid, glm::dvec3( tx, mobs.mobs[ 0 ].target.y + PLAYER_EYE_HEIGHT, 10.5 ), 90.0f, 0.0f );
+            mobs.tick( world, player_pos );
+        }
+        check_bool( "remote: flying freezes walk dist", mobs.mobs[ 0 ].walk_dist == fly_walk_start );
+        check_bool( "remote: flying keeps amp at rest", mobs.mobs[ 0 ].leg_amp < 0.05f );
+        mobs.set_remote_flying( uid, false );
+        for ( int i = 0; i < 60; i++ ) {
+            mobs.tick( world, player_pos );
+        }
+        {
+            const float walk_start = mobs.mobs[ 0 ].walk_dist;
+            const double x_start = mobs.mobs[ 0 ].pos.x;
+            for ( int i = 0; i < 40; i++ ) {
+                const double tx = mobs.mobs[ 0 ].target.x + 0.2;
+                mobs.set_remote_pose( uid, glm::dvec3( tx, mobs.mobs[ 0 ].target.y + PLAYER_EYE_HEIGHT, 10.5 ), 90.0f, 0.0f );
+                mobs.tick( world, player_pos );
+            }
+            const double covered = mobs.mobs[ 0 ].pos.x - x_start;
+            check_near( "remote: gait advances at half the distance", mobs.mobs[ 0 ].walk_dist - walk_start, covered * 0.5, 1e-3 );
+        }
+        for ( int i = 0; i < 60; i++ ) {
+            mobs.tick( world, player_pos );
+        }
+
         // Stationary body, look 120° off: the body drags so the head stays
         // within 50°.
         mobs.set_remote_pose( uid, glm::dvec3( mobs.mobs[ 0 ].pos.x, mobs.mobs[ 0 ].pos.y + PLAYER_EYE_HEIGHT, mobs.mobs[ 0 ].pos.z ), mobs.mobs[ 0 ].yaw + 120.0f, 0.0f );

@@ -375,6 +375,12 @@ latches `Mob::swing.held` (`set_remote_swinging`), and `tick_remote`
 advances the same `HeldSwing` chop the sender's first-person item
 plays — `bone_worlds` poses it on the `bone_arms[1]` arm (the character's
 right hand) as a forward chop with a slight inward roll.
+The walk gait advances `walk_dist` at `REMOTE_PLAYER_GAIT_RATE` (0.5,
+`mob_internal.hpp`) of the distance covered — the full rate read too fast
+at player walk/sprint speeds. `NET_PLAYER_FLAG_FLYING` (sender flying
+off the ground, not riding — `RepGame::player_gait_flying`) sets
+`Mob::flying` via `set_remote_flying`; while set the gait stops
+advancing and `leg_amp` eases to 0, so arms and legs hold still.
 
 The local player's third-person avatar (docs/player.md "Third-person
 camera") is the same mechanism: `repgame_sync_self_avatar` spawns it via

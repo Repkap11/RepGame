@@ -214,10 +214,12 @@ enum NetEntityAction : uint8_t {
 // NetPlayerPayload flags (bit0: targetable = !peaceful && !no_clip && !dead;
 // bit1: the sender is no-clipping and skips soft entity crowding; bit2: the
 // sender is holding a world-aimed mouse button — mine/attack/place — so the
-// remote avatar's arm runs the same HeldSwing chop as the first-person item).
+// remote avatar's arm runs the same HeldSwing chop as the first-person item;
+// bit3: the sender is flying off the ground — the avatar's walk gait freezes).
 static constexpr uint8_t NET_PLAYER_FLAG_TARGETABLE = 0x1;
 static constexpr uint8_t NET_PLAYER_FLAG_NO_CLIP = 0x2;
 static constexpr uint8_t NET_PLAYER_FLAG_SWINGING = 0x4;
+static constexpr uint8_t NET_PLAYER_FLAG_FLYING = 0x8;
 
 // NetEntityRecord.flags / NetEntityStateEntry.flags bits for MOB entities.
 // Low bits are live anim state (not persisted); the high bits are spawn

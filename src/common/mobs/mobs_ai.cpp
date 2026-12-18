@@ -92,10 +92,12 @@ void MobManager::tick_remote( Mob &mob ) {
         }
     }
     const glm::dvec3 moved = mob.pos - mob.prev_pos;
-    // Gait: never credit a >8-block jump as walked distance.
+    // Gait: never credit a >8-block jump as walked distance; a flying
+    // player's arms and legs ease to rest.
     const double hd = glm::length( moved ) > 8.0 ? 0.0 : std::hypot( moved.x, moved.z );
-    mob.walk_dist += static_cast<float>( hd );
-    const float amp_target = static_cast<float>( fmin( hd * ( UPS_RATE / 20.0 ) * 4.0, 1.0 ) );
+    const double gait_hd = mob.flying ? 0.0 : hd;
+    mob.walk_dist += static_cast<float>( gait_hd ) * REMOTE_PLAYER_GAIT_RATE;
+    const float amp_target = static_cast<float>( fmin( gait_hd * ( UPS_RATE / 20.0 ) * 4.0, 1.0 ) );
     mob.leg_amp += ( amp_target - mob.leg_amp ) * 0.2f;
     mob.sneak += ( mob.sneak_target - mob.sneak ) * 0.35f;
     // Arm swing (NET_PLAYER_FLAG_SWINGING): the same HeldSwing chop the

@@ -58,6 +58,7 @@ void MultiplayerAvatars::update_position( const int player_id, const float x, co
     this->mobs->set_remote_pose( uid, glm::dvec3( x, y, z ), yaw, pitch, eye_height );
     this->mobs->set_remote_crowd_collides( uid, ( flags & NET_PLAYER_FLAG_NO_CLIP ) == 0 && health != 0.0f );
     this->mobs->set_remote_swinging( uid, ( flags & NET_PLAYER_FLAG_SWINGING ) != 0 );
+    this->mobs->set_remote_flying( uid, ( flags & NET_PLAYER_FLAG_FLYING ) != 0 );
     this->mobs->set_remote_held_item( uid, held_item );
     if ( armor != nullptr ) {
         this->mobs->set_remote_armor( uid, armor );
