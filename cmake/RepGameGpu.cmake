@@ -4,8 +4,6 @@
 # gpu-prebuilt path: objects land under ${REPGAME_GPU_OUT}/linux/{cuda,hip}
 # so `make gpu-prebuilt` keeps producing the layout the flatpak consumes.
 
-file(GLOB_RECURSE REPGAME_HEADERS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/include/*.hpp)
-
 set(REPGAME_NVCC /usr/bin/nvcc)
 set(REPGAME_HIPCC /usr/bin/hipcc)
 
@@ -30,20 +28,31 @@ endif()
 set(REPGAME_CUDA_LINK_OBJECTS)
 if(REPGAME_CUDA_BUILT)
 	set(_cuda_dir ${REPGAME_GPU_OUT}/linux/cuda)
+	# Debug builds only need the dev GPU's arch — the full fatbin set turns
+	# each .cu into ~a minute of nvcc. Release and gpu-prebuilt (no build type)
+	# keep the full lists.
+	if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+		set(_cuda_archs
+			-gencode=arch=compute_75,code=sm_75
+			-gencode=arch=compute_75,code=compute_75)
+	else()
+		set(_cuda_archs
+			-arch=sm_50
+			-gencode=arch=compute_50,code=sm_50
+			-gencode=arch=compute_52,code=sm_52
+			-gencode=arch=compute_60,code=sm_60
+			-gencode=arch=compute_61,code=sm_61
+			-gencode=arch=compute_70,code=sm_70
+			-gencode=arch=compute_75,code=sm_75
+			-gencode=arch=compute_75,code=compute_75)
+	endif()
 	set(_cuda_flags
 		-Xcompiler -Wall
 		-Xcompiler -Wextra
 		-Xcompiler -Werror
 		-Xcompiler -Wno-unused-parameter
 		-Xcompiler -Wno-unused-variable
-		-arch=sm_50
-		-gencode=arch=compute_50,code=sm_50
-		-gencode=arch=compute_52,code=sm_52
-		-gencode=arch=compute_60,code=sm_60
-		-gencode=arch=compute_61,code=sm_61
-		-gencode=arch=compute_70,code=sm_70
-		-gencode=arch=compute_75,code=sm_75
-		-gencode=arch=compute_75,code=compute_75
+		${_cuda_archs}
 		-Xcompiler -fPIC -DREPGAME_LINUX)
 	set(_cuda_includes
 		-I${CMAKE_SOURCE_DIR}/include/
@@ -55,10 +64,14 @@ if(REPGAME_CUDA_BUILT)
 	foreach(src ${_cuda_srcs})
 		get_filename_component(name ${src} NAME_WE)
 		set(obj ${_cuda_dir}/${name}.o)
+		set(dep ${CMAKE_BINARY_DIR}/gpu-deps/${name}.cu.d)
 		add_custom_command(OUTPUT ${obj}
 			COMMAND ${CMAKE_COMMAND} -E make_directory ${_cuda_dir}
-			COMMAND ${_gpu_launcher} ${REPGAME_NVCC} -x cu -dc -c ${_cuda_includes} ${_cuda_flags} ${src} -o ${obj}
-			DEPENDS ${src} ${REPGAME_HEADERS}
+			COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/gpu-deps
+			COMMAND ${_gpu_launcher} ${REPGAME_NVCC} -x cu -dc -c ${_cuda_includes} ${_cuda_flags}
+				-MT ${obj} -MD -MF ${dep} ${src} -o ${obj}
+			DEPFILE ${dep}
+			DEPENDS ${src}
 			COMMENT "nvcc ${name}.cu"
 			VERBATIM
 			COMMAND_EXPAND_LISTS)
@@ -93,15 +106,21 @@ if(REPGAME_HIP_BUILT)
 	# single binary runs on every supported AMD GPU (including future ones
 	# within each family) without listing each chip individually. Requires
 	# Code Object V6 (ROCm 6.0+); gfx12-generic / gfx1151 need a newer ROCm
-	# on the build machine.
+	# on the build machine. Debug builds only compile the dev GPU's family.
+	if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+		set(_hip_archs --offload-arch=gfx12-generic)
+	else()
+		set(_hip_archs
+			--offload-arch=gfx9-generic
+			--offload-arch=gfx10-1-generic
+			--offload-arch=gfx10-3-generic
+			--offload-arch=gfx11-generic
+			--offload-arch=gfx12-generic)
+	endif()
 	set(_hip_flags
 		-Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-variable
 		-Wno-c++20-designator
-		--offload-arch=gfx9-generic
-		--offload-arch=gfx10-1-generic
-		--offload-arch=gfx10-3-generic
-		--offload-arch=gfx11-generic
-		--offload-arch=gfx12-generic
+		${_hip_archs}
 		-fPIC -DREPGAME_LINUX)
 	set(_hip_includes
 		-I${CMAKE_SOURCE_DIR}/include/
@@ -113,10 +132,14 @@ if(REPGAME_HIP_BUILT)
 	foreach(src ${_hip_srcs})
 		get_filename_component(name ${src} NAME_WE)
 		set(obj ${_hip_dir}/${name}.o)
+		set(dep ${CMAKE_BINARY_DIR}/gpu-deps/${name}.hip.d)
 		add_custom_command(OUTPUT ${obj}
 			COMMAND ${CMAKE_COMMAND} -E make_directory ${_hip_dir}
-			COMMAND ${_gpu_launcher} ${REPGAME_HIPCC} -x hip -c -fno-rtti ${_hip_includes} ${_hip_flags} ${src} -o ${obj}
-			DEPENDS ${src} ${REPGAME_HEADERS}
+			COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/gpu-deps
+			COMMAND ${_gpu_launcher} ${REPGAME_HIPCC} -x hip -c -fno-rtti ${_hip_includes} ${_hip_flags}
+				-MT ${obj} -MD -MF ${dep} ${src} -o ${obj}
+			DEPFILE ${dep}
+			DEPENDS ${src}
 			COMMENT "hipcc ${name}.hip"
 			VERBATIM
 			COMMAND_EXPAND_LISTS)

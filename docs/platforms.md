@@ -31,7 +31,9 @@ file-level `out/...` rules) are omitted on purpose.
   sandbox has no ffmpeg).
 - `make hip` / `make cuda` — compile the GPU mapgen/mesh objects (cmake
   custom commands around hipcc/nvcc — cmake/RepGameGpu.cmake — driven from a
-  GPU-only configure in `$(LINUX_OUT)/cmake-gpu`).
+  GPU-only configure in `$(LINUX_OUT)/cmake-gpu`). Debug client builds compile
+  only compute_75 (CUDA) / gfx12-generic (HIP); Release and `make gpu-prebuilt`
+  keep the full arch lists.
   `make hip-install` installs the HIP toolchain.
 - `make clean` / `make clean-<platform>` — remove `out/` trees
   (`clean-linux`, `clean-android`, `clean-arm`, `clean-appimage`,

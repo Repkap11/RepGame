@@ -25,9 +25,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # CMake's default Release adds -DNDEBUG, which would change assert behaviour.
-# Keep today's flag sets exactly.
+# Keep today's flag sets exactly. Debug uses -Og (clang = -O1, keeps inlining):
+# -O0 made lighting/meshing/mapgen several times slower — perf showed glm ctors,
+# get_index_from_coords, block_cell_id etc. as real calls. This intentionally
+# applies to the linux-asan/linux-tsan presets too.
 set(CMAKE_CXX_FLAGS_RELEASE "-O3" CACHE STRING "" FORCE)
-set(CMAKE_CXX_FLAGS_DEBUG "-g" CACHE STRING "" FORCE)
+set(CMAKE_CXX_FLAGS_DEBUG "-Og -g" CACHE STRING "" FORCE)
 
 option(REPGAME_BUILD_CLIENT "Build the client" ON)
 option(REPGAME_BUILD_SERVER "Build the dedicated server (linux only)" OFF)

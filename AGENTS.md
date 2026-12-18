@@ -11,7 +11,10 @@ presets in `CMakePresets.json`. The make targets below are thin wrappers
 (each re-runs `cmake --preset` + `cmake --build`).
 
 - `make linux` / `make linux_debug` — release / debug build for Linux
-  (`make linux PERF=1` keeps frame pointers for `perf record --call-graph fp`)
+  (`make linux PERF=1` keeps frame pointers for `perf record --call-graph fp`).
+  Debug builds are -Og (not -O0 — playable framerates need glm/lighting
+  inlining) and compile GPU objects for a single arch (compute_75 /
+  gfx12-generic only)
 - `make linux_asan` / `make linux_tsan` — ASan+UBSan / TSan client builds
   (`out/linux/asan|tsan/RepGame`); used via `rep-dbg --build asan|tsan`
   (docs/debug-tools.md)
