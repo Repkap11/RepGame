@@ -26,7 +26,6 @@ typedef struct {
     glm::vec3 sun_color;
     float sun_size; // dot(dir,sun) threshold: ~0.999 = small disc
     float sun_glow;
-    float star_alpha;
     glm::vec3 light; // skylight hue on terrain/mobs (normalized to lum 1 below)
 } SkyKey;
 
@@ -36,7 +35,7 @@ static const SkyKey SKY_KEY_NIGHT = {
     { 0.030f, 0.040f, 0.080f }, // horizon_away: == horizon (no twilight direction)
     { 0.004f, 0.004f, 0.010f }, // ground
     { 0.45f, 0.40f, 0.32f },    // sun color (below horizon, only feeds scatter)
-    0.9990f, 0.10f, 1.0f,
+    0.9990f, 0.10f,
     { 0.70f, 0.80f, 1.00f },    // light: cool blue moonlight
 };
 static const SkyKey SKY_KEY_DAWN = {
@@ -45,7 +44,7 @@ static const SkyKey SKY_KEY_DAWN = {
     { 0.40f, 0.45f, 0.66f },    // horizon_away: cool dusky blue-violet
     { 0.10f, 0.08f, 0.09f },
     { 1.00f, 0.55f, 0.25f },
-    0.9986f, 0.60f, 0.10f,
+    0.9986f, 0.60f,
     { 1.00f, 0.80f, 0.62f },    // light: warm sunrise
 };
 static const SkyKey SKY_KEY_DUSK = {
@@ -54,7 +53,7 @@ static const SkyKey SKY_KEY_DUSK = {
     { 0.36f, 0.37f, 0.60f },   // horizon_away: cool dusky blue-violet
     { 0.08f, 0.06f, 0.08f },
     { 1.00f, 0.45f, 0.20f },
-    0.9986f, 0.60f, 0.15f,
+    0.9986f, 0.60f,
     { 1.00f, 0.72f, 0.55f },    // light: deeper warm sunset
 };
 static const SkyKey SKY_KEY_DAY = {
@@ -63,7 +62,7 @@ static const SkyKey SKY_KEY_DAY = {
     { 0.62f, 0.76f, 0.94f }, // horizon_away: == horizon (noon unchanged)
     { 0.28f, 0.27f, 0.25f },
     { 1.00f, 0.97f, 0.88f },
-    0.9993f, 0.40f, 0.0f,
+    0.9993f, 0.40f,
     { 1.00f, 0.98f, 0.94f },    // light: near-neutral, very slightly warm
 };
 
@@ -104,6 +103,16 @@ float sky_moon_illumination( const float phase ) {
     return 0.5f * ( 1.0f - cosf( 2.0f * glm::pi<float>( ) * phase ) );
 }
 
+float sky_star_limit( const float sun_y, const float moon_illumination, const float moon_y ) {
+    // Darkness ramps over civil->astronomical twilight (only the brightest
+    // stars at dusk, dim ones arrive late; dim ones go first before
+    // sunrise), and a bright high moon washes out the faint end — under a
+    // full moon the limit drops to ~0.6, hiding the red/orange dim band.
+    const float darkness = 1.0f - glm::smoothstep( -0.30f, -0.02f, sun_y );
+    return glm::mix( -0.02f, 1.0f, darkness ) -
+           0.40f * moon_illumination * glm::smoothstep( -0.05f, 0.15f, moon_y );
+}
+
 SkyParams sky_resolve( const long world_time, const float alpha, const DimensionId dim, const WeatherEffects &fx, const float lightning_flash ) {
     SkyParams p;
     p.style = dimension_profile( dim )->sky_style;
@@ -138,12 +147,16 @@ SkyParams sky_resolve( const long world_time, const float alpha, const Dimension
     p.sun_color = sky_key_mix3( SKY_KEY_NIGHT.sun_color, tw.sun_color, SKY_KEY_DAY.sun_color, w_night, w_twilight, w_day );
     p.sun_size = SKY_KEY_NIGHT.sun_size * w_night + tw.sun_size * w_twilight + SKY_KEY_DAY.sun_size * w_day;
     p.sun_glow = SKY_KEY_NIGHT.sun_glow * w_night + tw.sun_glow * w_twilight + SKY_KEY_DAY.sun_glow * w_day;
-    // Stars die with the sun and hide under cloud cover.
-    const float star_base = SKY_KEY_NIGHT.star_alpha * w_night + tw.star_alpha * w_twilight + SKY_KEY_DAY.star_alpha * w_day;
-    p.star_alpha = star_base * glm::clamp( 1.0f - fx.cloud_cover * 1.2f, 0.0f, 1.0f );
-
     p.moon_phase = sky_moon_phase( world_time, alpha );
     p.moon_illumination = sky_moon_illumination( p.moon_phase );
+
+    // Stars: alpha is only the weather/day gate — cloud cover and the last
+    // sliver of twilight kill the whole layer. The per-star fade lives in
+    // star_limit below.
+    p.star_alpha = glm::clamp( 1.0f - fx.cloud_cover * 1.2f, 0.0f, 1.0f ) *
+                   ( 1.0f - glm::smoothstep( -0.02f, 0.06f, elev ) );
+    // star_limit is the faintest magnitude the shader draws.
+    p.star_limit = sky_star_limit( elev, p.moon_illumination, p.moon_dir.y );
 
     p.sun_visibility = fx.sun_visibility;
     p.cloud_cover = fx.cloud_cover;
@@ -206,6 +219,7 @@ void sky_apply_uniforms( Shader &shader, const SkyParams &p ) {
     shader.set_uniform3f( "u_SunParams", p.sun_size, p.sun_glow, p.sun_visibility );
     shader.set_uniform2f( "u_MoonParams", p.moon_phase, p.moon_illumination );
     shader.set_uniform1f( "u_StarAlpha", p.star_alpha );
+    shader.set_uniform1f( "u_StarLimit", p.star_limit );
     shader.set_uniform1f( "u_CloudCover", p.cloud_cover );
     shader.set_uniform2f( "u_SkyGrade", p.desaturate, p.brightness );
 }

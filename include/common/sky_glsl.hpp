@@ -2,12 +2,13 @@
 // sky_glsl.hpp — shared GLSL for the procedural sky dome (SKY_PROCEDURAL).
 // Included (cpp preprocessing) by object_fragment.glsl (the sky pass) and
 // chunk_fragment.glsl (the LOW-tier fog target), right after
-// end_sky_glsl.hpp whose end_sky_cube_uv the star hash reuses.
+// end_sky_glsl.hpp.
 //
 // sky_color(dir, clouds) builds the dome in seven steps: horizon/zenith/
 // ground gradient, warm sun scattering, sun disc+glow, moon disc (8-day
 // phase cycle, circle-spot surface, earthshine) + halo + 22deg ring,
-// stars (occluded by the moon disc), the interim sky4 cloud layer
+// stars (hashed cube cells, per-star magnitude vs u_StarLimit, occluded
+// by the moon disc), the interim sky4 cloud layer
 // (u_CloudCover lowers its threshold; deleted when 3D clouds land), then
 // the weather desaturate/brightness grade. The CPU mirror of the palette
 // lives in sky.cpp's SkyKey table.
@@ -50,6 +51,10 @@ uniform vec3 u_SunParams;
 // phases the terminator and scales the halo/ring.
 uniform vec2 u_MoonParams;
 uniform float u_StarAlpha;
+// Faintest star magnitude currently visible (CPU-resolved from sun
+// elevation and moon illumination; the shader lowers it locally for moon
+// glare and horizon extinction). < -0.1 hides every star.
+uniform float u_StarLimit;
 uniform float u_CloudCover;
 // x: desaturate toward luminance, y: brightness scale.
 uniform vec2 u_SkyGrade;
@@ -59,11 +64,69 @@ uniform vec2 u_SkyGrade;
 // u_Daylight does.
 uniform vec3 u_SkyLightTint;
 
-// Star field: hash cells of the cube-mapped direction (same mapping the End
-// sky uses — its face seams don't matter for uncorrelated points). All math
-// stays highp (hash precision).
-float sky_star_hash( vec2 p ) {
-    return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453123 );
+// Star field: cells of a cube-mapped direction grid (its own dominant-axis
+// helper — the End sky's end_sky_cube_uv is untouched since it doesn't
+// report the face). Each cell is hashed by (face, ix, iy) with a
+// highp-uint mix (same idiom as chunk_fragment's alpha dither); a cell is
+// a star with probability scaled by its solid angle so face corners don't
+// crowd, and each star is a Gaussian in direction space sized by
+// fwidth(dir), staying an antialiased 1-2px dot at any FOV or resolution.
+// All hash math stays highp — see the chunk_fragment dither comment for
+// the Mesa/mediump failure mode.
+#define SKY_STAR_HALF 64.0f
+#define SKY_STAR_P_CENTER 0.07f
+
+// Dominant-axis map: uv in [-1,1] on the face, face index 0..5 (axis*2 +
+// negative half).
+vec2 sky_star_cube_uv( vec3 dir, out int face ) {
+    vec3 a = abs( dir );
+    if ( a.x >= a.y && a.x >= a.z ) {
+        face = dir.x < 0.0f ? 1 : 0;
+        return dir.zy / a.x;
+    } else if ( a.y >= a.z ) {
+        face = dir.y < 0.0f ? 3 : 2;
+        return dir.xz / a.y;
+    }
+    face = dir.z < 0.0f ? 5 : 4;
+    return dir.xy / a.z;
+}
+
+// Inverse of sky_star_cube_uv: face uv back to a unit direction.
+vec3 sky_star_cube_dir( int face, vec2 uv ) {
+    switch ( face ) {
+    case 0:
+        return normalize( vec3( 1.0f, uv.y, uv.x ) );
+    case 1:
+        return normalize( vec3( -1.0f, uv.y, uv.x ) );
+    case 2:
+        return normalize( vec3( uv.x, 1.0f, uv.y ) );
+    case 3:
+        return normalize( vec3( uv.x, -1.0f, uv.y ) );
+    case 4:
+        return normalize( vec3( uv.x, uv.y, 1.0f ) );
+    default:
+        return normalize( vec3( uv.x, uv.y, -1.0f ) );
+    }
+}
+
+highp uint sky_star_hash( highp uint h ) {
+    h ^= h >> 15u;
+    h *= 747796405u;
+    h ^= h >> 16u;
+    return h;
+}
+
+// Independent stream off the cell seed (the chunk h2 re-mix).
+highp uint sky_star_rehash( highp uint h ) {
+    h *= 2246822519u;
+    h ^= h >> 13u;
+    h *= 3266489917u;
+    h ^= h >> 16u;
+    return h;
+}
+
+float sky_star_u2f( highp uint h ) {
+    return float( h ) * ( 1.0f / 4294967296.0f );
 }
 
 // Horizon colour at a view direction's azimuth: the warm key
@@ -265,19 +328,51 @@ vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
     float moon_halo = pow( max( moon_d, 0.0f ), 900.0f ) * 0.12f * u_MoonParams.y;
     col += MOON_COLOR * ( moon_bright * moon_mask * 0.85f + moon_halo ) * u_SunParams.z;
 
-    // 5. Stars: sparse hashed cells, faded by u_StarAlpha and the horizon,
-    // occluded by the moon disc so none shine through the dark limb.
-    if ( u_StarAlpha > 0.001f ) {
-        vec2 star_uv = end_sky_cube_uv( dir ) * 4.0f;
+    // 5. Stars: hashed cube-face cells. Per-star magnitude fades against
+    // u_StarLimit (dim stars die first at dusk/dawn and under the moon);
+    // the limit is lowered locally by moon glare and horizon extinction.
+    // Occluded by the moon disc so none shine through the dark limb.
+    if ( u_StarAlpha > 0.001f && u_StarLimit > -0.1f ) {
+        int star_face;
+        vec2 star_uv = sky_star_cube_uv( dir, star_face ) * SKY_STAR_HALF;
         vec2 cell = floor( star_uv );
-        vec2 f = fract( star_uv );
-        float h = sky_star_hash( cell );
-        float star = step( 0.993f, h );
-        vec2 star_pos = vec2( sky_star_hash( cell + 13.7f ), sky_star_hash( cell + 71.3f ) ) * 0.6f + 0.2f;
-        float star_d = length( f - star_pos );
-        float twinkle = 0.75f + 0.25f * sky_star_hash( cell + 31.7f );
-        col += vec3( 1.0f ) * star * smoothstep( 0.07f, 0.0f, star_d ) * twinkle * u_StarAlpha * smoothstep( -0.05f, 0.12f, dir.y ) *
-               ( 1.0f - moon_mask );
+        vec2 cell_c = ( cell + 0.5f ) / SKY_STAR_HALF;
+        // fwidth inside the per-cell branch below is undefined (non-uniform
+        // control flow) — measure the pixel footprint up here where the
+        // only guard is the uniform u_StarAlpha/u_StarLimit gate.
+        float px = length( fwidth( dir ) );
+        highp uint h = ( uint( star_face ) * 2654435761u ) ^ ( uint( int( cell.x ) ) * 747796405u ) ^
+                       ( uint( int( cell.y ) ) * 2891336453u );
+        h = sky_star_hash( h );
+        // Cell solid angle ~ (1+u^2+v^2)^-1.5 on a cube map: presence
+        // scales by it so all sky directions share one density.
+        float p_star = SKY_STAR_P_CENTER * pow( 1.0f + dot( cell_c, cell_c ), -1.5f );
+        if ( sky_star_u2f( h ) < p_star ) {
+            highp uint h2 = sky_star_rehash( h );
+            highp uint h3 = sky_star_rehash( h2 );
+            highp uint h4 = sky_star_rehash( h3 );
+            highp uint h5 = sky_star_rehash( h4 );
+            vec2 jitter = vec2( sky_star_u2f( h2 ), sky_star_u2f( h3 ) ) * 0.8f + 0.1f;
+            vec2 star_p = ( cell + jitter ) / SKY_STAR_HALF;
+            vec3 sdir = sky_star_cube_dir( star_face, star_p );
+            float star_d = length( dir - sdir );
+            // 0 is brightest: pow keeps faint stars dominant (~5% m<0.3).
+            float mag = pow( sky_star_u2f( h4 ), 0.4f );
+            float intensity = 1.3f * exp2( -3.5f * mag );
+            float sigma = mix( 0.9f, 0.55f, mag ) * px;
+            float gauss = exp( -star_d * star_d / ( 2.0f * sigma * sigma ) );
+            // Blue-white to warm white; ~30% of the dim band (m>0.55) go
+            // orange or red — a few dim red/orange stars overall.
+            vec3 star_col = mix( vec3( 0.80f, 0.88f, 1.0f ), vec3( 1.0f, 0.95f, 0.86f ), sky_star_u2f( h5 ) );
+            if ( mag > 0.55f && sky_star_u2f( sky_star_rehash( h5 ) ) < 0.3f ) {
+                star_col = mix( vec3( 1.0f, 0.66f, 0.42f ), vec3( 1.0f, 0.50f, 0.36f ), step( 0.5f, sky_star_u2f( h5 ) ) );
+            }
+            // Local limit: halo glare near the moon, horizon extinction.
+            float limit = u_StarLimit - 0.5f * u_MoonParams.y * pow( max( moon_d, 0.0f ), 60.0f ) -
+                          0.45f * ( 1.0f - smoothstep( 0.0f, 0.35f, dir.y ) );
+            float vis = 1.0f - smoothstep( limit - 0.12f, limit, mag );
+            col += star_col * intensity * gauss * vis * u_StarAlpha * smoothstep( -0.05f, 0.12f, dir.y ) * ( 1.0f - moon_mask );
+        }
     }
 
     // 5b. 22deg moon ring: a faint Gaussian band at acos(moon_d) ~ 22deg

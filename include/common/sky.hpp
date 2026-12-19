@@ -35,7 +35,11 @@ struct SkyParams {
     float sun_visibility;            // weather fade on disc/glow/moon (0-1)
     float moon_phase;                // 0 new, 0.25 first quarter, 0.5 full, 0.75 last
     float moon_illumination;         // lit fraction of the disc (0 new .. 1 full)
-    float star_alpha;                // 0 day .. 1 night (weather-faded)
+    float star_alpha;                // weather/day gate on the star layer
+    // Faintest star magnitude drawn (u_StarLimit): -0.02 at daylight up to
+    // 1 at full darkness, dropped by moonlight — dim stars fade out first
+    // under a full moon and near twilight.
+    float star_limit;
     float cloud_cover;               // interim sky4 cloud threshold drop
     float desaturate;                // u_SkyGrade.x
     float brightness;                // u_SkyGrade.y
@@ -61,8 +65,13 @@ float sky_moon_phase( long world_time, float alpha );
 // halo/ring scale and the ImGui phase override both derive it from this.
 float sky_moon_illumination( float phase );
 
+// Faintest star magnitude visible for a sun elevation and moon state —
+// sky_resolve uses it, and game_render reruns it when the ImGui moon-phase
+// dial overrides moon_illumination.
+float sky_star_limit( float sun_y, float moon_illumination, float moon_y );
+
 // Uploads u_SkyStyle/u_SunDir/u_MoonDir/u_SkyZenith/u_SkyHorizon/u_SkyGround/
-// u_SunColor/u_SunParams/u_MoonParams/u_StarAlpha/u_CloudCover/u_SkyGrade (declared in
+// u_SunColor/u_SunParams/u_MoonParams/u_StarAlpha/u_StarLimit/u_CloudCover/u_SkyGrade (declared in
 // sky_glsl.hpp). Call on the programs that run sky_color — the object (sky
 // dome) and chunk (LOW-tier fog) shaders.
 void sky_apply_uniforms( Shader &shader, const SkyParams &params );

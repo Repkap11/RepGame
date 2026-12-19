@@ -152,8 +152,7 @@ with the sun, plus a broad `twilight_glow` lobe of `u_SkyHorizon`
 around the sun gated by `low_sun` — sunset colour surrounds the disc
 rather than only lining the horizon), low sun scatter toward the sun,
 disc + glow, the moon, stars
-(highp `end_sky_cube_uv` hash — the same convention as
-`docs/rendering.md`), an interim cloud layer sampled from the `sky4`
+(see below), an interim cloud layer sampled from the `sky4`
 texture atlas's layer 0 with the seam-safe `textureGrad` equirect UV
 (threshold lowered by `u_CloudCover`, sun-tinted, scaled by a sky-light
 factor so night clouds stay dark), an overcast grey veil (∝ cloud_cover,
@@ -189,7 +188,32 @@ non-procedural target). `sky_apply_uniforms` uploads the set both
 fragment shaders read:
 `u_SkyStyle`, `u_SunDir`, `u_MoonDir`, `u_SkyZenith`/`u_SkyHorizon`/
 `u_SkyGround`, `u_SunColor`, `u_SunParams`, `u_MoonParams`, `u_StarAlpha`,
-`u_CloudCover`, `u_SkyGrade`, plus `u_FogColor`.
+`u_StarLimit`, `u_CloudCover`, `u_SkyGrade`, plus `u_FogColor`.
+
+### Stars
+
+The star layer is a hashed cube-face grid (`sky_star_cube_uv`, its own
+dominant-axis helper so the cell key includes the face — the End sky's
+`end_sky_cube_uv` is untouched). Cells are `SKY_STAR_HALF` per half-edge;
+each cell's `(face, ix, iy)` feeds a highp-uint hash (the
+`chunk_fragment` dither idiom — all hash vars highp). Presence scales by
+`pow(1+u²+v², -1.5)` to cancel the cube-corner solid-angle crowding, the
+star jitters within its cell, and the dot is a Gaussian in direction
+space with σ from `fwidth(dir)` so every star stays an antialiased 1-2px
+dot at any FOV/resolution.
+
+Each star draws a magnitude `m = pow(h, 0.4)` (faint stars dominate,
+~5% bright), intensity `1.3·exp2(-3.5m)`, and a luminance-normalised
+colour: blue-white ↔ warm white for most, with ~30% of the dim band
+(m>0.55) going orange or red. Visibility is per-star against
+`u_StarLimit`, which `sky_resolve` computes as a twilight ramp
+(civil→astronomical darkness lifts the limit from -0.02 to 1) minus a
+moonlight washout term — so dim stars appear later at dusk, drop out
+first before sunrise, and a high full moon hides the faint (and all the
+red/orange) stars. The shader lowers the limit locally for moon-disc
+glare and horizon extinction; `u_StarAlpha` is only the weather/day
+gate (cloud cover + the last twilight sliver), and the moon disc still
+occludes via `moon_mask`.
 
 Separately, `SkyParams.sky_light_tint` (u_SkyLightTint) tints the
 **sky-light channel** that lights terrain/mobs — the `SkyKey.light`

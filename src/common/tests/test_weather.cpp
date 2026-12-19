@@ -4,6 +4,8 @@
 
 #include <cmath>
 
+#include <glm/gtc/constants.hpp>
+
 #include "test_util.hpp"
 #include "common/weather.hpp"
 #include "common/precipitation.hpp"
@@ -423,6 +425,33 @@ int test_sky( ) {
         // SkyParams carries the resolved pair.
         check_near( "SkyParams moon_phase at day-0 midnight", midnight.moon_phase, 0.5f, 1e-4f );
         check_near( "SkyParams moon_illumination at day-0 midnight", midnight.moon_illumination, 1.0f, 1e-3f );
+    }
+
+    // star_limit: faintest magnitude drawn — 0 by day, ~1 at full
+    // darkness, washed out by a full moon, graded through twilight so dim
+    // stars come in late at dusk and leave early before sunrise.
+    {
+        const long DAY = DAY_LENGTH_TICKS;
+        // Solve world_time for a sun elevation: sun_dir.y = sin(a)/L with
+        // L = |(cos a, sin a, 0.15)|; dusk is the falling side of midnight,
+        // dawn the rising side.
+        const auto t_for_sun_y = []( const float sy, const bool dusk_side ) {
+            const float L = sqrtf( 1.0f + 0.15f * 0.15f );
+            const float a = asinf( glm::clamp( sy * L, -1.0f, 1.0f ) );
+            const float ang = dusk_side ? glm::pi<float>( ) - a : 2.0f * glm::pi<float>( ) + a;
+            return static_cast<long>( ang / ( 2.0f * glm::pi<float>( ) ) * static_cast<float>( DAY_LENGTH_TICKS ) );
+        };
+        const SkyParams midnight_new = sky_resolve( 4 * DAY + DAY * 3 / 4, 0.0f, DIM_OVERWORLD, clear );
+        check_near( "day-4 midnight is new moon", midnight_new.moon_illumination, 0.0f, 1e-3f );
+        check_bool( "noon star_limit <= 0", noon.star_limit <= 0.0f );
+        const SkyParams dusk = sky_resolve( 4 * DAY + t_for_sun_y( -0.1f, true ), 0.0f, DIM_OVERWORLD, clear );
+        check_bool( "dusk limit below midnight limit", dusk.star_limit < midnight_new.star_limit );
+        check_bool( "full-moon limit below new-moon limit", midnight.star_limit < midnight_new.star_limit );
+        check_bool( "full moon hides the red/orange band", midnight.star_limit < 0.7f );
+        const SkyParams dawn = sky_resolve( 4 * DAY + t_for_sun_y( -0.1f, false ), 0.0f, DIM_OVERWORLD, clear );
+        check_near( "pre-dawn limit mirrors dusk", dawn.star_limit, dusk.star_limit, 0.05f );
+        const SkyParams midnight_oc = sky_resolve( 4 * DAY + DAY * 3 / 4, 0.0f, DIM_OVERWORLD, overcast );
+        check_near( "overcast star_alpha ~0", midnight_oc.star_alpha, 0.0f, 1e-4f );
     }
 
     // render_daylight: weather scales the factor; the night floor survives.

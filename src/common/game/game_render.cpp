@@ -252,6 +252,7 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
     if ( debugVars.moon_phase_override >= 0.0f ) {
         sky_params.moon_phase = debugVars.moon_phase_override;
         sky_params.moon_illumination = sky_moon_illumination( debugVars.moon_phase_override );
+        sky_params.star_limit = sky_star_limit( sky_params.sun_dir.y, sky_params.moon_illumination, sky_params.moon_dir.y );
     }
 
     {
