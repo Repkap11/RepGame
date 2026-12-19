@@ -41,6 +41,8 @@
 //   shoot fx fy fz dx dy dz        release an arrow from (f) along (d)
 //   setblock x y z <block> [rot]   normal player edit (BLOCK_UPDATE),
 //                                  optional block rotation
+//   fill x0 y0 z0 x1 y1 z1 <block> same edit over the inclusive box,
+//                                  max 65536 cells
 //   give <item> [count]            add to the hotbar like a real pickup
 //   damage <hp>                    player_damage on the local player; emits
 //                                  damage_result {applied,health,dead}

@@ -507,6 +507,38 @@ def platform(run, who, cx, cz):
     return PLATFORM_Y + 1
 
 
+def _fill_sliced(run, c, lo, hi, block, slab_cells=2048):
+    """One ctl `fill` per y-slab of <= slab_cells, spread a few ticks apart:
+    a single ~16k-cell fill queues every PlayerBlockPlacedEvent (plus the
+    neighbour wakes each one schedules) into ONE update drain and trips its
+    100k-event abort."""
+    dx = hi[0] - lo[0] + 1
+    dz = hi[2] - lo[2] + 1
+    slab_h = max(1, slab_cells // (dx * dz))
+    y0 = lo[1]
+    first = True
+    while y0 <= hi[1]:
+        y1 = min(y0 + slab_h - 1, hi[1])
+        if not first:
+            run.sleep_ticks(3)
+        first = False
+        c.cmd("fill %d %d %d %d %d %d %s" % (lo[0], y0, lo[2], hi[0], y1, hi[2], block))
+        y0 = y1 + 1
+
+
+def _nether_spawn_arena(run, c, x, y, z):
+    """Sealed netherrack arena 24-44 blocks east of a hovering player at
+    (x,y,z): a plain pad is lit by the lava lake it sits on (lava emits 15)
+    and lava flows into any cleared air, so the arena walls/ceiling the box.
+    The scan starts at py+16 — inside the air — so the first collider is the
+    floor, headroom is air, no lava light gets in, sky is 0 in the nether."""
+    px, py, pz = int(x), int(y), int(z)
+    pad_y = py - 4
+    _fill_sliced(run, c, (px + 21, pad_y, pz - 7), (px + 47, py + 18, pz + 7), "NETHERRACK")
+    run.sleep_ticks(6)
+    _fill_sliced(run, c, (px + 22, pad_y + 1, pz - 6), (px + 46, py + 17, pz + 6), "AIR")
+
+
 def settle(run, A, B):
     """Deterministic arenas: a stone pad under each client, cameras pinned
     just above them so chunk ownership is decided horizontally. Returns the
@@ -2228,6 +2260,13 @@ def sc_nether_spawner(run, A, B):
     run.wait("N in nether band",
              lambda: (N.dump.last_state() or {}).get("pos", [0, 0, 0])[1] < -2000,
              timeout=180)
+    # A sealed arena at the landing spot too — mapgen can put a lava ocean
+    # under it, and a pad alone is lit/flooded by that lava.
+    run.wait("roles cover the landing spot",
+             lambda: (N.dump.last_state() or {}).get("roles", {}).get("owner", 0) > 0,
+             timeout=180)
+    p0 = (N.dump.last_state() or {})["pos"]
+    _nether_spawn_arena(run, N, *p0)
 
     def despawnables(c):
         return [m for m in mobs_of(c.dump.last_state()) if m.get("despawnable")]
@@ -2243,8 +2282,8 @@ def sc_nether_spawner(run, A, B):
              lambda: all(m["net_id"] != victim["net_id"] for m in mobs_of(N.dump.last_state())),
              timeout=240)
 
-    # Relocate ~250 blocks east at the same height and lay a netherrack pad
-    # 24-47 blocks out so every scan column has a whitelisted floor
+    # Relocate ~250 blocks east at the same height and build the same sealed
+    # arena 24-47 blocks out so every scan column has a whitelisted floor
     # regardless of how deep the local cavern runs.
     nx, ny, nz = p1[0] + 250.0, p1[1], p1[2]
     N.goto(nx, ny, nz)
@@ -2254,10 +2293,7 @@ def sc_nether_spawner(run, A, B):
     run.wait("roles cover the new spot",
              lambda: (N.dump.last_state() or {}).get("roles", {}).get("owner", 0) > 0,
              timeout=180)
-    pad_y = int(ny) - 12
-    for bx in range(int(nx) + 22, int(nx) + 47):
-        for bz in range(int(nz) - 6, int(nz) + 7):
-            N.cmd("setblock %d %d %d NETHERRACK" % (bx, pad_y, bz))
+    _nether_spawn_arena(run, N, nx, ny, nz)
     # The old site's despawnables must be gone (distance/role-revoke drop).
     run.wait("old hostiles gone", lambda: len(despawnables(N)) == 0, timeout=240)
     # And the spawner must repopulate at the new spot.

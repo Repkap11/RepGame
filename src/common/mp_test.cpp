@@ -462,6 +462,13 @@ static void run_cmd( RepGameState &state, char *line ) {
         }
         return;
     }
+    if ( strcmp( cmd, "fill" ) == 0 && argc == 8 ) {
+        if ( !dbgcmd::fill( state, glm::ivec3( atoi( argv[ 1 ] ), atoi( argv[ 2 ] ), atoi( argv[ 3 ] ) ),
+                           glm::ivec3( atoi( argv[ 4 ] ), atoi( argv[ 5 ] ), atoi( argv[ 6 ] ) ), argv[ 7 ], &err ) ) {
+            cmd_error( state, line );
+        }
+        return;
+    }
     if ( strcmp( cmd, "press" ) == 0 && argc == 4 ) {
         // The real right-click button path (press write + queued release).
         repgame_press_button( state, glm::ivec3( atoi( argv[ 1 ] ), atoi( argv[ 2 ] ), atoi( argv[ 3 ] ) ) );

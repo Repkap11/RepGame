@@ -73,6 +73,7 @@ active artifact dirs are never touched. Override with
 | `fall <block> x y z` | spawn a falling-block body |
 | `tnt x y z` | spawn a primed TNT body (normal ignite path, `TNT_FUSE_TICKS`) |
 | `setblock x y z <block> [rot]` | normal player edit (BLOCK_UPDATE), optional block rotation |
+| `fill x0 y0 z0 x1 y1 z1 <block>` | same edit over the inclusive box, max 65536 cells |
 | `give <item> [count]` | add to the hotbar like a real pickup (fills the selected slot first) |
 | `damage <hp>` | `player_damage` on the local player; emits `damage_result {applied,health,dead}` (i-frames can refuse — retry after >0.5s) |
 | `eat` | right-click eat of the held food; emits `eat_result {applied,health}` |
