@@ -323,7 +323,9 @@ soft keyboard covers the bottom half while typing; `touch_ui` toggles
 (pause-menu button, `touchui` verb, WASM init) relayout like a resize. `repgame_draw_chat` draws backdrop quads through
 the shared ui_overlay shader before the first HUD text flush in
 `draw_ui_pass`, wraps each visible message to the panel width, and is
-skipped under `capture` and while menu/inventory/sign screens are up.
+skipped under `capture`. While a menu/inventory/sign screen is up it
+draws first in the HUD block and flushes its text immediately, so the
+panels, pause menu and sign editor composite over it.
 
 ## Crafting
 

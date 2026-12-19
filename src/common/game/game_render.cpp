@@ -600,6 +600,7 @@ void RepGame::draw_ui_pass( const glm::dvec3 &render_pos, float daylight, bool d
     globalGameState.ui.overlay.set_hide_held( camera_mode != CAMERA_FIRST );
     globalGameState.ui.overlay.set_hide_crosshair( camera_mode == CAMERA_FRONT );
 
+    const bool chat_under_gui = globalGameState.input.menu_open || globalGameState.input.inventory_open || globalGameState.ui.sign_edit.open;
     if ( draw_hud ) {
         const ChestContents *chest_contents = nullptr;
         const ChestContents *chest_contents2 = nullptr;
@@ -707,6 +708,14 @@ void RepGame::draw_ui_pass( const glm::dvec3 &render_pos, float daylight, bool d
             cube_shader.set_uniform3f( "u_Origin", 0.0f, 0.0f, 0.0f );
             cube_shader.set_uniform3f( "u_CameraPos", 0.0f, 0.0f, 0.0f );
             items.draw_held( globalGameState.world.renderer, sprite_shader, cube_shader );
+        }
+        // While a modal screen (pause menu, inventory/container, sign
+        // editor) is up the chat stays visible underneath it: draw it
+        // first and flush its text now, so the panels and the menu layer
+        // below composite over it instead of the glyphs landing on top.
+        if ( chat_under_gui ) {
+            repgame_draw_chat( globalGameState, globalGameState.world.renderer, globalGameState.ui.font, globalGameState.screen.ortho_center );
+            globalGameState.ui.font.text_flush( globalGameState.world.renderer, globalGameState.screen.ortho_center );
         }
         // The window is two overlapping frames — the shared frame around
         // the survival inventory plus one hugging the floating panel
@@ -930,10 +939,9 @@ void RepGame::draw_ui_pass( const glm::dvec3 &render_pos, float daylight, bool d
                 }
             }
         }
-        // The chat console: scrollback + input bar in the HUD layer —
-        // hidden while a modal screen (pause menu, inventory, sign
-        // editor) is up.
-        if ( !globalGameState.input.menu_open && !globalGameState.input.inventory_open && !globalGameState.ui.sign_edit.open ) {
+        // The chat console: scrollback + input bar in the HUD layer. Under
+        // a modal screen it already drew (and flushed) before the panels.
+        if ( !chat_under_gui ) {
             repgame_draw_chat( globalGameState, globalGameState.world.renderer, globalGameState.ui.font, globalGameState.screen.ortho_center );
         }
     }

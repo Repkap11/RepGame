@@ -45,8 +45,8 @@ hotbar — on touch layouts the column instead hangs from the top-left,
 right of the Sneak/Chat buttons, so the IME doesn't cover it:
 scrollback rows (`chat_wrap`'d to the panel width, newest at
 the bottom) plus the input bar with a `_` cursor when open. It's
-skipped under `capture` and while menu/inventory/sign screens are up —
-see `docs/ui.md`.
+skipped under `capture`; while menu/inventory/sign screens are up it
+stays visible underneath them — see `docs/ui.md`.
 
 ## Multiplayer chat
 
