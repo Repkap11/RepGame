@@ -30,7 +30,12 @@ class VertexBufferLayout;
 // the occlusion texture is wider (+-32) so edge cells still resolve.
 #define PRECIP_GRID_RADIUS 24
 #define PRECIP_MAP_SIZE 64
-#define PRECIP_DROPS_PER_COLUMN 4
+#define PRECIP_DROPS_PER_COLUMN 12
+// The drawn drop fraction is precipitation^PRECIP_DENSITY_EXP, so the
+// 0..1 strength stays linear for audio while density spans light rain
+// to a downpour (rain 0.6 -> ~28% of 12 ≈ 3.3 drops/column,
+// thunderstorm 1.0 -> all 12).
+#define PRECIP_DENSITY_EXP 2.5f
 // Fall window around the camera eye (blocks).
 #define PRECIP_Y_BELOW 16
 #define PRECIP_Y_ABOVE 32

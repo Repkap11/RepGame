@@ -146,7 +146,7 @@ void Precipitation::draw( Renderer &renderer, Shader &s, const glm::mat4 &mvp,
     s.set_uniform3f( "u_MapCenter", map_cell_x - PRECIP_MAP_SIZE / 2.0f, map_cell_z - PRECIP_MAP_SIZE / 2.0f,
                      map_base_y * 1.0f );
     s.set_uniform1f( "u_Time", time_s );
-    s.set_uniform1f( "u_Precipitation", precipitation );
+    s.set_uniform1f( "u_Precipitation", powf( precipitation, PRECIP_DENSITY_EXP ) );
     s.set_uniform1f( "u_SnowOverride", snow_override );
     s.set_uniform1f( "u_Daylight", daylight );
     s.set_uniform3f( "u_SkyLightTint", sky_light_tint.r, sky_light_tint.g, sky_light_tint.b );

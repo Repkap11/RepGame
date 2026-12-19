@@ -97,7 +97,7 @@ int test_weather( ) {
         check_bool( "only wet rows precipitate",
                     cl.precipitation == 0.0f && profile_effects( WEATHER_CLOUDY ).precipitation == 0.0f &&
                         profile_effects( WEATHER_OVERCAST ).precipitation == 0.0f &&
-                        rn.precipitation == 1.0f && ts.precipitation == 1.0f );
+                        rn.precipitation > 0.0f && rn.precipitation < ts.precipitation && ts.precipitation == 1.0f );
         check_bool( "only the storm thunders", ts.thunder == 1.0f && rn.thunder == 0.0f && cl.thunder == 0.0f );
         check_bool( "wet rows hide daylight from mobs",
                     cl.mob_daylight_scale == 1.0f && rn.mob_daylight_scale == 0.0f && ts.mob_daylight_scale == 0.0f );
@@ -153,6 +153,28 @@ int test_weather( ) {
         }
         check_bool( "forced rolls change kind", transitions > 0 );
         check_bool( "transitions track prev kind", sane );
+        // Natural rolls never jump directly between a wet kind and
+        // clear/cloudy — the dry side of such a change is OVERCAST.
+        WeatherState w2;
+        uint32_t rng_w = 4242;
+        bool bracketed = true;
+        bool reached_wet = false;
+        for ( int i = 0; i < 2000; i++ ) {
+            const WeatherKind before = w2.kind;
+            w2.remaining = 0;
+            weather_tick( w2, rng_w );
+            if ( w2.kind != before ) {
+                const float pa = weather_profile( before )->precipitation;
+                const float pb = weather_profile( w2.kind )->precipitation;
+                if ( ( pa > 0.0f ) != ( pb > 0.0f ) ) {
+                    const WeatherKind dry = pa > 0.0f ? w2.kind : before;
+                    bracketed &= dry == WEATHER_OVERCAST;
+                }
+                reached_wet |= pb > 0.0f;
+            }
+        }
+        check_bool( "rain always bracketed by overcast", bracketed );
+        check_bool( "bracket test reached rain/thunderstorm", reached_wet );
         // No kind change until `remaining` first reaches 0.
         WeatherState c;
         c.remaining = 10;

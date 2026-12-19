@@ -12,7 +12,7 @@ static const WeatherProfile weather_profiles[ WEATHER_COUNT ] = {
     { "clear",    "Weather is now clear.", 6, 10 * 60 * UPS_RATE, 30 * 60 * UPS_RATE, 60 * UPS_RATE, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.38f, 0.0f, 1.0f, 0.0f },
     { "overcast", "Weather is now overcast.", 2, 5 * 60 * UPS_RATE, 15 * 60 * UPS_RATE, 60 * UPS_RATE, 0.85f, 0.7f, 0.65f, 0.1f, 0.7f, 2.0f, 0.7f, 0.0f, 1.0f, 0.0f },
     { "cloudy",   "Weather is now cloudy.", 4, 8 * 60 * UPS_RATE, 20 * 60 * UPS_RATE, 60 * UPS_RATE, 0.45f, 0.25f, 0.9f, 0.7f, 0.9f, 1.2f, 0.45f, 0.0f, 1.0f, 0.0f },
-    { "rain",     "Weather is now rainy.", 2, 4 * 60 * UPS_RATE, 10 * 60 * UPS_RATE, 60 * UPS_RATE, 0.95f, 0.75f, 0.5f, 0.0f, 0.6f, 2.5f, 0.75f, 1.0f, 0.0f, 0.0f },
+    { "rain",     "Weather is now rainy.", 2, 4 * 60 * UPS_RATE, 10 * 60 * UPS_RATE, 60 * UPS_RATE, 0.95f, 0.75f, 0.5f, 0.0f, 0.6f, 2.5f, 0.75f, 0.6f, 0.0f, 0.0f },
     { "thunderstorm", "A thunderstorm rolls in.", 1, 3 * 60 * UPS_RATE, 8 * 60 * UPS_RATE, 60 * UPS_RATE, 1.0f, 0.8f, 0.4f, 0.0f, 0.5f, 2.8f, 0.8f, 1.0f, 0.0f, 1.0f },
 };
 
@@ -91,6 +91,10 @@ static void weather_begin_transition( WeatherState &weather, const WeatherKind n
     weather.transition_elapsed = 0;
 }
 
+static bool weather_is_wet( const WeatherKind kind ) {
+    return weather_profile( kind )->precipitation > 0.0f;
+}
+
 static void weather_roll_next( WeatherState &weather, uint32_t &rng_state ) {
     int total_weight = 0;
     for ( int i = 0; i < WEATHER_COUNT; i++ ) {
@@ -104,6 +108,12 @@ static void weather_roll_next( WeatherState &weather, uint32_t &rng_state ) {
             next = static_cast<WeatherKind>( i );
             break;
         }
+    }
+    // Rain is always bracketed by overcast: never roll directly between a
+    // wet kind and clear/cloudy — detour through OVERCAST instead.
+    if ( weather_is_wet( next ) != weather_is_wet( weather.kind ) &&
+         next != WEATHER_OVERCAST && weather.kind != WEATHER_OVERCAST ) {
+        next = WEATHER_OVERCAST;
     }
     const WeatherProfile *p = weather_profile( next );
     const uint32_t span = p->max_ticks - p->min_ticks;

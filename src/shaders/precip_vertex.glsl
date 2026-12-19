@@ -28,7 +28,7 @@ out float v_snow;
 
 #define GRID_W 48
 #define MAP_W 64
-#define DROPS 4
+#define DROPS 12
 #define WIN_H 48.0
 
 float phash( vec2 p ) {
@@ -95,7 +95,8 @@ void main( ) {
     }
     pos.y += quad.y * len;
 
-    // Density gates on the blended precipitation strength so the field
+    // Density gates on the alive drop fraction (the CPU applies the
+    // precipitation^PRECIP_DENSITY_EXP curve before upload) so the field
     // thins/thickens with the weather transition.
     bool dead = h3 > u_Precipitation || y < blocker_top;
 

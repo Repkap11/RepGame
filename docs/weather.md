@@ -29,7 +29,10 @@ authority calls `weather_tick` once per game tick: `transition_elapsed`
 saturates at `transition_ticks`, `remaining` counts down, and at 0 a
 xorshift roll picks the next kind weighted by `roll_weight` with a
 duration in `[min_ticks, max_ticks]`; re-rolling the current kind just
-extends it (no transition restart). `weather_set` forces a kind
+extends it (no transition restart). Natural rolls never move directly
+between a precipitating kind (rain/thunderstorm) and clear/cloudy —
+such a pick is replaced by OVERCAST so rain is always bracketed by
+overcast (`weather_set`/commands are unrestricted). `weather_set` forces a kind
 (0 duration = the profile default `min_ticks`; 0 transition = the
 profile's `transition_ticks`). `weather_count_down` is the non-authority
 local advance — transition/remaining wind down but never roll (the MP
@@ -55,7 +58,7 @@ stable — never renumber):
 | `sun_visibility` | `u_SunParams.z`: sun disc/glow, moon, stars |
 | `daylight_scale` | `render_daylight` — render only; mob light is unchanged |
 | `fog_range_scale`/`fog_max_frac` | `weather_fog_band` in `World::draw` — fog band width/cap |
-| `precipitation` | `Precipitation` drop density (0..1 strength) + rain audio gain |
+| `precipitation` | `Precipitation` drop density — drawn fraction is strength^`PRECIP_DENSITY_EXP` of `PRECIP_DROPS_PER_COLUMN` — + rain audio gain (linear in strength) |
 | `mob_daylight_scale` | undead daylight-burn check (`MobTickInput`) — 0 = safe in rain |
 | `thunder` | `weather_lightning_*` storm activity (0..1) |
 
@@ -75,7 +78,7 @@ fog range ×1.2 capped at 45%), OVERCAST (weight 2, 5–15 min;
 cloud 0.85, desaturate 0.7, brightness 0.65, sun 0.1, daylight 0.7,
 fog range ×2 capped at 70% of render distance), RAIN (weight 2,
 4–10 min; cloud 0.95, desaturate 0.75, brightness 0.5, sun 0,
-daylight 0.6, fog range ×2.5 capped at 75%, precipitation 1,
+daylight 0.6, fog range ×2.5 capped at 75%, precipitation 0.6,
 mob_daylight_scale 0), THUNDERSTORM (weight 1, 3–8 min; cloud 1.0,
 desaturate 0.8, brightness 0.4, sun 0, daylight 0.5, fog range ×2.8
 capped at 80%, precipitation 1, mob_daylight_scale 0, thunder 1).
@@ -107,10 +110,12 @@ sky-only: no ground damage, no lightning bolt geometry.
 `World` and drawn in `World::draw` after the translucent pass (alpha
 blend, depth-test on, depth-write off, colour attachment only —
 skipped underwater and never runs in the reflection pass). A
-48×48-column grid (4 drops/cell) around the camera is animated entirely
+48×48-column grid (12 drops/cell) around the camera is animated entirely
 in the vertex shader on `u_Time`: drops wrap through a 48-block window
-centred on the camera, Y-billboarded; density gates on the blended
-`precipitation` effect so the field fades with transitions.
+centred on the camera, Y-billboarded; the uploaded alive-drop fraction
+is `precipitation`^`PRECIP_DENSITY_EXP` so the field fades with
+transitions and rain (0.6) draws ~28% density while a thunderstorm (1.0)
+draws the full grid.
 
 A CPU-side 64×64 `u_OccMap` centred on the camera column (refreshed 256
 columns/frame, rebuilt when the camera crosses a cell) encodes per
