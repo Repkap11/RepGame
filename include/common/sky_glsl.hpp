@@ -11,7 +11,9 @@
 // by the moon disc), the interim sky4 cloud layer
 // (u_CloudCover lowers its threshold; deleted when 3D clouds land), then
 // the weather desaturate/brightness grade. The CPU mirror of the palette
-// lives in sky.cpp's SkyKey table.
+// lives in sky.cpp's SkyKey table. The sky pass applies a static
+// screen-space dither (dither_glsl.hpp) to the result before the RGBA8
+// attachment quantizes it — see docs/rendering.md.
 //
 // The SKY_* ids mirror dimension_profile.hpp's sky_style values.
 // ---------------------------------------------------------------------------

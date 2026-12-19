@@ -4,6 +4,7 @@
 #version 400
 #endif
 #include "common/fluid_render.hpp"
+#include "common/dither_glsl.hpp"
 
 precision highp float;
 #ifdef REPGAME_GLES
@@ -410,6 +411,9 @@ void main() {
         // the fog edge — without this, the reflected sky would stay visible
         // at a constant opacity since its RGB is already the sky color and
         // blending it toward the sky color is a no-op.
+        // Static screen-space dither before the 8-bit display quantizes the
+        // composited gradient — see dither_glsl.hpp.
+        result = dither_rgb8( result );
         float outAlpha = (u_DiscardZeroAlpha != 0) ? finalColor.a * u_ExtraAlpha * (1.0 - fogFactor) : 1.0;
         color = vec4(result, outAlpha);
         return;

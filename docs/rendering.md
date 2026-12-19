@@ -30,6 +30,19 @@ normalised) gives terrain/mob skylight the matching time-of-day hue —
 warm at dawn/dusk, cool blue at night, neutral under overcast.
 See `docs/weather.md`.
 
+Banding: `sky_color` is float, but the sky pass renders into RGBA8 MSAA
+attachments and the composite writes the 8-bit display, so the slow dome
+gradients (dusk, clear day, night) quantize into wide visible bands.
+`include/common/dither_glsl.hpp` adds a static screen-space dither before
+each quantization: a highp-uint hash of `gl_FragCoord` produces two
+uniforms whose triangular difference offsets the colour by up to ±1 LSB.
+The offset is static (no time input) so captures stay deterministic, the
+same value lands on all three channels so it can't speckle chroma, and all
+hash math stays `highp`. It is applied to `texColor` right after the
+`sky_color()` call in `object_fragment.glsl` (covering the colour,
+reflection and sky-color outputs) and to `result` at the end of the
+`u_FogBlend` composite path in `full_screen_quad_fragment.glsl`.
+
 Precipitation is a separate instanced pass (`precip_vertex.glsl` /
 `precip_fragment.glsl`): one instanced grid of drops around the camera,
 fully GPU-animated on `u_Time`, clipped per column by a CPU-built

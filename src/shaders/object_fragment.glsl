@@ -1,6 +1,7 @@
 #version 300 es
 #include "common/end_sky_glsl.hpp"
 #include "common/sky_glsl.hpp"
+#include "common/dither_glsl.hpp"
 #include "common/fluid_render.hpp"
 #define eps 0.00001f
 #define TINT_UNDER_WATER_OBJECT_NEVER 0
@@ -90,6 +91,9 @@ void main( ) {
         // dome is camera-centred). Built entirely from uniforms — the
         // texture is only bound for the interim cloud layer.
         texColor = vec4( sky_color( normalize( v_world_coords.xyz ), u_Texture ), 1.0f );
+        // Static screen-space dither before the RGBA8 attachment quantizes
+        // the dome gradient — see dither_glsl.hpp.
+        texColor.rgb = dither_rgb8( texColor.rgb );
     }
     if ( texColor.a == 0.0 ) {
         discard;
