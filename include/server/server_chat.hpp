@@ -60,6 +60,10 @@ class ServerChat {
     // the entry. Called from ServerLogic::on_client_disconnected.
     void on_client_disconnected( Server &server, int client_fd );
 
+    // INFO line to every client (e.g. the /weather arrive message the
+    // server sends on a command-driven weather change).
+    static void broadcast_info( Server &server, const std::string &text );
+
     // Selftest hook: the fd -> name table.
     const std::map<int, std::string> &name_table( ) const { return this->names; }
 };

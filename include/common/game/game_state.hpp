@@ -78,10 +78,6 @@ struct RepGameState {
     // xorshift32 state for weather_tick's kind/duration rolls; seeded from
     // world_time on first use.
     uint32_t weather_rng = 0;
-    // True once the first WEATHER snapshot has arrived from the server —
-    // the initial snap is silent; later snaps that change the kind
-    // announce the arrival message in chat.
-    bool weather_snapshot_seen = false;
     // Fresh spawns (no player.dat) start on the terrain-height estimate but
     // can't see structure blocks until the spawn column is generated. While
     // true, RepGame::tick waits for the column to load and snaps the player

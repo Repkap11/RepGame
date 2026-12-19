@@ -700,6 +700,7 @@ void ServerLogic::on_client_message( Server &server, int client_fd, NetMsgType t
         // clamped to the profile's transition_ticks (0 = profile default).
         // Everyone (including the sender) snaps to the broadcast.
         this->advanceWeatherTicks( );
+        const WeatherKind before = this->weather.kind;
         const uint32_t max_transition = weather_profile( static_cast<WeatherKind>( p.kind ) )->transition_ticks;
         uint32_t transition_ticks = p.transition_ticks;
         if ( transition_ticks == 0 || transition_ticks > max_transition ) {
@@ -707,6 +708,11 @@ void ServerLogic::on_client_message( Server &server, int client_fd, NetMsgType t
         }
         weather_set( this->weather, static_cast<WeatherKind>( p.kind ), p.remaining, transition_ticks );
         this->broadcastWeather( server );
+        // Command-driven changes announce the arriving kind to everyone;
+        // natural rollovers stay silent.
+        if ( this->weather.kind != before ) {
+            ServerChat::broadcast_info( server, weather_profile( this->weather.kind )->arrive_msg );
+        }
     }
 }
 

@@ -558,8 +558,8 @@ bool dbgcmd::set_weather( RepGameState &state, const char *kind_name, const char
     }
     // Command-driven sets fade over WEATHER_COMMAND_FADE_TICKS; natural
     // rolls keep the profile's transition_ticks. In multiplayer the
-    // broadcast snap is the feedback (it chats the arrive message), so
-    // the request itself stays silent.
+    // server announces a command-driven change with an arrive_msg chat
+    // broadcast, so the request itself stays silent.
     if ( kind == state.weather.kind ) {
         state.chat.push( CHAT_KIND_INFO, "", "",
                          std::string( "Weather is already " ) + weather_profile( kind )->name + ".", state.tick_number );

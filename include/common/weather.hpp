@@ -39,8 +39,9 @@ enum WeatherKind : uint8_t {
 
 typedef struct {
     const char *name;
-    // Player-facing line shown in chat when this kind arrives (roll or
-    // /weather) — plain language, no technical wording.
+    // Player-facing line shown in chat when /weather changes to this
+    // kind — natural rolls are silent. Plain language, no technical
+    // wording.
     const char *arrive_msg;
     // Scheduling (authority roll): relative pick weight, state duration
     // range, and blend length — all in ticks (UPS_RATE per second).

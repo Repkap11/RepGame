@@ -83,6 +83,11 @@ void ServerChat::broadcast_system( Server &server, const std::string &text ) {
     pr_debug( "chat(all) %s", text.c_str( ) );
 }
 
+void ServerChat::broadcast_info( Server &server, const std::string &text ) {
+    broadcast_chat( server, CHAT_KIND_INFO, "", "", text, 0 );
+    pr_debug( "chat(all) %s", text.c_str( ) );
+}
+
 void ServerChat::on_client_connected( Server &server, int client_fd ) {
     // Replay the name table so the new client's player_names map covers
     // everyone already online (the joined line only comes from the

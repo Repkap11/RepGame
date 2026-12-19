@@ -163,13 +163,10 @@ void RepGame::advance_clocks( ) {
         if ( globalGameState.weather_rng == 0 ) {
             globalGameState.weather_rng = static_cast<uint32_t>( globalGameState.world_time ) * 2654435761u | 1u;
         }
-        const WeatherKind before = globalGameState.weather.kind;
+        // Natural rolls are silent — the arrive_msg chat line is reserved
+        // for /weather changes (SP chats it in dbgcmd::set_weather, MP
+        // gets it from the server's chat broadcast).
         weather_tick( globalGameState.weather, globalGameState.weather_rng );
-        if ( globalGameState.weather.kind != before ) {
-            globalGameState.chat.push( CHAT_KIND_INFO, "", "",
-                                       weather_profile( globalGameState.weather.kind )->arrive_msg,
-                                       globalGameState.tick_number );
-        }
     }
 
     // Thunder + rain ambience at the camera's dimension (weatherless dims

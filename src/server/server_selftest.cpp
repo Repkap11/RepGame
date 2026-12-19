@@ -739,7 +739,17 @@ int server_selftest( ) {
                "server honoured the requested fade (got %u)", server.test_logic( ).test_weather( ).transition_ticks );
         for ( SimClient *cl : { &wc, &wd } ) {
             bool got = false;
+            bool got_arrive_chat = false;
             for ( const ReceivedFrame &f : drain_client( server, *cl ) ) {
+                if ( f.type == NetMsgType::CHAT ) {
+                    PacketReader r( f.payload.data( ), f.payload.size( ) );
+                    NetChatPayload cp;
+                    if ( net_deserialize_chat( r, cp ) && cp.kind == CHAT_KIND_INFO &&
+                         cp.text == weather_profile( WEATHER_OVERCAST )->arrive_msg ) {
+                        got_arrive_chat = true;
+                    }
+                    continue;
+                }
                 if ( f.type != NetMsgType::WEATHER ) {
                     continue;
                 }
@@ -751,7 +761,25 @@ int server_selftest( ) {
                 }
             }
             check( got, "client fd %d received the WEATHER broadcast", cl->fd );
+            check( got_arrive_chat, "client fd %d received the arrive_msg CHAT broadcast", cl->fd );
         }
+
+        // A /weather request that keeps the same kind broadcasts the snap
+        // but does NOT re-announce the arrive message.
+        NetWeatherPayload same{ WEATHER_OVERCAST, WEATHER_OVERCAST, 0, 2880, WEATHER_COMMAND_FADE_TICKS };
+        PacketWriter same_w;
+        net_serialize_weather( same_w, same );
+        server.test_logic( ).on_client_message( server, wc.fd, NetMsgType::WEATHER, 0, same_w.buf( ) );
+        for ( SimClient *cl : { &wc, &wd } ) {
+            bool chat_line = false;
+            for ( const ReceivedFrame &f : drain_client( server, *cl ) ) {
+                if ( f.type == NetMsgType::CHAT ) {
+                    chat_line = true;
+                }
+            }
+            check( !chat_line, "same-kind /weather sends no CHAT to fd %d", cl->fd );
+        }
+
         disconnect_client( server, wc );
         disconnect_client( server, wd );
     }

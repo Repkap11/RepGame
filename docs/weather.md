@@ -50,7 +50,7 @@ stable — never renumber):
 | field | consumer |
 |---|---|
 | `name` | `/weather`, `REPGAME_WEATHER`, dumps |
-| `arrive_msg` | chat line when this kind arrives (e.g. "Weather is now overcast.") |
+| `arrive_msg` | chat line when `/weather` changes to this kind (e.g. "Weather is now overcast."); natural rolls are silent |
 | `roll_weight` | `weather_tick` next-kind roll |
 | `min_ticks`/`max_ticks`/`transition_ticks` | durations in UPS ticks (`UPS_RATE`) |
 | `cloud_cover` | `sky_glsl` sky4 cloud threshold + grey veil |
@@ -282,10 +282,11 @@ and `SkyBox::get_avg_color`/`World::draw` switch on `u_SkyStyle`
   each periodic world-time broadcast. Client→server is a set request —
   `kind`, `remaining` and the requested `transition_ticks` are used
   (clamped to the profile's fade; `/weather` in MP).
-- Arrive messages: every client chats the arriving kind's `arrive_msg`
-  on a real kind change — SP when `weather_tick` rolls or `/weather`
-  sets one, MP when a snap differs from the client's kind (the join
-  snap is silent). `/weather` for the current kind answers
+- Arrive messages: natural rolls are silent — `arrive_msg` only chats
+  on a `/weather` change. SP chats it locally in `dbgcmd::set_weather`;
+  MP has the server broadcast it as an INFO chat line to every client
+  when a `/weather` request changes the kind (the WEATHER snap itself
+  never chats). `/weather` for the current kind answers
   "Weather is already <name>." and `query` reports the kind plus the time
   left in friendly terms.
 - Client: singleplayer is its own authority (`weather_tick` in

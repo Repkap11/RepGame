@@ -421,7 +421,7 @@ static void cmd_weather( RepGameState &state, const std::vector<std::string> &ar
     }
     // Feedback comes from dbgcmd::set_weather itself: singleplayer chats
     // the kind's arrive_msg (and "Weather is already <name>." on a no-op), and
-    // in multiplayer the server's broadcast snap does the same.
+    // in multiplayer the server broadcasts the same line to every client.
 }
 
 static void cmd_fly( RepGameState &state, const std::vector<std::string> &args ) {

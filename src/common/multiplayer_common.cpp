@@ -15,7 +15,6 @@
 #include "common/block_update_events/PlayerBlockPlacedEvent.hpp" // queue_neighbor_block_updates
 #include "common/net/mpload_trace.hpp"
 #include "common/net/packet.hpp"
-#include "common/utils/env_config.hpp"
 
 void Multiplayer::handle_frame( RepGameState &state, const std::vector<uint8_t> &payload ) {
     World &world = state.world;
@@ -236,22 +235,13 @@ void Multiplayer::handle_frame( RepGameState &state, const std::vector<uint8_t> 
             }
             // Snap to the server's authoritative weather. The tick loop
             // advances it locally with weather_count_down between snaps.
-            const WeatherKind had_kind = state.weather.kind;
-            const bool first_snap = !state.weather_snapshot_seen;
+            // Silent — natural rolls don't announce, and a /weather change
+            // arrives alongside the server's arrive_msg chat broadcast.
             state.weather.kind = static_cast<WeatherKind>( p.kind );
             state.weather.prev = static_cast<WeatherKind>( p.prev );
             state.weather.transition_elapsed = p.transition_elapsed;
             state.weather.transition_ticks = p.transition_ticks;
             state.weather.remaining = p.remaining;
-            state.weather_snapshot_seen = true;
-            // Announce actual changes (the join snap is silent). A forced
-            // REPGAME_WEATHER rewrites the kind every tick, which would
-            // re-announce on every periodic snap — so it silences this too.
-            if ( !first_snap && p.kind != had_kind &&
-                 weather_kind_from_name( env_get( "REPGAME_WEATHER" ) ) == WEATHER_COUNT ) {
-                state.chat.push( CHAT_KIND_INFO, "", "", weather_profile( state.weather.kind )->arrive_msg,
-                                 state.tick_number );
-            }
             break;
         }
         case NetMsgType::SIGN_TEXT: {
