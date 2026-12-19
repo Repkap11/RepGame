@@ -115,10 +115,11 @@ struct MobTickOutput {
     std::vector<glm::ivec3> grazes;
 };
 
-// Zombies burn while daylighted under open sky (and not in water). Pure
-// helper for rep_tests.
+// Zombies burn while daylighted under open sky (and not in water). The 0.8
+// threshold is crossed just after sunrise (sun height ~0.05) on
+// light_daylight_factor's pre-dawn ramp. Pure helper for rep_tests.
 inline bool mob_burns_in_daylight( float daylight, float sky ) {
-    return daylight > 0.5f && sky >= 0.95f;
+    return daylight > 0.8f && sky >= 0.95f;
 }
 
 // Java 1.18+ night-spawner light gate, in raw light units (17/level): block

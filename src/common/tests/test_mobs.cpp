@@ -1395,9 +1395,9 @@ int test_mobs( ) {
     // --- 15: hostile helpers ----------------------------------------------
     {
         check_bool( "burn: noon + open sky", mob_burns_in_daylight( 1.0f, 1.0f ) );
-        check_bool( "burn: daylight > 0.5 + sky >= 0.95", mob_burns_in_daylight( 0.51f, 0.95f ) );
+        check_bool( "burn: daylight > 0.8 + sky >= 0.95", mob_burns_in_daylight( 0.81f, 0.95f ) );
         check_bool( "burn: shaded head does not", !mob_burns_in_daylight( 1.0f, 0.94f ) );
-        check_bool( "burn: dusk does not", !mob_burns_in_daylight( 0.5f, 1.0f ) );
+        check_bool( "burn: dusk does not", !mob_burns_in_daylight( 0.8f, 1.0f ) );
         check_bool( "burn: night does not", !mob_burns_in_daylight( 0.0f, 1.0f ) );
         // Weather's mob_daylight_scale multiplies the daylight factor (the
         // mobs_ai burn check): rain hides the sun, undead stop burning.

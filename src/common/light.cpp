@@ -1026,9 +1026,12 @@ float light_daylight_factor( const long world_time ) {
     // frac 0 = sunrise, 0.25 = noon, 0.5 = sunset, 0.75 = midnight.
     const float sun = sinf( 2.0f * static_cast<float>( M_PI ) * frac );
     // Broad daylight plateau, smooth dawn/dusk, down to 0 at midnight. The
-    // actual floor lives in the caller: RepGame.cpp max()es this with
-    // night_ambient (moonlight) and the shaders floor everything with
-    // u_MinAmbient (caves). A baked floor here would beat both.
-    return glm::clamp( ( sun + 0.06f ) * 4.0f, 0.0f, 1.0f );
+    // ramp starts well before sunrise (~0.07 day) so the land brightens
+    // alongside the sky dome (sky_light_factor ramps over sun -0.5..0) and
+    // finishes ~0.04 day after it. The actual floor lives in the caller:
+    // RepGame.cpp max()es this with night_ambient (moonlight) and the
+    // shaders floor everything with u_MinAmbient (caves). A baked floor
+    // here would beat both.
+    return glm::smoothstep( -0.45f, 0.25f, sun );
 }
 

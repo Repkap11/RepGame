@@ -77,7 +77,7 @@ Zombies melee in reach (mob half-width + 0.3 + 0.5, |dy| < 1.5) with a
 1 s cooldown → a `MobPlayerHit`, handled by `RepGame::player_hurt`
 (knockback away from the hit + a hop off the ground + the `player_hurt`
 sound pool, then `damage` half-hearts through the `player_damage` funnel
-— docs/player.md). In daylight (`light_daylight_factor > 0.5`, head sky
+— docs/player.md). In daylight (`light_daylight_factor > 0.8`, head sky
 light ≥ 0.95, not in water — see `mob_burns_in_daylight`) types with
 `MobTypeDef::burns_in_daylight` (zombie, skeleton) burn at
 1 hp/s with hurt flash/sound and no knockback; nether mobs and creepers

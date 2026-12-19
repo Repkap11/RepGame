@@ -77,7 +77,7 @@ static inline unsigned short light_pack( const int sky, const int block ) {
 // plateau (sunset zero is at 50%).
 #define SLEEP_EARLIEST_TICKS ( DAY_LENGTH_TICKS * 47 / 100 )
 
-// Returns 0.04 (deep night) to 1.0 (full day) for a world_time tick count.
+// Returns 0.0 (deep night) to 1.0 (full day) for a world_time tick count.
 float light_daylight_factor( long world_time );
 
 // One shared texture unit for all per-chunk light volumes: each chunk's 3D

@@ -251,8 +251,9 @@ the player flew close enough to make those chunks near.
 ## Day/night and tuning
 
 `light_daylight_factor(world_time)` maps `state.world_time`
-(`DAY_LENGTH_TICKS` per day, 0 = dawn, quarter = noon) to a 0.04..1.0
-scale the shaders multiply skylight by; `REPGAME_MIN_AMBIENT` /
+(`DAY_LENGTH_TICKS` per day, 0 = dawn, quarter = noon) to a 0..1.0
+scale (a smoothstep over sun height -0.45..0.25, so the land
+brightens with the pre-dawn sky dome) the shaders multiply skylight by; `REPGAME_MIN_AMBIENT` /
 `REPGAME_NIGHT_AMBIENT` are the absolute floor (an override for the
 cave_ratio fraction of night) and the daylight-factor floor (imgui overlay
 + pause menu adjustables, persisted in `player.dat`). The two channels also differ in colour: skylight is
