@@ -175,10 +175,11 @@ void RepGame::advance_clocks( ) {
 }
 
 // Thunder schedule: strikes are the pure world-clock function
-// weather_lightning_at; the rumble arrives 0.5-4 s later (a distant
-// strike's delay), with delay/gain hashed off the strike tick so the
-// sequence is deterministic per world clock. A fixed 8-deep queue —
-// storms never stack more than a couple.
+// weather_lightning_at; each strike carries one distance (hashed off the
+// bucket) that dims the flash and sets the rumble's delay
+// (distance / speed of sound) and gain (inverse-distance), so near
+// strikes flash bright and rumble soon/loud, far ones faint and late.
+// A fixed 8-deep queue — storms never stack more than a couple.
 struct PendingThunder {
     long play_tick = 0;
     float gain = 0.0f;
@@ -200,14 +201,11 @@ static uint32_t rain_voice_rng = 0x2545F491u;
 void repgame_tick_weather_audio( RepGameState &gs ) {
     const WeatherEffects fx = weather_effects( gs.weather, dimension_of_pos( gs.camera.pos ) );
     if ( fx.thunder > 0.0f ) {
-        uint32_t variant = 0;
-        if ( weather_lightning_at( gs.world_time, fx.thunder, &variant ) && pending_thunder_count < 8 ) {
-            const uint64_t h = static_cast<uint64_t>( gs.world_time ) * 0x9E3779B97F4A7C15ull;
-            const float u1 = static_cast<float>( ( h >> 32 ) & 0xFFFF ) / 65536.0f;
-            const float u2 = static_cast<float>( h & 0xFFFF ) / 65536.0f;
-            // Closer = louder and earlier.
+        WeatherStrike s;
+        if ( weather_lightning_at( gs.world_time, fx.thunder, &s ) && pending_thunder_count < 8 ) {
             pending_thunders[ pending_thunder_count++ ] =
-                { gs.tick_number + static_cast<long>( ( 0.5f + 3.5f * u1 ) * UPS_RATE ), 0.5f + 0.5f * u2 };
+                { gs.tick_number + lround( weather_lightning_thunder_delay_s( s.distance ) * UPS_RATE ),
+                  weather_lightning_thunder_gain( s.distance ) };
         }
     }
     for ( int i = 0; i < pending_thunder_count; ) {

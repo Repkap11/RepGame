@@ -1,6 +1,7 @@
 #include "common/weather.hpp"
 
 #include <glm/glm.hpp>
+#include <cmath>
 #include <string>
 #include <string.h>
 
@@ -190,6 +191,11 @@ WeatherEffects weather_effects( const WeatherState &weather, const DimensionId d
 
 #define WEATHER_LIGHTNING_BUCKET_TICKS ( 3 * UPS_RATE / 2 )
 #define WEATHER_LIGHTNING_BUCKET_P 0.19f
+// Per-strike distance (blocks ~ metres) and the curves it feeds.
+#define WEATHER_LIGHTNING_MIN_DIST 70.0f
+#define WEATHER_LIGHTNING_MAX_DIST 1400.0f
+#define WEATHER_LIGHTNING_REF_DIST 150.0f
+#define WEATHER_SPEED_OF_SOUND 343.0f
 
 static uint32_t weather_lightning_hash( const long bucket, const uint32_t salt ) {
     uint64_t h = static_cast<uint64_t>( bucket ) * 0x9E3779B97F4A7C15ull + salt * 0x85EBCA6Bull;
@@ -212,7 +218,27 @@ static long weather_lightning_strike( const long bucket, const float thunder ) {
            weather_lightning_hash( bucket, 1 ) % WEATHER_LIGHTNING_BUCKET_TICKS;
 }
 
-bool weather_lightning_at( const long world_time_tick, const float thunder, uint32_t *variant ) {
+// One distance per strike, hashed off the bucket — the same value dims
+// the flash peak and sets the thunder delay/gain, so near strikes flash
+// bright and rumble soon/loud, far ones faint and late.
+static float weather_lightning_distance( const long bucket ) {
+    const float u = static_cast<float>( weather_lightning_hash( bucket, 3 ) & 0xFFFFFF ) / 16777216.0f;
+    return WEATHER_LIGHTNING_MIN_DIST + u * ( WEATHER_LIGHTNING_MAX_DIST - WEATHER_LIGHTNING_MIN_DIST );
+}
+
+float weather_lightning_flash_peak( const float distance ) {
+    return glm::clamp( powf( WEATHER_LIGHTNING_REF_DIST / distance, 0.75f ), 0.0f, 1.0f );
+}
+
+float weather_lightning_thunder_gain( const float distance ) {
+    return glm::clamp( WEATHER_LIGHTNING_REF_DIST / distance, 0.0f, 1.0f );
+}
+
+float weather_lightning_thunder_delay_s( const float distance ) {
+    return distance / WEATHER_SPEED_OF_SOUND;
+}
+
+bool weather_lightning_at( const long world_time_tick, const float thunder, WeatherStrike *strike ) {
     if ( thunder <= 0.0f || world_time_tick < 0 ) {
         return false;
     }
@@ -220,8 +246,9 @@ bool weather_lightning_at( const long world_time_tick, const float thunder, uint
     if ( weather_lightning_strike( bucket, thunder ) != world_time_tick ) {
         return false;
     }
-    if ( variant != nullptr ) {
-        *variant = weather_lightning_hash( bucket, 2 ) % 4;
+    if ( strike != nullptr ) {
+        strike->variant = weather_lightning_hash( bucket, 2 ) % 4;
+        strike->distance = weather_lightning_distance( bucket );
     }
     return true;
 }
@@ -252,7 +279,7 @@ float weather_lightning_flash( const long world_time, const float alpha, const f
             const double d2 = ( dt - 0.16 ) * 22.0;
             f += 0.6f * static_cast<float>( exp( -d2 * d2 ) );
         }
-        best = fmaxf( best, fminf( f, 1.0f ) );
+        best = fmaxf( best, fminf( f, 1.0f ) * weather_lightning_flash_peak( weather_lightning_distance( b ) ) );
     }
     return best;
 }

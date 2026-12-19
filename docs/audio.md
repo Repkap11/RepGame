@@ -96,8 +96,10 @@ column) × (0.3 when the occlusion map says the head is roofed), so gain
 changes land within one interval; all voices fade-stop when the weather
 dries up. Thunderstorm strikes
 (`weather_lightning_at`, docs/weather.md) queue a `weather_thunder_*`
-clip with a random 0.5–4 s delay and 0.5–1.0 gain so closer strikes land
-sooner and louder. Positional
+clip whose delay and gain come from the strike's hashed distance —
+`weather_lightning_thunder_delay_s` (distance / speed of sound) and
+`weather_lightning_thunder_gain` (inverse-distance) — the same distance
+that dims the flash peak, so closer strikes land sooner and louder. Positional
 SFX share `audio_distance_gain(dist)` (audio.hpp): an inverse-distance
 falloff — full gain within 4 blocks, 0.5 at 8, 0.25 at 16, 0.125 at 32 —
 silent past `AUDIO_SFX_RANGE` (64). One-shot pileups (a crowd of mobs all

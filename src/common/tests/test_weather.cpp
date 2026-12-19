@@ -237,11 +237,12 @@ int test_weather( ) {
 
     pr_test( "Lightning schedule" );
     {
-        // Deterministic: same tick -> same answer, variant included.
-        uint32_t v1 = 0, v2 = 0;
-        const bool a1 = weather_lightning_at( 500000, 1.0f, &v1 );
-        const bool a2 = weather_lightning_at( 500000, 1.0f, &v2 );
-        check_bool( "schedule deterministic", a1 == a2 && v1 == v2 );
+        // Deterministic: same tick -> same answer, strike included.
+        WeatherStrike s1, s2;
+        const bool a1 = weather_lightning_at( 500000, 1.0f, &s1 );
+        const bool a2 = weather_lightning_at( 500000, 1.0f, &s2 );
+        check_bool( "schedule deterministic",
+                    a1 == a2 && s1.variant == s2.variant && s1.distance == s2.distance );
         // thunder 0 -> never a strike, over a full simulated day.
         bool any0 = false;
         for ( long t = 0; t < DAY_LENGTH_TICKS; t++ ) {
@@ -250,18 +251,37 @@ int test_weather( ) {
         check_bool( "no strikes at thunder 0", !any0 );
         // thunder 1: ~1 strike per ~8 s -> 10 simulated minutes in [40, 100].
         int strikes = 0;
+        bool dist_ok = true;
         for ( long t = 0; t < 10 * 60 * UPS_RATE; t++ ) {
-            if ( weather_lightning_at( t, 1.0f, nullptr ) ) {
+            WeatherStrike s;
+            if ( weather_lightning_at( t, 1.0f, &s ) ) {
                 strikes++;
+                dist_ok &= s.distance >= 70.0f && s.distance <= 1400.0f;
             }
         }
         check_bool( "strike rate in range", strikes >= 40 && strikes <= 100 );
+        check_bool( "strike distances in range", dist_ok );
+        // Distance curves: flash peak and thunder gain fall off with
+        // distance, the delay grows.
+        const float ds[] = { 70.0f, 150.0f, 300.0f, 700.0f, 1400.0f };
+        bool mono = true;
+        for ( int i = 1; i < 5; i++ ) {
+            mono &= weather_lightning_flash_peak( ds[ i ] ) <= weather_lightning_flash_peak( ds[ i - 1 ] );
+            mono &= weather_lightning_thunder_gain( ds[ i ] ) <= weather_lightning_thunder_gain( ds[ i - 1 ] );
+            mono &= weather_lightning_thunder_delay_s( ds[ i ] ) >= weather_lightning_thunder_delay_s( ds[ i - 1 ] );
+        }
+        check_bool( "distance curves monotonic", mono );
+        check_bool( "far thunder audible", weather_lightning_thunder_gain( 1400.0f ) >= 0.05f );
+        check_bool( "near strike full strength",
+                    weather_lightning_flash_peak( 70.0f ) == 1.0f &&
+                        weather_lightning_thunder_gain( 70.0f ) == 1.0f );
         // Flash peaks at a strike tick and decays inside ~2 s. Pick a
         // strike whose preceding 100 ticks carry no other strike, so the
         // pre-strike probe can't catch a neighbouring strike's tail.
         long strike = -1;
+        WeatherStrike strike_info;
         for ( long t = 0; t < 10 * 60 * UPS_RATE; t++ ) {
-            if ( weather_lightning_at( t, 1.0f, nullptr ) &&
+            if ( weather_lightning_at( t, 1.0f, &strike_info ) &&
                  weather_lightning_flash( t - 1, 0.0f, 1.0f ) < 0.05f ) {
                 strike = t;
                 break;
@@ -269,8 +289,9 @@ int test_weather( ) {
         }
         check_bool( "found an isolated strike", strike >= 0 );
         if ( strike >= 0 ) {
-            check_bool( "flash ~1 at the strike tick",
-                        weather_lightning_flash( strike, 0.0f, 1.0f ) > 0.9f );
+            check_bool( "flash at strike tick = distance peak",
+                        fabsf( weather_lightning_flash( strike, 0.0f, 1.0f ) -
+                               weather_lightning_flash_peak( strike_info.distance ) ) < 0.05f );
             check_bool( "no flash right before", weather_lightning_flash( strike - 1, 0.0f, 1.0f ) < 0.05f );
             check_bool( "flash decayed after 2 s",
                         weather_lightning_flash( strike + 2 * UPS_RATE, 0.0f, 1.0f ) < 0.02f );

@@ -94,14 +94,18 @@ The strike schedule is a pure function of the world clock
 (`weather_lightning_at`/`weather_lightning_flash` in weather.cpp):
 time is bucketed into ~1.5 s buckets, a per-bucket hash picks whether a
 strike lands (probability ∝ `thunder`, ~every 6–15 s at thunder 1,
-never at 0) and at which tick in the bucket plus a flicker variant. All
-clients agree without sync. `weather_lightning_flash` gives the 0..1
-envelope (sharp attack, ~0.25 s decay, a second flicker on half the
-variants) — `sky_resolve` lerps zenith/horizon/fog toward cool white
-and `render_daylight` adds it (clamped). On a strike tick `game_tick`
-queues a `weather_thunder_*` SFX with a random 0.5–4 s delay and gain
-0.5–1.0 — closer strikes arrive sooner and louder. Strikes are
-sky-only: no ground damage, no lightning bolt geometry.
+never at 0) and at which tick in the bucket plus a flicker variant and
+one per-strike distance. All clients agree without sync.
+`weather_lightning_flash` gives the 0..1 envelope (sharp attack, ~0.25 s
+decay, a second flicker on half the variants) scaled by
+`weather_lightning_flash_peak(distance)` — `sky_resolve` lerps
+zenith/horizon/fog toward cool white and `render_daylight` adds it
+(clamped). On a strike tick `game_tick` queues a `weather_thunder_*`
+SFX whose delay is `weather_lightning_thunder_delay_s` (distance /
+speed of sound) and whose gain is `weather_lightning_thunder_gain`
+(inverse-distance) — the same distance that dims the flash, so near
+strikes flash bright and rumble soon/loud, far ones faint and late.
+Strikes are sky-only: no ground damage, no lightning bolt geometry.
 
 ## Precipitation & snow
 

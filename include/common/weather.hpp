@@ -119,12 +119,23 @@ void weather_set( WeatherState &weather, WeatherKind kind, uint32_t duration_tic
 // Dimensions whose profile has has_weather == 0 always get the CLEAR row.
 WeatherEffects weather_effects( const WeatherState &weather, DimensionId dim );
 
+struct WeatherStrike {
+    uint32_t variant = 0;     // 0..3 flicker shape
+    float distance = 0.0f;    // blocks (~metres) from the listener
+};
+// Distance shape, shared by flash + thunder (WEATHER_LIGHTNING_* in weather.cpp).
+float weather_lightning_flash_peak( float distance );   // 1 near -> ~0.19 far
+float weather_lightning_thunder_gain( float distance ); // 1 near -> ~0.1 far
+float weather_lightning_thunder_delay_s( float distance ); // distance / speed of sound
 // Lightning schedule: a deterministic pure function of the world clock, so
 // every client flashes/thunders in sync without extra wire state. True on
-// the tick a strike starts; `variant` (0..3) picks the flicker shape.
-bool weather_lightning_at( long world_time_tick, float thunder, uint32_t *variant );
+// the tick a strike starts; `strike` (nullptr allowed) gets the flicker
+// variant and the per-strike distance that shapes flash peak, thunder
+// delay and thunder gain.
+bool weather_lightning_at( long world_time_tick, float thunder, WeatherStrike *strike );
 // 0..1 flash intensity at the interpolated instant (sharp attack, ~0.25 s
-// decay, variant-dependent second flicker). 0 when thunder is 0.
+// decay, variant-dependent second flicker, peak dimmed by distance).
+// 0 when thunder is 0.
 float weather_lightning_flash( long world_time, float alpha, float thunder );
 
 // The distance-fog band, shared by every dimension: fog_far sits at the
