@@ -13,6 +13,7 @@
 #include "common/utils/frame_stats.hpp"
 #include "common/constants_world.hpp"
 #include "common/constants_sim.hpp" // UPS_RATE
+#include "common/game/game_internal.hpp" // repgame_now_us
 
 ImGuiDebugVars debug_vars;
 
@@ -361,6 +362,11 @@ void imgui_overlay_draw( ImGuiOverlay *imgui_overlay, Input &input, RepGameState
                 ImGui::Text( "prev=%s remaining=%us", weather_profile( state.weather.prev )->name,
                              state.weather.remaining / UPS_RATE );
                 ImGui::SliderFloat( "Sunlight tint", &debug_vars.sky_light_tint_strength, 0.0f, 2.0f, "%.2f" );
+                ImGui::SliderFloat( "Precipitation", &debug_vars.precip_override, -1.0f, 1.0f, "%.2f" );
+                ImGui::SliderFloat( "Snow factor", &debug_vars.precip_snow_override, -1.0f, 1.0f, "%.2f" );
+                if ( ImGui::Button( "Flash" ) ) {
+                    debug_vars.force_flash_until_us = static_cast<double>( repgame_now_us( ) ) + 800000.0;
+                }
                 ImGui::Checkbox( "Sky override", &debug_vars.sky_override );
                 if ( debug_vars.sky_override ) {
                     ImGui::SliderFloat( "Sun size", &debug_vars.sky_sun_size, 0.990f, 0.9999f, "%.4f" );

@@ -324,6 +324,11 @@ bool repgame_try_sleep( RepGameState &state, const glm::ivec3 &bed_pos );
 // drive it.
 void repgame_resolve_pending_spawn( RepGameState &state );
 
+// Per-tick weather audio (src/common/game/game_tick.cpp): schedules
+// thunder rumbles off the world-clock lightning schedule and keeps the
+// rain ambience loop alive while it rains at the camera.
+void repgame_tick_weather_audio( RepGameState &gs );
+
 // Vehicle riding (src/common/game/vehicle_ride.cpp): mount the vehicle by
 // id (fails when it's gone or already ridden), dismount to the first
 // free spot beside/on it, and the per-tick follow that seats the

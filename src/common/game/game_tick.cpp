@@ -114,7 +114,8 @@ void RepGame::tick( ) {
     tick_harness_reporting( );
 }
 
-// REPGAME_WEATHER=<clear|overcast> forces+freezes the weather locally and
+// REPGAME_WEATHER=<clear|cloudy|overcast|rain|thunderstorm> forces+freezes
+// the weather locally and
 // overrides server snapshots; capture mode pins CLEAR unless the var is
 // set. Returns the forced kind or WEATHER_COUNT. Client-only (the harness
 // and env layers don't link server-side).
@@ -170,6 +171,61 @@ void RepGame::advance_clocks( ) {
                                        weather_profile( globalGameState.weather.kind )->arrive_msg,
                                        globalGameState.tick_number );
         }
+    }
+
+    // Thunder + rain ambience at the camera's dimension (weatherless dims
+    // resolve the CLEAR row: thunder/precipitation 0, everything idles).
+    repgame_tick_weather_audio( globalGameState );
+}
+
+// Thunder schedule: strikes are the pure world-clock function
+// weather_lightning_at; the rumble arrives 0.5-4 s later (a distant
+// strike's delay), with delay/gain hashed off the strike tick so the
+// sequence is deterministic per world clock. A fixed 8-deep queue —
+// storms never stack more than a couple.
+struct PendingThunder {
+    long play_tick = 0;
+    float gain = 0.0f;
+};
+static PendingThunder pending_thunders[ 8 ];
+static int pending_thunder_count = 0;
+static uint64_t rain_sfx_handle = 0;
+
+void repgame_tick_weather_audio( RepGameState &gs ) {
+    const WeatherEffects fx = weather_effects( gs.weather, dimension_of_pos( gs.camera.pos ) );
+    if ( fx.thunder > 0.0f ) {
+        uint32_t variant = 0;
+        if ( weather_lightning_at( gs.world_time, fx.thunder, &variant ) && pending_thunder_count < 8 ) {
+            const uint64_t h = static_cast<uint64_t>( gs.world_time ) * 0x9E3779B97F4A7C15ull;
+            const float u1 = static_cast<float>( ( h >> 32 ) & 0xFFFF ) / 65536.0f;
+            const float u2 = static_cast<float>( h & 0xFFFF ) / 65536.0f;
+            // Closer = louder and earlier.
+            pending_thunders[ pending_thunder_count++ ] =
+                { gs.tick_number + static_cast<long>( ( 0.5f + 3.5f * u1 ) * UPS_RATE ), 0.5f + 0.5f * u2 };
+        }
+    }
+    for ( int i = 0; i < pending_thunder_count; ) {
+        if ( gs.tick_number >= pending_thunders[ i ].play_tick ) {
+            audio_play_sfx_gain( "weather_thunder", pending_thunders[ i ].gain );
+            pending_thunders[ i ] = pending_thunders[ --pending_thunder_count ];
+        } else {
+            i++;
+        }
+    }
+
+    // Rain ambience: one looping clip while it rains, a fresh random
+    // variant when the current one ends. Snow is silent — the snow
+    // fraction at the camera mutes the loop where precipitation falls as
+    // snow (M4's occlusion/snow map feeds precip_snow_at_camera).
+    const float rain_gain = fx.precipitation * ( 1.0f - repgame_precip_snow_at_camera( gs ) ) *
+                            ( repgame_precip_roofed_at_camera( gs ) ? 0.3f : 1.0f );
+    if ( rain_gain >= 0.02f ) {
+        if ( !audio_sfx_playing( rain_sfx_handle ) ) {
+            rain_sfx_handle = audio_play_sfx_handle( "weather_rain", rain_gain );
+        }
+    } else if ( rain_sfx_handle != 0 ) {
+        audio_sfx_stop( rain_sfx_handle );
+        rain_sfx_handle = 0;
     }
 }
 
@@ -465,6 +521,10 @@ void RepGame::tick_entities( ) {
     // The held item tempts breedable livestock toward the player.
     mob_in.player_no_clip = gs.input.no_clip;
     mob_in.held_item = gs.hotbar.getSelectedItem( );
+    // Undead burning reads the overworld weather row — the one blended
+    // WeatherState drives every weathered dimension's effects identically,
+    // and nether/end types never burn.
+    mob_in.mob_daylight_scale = weather_effects( gs.weather, DIM_OVERWORLD ).mob_daylight_scale;
     // Owned hostiles also consider remote players (positions + targetable
     // flags come from the PLAYER_LOCATION stream).
     if ( gs.multiplayer.multiplayer_mode( ) ) {

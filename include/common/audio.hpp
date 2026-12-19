@@ -91,6 +91,9 @@ uint64_t audio_play_sfx_handle( const char *base_name, float gain, float pitch_j
 // Cuts an in-flight tracked play short with a ~50 ms fade (no click).
 // 0/stale handle = no-op.
 void audio_sfx_stop( uint64_t handle );
+// True while the tracked play is still in flight (a loop the caller keeps
+// alive until the condition ends — the rain ambience re-triggers on false).
+bool audio_sfx_playing( uint64_t handle );
 void audio_set_music_gain( float gain );
 void audio_set_sfx_gain( float gain );
 // Title of the track currently playing, or nullptr during gaps/silence.
@@ -111,6 +114,9 @@ static inline uint64_t audio_play_sfx_handle( const char *base_name, float gain,
     return 0;
 }
 static inline void audio_sfx_stop( uint64_t handle ) {
+}
+static inline bool audio_sfx_playing( uint64_t handle ) {
+    return false;
 }
 static inline void audio_set_music_gain( float gain ) {
 }

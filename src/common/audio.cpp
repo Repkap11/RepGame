@@ -1277,6 +1277,27 @@ void audio_sfx_stop( const uint64_t handle ) {
 #endif
 }
 
+bool audio_sfx_playing( const uint64_t handle ) {
+    if ( handle == 0 ) {
+        return false;
+    }
+#if defined( REPGAME_WASM )
+    for ( const SfxVoice &v : voices ) {
+        if ( v.tracked_id == handle ) {
+            return v.data != nullptr && !v.stopping;
+        }
+    }
+    return false;
+#else
+    for ( const TrackedSfx &t : tracked_sfx ) {
+        if ( t.id == handle ) {
+            return !t.stopping;
+        }
+    }
+    return false;
+#endif
+}
+
 void audio_set_music_gain( float gain ) {
     music_gain = gain;
 #if !defined( REPGAME_WASM )

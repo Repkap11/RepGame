@@ -83,8 +83,10 @@ client→server set requests that use `kind`+`remaining`+the requested
 fade length). Protocol 30 added `transition_ticks` to the payload so
 command-driven sets can fade faster than the profile default (the
 server clamps it to the profile's `transition_ticks`). Protocol 31 added
-`WEATHER_CLOUDY` (kind 2): a v30 peer rejects the unknown kind in the
-WEATHER deserialize, so mixed-version sessions are gated. The server ticks
+`WEATHER_CLOUDY` (kind 2) and protocol 32 `WEATHER_RAIN`/
+`WEATHER_THUNDERSTORM` (kinds 3–4): an older peer rejects the unknown kind
+in the WEATHER deserialize (silently dropping the request), so every new
+kind bumps the version to gate mixed-version sessions. The server ticks
 `WeatherState` lazily off the world clock while clients are connected
 (`ServerLogic::advanceWeatherTicks`), persists it in `world.dat`, snaps
 it to connecting clients right after `WORLD_TIME`, broadcasts every

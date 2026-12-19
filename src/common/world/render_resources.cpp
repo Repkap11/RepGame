@@ -28,6 +28,8 @@ MK_SHADER( primed_tnt_vertex );
 MK_SHADER( block_object_vertex );
 MK_SHADER( mob_vertex );
 MK_SHADER( item_sprite_vertex );
+MK_SHADER( precip_vertex );
+MK_SHADER( precip_fragment );
 
 MK_TEXTURE( mobs, 128, 64 * MOB_SKIN_COUNT, 128, 64 );
 
@@ -119,6 +121,8 @@ void World::init( const glm::dvec3 &camera_pos, int width, int height, MapStorag
     this->block_object_shader.init( &block_object_vertex, &object_fragment );
     this->mob_shader.init( &mob_vertex, &object_fragment );
     this->item_sprite_shader.init( &item_sprite_vertex, &object_fragment );
+    this->precip_shader.init( &precip_vertex, &precip_fragment );
+    this->precipitation.init( );
 
     this->skyBox.init( this->vbl_object_vertex, this->vbl_object_position );
     this->multiplayer_avatars.init( &this->mobs );

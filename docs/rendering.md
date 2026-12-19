@@ -30,6 +30,17 @@ normalised) gives terrain/mob skylight the matching time-of-day hue —
 warm at dawn/dusk, cool blue at night, neutral under overcast.
 See `docs/weather.md`.
 
+Precipitation is a separate instanced pass (`precip_vertex.glsl` /
+`precip_fragment.glsl`): one instanced grid of drops around the camera,
+fully GPU-animated on `u_Time`, clipped per column by a CPU-built
+occlusion/snow map (`u_OccMap`) so it stays dry under roofs and snows
+in cold columns. It draws late in `World::draw` — after opaque terrain,
+water and translucents — alpha-blended, depth-tested, depth-write off,
+colour attachment only (the reflection/fog attachments are masked so the
+drops can't corrupt the water composite), and skipped underwater and in
+the mirrored pass. Lightning flash brightens the same frame through
+`sky_resolve`/`render_daylight` (`docs/weather.md`).
+
 ## Pause menu
 
 - Escape (desktop) or the "Menu" button / Back (Android) opens the pause menu

@@ -240,8 +240,9 @@ void RepGame::draw_vr_ui( unsigned int fbo, int width, int height ) {
     // alpha itself accumulates coverage (ONE, ONE_MINUS_SRC_ALPHA).
     glBlendFuncSeparate( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA );
     const glm::dvec3 render_pos = globalGameState.camera.pos + glm::dvec3( 0.0, globalGameState.camera.eye_height_render, 0.0 );
+    const WeatherEffects vr_fx = weather_effects( globalGameState.weather, dimension_of_pos( globalGameState.camera.pos ) );
     const float daylight = render_daylight( globalGameState.world_time, imgui_overlay_get_imgui_debug_vars( ).night_ambient,
-                                            weather_effects( globalGameState.weather, dimension_of_pos( globalGameState.camera.pos ) ) );
+                                            vr_fx, weather_lightning_flash( globalGameState.world_time, 0.0f, vr_fx.thunder ) );
     draw_ui_pass( render_pos, daylight, false, 0.0f );
     glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
     FrameBuffer::set_display( 0 );

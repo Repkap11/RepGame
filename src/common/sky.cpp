@@ -81,7 +81,7 @@ static float sky_light_factor( const float sun_y ) {
     return glm::mix( SKY_LIGHT_FLOOR, 1.0f, glm::smoothstep( -0.25f, 0.25f, sun_y ) );
 }
 
-SkyParams sky_resolve( const long world_time, const float alpha, const DimensionId dim, const WeatherEffects &fx ) {
+SkyParams sky_resolve( const long world_time, const float alpha, const DimensionId dim, const WeatherEffects &fx, const float lightning_flash ) {
     SkyParams p;
     p.style = dimension_profile( dim )->sky_style;
     p.fx = fx;
@@ -150,6 +150,21 @@ SkyParams sky_resolve( const long world_time, const float alpha, const Dimension
         p.sky_light_tint = glm::vec3( 1.0f );
     }
 
+    // Lightning flash: the whole dome jumps toward a cool white for the
+    // strike's decay window (weather_lightning_flash). Applied last, after
+    // every palette/weather blend, and only on the procedural dome.
+    if ( lightning_flash > 0.0f && p.style == SKY_PROCEDURAL ) {
+        const float f = glm::clamp( lightning_flash, 0.0f, 1.0f );
+        const glm::vec3 flash_col( 0.85f, 0.9f, 1.0f );
+        p.zenith = glm::mix( p.zenith, flash_col, f * 0.8f );
+        p.horizon = glm::mix( p.horizon, flash_col, f * 0.8f );
+        p.horizon_away = glm::mix( p.horizon_away, flash_col, f * 0.8f );
+        p.ground = glm::mix( p.ground, flash_col, f * 0.5f );
+        p.brightness = glm::mix( p.brightness, 1.6f, f );
+        p.fog_color = glm::mix( p.fog_color, flash_col, f * 0.7f );
+        p.sky_light_tint = glm::mix( p.sky_light_tint, glm::vec3( 1.0f ), f * 0.5f );
+    }
+
     return p;
 }
 
@@ -168,6 +183,8 @@ void sky_apply_uniforms( Shader &shader, const SkyParams &p ) {
     shader.set_uniform2f( "u_SkyGrade", p.desaturate, p.brightness );
 }
 
-float render_daylight( const long world_time, const float night_ambient, const WeatherEffects &fx ) {
-    return glm::max( light_daylight_factor( world_time ) * fx.daylight_scale, night_ambient );
+float render_daylight( const long world_time, const float night_ambient, const WeatherEffects &fx, const float lightning_flash ) {
+    const float base = glm::max( light_daylight_factor( world_time ) * fx.daylight_scale, night_ambient );
+    // A flash briefly reads as near-full daylight on lit surfaces.
+    return glm::min( base + glm::clamp( lightning_flash, 0.0f, 1.0f ) * 0.8f, 1.0f );
 }

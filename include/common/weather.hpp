@@ -12,9 +12,13 @@
 //   sky_desaturate   -> sky_resolve/sky_glsl (u_SkyGrade.x)
 //   sky_brightness   -> sky_resolve/sky_glsl (u_SkyGrade.y)
 //   sun_visibility   -> sky_resolve/sky_glsl (u_SunParams.z: disc, glow, moon)
-//   daylight_scale   -> render_daylight (render only — mobs not yet)
+//   daylight_scale   -> render_daylight (render only — mobs read
+//                       mob_daylight_scale instead)
 //   fog_range_scale  -> weather_fog_band in World::draw
 //   fog_max_frac     -> weather_fog_band in World::draw
+//   precipitation    -> Precipitation renderer + rain ambience
+//   mob_daylight_scale -> mobs_ai daylight-burn check (rain hides the sun)
+//   thunder          -> weather_lightning_at/flash schedule + thunder SFX
 // ---------------------------------------------------------------------------
 
 #include <stdint.h>
@@ -28,6 +32,8 @@ enum WeatherKind : uint8_t {
     WEATHER_CLEAR = 0,
     WEATHER_OVERCAST = 1,
     WEATHER_CLOUDY = 2,
+    WEATHER_RAIN = 3,
+    WEATHER_THUNDERSTORM = 4,
     WEATHER_COUNT,
 };
 
@@ -50,6 +56,9 @@ typedef struct {
     float daylight_scale;
     float fog_range_scale;
     float fog_max_frac;
+    float precipitation;      // 0..1 falling-precipitation strength
+    float mob_daylight_scale; // scales the daylight undead burn in
+    float thunder;            // 0..1 storm/lightning activity
 } WeatherProfile;
 
 // The effect columns of a WeatherProfile, blended between rows during a
@@ -62,6 +71,9 @@ typedef struct {
     float daylight_scale;
     float fog_range_scale;
     float fog_max_frac;
+    float precipitation;
+    float mob_daylight_scale;
+    float thunder;
 } WeatherEffects;
 
 // Counts down in ticks on its own clock, separate from world_time, so
@@ -105,6 +117,14 @@ void weather_set( WeatherState &weather, WeatherKind kind, uint32_t duration_tic
 // into the kind row; progress 0 is exactly prev's row, 1 exactly kind's.
 // Dimensions whose profile has has_weather == 0 always get the CLEAR row.
 WeatherEffects weather_effects( const WeatherState &weather, DimensionId dim );
+
+// Lightning schedule: a deterministic pure function of the world clock, so
+// every client flashes/thunders in sync without extra wire state. True on
+// the tick a strike starts; `variant` (0..3) picks the flicker shape.
+bool weather_lightning_at( long world_time_tick, float thunder, uint32_t *variant );
+// 0..1 flash intensity at the interpolated instant (sharp attack, ~0.25 s
+// decay, variant-dependent second flicker). 0 when thunder is 0.
+float weather_lightning_flash( long world_time, float alpha, float thunder );
 
 // The distance-fog band, shared by every dimension: fog_far sits at the
 // render edge, fog_near starts `base_range * fog_range_scale` blocks earlier

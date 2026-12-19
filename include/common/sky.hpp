@@ -48,7 +48,7 @@ struct SkyParams {
 // Resolve the sky for a frame. world_time drives the sun/moon phase (the
 // same frac as light_daylight_factor: 0 sunrise, 0.25 noon); alpha slides
 // the sun smoothly between ticks.
-SkyParams sky_resolve( long world_time, float alpha, DimensionId dim, const WeatherEffects &fx );
+SkyParams sky_resolve( long world_time, float alpha, DimensionId dim, const WeatherEffects &fx, float lightning_flash = 0.0f );
 
 // Uploads u_SkyStyle/u_SunDir/u_MoonDir/u_SkyZenith/u_SkyHorizon/u_SkyGround/
 // u_SunColor/u_SunParams/u_StarAlpha/u_CloudCover/u_SkyGrade (declared in
@@ -59,4 +59,4 @@ void sky_apply_uniforms( Shader &shader, const SkyParams &params );
 // The render-daylight factor: sky-light scale for terrain/mobs. Weather's
 // daylight_scale dims it (render only — mob sun reactions keep the raw
 // light_daylight_factor until they get their own consumer).
-float render_daylight( long world_time, float night_ambient, const WeatherEffects &fx );
+float render_daylight( long world_time, float night_ambient, const WeatherEffects &fx, float lightning_flash = 0.0f );

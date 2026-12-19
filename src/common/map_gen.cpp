@@ -305,6 +305,12 @@ float MapGen::dimTerrainHeight( const DimensionId dim, const int x, const int z 
     return dim == DIM_REPHEIM ? mg_base_height( x, z ) : mgl_base_height( x, z );
 }
 
+float map_gen_biome( const int x, const int z ) {
+    // The repheim-band biome field (domain-warped continents): < ~0.22 is
+    // the cold SNOWY_GRASS climate — precipitation reads it for snowfall.
+    return mg_biome( x, z );
+}
+
 float MapGen::maxTerrainHeight( const DimensionId dim ) {
     // perlin_noise2d returns values in [0, 1]. Each terrain component applies a pure
     // transformation to that bounded input. We compute the exact max of each transform

@@ -21,6 +21,7 @@ struct SkyParams;
 #include "common/item_entities.hpp"
 #include "common/vehicles.hpp"
 #include "common/mobs.hpp"
+#include "common/precipitation.hpp"
 #include "common/renderer/full_screen_quad.hpp"
 #include "common/world_text.hpp"
 
@@ -115,6 +116,11 @@ class World {
     Shader mob_shader;
     Shader heart_shader;
     Shader item_sprite_shader;
+    Shader precip_shader;
+    // Rain/snow field around the camera + its occlusion/snow map
+    // (include/common/precipitation.hpp). tick_map runs per frame; the
+    // instanced draw lands after the translucent pass in World::draw.
+    Precipitation precipitation;
     // FLUID_MEDIUM_* screen wash for the last World::draw (fully submerged
     // eye only). The in-hand item draws after the framebuffer composite, so
     // it applies this wash in-shader on every quality tier.
@@ -274,6 +280,10 @@ class World {
     Chunk *get_loaded_chunk( const glm::ivec3 &block ) const;
     // True when `chunk_pos` is loaded and CHUNK_LIVE (net lease plumbing).
     bool chunk_is_live( const glm::ivec3 &chunk_pos ) const;
+    // Precipitation map queries (rain audio gating): snow fraction and
+    // roofed flag at a world position; 0/false before the map builds.
+    float precip_snow_at( const glm::dvec3 &pos ) const { return precipitation.snow_at( pos ); }
+    bool precip_roofed_at( const glm::dvec3 &pos ) const { return precipitation.roofed_at( pos ); }
     void init( const glm::dvec3 &camera_pos, int width, int height, MapStorage &map_storage, int render_radius );
     void change_size( int width, int height );
     void render( Multiplayer &multiplayer, const glm::dvec3 &camera_pos, int limit_render, const glm::mat4 &rotation );

@@ -6,6 +6,7 @@
 
 #include "test_util.hpp"
 #include "common/weather.hpp"
+#include "common/precipitation.hpp"
 #include "common/sky.hpp"
 #include "common/dimension.hpp"
 #include "common/dimension_profile.hpp"
@@ -32,13 +33,16 @@ static void check_near( const char *name, const float got, const float want, con
 static bool effects_equal( const WeatherEffects &a, const WeatherEffects &b ) {
     return a.cloud_cover == b.cloud_cover && a.sky_desaturate == b.sky_desaturate && a.sky_brightness == b.sky_brightness &&
            a.sun_visibility == b.sun_visibility && a.daylight_scale == b.daylight_scale && a.fog_range_scale == b.fog_range_scale &&
-           a.fog_max_frac == b.fog_max_frac;
+           a.fog_max_frac == b.fog_max_frac && a.precipitation == b.precipitation && a.mob_daylight_scale == b.mob_daylight_scale &&
+           a.thunder == b.thunder;
 }
 
 static bool effects_near( const WeatherEffects &a, const WeatherEffects &b, const float eps ) {
-    const float ea[ 7 ] = { a.cloud_cover, a.sky_desaturate, a.sky_brightness, a.sun_visibility, a.daylight_scale, a.fog_range_scale, a.fog_max_frac };
-    const float eb[ 7 ] = { b.cloud_cover, b.sky_desaturate, b.sky_brightness, b.sun_visibility, b.daylight_scale, b.fog_range_scale, b.fog_max_frac };
-    for ( int i = 0; i < 7; i++ ) {
+    const float ea[ 10 ] = { a.cloud_cover, a.sky_desaturate, a.sky_brightness, a.sun_visibility, a.daylight_scale,
+                             a.fog_range_scale, a.fog_max_frac, a.precipitation, a.mob_daylight_scale, a.thunder };
+    const float eb[ 10 ] = { b.cloud_cover, b.sky_desaturate, b.sky_brightness, b.sun_visibility, b.daylight_scale,
+                             b.fog_range_scale, b.fog_max_frac, b.precipitation, b.mob_daylight_scale, b.thunder };
+    for ( int i = 0; i < 10; i++ ) {
         if ( fabsf( ea[ i ] - eb[ i ] ) > eps ) {
             return false;
         }
@@ -48,7 +52,8 @@ static bool effects_near( const WeatherEffects &a, const WeatherEffects &b, cons
 
 static WeatherEffects profile_effects( const WeatherKind kind ) {
     const WeatherProfile *p = weather_profile( kind );
-    return WeatherEffects{ p->cloud_cover, p->sky_desaturate, p->sky_brightness, p->sun_visibility, p->daylight_scale, p->fog_range_scale, p->fog_max_frac };
+    return WeatherEffects{ p->cloud_cover,     p->sky_desaturate,    p->sky_brightness,     p->sun_visibility,       p->daylight_scale,
+                           p->fog_range_scale, p->fog_max_frac,      p->precipitation,      p->mob_daylight_scale,   p->thunder };
 }
 
 int test_weather( ) {
@@ -68,7 +73,8 @@ int test_weather( ) {
     check_bool( "invalid kind clamps to CLEAR", weather_profile( static_cast<WeatherKind>( 99 ) ) == weather_profile( WEATHER_CLEAR ) );
     check_bool( "names parse round-trip",
                 weather_kind_from_name( "clear" ) == WEATHER_CLEAR && weather_kind_from_name( "overcast" ) == WEATHER_OVERCAST &&
-                    weather_kind_from_name( "cloudy" ) == WEATHER_CLOUDY && weather_kind_from_name( "bogus" ) == WEATHER_COUNT );
+                    weather_kind_from_name( "cloudy" ) == WEATHER_CLOUDY && weather_kind_from_name( "rain" ) == WEATHER_RAIN &&
+                    weather_kind_from_name( "thunderstorm" ) == WEATHER_THUNDERSTORM && weather_kind_from_name( "bogus" ) == WEATHER_COUNT );
     { // Cloudy reads as "between" clear and overcast on its effect columns.
         const WeatherEffects cl = profile_effects( WEATHER_CLEAR );
         const WeatherEffects cy = profile_effects( WEATHER_CLOUDY );
@@ -81,6 +87,21 @@ int test_weather( ) {
                         cy.daylight_scale < cl.daylight_scale && cy.daylight_scale > oc.daylight_scale &&
                         cy.fog_range_scale > cl.fog_range_scale && cy.fog_range_scale < oc.fog_range_scale &&
                         cy.fog_max_frac > cl.fog_max_frac && cy.fog_max_frac < oc.fog_max_frac );
+    }
+    { // Rain/thunderstorm: wet rows vs dry, storm is the heavier row.
+        const WeatherEffects cl = profile_effects( WEATHER_CLEAR );
+        const WeatherEffects rn = profile_effects( WEATHER_RAIN );
+        const WeatherEffects ts = profile_effects( WEATHER_THUNDERSTORM );
+        check_bool( "only wet rows precipitate",
+                    cl.precipitation == 0.0f && profile_effects( WEATHER_CLOUDY ).precipitation == 0.0f &&
+                        profile_effects( WEATHER_OVERCAST ).precipitation == 0.0f &&
+                        rn.precipitation == 1.0f && ts.precipitation == 1.0f );
+        check_bool( "only the storm thunders", ts.thunder == 1.0f && rn.thunder == 0.0f && cl.thunder == 0.0f );
+        check_bool( "wet rows hide daylight from mobs",
+                    cl.mob_daylight_scale == 1.0f && rn.mob_daylight_scale == 0.0f && ts.mob_daylight_scale == 0.0f );
+        check_bool( "storm darker than rain",
+                    ts.sky_brightness < rn.sky_brightness && ts.daylight_scale < rn.daylight_scale &&
+                        ts.cloud_cover >= rn.cloud_cover );
     }
 
     // weather_effects endpoints: progress 0 is exactly the prev row,
@@ -188,6 +209,104 @@ int test_weather( ) {
         weather_set( g, WEATHER_CLEAR, 100000, WEATHER_COMMAND_FADE_TICKS );
         check_bool( "mixed-length reversal has no pop",
                     effects_near( before_short_rev, weather_effects( g, DIM_OVERWORLD ), 1e-5f ) );
+    }
+
+    pr_test( "Lightning schedule" );
+    {
+        // Deterministic: same tick -> same answer, variant included.
+        uint32_t v1 = 0, v2 = 0;
+        const bool a1 = weather_lightning_at( 500000, 1.0f, &v1 );
+        const bool a2 = weather_lightning_at( 500000, 1.0f, &v2 );
+        check_bool( "schedule deterministic", a1 == a2 && v1 == v2 );
+        // thunder 0 -> never a strike, over a full simulated day.
+        bool any0 = false;
+        for ( long t = 0; t < DAY_LENGTH_TICKS; t++ ) {
+            any0 |= weather_lightning_at( t, 0.0f, nullptr );
+        }
+        check_bool( "no strikes at thunder 0", !any0 );
+        // thunder 1: ~1 strike per ~8 s -> 10 simulated minutes in [40, 100].
+        int strikes = 0;
+        for ( long t = 0; t < 10 * 60 * UPS_RATE; t++ ) {
+            if ( weather_lightning_at( t, 1.0f, nullptr ) ) {
+                strikes++;
+            }
+        }
+        check_bool( "strike rate in range", strikes >= 40 && strikes <= 100 );
+        // Flash peaks at a strike tick and decays inside ~2 s. Pick a
+        // strike whose preceding 100 ticks carry no other strike, so the
+        // pre-strike probe can't catch a neighbouring strike's tail.
+        long strike = -1;
+        for ( long t = 0; t < 10 * 60 * UPS_RATE; t++ ) {
+            if ( weather_lightning_at( t, 1.0f, nullptr ) &&
+                 weather_lightning_flash( t - 1, 0.0f, 1.0f ) < 0.05f ) {
+                strike = t;
+                break;
+            }
+        }
+        check_bool( "found an isolated strike", strike >= 0 );
+        if ( strike >= 0 ) {
+            check_bool( "flash ~1 at the strike tick",
+                        weather_lightning_flash( strike, 0.0f, 1.0f ) > 0.9f );
+            check_bool( "no flash right before", weather_lightning_flash( strike - 1, 0.0f, 1.0f ) < 0.05f );
+            check_bool( "flash decayed after 2 s",
+                        weather_lightning_flash( strike + 2 * UPS_RATE, 0.0f, 1.0f ) < 0.02f );
+        }
+        check_bool( "no flash at thunder 0", weather_lightning_flash( 500000, 0.0f, 0.0f ) == 0.0f );
+    }
+
+    pr_test( "Precipitation builders" );
+    {
+        // Synthetic columns in the test world: a stone roof cell blocks the
+        // scan, leaves block it too, tall grass does not, an all-air column
+        // is open (-1). Columns sit mid-chunk (x/z 4..11) so placing them
+        // needs no neighbour-chunk fixups.
+        if ( block_definitions == nullptr ) {
+            block_definitions_initilize_definitions( nullptr );
+        }
+        RepGameState &gs = *new RepGameState( );
+        gs.camera.pos = glm::dvec3( 0, 0, 0 );
+        test_setup_world( gs.world );
+        World &w = gs.world;
+        const BlockState stone = { STONE, 0, 0, STONE, 0 };
+        const BlockState leaves = { OAK_LEAVES, 0, 0, OAK_LEAVES, 0 };
+        const BlockState grass_plant = { TALL_GRASS, 0, 0, TALL_GRASS, 0 };
+        const BlockState grass_block = { GRASS, 0, 0, GRASS, 0 };
+        // Column 1: grass floor + stone roof at y=12.
+        w.set_loaded_block( glm::ivec3( 5, 1, 5 ), grass_block );
+        w.set_loaded_block( glm::ivec3( 5, 12, 5 ), stone );
+        // Column 2: leaves canopy at y=14.
+        w.set_loaded_block( glm::ivec3( 7, 14, 5 ), leaves );
+        // Column 3: tall grass at y=6 (non-colliding decor — rain falls through).
+        w.set_loaded_block( glm::ivec3( 9, 6, 5 ), grass_plant );
+        check_bool( "roof cell blocks the scan", precip_column_top( w, 5, 5, 0, 20 ) == 12 );
+        check_bool( "leaves block the scan", precip_column_top( w, 7, 5, 0, 20 ) == 14 );
+        check_bool( "tall grass does not block", precip_column_top( w, 9, 5, 0, 20 ) == -1 );
+        check_bool( "empty column is open", precip_column_top( w, 11, 5, 0, 20 ) == -1 );
+        check_bool( "stone is a blocker", precip_is_blocker( stone ) );
+        check_bool( "tall grass is not a blocker", !precip_is_blocker( grass_plant ) );
+        // Snow factor: overworld lowland is rain, high mountain is snow;
+        // repheim cold biome snows at sea level, warm heights differ.
+        check_bool( "overworld low y -> rain", precip_snow_factor( DIM_OVERWORLD, 0, 0, 10 ) == 0.0f );
+        check_bool( "overworld high y -> snow", precip_snow_factor( DIM_OVERWORLD, 0, 0, 80 ) == 1.0f );
+        // Find a repheim column that is actually cold (biome < 0.22) to
+        // prove the biome rule. Biomes are continent-scale, so scan a wide
+        // grid (coarse step — the check only needs one hit).
+        int cold_x = -1, cold_z = -1;
+        for ( int x = -8192; x <= 8192 && cold_x < 0; x += 64 ) {
+            for ( int z = -8192; z <= 8192; z += 64 ) {
+                if ( map_gen_biome( x, z ) < 0.22f ) {
+                    cold_x = x;
+                    cold_z = z;
+                    break;
+                }
+            }
+        }
+        check_bool( "found a cold repheim biome", cold_x >= 0 );
+        if ( cold_x >= 0 ) {
+            check_bool( "repheim cold biome snows at sea level",
+                        precip_snow_factor( DIM_REPHEIM, cold_x, cold_z, repheim_encoded_block_y( 0 ) ) == 1.0f );
+        }
+        check_bool( "nether has no precipitation", precip_snow_factor( DIM_NETHER, 0, 0, 400 ) == 0.0f );
     }
 
     pr_test( "Weather fog band" );

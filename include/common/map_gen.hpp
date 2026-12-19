@@ -69,6 +69,11 @@ class MapGen {
     // Saved chunks still load from disk — this only fills ungenerated cells.
     static BlockID flat_world_id( int x, int y, int z );
 };
+// Repheim biome field (mg_biome in map_gen_fields.hpp): < ~0.22 is the
+// cold climate. Host-side wrapper so non-mapgen TUs can read it
+// (precipitation's snow factor).
+float map_gen_biome( int x, int z );
+
 void map_gen_load_block_cuda( glm::ivec3 *chunk_pos, BlockCell *cells );
 bool map_gen_load_block_hip( glm::ivec3 *chunk_pos, BlockCell *cells );
 #if defined( REPGAME_WASM )

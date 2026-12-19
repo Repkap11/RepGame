@@ -99,6 +99,12 @@ struct ImGuiDebugVars {
     float sky_sun_glow = 0.40f;
     glm::vec3 sky_zenith = glm::vec3( 0.19f, 0.40f, 0.85f );
     glm::vec3 sky_horizon = glm::vec3( 0.62f, 0.76f, 0.94f );
+    // Precipitation tuning (rain/snow debug): -1 = the weather row's value.
+    // force_flash: a local lightning-flash trigger — wall-clock us deadline,
+    // game_render adds a full flash while now < deadline.
+    float precip_override = -1.0f;
+    float precip_snow_override = -1.0f;
+    double force_flash_until_us = 0.0;
 };
 
 #if ( defined( REPGAME_WINDOWS ) || defined( REPGAME_LINUX ) || defined( REPGAME_WASM ) )

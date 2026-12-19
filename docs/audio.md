@@ -85,7 +85,15 @@ an O(1) read with no scan — and passes `in_cave` (sky 0 = fully enclosed)
 to `audio_tick`, which plays the `cave` pool every ~60–120 s after a
 ~10 s entry delay, overworld only (the nether band always reads sky 0
 and has its own mood pool); the timer resets when the player steps back
-into the open. Positional
+into the open. Weather ambience lives in `advance_clocks` too: while the
+camera dimension has weather and `precipitation > 0`, one `weather_rain_*`
+clip loops (a fresh random variant retriggers when the handle dies,
+`audio_sfx_playing`), at gain = precipitation × (1 − snow at the camera
+column) × (0.3 when the occlusion map says the head is roofed); it
+fade-stops when the weather dries up. Thunderstorm strikes
+(`weather_lightning_at`, docs/weather.md) queue a `weather_thunder_*`
+clip with a random 0.5–4 s delay and 0.5–1.0 gain so closer strikes land
+sooner and louder. Positional
 SFX share `audio_distance_gain(dist)` (audio.hpp): an inverse-distance
 falloff — full gain within 4 blocks, 0.5 at 8, 0.25 at 16, 0.125 at 32 —
 silent past `AUDIO_SFX_RANGE` (64). One-shot pileups (a crowd of mobs all

@@ -79,9 +79,12 @@ static constexpr uint32_t NET_MAGIC = 0x52475054u; // 'R','G','P','T' little-end
 // would disagree on the sky (v28 peer never receives the snap).
 // v30 = WEATHER carries the transition length (`transition_ticks`) so
 // command-driven sets can fade faster than the profile default.
-// v31 = WEATHER_CLOUDY (kind 2): a v30 peer rejects kind 2 in the WEATHER
-// deserialize, so the bump gates mixed-version joins.
-static constexpr uint8_t NET_PROTOCOL_VERSION = 31;
+// v31 = WEATHER_CLOUDY (kind 2): a v30 peer rejects any kind >= 2 in the
+// WEATHER deserialize, so the bump gates mixed-version joins.
+// v32 = WEATHER_RAIN/WEATHER_THUNDERSTORM (kinds 3-4). A cloudy-only v31
+// server was deployed, so these needed their own bump — every new
+// WeatherKind must bump the version, even before a release.
+static constexpr uint8_t NET_PROTOCOL_VERSION = 32;
 // Largest payload we will accept. Chunk diffs dominate; a chunk can have at
 // most CHUNK_BLOCK_SIZE (~35k) diffs, each ~12 bytes -> ~420KB. Round up.
 static constexpr uint32_t NET_MAX_PAYLOAD_LEN = 1u << 20; // 1 MiB

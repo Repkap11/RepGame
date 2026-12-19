@@ -55,6 +55,9 @@ stable — never renumber):
 | `sun_visibility` | `u_SunParams.z`: sun disc/glow, moon, stars |
 | `daylight_scale` | `render_daylight` — render only; mob light is unchanged |
 | `fog_range_scale`/`fog_max_frac` | `weather_fog_band` in `World::draw` — fog band width/cap |
+| `precipitation` | `Precipitation` drop density (0..1 strength) + rain audio gain |
+| `mob_daylight_scale` | undead daylight-burn check (`MobTickInput`) — 0 = safe in rain |
+| `thunder` | `weather_lightning_*` storm activity (0..1) |
 
 Adding a kind = one table row + `WeatherKind` id (append, never renumber)
 + `weather_kind_from_name` entry **plus a `NET_PROTOCOL_VERSION` bump** —
@@ -65,12 +68,65 @@ strings, ImGui combo and tab-complete all build from
 Adding an effect = a column on `WeatherProfile`/`WeatherEffects` plus one
 consumer.
 
-Rows today: CLEAR (weight 3, 10–30 min, 60 s transition; clear sky,
-fog_max_frac 0.38 = the legacy band), OVERCAST (weight 1, 5–15 min;
+Rows today: CLEAR (weight 6, 10–30 min, 60 s transition; clear sky,
+fog_max_frac 0.38 = the legacy band), CLOUDY (weight 4, 8–20 min;
+cloud 0.45, desaturate 0.25, brightness 0.9, sun 0.7, daylight 0.9,
+fog range ×1.2 capped at 45%), OVERCAST (weight 2, 5–15 min;
 cloud 0.85, desaturate 0.7, brightness 0.65, sun 0.1, daylight 0.7,
-fog range ×2 capped at 70% of render distance), and CLOUDY (weight 2,
-8–20 min; cloud 0.45, desaturate 0.25, brightness 0.9, sun 0.7,
-daylight 0.9, fog range ×1.2 capped at 45%).
+fog range ×2 capped at 70% of render distance), RAIN (weight 2,
+4–10 min; cloud 0.95, desaturate 0.75, brightness 0.5, sun 0,
+daylight 0.6, fog range ×2.5 capped at 75%, precipitation 1,
+mob_daylight_scale 0), THUNDERSTORM (weight 1, 3–8 min; cloud 1.0,
+desaturate 0.8, brightness 0.4, sun 0, daylight 0.5, fog range ×2.8
+capped at 80%, precipitation 1, mob_daylight_scale 0, thunder 1).
+
+`mob_daylight_scale` scales the daylight factor in the undead-burn
+check (`mobs_ai.cpp`) — rain/thunderstorm set it to 0 so zombies and
+skeletons stop burning during a storm. It does not change render
+light (that's `daylight_scale`) or the night spawner.
+
+## Lightning flashes & thunder
+
+The strike schedule is a pure function of the world clock
+(`weather_lightning_at`/`weather_lightning_flash` in weather.cpp):
+time is bucketed into ~1.5 s buckets, a per-bucket hash picks whether a
+strike lands (probability ∝ `thunder`, ~every 6–15 s at thunder 1,
+never at 0) and at which tick in the bucket plus a flicker variant. All
+clients agree without sync. `weather_lightning_flash` gives the 0..1
+envelope (sharp attack, ~0.25 s decay, a second flicker on half the
+variants) — `sky_resolve` lerps zenith/horizon/fog toward cool white
+and `render_daylight` adds it (clamped). On a strike tick `game_tick`
+queues a `weather_thunder_*` SFX with a random 0.5–4 s delay and gain
+0.5–1.0 — closer strikes arrive sooner and louder. Strikes are
+sky-only: no ground damage, no lightning bolt geometry.
+
+## Precipitation & snow
+
+`Precipitation` (`include/common/precipitation.hpp`,
+`src/common/precipitation.cpp`, `src/shaders/precip_*.glsl`), owned by
+`World` and drawn in `World::draw` after the translucent pass (alpha
+blend, depth-test on, depth-write off, colour attachment only —
+skipped underwater and never runs in the reflection pass). A
+48×48-column grid (4 drops/cell) around the camera is animated entirely
+in the vertex shader on `u_Time`: drops wrap through a 48-block window
+centred on the camera, Y-billboarded; density gates on the blended
+`precipitation` effect so the field fades with transitions.
+
+A CPU-side 64×64 `u_OccMap` centred on the camera column (refreshed 256
+columns/frame, rebuilt when the camera crosses a cell) encodes per
+column: the highest rain-blocking y (first `collides_with_player` or
+fluid block scanning down — plants/torch-likes fall through, unloaded
+cells read open) and the snow factor. The shader kills drops below the
+blocker, so it stays dry under roofs, trees and caves.
+
+Snow is not a kind — it's how precipitation falls in cold columns
+(`precip_snow_factor`): overworld `smoothstep(45, 65, top_y)` (the
+legacy mountain-cap band), repheim `smoothstep` around `SNOW_LINE`
+(rep-frame y) OR cold biome `map_gen_biome < 0.22` with a soft edge;
+other bands never precipitate. Per drop `hash < snow` picks a slow
+swaying flake over a fast tilted streak. Rain audio gain scales by
+`(1 - snow)` at the camera column (snow is silent) × 0.3 when the head
+is under a roof per the same map.
 
 ## Procedural sky
 
@@ -135,7 +191,7 @@ above, `SKY_END_NOISE`, `SKY_FOG_VOID`) and `has_weather`; both shaders
 and `SkyBox::get_avg_color`/`World::draw` switch on `u_SkyStyle`
 (`u_EndSky` is gone). See `docs/dimensions.md`.
 
-## Authority & sync (protocol v30)
+## Authority & sync (protocol v32)
 
 - Server (`ServerLogic`) owns `WeatherState` + rng and ticks it lazily
   off the world clock (`advanceWeatherTicks` — one `weather_tick` per
@@ -161,8 +217,9 @@ and `SkyBox::get_avg_color`/`World::draw` switch on `u_SkyStyle`
   `player.dat` (`weather_kind`/`weather_prev`/`weather_transition`/
   `weather_remaining`/`weather_transition_ticks` keys; absent = CLEAR,
   rolls on first tick).
-- `REPGAME_WEATHER=<clear|overcast|cloudy>` forces+freezes that kind on the
-  client (overrides server snaps every tick); capture mode pins CLEAR.
+- `REPGAME_WEATHER=<clear|cloudy|overcast|rain|thunderstorm>`
+  forces+freezes that kind on the client (overrides server snaps every
+  tick); capture mode pins CLEAR.
 
 ## Commands & debugging
 
@@ -170,7 +227,7 @@ and `SkyBox::get_avg_color`/`World::draw` switch on `u_SkyStyle`
   clear` before it finishes) mirrors the transition instead of popping
   — `weather_begin_transition` swaps kind/prev and complements the
   elapsed progress, so effects stay continuous.
-- `/weather <clear|overcast|cloudy> [seconds]` — SP applies `weather_set`; MP
+- `/weather <clear|cloudy|overcast|rain|thunderstorm> [seconds]` — SP applies `weather_set`; MP
   sends the set request and waits for the broadcast. `/weather query`
   (or bare `/weather`) reports kind + seconds left.
 - Script/mp-test verb: `weather <kind> [seconds]`
@@ -178,7 +235,9 @@ and `SkyBox::get_avg_color`/`World::draw` switch on `u_SkyStyle`
 - ImGui debug overlay has a "Sky / Weather" section: kind combo +
   transition scrub (singleplayer), a **Sunlight tint** strength slider
   (0–2, always live — controls how much `sky_light_tint` hue reaches
-  terrain/mobs), and sun/palette override sliders.
+  terrain/mobs), sun/palette override sliders, a precipitation
+  override, a snow-factor override, and a **Flash** button that
+  triggers a local lightning flash.
 - `REPGAME_WEATHER` — see above.
 
 ## Future hooks
@@ -186,5 +245,5 @@ and `SkyBox::get_avg_color`/`World::draw` switch on `u_SkyStyle`
 - Per-biome weather: blend `WeatherEffects` (not kinds) by biome weight
   before `sky_resolve`/`weather_fog_band` — every consumer already reads
   only the blended struct.
-- `daylight_scale` currently affects rendering only; mob light/AI
-  reactions can read `weather_effects` when they grow weather behavior.
+- Splash particles, lightning bolt geometry and ground strikes are
+  not implemented — the flash/thunder are sky+audio only.

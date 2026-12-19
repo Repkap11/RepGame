@@ -1,0 +1,196 @@
+#include "common/precipitation.hpp"
+
+#include <math.h>
+#include <string.h>
+
+#include "common/RepGame.hpp"
+#include "common/world.hpp"
+#include "common/block_definitions.hpp"
+#include "common/fluid.hpp"
+#include "common/map_gen.hpp"
+#include "common/map_gen_consts.hpp"
+#include "common/renderer/vertex_buffer.hpp"
+#include "common/renderer/vertex_array.hpp"
+#include "common/renderer/index_buffer.hpp"
+#include "common/renderer/vertex_buffer_layout.hpp"
+#include "common/renderer/texture.hpp"
+#include "common/renderer/shader.hpp"
+#include "common/renderer/renderer.hpp"
+
+bool precip_is_blocker( const BlockState &bs ) {
+    if ( bs.id == AIR || bs.id >= LAST_BLOCK_ID ) {
+        return false;
+    }
+    const Block *def = block_definition_get_definition( bs.id );
+    // Fluids stop precipitation at their surface too (no streaks under
+    // the sea); plants/torches pass through via !collides_with_player.
+    return def->collides_with_player || block_is_fluid( def );
+}
+
+int precip_column_top( World &world, const int x, const int z, const int y_bottom, const int y_top ) {
+    for ( int y = y_top - 1; y >= y_bottom; y-- ) {
+        const BlockState bs = world.get_loaded_block( glm::ivec3( x, y, z ) );
+        if ( bs.id == LAST_BLOCK_ID ) {
+            return -1; // unloaded cell: treat the column as not-built
+        }
+        if ( precip_is_blocker( bs ) ) {
+            return y;
+        }
+    }
+    return -1;
+}
+
+static float precip_smoothstep( const float lo, const float hi, const float v ) {
+    const float t = fminf( fmaxf( ( v - lo ) / ( hi - lo ), 0.0f ), 1.0f );
+    return t * t * ( 3.0f - 2.0f * t );
+}
+
+float precip_snow_factor( const DimensionId dim, const int x, const int z, const int display_y ) {
+    if ( dim == DIM_OVERWORLD ) {
+        // Legacy terrain puts snow caps on the mountain band; the band here
+        // is tuned so snowfall starts where peaks read white.
+        return precip_smoothstep( PRECIP_SNOW_O_LO, PRECIP_SNOW_O_HI, static_cast<float>( display_y ) );
+    }
+    if ( dim == DIM_REPHEIM ) {
+        const int rep_y = repheim_gen_block_y( display_y );
+        const float alt = precip_smoothstep( SNOW_LINE - PRECIP_SNOW_BAND, SNOW_LINE + PRECIP_SNOW_BAND,
+                                             static_cast<float>( rep_y ) );
+        // Cold biome (mg_biome < 0.22 gives SNOWY_GRASS ground cover) with a
+        // soft blend across the biome edge.
+        const float biome = map_gen_biome( x, z );
+        const float cold = precip_smoothstep( 0.26f, 0.20f, biome );
+        return fmaxf( alt, cold );
+    }
+    return 0.0f;
+}
+
+// --- Precipitation -----------------------------------------------------------
+
+void Precipitation::init( ) {
+    memset( map, 0, sizeof( map ) );
+    // Unit quad: x in [-1, 1], y in [0, 1] — scaled per drop in the shader.
+    static const float quad[ 8 ] = { -1, 0, 1, 0, 1, 1, -1, 1 };
+    static const unsigned int idx[ 6 ] = { 0, 1, 2, 2, 3, 0 };
+    vbl = new VertexBufferLayout( );
+    vbl->push_float( 2 );
+    vb = new VertexBuffer( );
+    vb->init( );
+    vb->set_data( quad, sizeof( quad ) );
+    va = new VertexArray( );
+    va->init( );
+    va->add_buffer( *vb, *vbl );
+    ib = new IndexBuffer( );
+    ib->init( );
+    ib->set_data( idx, 6 );
+    occ_unit = texture_reserve_unit( );
+    glGenTextures( 1, &occ_tex );
+    glActiveTexture( GL_TEXTURE0 + occ_unit );
+    glBindTexture( GL_TEXTURE_2D, occ_tex );
+    glTexImage2D( GL_TEXTURE_2D, 0, GL_RG8, PRECIP_MAP_SIZE, PRECIP_MAP_SIZE, 0, GL_RG, GL_UNSIGNED_BYTE, map );
+    glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
+    glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+    glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
+    glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
+}
+
+void Precipitation::tick_map( World &world, const glm::dvec3 &camera_pos ) {
+    const int ccx = static_cast<int>( floor( camera_pos.x ) );
+    const int ccz = static_cast<int>( floor( camera_pos.z ) );
+    const int base_y = static_cast<int>( floor( camera_pos.y ) ) - PRECIP_Y_BELOW;
+    if ( !map_valid || ccx != map_cell_x || ccz != map_cell_z || base_y != map_base_y ) {
+        // Recentre: a full rescan starts now; columns carry their absolute
+        // blocker y as an offset from map_base_y so stale texels are still
+        // coherent while the cursor catches up.
+        map_cell_x = ccx;
+        map_cell_z = ccz;
+        map_base_y = base_y;
+        scan_cursor = 0;
+        map_valid = true;
+    }
+    const int x0 = map_cell_x - PRECIP_MAP_SIZE / 2;
+    const int z0 = map_cell_z - PRECIP_MAP_SIZE / 2;
+    for ( int n = 0; n < PRECIP_COLS_PER_FRAME; n++ ) {
+        const int i = scan_cursor;
+        scan_cursor = ( scan_cursor + 1 ) % ( PRECIP_MAP_SIZE * PRECIP_MAP_SIZE );
+        const int wx = x0 + i % PRECIP_MAP_SIZE;
+        const int wz = z0 + i / PRECIP_MAP_SIZE;
+        const int top = precip_column_top( world, wx, wz, map_base_y, map_base_y + PRECIP_WIN_HEIGHT );
+        // Encode: r = blocker y as offset from map_base_y + 128 (0 = open
+        // column); g = snow fraction at that surface (or the window
+        // bottom when the column is open).
+        unsigned char r = 0;
+        if ( top >= 0 ) {
+            const int o = 128 + ( top - map_base_y );
+            r = static_cast<unsigned char>( o < 1 ? 1 : o > 255 ? 255 : o );
+        }
+        const int surface_y = top >= 0 ? top : map_base_y;
+        const float snow = precip_snow_factor( dimension_of_block_y( surface_y ), wx, wz, surface_y );
+        map[ i * 2 ] = r;
+        map[ i * 2 + 1 ] = static_cast<unsigned char>( snow * 255.0f + 0.5f );
+    }
+    glActiveTexture( GL_TEXTURE0 + occ_unit );
+    glBindTexture( GL_TEXTURE_2D, occ_tex );
+    glTexSubImage2D( GL_TEXTURE_2D, 0, 0, 0, PRECIP_MAP_SIZE, PRECIP_MAP_SIZE, GL_RG, GL_UNSIGNED_BYTE, map );
+}
+
+void Precipitation::draw( Renderer &renderer, Shader &s, const glm::mat4 &mvp,
+                          const glm::vec3 &renderOriginF, const glm::vec3 &camera_pos_rebased, const float time_s,
+                          const float daylight, const glm::vec3 &sky_light_tint,
+                          const float fog_near, const float fog_far, const float precipitation, const float snow_override ) {
+    if ( precipitation <= 0.0f || !map_valid ) {
+        return;
+    }
+    s.set_uniform_mat4f( "u_MVP", mvp );
+    s.set_uniform3f( "u_Origin", renderOriginF.x, renderOriginF.y, renderOriginF.z );
+    s.set_uniform3f( "u_CameraPos", camera_pos_rebased.x, camera_pos_rebased.y, camera_pos_rebased.z );
+    s.set_uniform3f( "u_MapCenter", map_cell_x - PRECIP_MAP_SIZE / 2.0f, map_cell_z - PRECIP_MAP_SIZE / 2.0f,
+                     map_base_y * 1.0f );
+    s.set_uniform1f( "u_Time", time_s );
+    s.set_uniform1f( "u_Precipitation", precipitation );
+    s.set_uniform1f( "u_SnowOverride", snow_override );
+    s.set_uniform1f( "u_Daylight", daylight );
+    s.set_uniform3f( "u_SkyLightTint", sky_light_tint.r, sky_light_tint.g, sky_light_tint.b );
+    s.set_uniform2f( "u_FogBand", fog_near, fog_far );
+    glActiveTexture( GL_TEXTURE0 + occ_unit );
+    glBindTexture( GL_TEXTURE_2D, occ_tex );
+    s.set_uniform1i( "u_OccMap", occ_unit );
+    renderer.draw( *va, *ib, s, PRECIP_GRID_RADIUS * 2 * PRECIP_GRID_RADIUS * 2 * PRECIP_DROPS_PER_COLUMN );
+}
+
+float Precipitation::snow_at( const glm::dvec3 &pos ) const {
+    if ( !map_valid ) {
+        return 0.0f;
+    }
+    const int tx = static_cast<int>( floor( pos.x ) ) - ( map_cell_x - PRECIP_MAP_SIZE / 2 );
+    const int tz = static_cast<int>( floor( pos.z ) ) - ( map_cell_z - PRECIP_MAP_SIZE / 2 );
+    if ( tx < 0 || tx >= PRECIP_MAP_SIZE || tz < 0 || tz >= PRECIP_MAP_SIZE ) {
+        return 0.0f;
+    }
+    return map[ ( tz * PRECIP_MAP_SIZE + tx ) * 2 + 1 ] / 255.0f;
+}
+
+bool Precipitation::roofed_at( const glm::dvec3 &pos ) const {
+    if ( !map_valid ) {
+        return false;
+    }
+    const int tx = static_cast<int>( floor( pos.x ) ) - ( map_cell_x - PRECIP_MAP_SIZE / 2 );
+    const int tz = static_cast<int>( floor( pos.z ) ) - ( map_cell_z - PRECIP_MAP_SIZE / 2 );
+    if ( tx < 0 || tx >= PRECIP_MAP_SIZE || tz < 0 || tz >= PRECIP_MAP_SIZE ) {
+        return false;
+    }
+    const unsigned char r = map[ ( tz * PRECIP_MAP_SIZE + tx ) * 2 ];
+    if ( r == 0 ) {
+        return false;
+    }
+    // Roofed = the column's top blocker sits at or above the head cell.
+    const int blocker_y = static_cast<int>( r ) - 128 + map_base_y;
+    return blocker_y >= static_cast<int>( floor( pos.y ) );
+}
+
+float repgame_precip_snow_at_camera( RepGameState &gs ) {
+    return gs.world.precip_snow_at( gs.camera.pos );
+}
+
+bool repgame_precip_roofed_at_camera( RepGameState &gs ) {
+    return gs.world.precip_roofed_at( gs.camera.pos );
+}

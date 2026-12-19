@@ -7,6 +7,7 @@
 #include "common/chunk_dimensions.hpp"
 #include "common/constants_inventory.hpp"
 #include "common/constants_player.hpp"
+#include "common/weather.hpp"
 // Passive-mob checks on the phase-1 rig plus phase-2 hitting/persistence:
 // physics (drop settle, auto-jump, slab step-up), the mob raycast, damage /
 // knockback / drops, the mobs-file record format, the face-rect unwrap and
@@ -1398,6 +1399,17 @@ int test_mobs( ) {
         check_bool( "burn: shaded head does not", !mob_burns_in_daylight( 1.0f, 0.94f ) );
         check_bool( "burn: dusk does not", !mob_burns_in_daylight( 0.5f, 1.0f ) );
         check_bool( "burn: night does not", !mob_burns_in_daylight( 0.0f, 1.0f ) );
+        // Weather's mob_daylight_scale multiplies the daylight factor (the
+        // mobs_ai burn check): rain hides the sun, undead stop burning.
+        const float noon_daylight = light_daylight_factor( DAY_LENGTH_TICKS / 4 );
+        WeatherState clear_w;
+        const WeatherEffects clear_fx = weather_effects( clear_w, DIM_OVERWORLD );
+        WeatherState rain_w;
+        weather_set( rain_w, WEATHER_RAIN, 1000 );
+        rain_w.transition_elapsed = rain_w.transition_ticks;
+        const WeatherEffects rain_fx = weather_effects( rain_w, DIM_OVERWORLD );
+        check_bool( "burn: clear noon burns", mob_burns_in_daylight( noon_daylight * clear_fx.mob_daylight_scale, 1.0f ) );
+        check_bool( "burn: rain noon does not", !mob_burns_in_daylight( noon_daylight * rain_fx.mob_daylight_scale, 1.0f ) );
         // Java 1.18+ gate: block light must be raw 0; overall light
         // max(sky*daylight, block) must floor to a level <= roll.
         check_bool( "spawn light: dark cave ok", hostile_spawn_light_ok( 0, 0, 1.0f, 0 ) );

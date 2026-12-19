@@ -8,10 +8,12 @@
 #include "common/dimension_profile.hpp"
 
 static const WeatherProfile weather_profiles[ WEATHER_COUNT ] = {
-    // name        arrive_msg            weight min          max           transition  cloud desat  bright sun   daylight fog_range fog_max
-    { "clear",    "Weather is now clear.", 3, 10 * 60 * UPS_RATE, 30 * 60 * UPS_RATE, 60 * UPS_RATE, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.38f },
-    { "overcast", "Weather is now overcast.", 1, 5 * 60 * UPS_RATE, 15 * 60 * UPS_RATE, 60 * UPS_RATE, 0.85f, 0.7f, 0.65f, 0.1f, 0.7f, 2.0f, 0.7f },
-    { "cloudy",   "Weather is now cloudy.", 2, 8 * 60 * UPS_RATE, 20 * 60 * UPS_RATE, 60 * UPS_RATE, 0.45f, 0.25f, 0.9f, 0.7f, 0.9f, 1.2f, 0.45f },
+    // name        arrive_msg            weight min          max           transition  cloud desat  bright sun   daylight fog_range fog_max precip mob_dl thunder
+    { "clear",    "Weather is now clear.", 6, 10 * 60 * UPS_RATE, 30 * 60 * UPS_RATE, 60 * UPS_RATE, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.38f, 0.0f, 1.0f, 0.0f },
+    { "overcast", "Weather is now overcast.", 2, 5 * 60 * UPS_RATE, 15 * 60 * UPS_RATE, 60 * UPS_RATE, 0.85f, 0.7f, 0.65f, 0.1f, 0.7f, 2.0f, 0.7f, 0.0f, 1.0f, 0.0f },
+    { "cloudy",   "Weather is now cloudy.", 4, 8 * 60 * UPS_RATE, 20 * 60 * UPS_RATE, 60 * UPS_RATE, 0.45f, 0.25f, 0.9f, 0.7f, 0.9f, 1.2f, 0.45f, 0.0f, 1.0f, 0.0f },
+    { "rain",     "Weather is now rainy.", 2, 4 * 60 * UPS_RATE, 10 * 60 * UPS_RATE, 60 * UPS_RATE, 0.95f, 0.75f, 0.5f, 0.0f, 0.6f, 2.5f, 0.75f, 1.0f, 0.0f, 0.0f },
+    { "thunderstorm", "A thunderstorm rolls in.", 1, 3 * 60 * UPS_RATE, 8 * 60 * UPS_RATE, 60 * UPS_RATE, 1.0f, 0.8f, 0.4f, 0.0f, 0.5f, 2.8f, 0.8f, 1.0f, 0.0f, 1.0f },
 };
 
 // "<kind>|<kind>|..." in table order — shared by /weather usage strings,
@@ -50,7 +52,8 @@ WeatherKind weather_kind_from_name( const char *name ) {
 }
 
 static WeatherEffects weather_profile_effects( const WeatherProfile *p ) {
-    return WeatherEffects{ p->cloud_cover, p->sky_desaturate, p->sky_brightness, p->sun_visibility, p->daylight_scale, p->fog_range_scale, p->fog_max_frac };
+    return WeatherEffects{ p->cloud_cover,     p->sky_desaturate,    p->sky_brightness, p->sun_visibility,    p->daylight_scale,
+                           p->fog_range_scale, p->fog_max_frac,      p->precipitation,  p->mob_daylight_scale, p->thunder };
 }
 
 static uint32_t weather_rng_next( uint32_t &rng_state ) {
@@ -163,7 +166,85 @@ WeatherEffects weather_effects( const WeatherState &weather, const DimensionId d
     fx.daylight_scale = glm::mix( a.daylight_scale, b.daylight_scale, t );
     fx.fog_range_scale = glm::mix( a.fog_range_scale, b.fog_range_scale, t );
     fx.fog_max_frac = glm::mix( a.fog_max_frac, b.fog_max_frac, t );
+    fx.precipitation = glm::mix( a.precipitation, b.precipitation, t );
+    fx.mob_daylight_scale = glm::mix( a.mob_daylight_scale, b.mob_daylight_scale, t );
+    fx.thunder = glm::mix( a.thunder, b.thunder, t );
     return fx;
+}
+
+// --- Lightning -------------------------------------------------------------
+// The world clock is bucketed into ~1.5 s buckets; one hash per bucket
+// decides whether a strike lands, at which tick inside the bucket, and its
+// flicker variant. Pure function of world_time — every client agrees
+// without sync. At thunder 1 a strike lands every ~8 s on average.
+
+#define WEATHER_LIGHTNING_BUCKET_TICKS ( 3 * UPS_RATE / 2 )
+#define WEATHER_LIGHTNING_BUCKET_P 0.19f
+
+static uint32_t weather_lightning_hash( const long bucket, const uint32_t salt ) {
+    uint64_t h = static_cast<uint64_t>( bucket ) * 0x9E3779B97F4A7C15ull + salt * 0x85EBCA6Bull;
+    h ^= h >> 30;
+    h *= 0xBF58476D1CE4E5B9ull;
+    h ^= h >> 27;
+    h *= 0x94D049BB133111EBull;
+    h ^= h >> 31;
+    return static_cast<uint32_t>( h );
+}
+
+// The strike tick of a bucket, or -1 when the bucket has none.
+static long weather_lightning_strike( const long bucket, const float thunder ) {
+    const uint32_t h = weather_lightning_hash( bucket, 0 );
+    const float u = static_cast<float>( h & 0xFFFFFF ) / 16777216.0f;
+    if ( u >= thunder * WEATHER_LIGHTNING_BUCKET_P ) {
+        return -1;
+    }
+    return bucket * WEATHER_LIGHTNING_BUCKET_TICKS +
+           weather_lightning_hash( bucket, 1 ) % WEATHER_LIGHTNING_BUCKET_TICKS;
+}
+
+bool weather_lightning_at( const long world_time_tick, const float thunder, uint32_t *variant ) {
+    if ( thunder <= 0.0f || world_time_tick < 0 ) {
+        return false;
+    }
+    const long bucket = world_time_tick / WEATHER_LIGHTNING_BUCKET_TICKS;
+    if ( weather_lightning_strike( bucket, thunder ) != world_time_tick ) {
+        return false;
+    }
+    if ( variant != nullptr ) {
+        *variant = weather_lightning_hash( bucket, 2 ) % 4;
+    }
+    return true;
+}
+
+float weather_lightning_flash( const long world_time, const float alpha, const float thunder ) {
+    if ( thunder <= 0.0f || world_time < 0 ) {
+        return 0.0f;
+    }
+    const double now = static_cast<double>( world_time ) + static_cast<double>( alpha );
+    const long bucket = world_time / WEATHER_LIGHTNING_BUCKET_TICKS;
+    float best = 0.0f;
+    // The current bucket plus the previous one: a decay tail can outlive
+    // its bucket boundary.
+    for ( long b = bucket; b >= bucket - 1; b-- ) {
+        const long strike = weather_lightning_strike( b, thunder );
+        if ( strike < 0 ) {
+            continue;
+        }
+        const double dt = ( now - static_cast<double>( strike ) ) / UPS_RATE;
+        if ( dt < 0.0 || dt > 1.0 ) {
+            continue;
+        }
+        const uint32_t variant = weather_lightning_hash( b, 2 ) % 4;
+        // Sharp attack, ~0.25 s decay; half the variants get a second
+        // flicker bump at ~160 ms.
+        float f = static_cast<float>( exp( -dt * 9.0 ) );
+        if ( variant & 1 ) {
+            const double d2 = ( dt - 0.16 ) * 22.0;
+            f += 0.6f * static_cast<float>( exp( -d2 * d2 ) );
+        }
+        best = fmaxf( best, fminf( f, 1.0f ) );
+    }
+    return best;
 }
 
 void weather_fog_band( const float render_distance, const float base_range_blocks, const WeatherEffects &fx, float &fog_near, float &fog_far ) {

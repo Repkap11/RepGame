@@ -594,7 +594,41 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
         this->chunkLoader.shader.set_uniform1f( "u_SplitSign", 0.0f );
     }
 
-
+    // Precipitation (rain/snow): last normal-pass draw, after opaque
+    // terrain + water + translucent so drops composite over glass. Color
+    // attachment only — the reflection/fog attachments stay untouched (the
+    // drops' own fog factor would corrupt the per-attachment compositing),
+    // stencil writes stay off, depth-tested but no depth write. Skipped
+    // underwater and in the reflection pass (this draw only exists in the
+    // normal view — the mirrored pass below never calls it).
+    {
+        const float precip_amt = debug_vars.precip_override >= 0.0f
+                                     ? debug_vars.precip_override
+                                     : sky.fx.precipitation;
+        if ( precip_amt > 0.0f && !headInFluid ) {
+            this->precipitation.tick_map( *this, camera_pos );
+            if ( usingReflections ) {
+                glStencilOp( GL_KEEP, GL_KEEP, GL_KEEP );
+            }
+#if ( SUPPORTS_FRAME_BUFFER )
+            if ( useFrameBuffer ) {
+                glColorMaski( 1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE );
+                glColorMaski( 2, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE );
+            }
+#endif
+            glDepthMask( GL_FALSE );
+            this->precipitation.draw( this->renderer, this->precip_shader, mvp, renderOriginF, camera_pos_rebased,
+                                      time_s, daylight, sky.sky_light_tint, fog_near, fog_far, precip_amt,
+                                      debug_vars.precip_snow_override );
+            glDepthMask( GL_TRUE );
+#if ( SUPPORTS_FRAME_BUFFER )
+            if ( useFrameBuffer ) {
+                glColorMaski( 1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE );
+                glColorMaski( 2, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE );
+            }
+#endif
+        }
+    }
 
     if ( draw_mouse_selection ) {
         // Second outline draw, composited over water + translucent so the

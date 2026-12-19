@@ -224,10 +224,17 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
     ImGuiDebugVars &debugVars = imgui_overlay_get_imgui_debug_vars( );
     const DimensionId camera_dim_sky = dimension_of_pos( cam_pos );
     const WeatherEffects weather_fx = weather_effects( globalGameState.weather, camera_dim_sky );
-    const float daylight = render_daylight( globalGameState.world_time, debugVars.night_ambient, weather_fx );
+    // Lightning flash (0 when the storm columns are 0 — weatherless dims
+    // resolve the CLEAR row, so this needs no dimension check).
+    float lightning_flash = weather_lightning_flash( globalGameState.world_time, alpha, weather_fx.thunder );
+    // ImGui "Flash" button: a full-intensity flash for ~0.8 s of wall time.
+    if ( repgame_now_us( ) < debugVars.force_flash_until_us ) {
+        lightning_flash = 1.0f;
+    }
+    const float daylight = render_daylight( globalGameState.world_time, debugVars.night_ambient, weather_fx, lightning_flash );
     // The frame's sky dome + fog target, resolved once for both the flat and
     // VR World::draw call sites (sky_glsl.hpp consumes it via uniforms).
-    SkyParams sky_params = sky_resolve( globalGameState.world_time, alpha, camera_dim_sky, weather_fx );
+    SkyParams sky_params = sky_resolve( globalGameState.world_time, alpha, camera_dim_sky, weather_fx, lightning_flash );
     if ( debugVars.sky_override ) {
         // ImGui "Sky / Weather" tuning: replace resolved fields live.
         sky_params.sun_size = debugVars.sky_sun_size;

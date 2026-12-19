@@ -245,7 +245,7 @@ void MobManager::tick_mob( World &world, Mob &mob, const MobTypeDef &def, const 
     if ( def.burns_in_daylight && !in_water ) {
         const glm::dvec3 head = mob.pos + glm::dvec3( 0.0, def.hitbox_h, 0.0 );
         const float sky = world.chunkLoader.light_sample( glm::vec3( head ) ).x;
-        if ( mob_burns_in_daylight( light_daylight_factor( in->world_time ), sky ) ) {
+        if ( mob_burns_in_daylight( light_daylight_factor( in->world_time ) * in->mob_daylight_scale, sky ) ) {
             if ( ++mob.burn_acc >= UPS_RATE ) {
                 mob.burn_acc = 0;
                 mob.health -= 1.0f;

@@ -60,6 +60,10 @@ struct MobTickInput {
     // Remote players (multiplayer): hostile targeting and despawn distance
     // consider these alongside the local player.
     std::vector<MobRemoteTarget> remote_targets = {};
+    // Weather's mob_daylight_scale for the overworld band — rain hides the
+    // sun so undead stop burning. Dimensions without weather get 1 (and
+    // nether/end types never burn anyway).
+    float mob_daylight_scale = 1.0f;
 };
 
 // One armor cube riding a same-named player bone: set_remote_armor rebuilds
