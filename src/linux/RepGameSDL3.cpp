@@ -224,6 +224,11 @@ int repgame_sdl2_main( const char *world_path, const char *host, const bool conn
         pr_debug( "SDL audio unavailable: %s", SDL_GetError( ) );
     }
     pr_debug( "SDL video driver: %s (hint=%s)", SDL_GetCurrentVideoDriver( ), SDL_GetHint( SDL_HINT_VIDEO_DRIVER ) );
+    // Apply the system pointer-acceleration curve to relative (mouse-look)
+    // motion so the desktop feels the same as browser builds, which can't
+    // get raw deltas on Linux. A normal-priority hint, so the
+    // SDL_MOUSE_RELATIVE_SYSTEM_SCALE env var still overrides it (=0: raw).
+    SDL_SetHint( SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, "1" );
 
 #if defined( REPGAME_GLES )
     SDL_GL_SetAttribute( SDL_GL_CONTEXT_MAJOR_VERSION, 3 );

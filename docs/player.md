@@ -233,6 +233,11 @@ the view pitch is mirrored there.
 Mouse deltas are low-pass filtered (`MOUSE_SMOOTHING`) into
 `angle_H`/`angle_V` (clamped just inside ±90°), then
 `build_camera_view` derives the look vector and view matrices.
+The SDL3 desktop client sets `SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE=1`
+(`repgame_sdl2_main`), so mouse-look uses the OS pointer-acceleration
+curve like the browser build (whose `movementX` is always accelerated on
+Linux); `SDL_MOUSE_RELATIVE_SYSTEM_SCALE=0` in the environment restores
+raw deltas.
 `RayTraversal::find_block_from_to` (`include/common/utils/ray_traversal.hpp`)
 marches the eye ray out to `REACH_DISTANCE`: the hit cell becomes
 `pos_destroy`, the adjacent cell along the hit face `pos_create`. A
