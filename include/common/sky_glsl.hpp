@@ -40,6 +40,13 @@ precision lowp sampler2DArray;
 #define SKY_LIGHT_HI 0.0f
 #define SKY_VEIL_COLOR vec3( 0.42f, 0.44f, 0.47f )
 #define SKY_VEIL_MIX 0.45f
+// Sun/moon below-horizon cutoff on the body's elevation (u_SunDir.y /
+// u_MoonDir.y), so the whole disc fades together: fully
+// drawn down to HI so a just-set disc still shows over distant terrain from
+// a mountain top, gone by LO so a deep-set body never appears through
+// not-yet-loaded chunks seen from underground.
+#define SKY_BODY_SET_LO -0.16f
+#define SKY_BODY_SET_HI -0.08f
 
 uniform int u_SkyStyle;
 uniform vec3 u_SunDir;
@@ -285,7 +292,8 @@ vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
     float disc = smoothstep( edge, edge + 0.0006f, sun_d );
     disc *= 0.72f + 0.28f * smoothstep( edge, 1.0f, sun_d );
     float glow = pow( max( sun_d, 0.0f ), 600.0f ) * u_SunParams.y;
-    col += u_SunColor * ( disc * 1.6f + glow ) * u_SunParams.z;
+    float sun_set = smoothstep( SKY_BODY_SET_LO, SKY_BODY_SET_HI, u_SunDir.y );
+    col += u_SunColor * ( disc * 1.6f + glow ) * u_SunParams.z * sun_set;
 
     // 4. Moon disc: an 8-day phase cycle (u_MoonParams.x, resolved on the
     // CPU from world_time so every client agrees) drives a terminator
@@ -295,6 +303,7 @@ vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
     // it vanishes at new moon; a 22deg halo ring is gated by cloud cover.
     float moon_d = dot( dir, u_MoonDir );
     float moon_mask = smoothstep( MOON_EDGE, MOON_EDGE + 0.0004f, moon_d );
+    float moon_set = smoothstep( SKY_BODY_SET_LO, SKY_BODY_SET_HI, u_MoonDir.y );
     // Disc-local frame pole-locked to the celestial sphere: right is
     // perpendicular to the moon's hour circle (west at meridian, so the
     // east-sea maria land on the viewer's right like Mare Crisium), up is
@@ -351,7 +360,7 @@ vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
     // is nearly uniform. EARTHSHINE keeps the unlit side faintly visible.
     float moon_bright = moon_albedo * ( moon_lit * ( 0.85f + 0.15f * moon_nz ) + MOON_EARTHSHINE * ( 1.0f - moon_lit ) );
     float moon_halo = pow( max( moon_d, 0.0f ), 900.0f ) * 0.12f * u_MoonParams.y;
-    col += MOON_COLOR * ( moon_bright * moon_mask * 0.85f + moon_halo ) * u_SunParams.z;
+    col += MOON_COLOR * ( moon_bright * moon_mask * 0.85f + moon_halo ) * u_SunParams.z * moon_set;
 
     // 5. Stars: hashed cube-face cells in the celestial frame — star_q is
     // dir projected onto the rotating equatorial axes, so the grid turns
@@ -414,7 +423,7 @@ vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
         float ring_band = exp( -pow( ( ring_ang - 0.38397f ) / 0.05236f, 2.0f ) );
         float cc = u_CloudCover;
         float ring_gate = smoothstep( 0.15f, 0.35f, cc ) * ( 1.0f - smoothstep( 0.6f, 0.85f, cc ) );
-        col += MOON_COLOR * ring_band * ring_gate * 0.03f * u_MoonParams.y * u_SunParams.z;
+        col += MOON_COLOR * ring_band * ring_gate * 0.03f * u_MoonParams.y * u_SunParams.z * moon_set;
     }
 
     // 6. Interim clouds: sample sky4's painted clouds (layer 0) with the
