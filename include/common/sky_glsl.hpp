@@ -180,6 +180,18 @@ vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
         vec2 skyUVdy = dFdy( skyUV );
         skyUVdx.x -= floor( skyUVdx.x + 0.5f );
         skyUVdy.x -= floor( skyUVdy.x + 0.5f );
+        // Pole pinch: every azimuth converges at the zenith, so du/dpixel
+        // explodes there and textureGrad picked the coarsest mip — whose
+        // average includes sky4's warm-white lower half, drawing a bright
+        // dot straight overhead. Scale the u footprint by the ring radius
+        // (sin(polar angle)) so it measures real arc length on the dome.
+        float ring = length( dir.xz );
+        skyUVdx.x *= ring;
+        skyUVdy.x *= ring;
+        // ...and keep v half a texel inside the zenith edge: with REPEAT
+        // wrap, bilinear filtering at v=1 blends in the opposite (ground
+        // haze) edge row, which left one warm pixel dead center.
+        skyUV.y = min( skyUV.y, 1.0f - 0.5f / float( textureSize( clouds, 0 ).y ) );
         vec3 tex = textureGrad( clouds, vec3( skyUV, 0.0 ), skyUVdx, skyUVdy ).rgb;
         float white = 1.0f - ( tex.b - tex.r );
         float mask = smoothstep( 0.82f - u_CloudCover * 0.5f, 0.92f - u_CloudCover * 0.4f, white );
