@@ -1,5 +1,6 @@
 // Mob simulation tests — split out of rep_tests.cpp.
 #include "test_util.hpp"
+#include "common/light_internal.hpp"
 
 #include <filesystem>
 #include <string>
@@ -2366,7 +2367,10 @@ int test_mobs( ) {
         // uniform floor at local y=10 — every candidate in the spawner's
         // 24-44 ring lands on it. Hand-built chunks have no light volume, so
         // light_sample reads the uniform 0 (sky=0, block=0): dark — which is
-        // also what the real nether reports since it has no sky.
+        // also what the real nether reports since it has no sky. The feet
+        // cell sits at local y 11 (< LIGHT_MAX_LEVEL), so the spawner's
+        // light_settled_at gate also demands the y-1 layer (cells stay
+        // nullptr — a live all-air chunk).
         const int pad_floor_y = -40 * CHUNK_SIZE_Y + 10;
         auto make_pad = [&]( BlockID floor_id ) {
             for ( int cx = -1; cx <= 1; cx++ ) {
@@ -2380,11 +2384,26 @@ int test_mobs( ) {
                     c.chunk_pos = cp;
                     c.chunk_mod = cp;
                     c.load_state = CHUNK_LIVE;
+                    c.light.finalized = 1;
+                    c.light.stale_clear( );
+                    c.light.pending_listed = 0;
                     for ( int x = 0; x < CHUNK_SIZE_X; x++ ) {
                         for ( int z = 0; z < CHUNK_SIZE_Z; z++ ) {
                             c.cells[ Chunk::get_index_from_coords( glm::ivec3( x, 10, z ) ) ] = block_cell_pack( floor_id, 0, 0, 0 );
                         }
                     }
+                    const glm::ivec3 below( cx, -41, cz );
+                    Chunk &cb = world.chunkLoader.chunkArray[ chunk_slot_from_pos( below ) ];
+                    if ( cb.cells != nullptr ) {
+                        chunk_free_cells( cb.cells );
+                        cb.cells = nullptr;
+                    }
+                    cb.chunk_pos = below;
+                    cb.chunk_mod = below;
+                    cb.load_state = CHUNK_LIVE;
+                    cb.light.finalized = 1;
+                    cb.light.stale_clear( );
+                    cb.light.pending_listed = 0;
                 }
             }
         };
@@ -2601,6 +2620,24 @@ int test_mobs( ) {
                     c.chunk_pos = cp;
                     c.chunk_mod = cp;
                     c.load_state = CHUNK_LIVE;
+                    c.light.finalized = 1;
+                    c.light.stale_clear( );
+                    c.light.pending_listed = 0;
+                    // light_settled_at demands the y-1 neighbour too (the
+                    // feet cell's local y is 11 < LIGHT_MAX_LEVEL): a live
+                    // all-air chunk — cells stay nullptr.
+                    const glm::ivec3 below( cx, -1, cz );
+                    Chunk &cb = world.chunkLoader.chunkArray[ chunk_slot_from_pos( below ) ];
+                    if ( cb.cells != nullptr ) {
+                        chunk_free_cells( cb.cells );
+                        cb.cells = nullptr;
+                    }
+                    cb.chunk_pos = below;
+                    cb.chunk_mod = below;
+                    cb.load_state = CHUNK_LIVE;
+                    cb.light.finalized = 1;
+                    cb.light.stale_clear( );
+                    cb.light.pending_listed = 0;
                     for ( int x = 0; x < CHUNK_SIZE_X; x++ ) {
                         for ( int z = 0; z < CHUNK_SIZE_Z; z++ ) {
                             c.cells[ Chunk::get_index_from_coords( glm::ivec3( x, 10, z ) ) ] = block_cell_pack( floor_id, 0, 0, 0 );
@@ -2640,6 +2677,146 @@ int test_mobs( ) {
             }
             check_bool( "leaves: spawns under the canopy land on grass", on_grass );
         }
+    }
+
+    // --- 33: light_settled_at predicate + spawner unsettled gate -----------
+    {
+        // 3x3x3 finalized LIVE pad centered on chunk (20,0,20) — a region no
+        // other test touches. Cells stay nullptr (live all-air chunks): the
+        // predicate only reads load/light bookkeeping.
+        auto settle_chunk = [&]( const glm::ivec3 &cp ) -> Chunk & {
+            Chunk &c = world.chunkLoader.chunkArray[ chunk_slot_from_pos( cp ) ];
+            if ( c.cells != nullptr ) {
+                chunk_free_cells( c.cells );
+                c.cells = nullptr;
+            }
+            c.chunk_pos = cp;
+            c.chunk_mod = cp;
+            c.load_state = CHUNK_LIVE;
+            c.light.finalized = 1;
+            c.light.stale_clear( );
+            c.light.pending_listed = 0;
+            return c;
+        };
+        for ( int dy = -1; dy <= 1; dy++ ) {
+            for ( int dx = -1; dx <= 1; dx++ ) {
+                for ( int dz = -1; dz <= 1; dz++ ) {
+                    settle_chunk( glm::ivec3( 20 + dx, dy, 20 + dz ) );
+                }
+            }
+        }
+        auto clear_cols = [&]( int x0, int x1, int z0, int z1 ) {
+            for ( int cx = x0; cx <= x1; cx++ ) {
+                for ( int cz = z0; cz <= z1; cz++ ) {
+                    const int idx = light_col_lock_index( cx, cz );
+                    light_col_incident[ idx ].store( 0, std::memory_order_relaxed );
+                    light_col_locks[ idx ].store( 0, std::memory_order_relaxed );
+                }
+            }
+        };
+        clear_cols( 19, 21, 19, 21 );
+
+        ChunkLoader &cl = world.chunkLoader;
+        Chunk &center = cl.chunkArray[ chunk_slot_from_pos( glm::ivec3( 20, 0, 20 ) ) ];
+        Chunk &west = cl.chunkArray[ chunk_slot_from_pos( glm::ivec3( 19, 0, 20 ) ) ];
+        // Chunk-interior feet cell: ≥16 from every face, so only the
+        // containing chunk can hold a light source that reaches it.
+        const glm::ivec3 mid_cell( 20 * CHUNK_SIZE_X + 31, 31, 20 * CHUNK_SIZE_Z + 31 );
+        // Edge cell: local x 5 < LIGHT_MAX_LEVEL+1, so the x-1 neighbour is
+        // in light reach.
+        const glm::ivec3 edge_cell( 20 * CHUNK_SIZE_X + 5, 31, 20 * CHUNK_SIZE_Z + 31 );
+        check_bool( "light_settled: converged pad settles", cl.light_settled_at( mid_cell ) );
+
+        center.light.finalized = 0;
+        check_bool( "light_settled: unfinalized feet chunk refuses", !cl.light_settled_at( mid_cell ) );
+        center.light.finalized = 1;
+
+        west.light.finalized = 0;
+        check_bool( "light_settled: in-reach neighbour unfinalized refuses", !cl.light_settled_at( edge_cell ) );
+        check_bool( "light_settled: out-of-reach neighbour unfinalized passes", cl.light_settled_at( mid_cell ) );
+        west.light.finalized = 1;
+
+        center.light.pending_listed = 1;
+        check_bool( "light_settled: pending-diff feet chunk refuses", !cl.light_settled_at( mid_cell ) );
+        center.light.pending_listed = 0;
+
+        const int mid_idx = light_col_lock_index( 20, 20 );
+        light_col_incident[ mid_idx ].fetch_add( 1, std::memory_order_relaxed );
+        check_bool( "light_settled: queued seeds on the column refuse", !cl.light_settled_at( mid_cell ) );
+        light_col_incident[ mid_idx ].fetch_sub( 1, std::memory_order_relaxed );
+
+        center.light.stale_set( );
+        check_bool( "light_settled: stale feet chunk refuses", !cl.light_settled_at( mid_cell ) );
+        center.light.stale_clear( );
+        check_bool( "light_settled: settles again after restore", cl.light_settled_at( mid_cell ) );
+    }
+
+    // --- 34: spawner refuses unfinalized light, even under open sky ---------
+    {
+        // The original bug: CHUNK_LIVE publishes before the finalize job
+        // runs, so light_raw reads sky=0 and noon meadows spawned hostiles.
+        // An open-sky overworld pad (chunks 13..15 x 13..15, grass floor at
+        // local y=10, y-1 layer for the settle reach) with every in-reach
+        // chunk LIVE but finalized=0 must produce zero spawns and count
+        // light_unsettled.
+        auto sky_chunk = [&]( const glm::ivec3 &cp ) -> Chunk & {
+            Chunk &c = world.chunkLoader.chunkArray[ chunk_slot_from_pos( cp ) ];
+            if ( c.cells != nullptr ) {
+                chunk_free_cells( c.cells );
+                c.cells = nullptr;
+            }
+            c.chunk_pos = cp;
+            c.chunk_mod = cp;
+            c.load_state = CHUNK_LIVE;
+            c.light.stale_clear( );
+            c.light.pending_listed = 0;
+            return c;
+        };
+        for ( int cx = 13; cx <= 15; cx++ ) {
+            for ( int cz = 13; cz <= 15; cz++ ) {
+                Chunk &c = sky_chunk( glm::ivec3( cx, 0, cz ) );
+                c.cells = chunk_alloc_cells( );
+                for ( int x = 0; x < CHUNK_SIZE_X; x++ ) {
+                    for ( int z = 0; z < CHUNK_SIZE_Z; z++ ) {
+                        c.cells[ Chunk::get_index_from_coords( glm::ivec3( x, 10, z ) ) ] = block_cell_pack( GRASS, 0, 0, 0 );
+                    }
+                }
+                sky_chunk( glm::ivec3( cx, -1, cz ) ); // y-1 settle reach
+            }
+        }
+        auto set_pad_finalized = [&]( int v ) {
+            for ( int cx = 13; cx <= 15; cx++ ) {
+                for ( int cz = 13; cz <= 15; cz++ ) {
+                    Chunk &c = world.chunkLoader.chunkArray[ chunk_slot_from_pos( glm::ivec3( cx, 0, cz ) ) ];
+                    c.light.finalized = v;
+                    // Finalized + open sky: the uniform volume reads full
+                    // daylight (v == 0 stands in for an unlit nether field).
+                    c.light.uniform = v ? static_cast<unsigned short>( LIGHT_RAW_MAX << 8 ) : 0;
+                    world.chunkLoader.chunkArray[ chunk_slot_from_pos( glm::ivec3( cx, -1, cz ) ) ].light.finalized = v;
+                }
+            }
+        };
+        set_pad_finalized( 0 );
+        const glm::dvec3 sky_eye( 14 * CHUNK_SIZE_X + 31.5, 11.0 + PLAYER_EYE_HEIGHT, 14 * CHUNK_SIZE_Z + 31.5 );
+        const long noon = DAY_LENGTH_TICKS / 4;
+        MobManager mobs;
+        MobTickInput in = { true, noon, PLAYER_EYE_HEIGHT };
+        for ( int i = 0; i < 15; i++ ) {
+            mobs.spawn_ticks = 2 * UPS_RATE;
+            mobs.tick( world, sky_eye, &in );
+        }
+        check_bool( "spawner: unfinalized light blocks noon spawns",
+                    mobs.mobs.empty( ) && mobs.spawner_diag( ).light_unsettled > 0 );
+        // Once light is final, the daylight gate — not the settled gate —
+        // keeps the meadow mob-free (the uniform volume now reads full
+        // sky).
+        set_pad_finalized( 1 );
+        for ( int i = 0; i < 15; i++ ) {
+            mobs.spawn_ticks = 2 * UPS_RATE;
+            mobs.tick( world, sky_eye, &in );
+        }
+        check_bool( "spawner: finalized open sky still refuses at noon",
+                    mobs.mobs.empty( ) && mobs.spawner_diag( ).too_bright > 0 );
     }
 
     return failures;

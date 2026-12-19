@@ -274,6 +274,10 @@ void MobManager::tick_spawner( World &world, const glm::dvec3 &player_feet, cons
             diag.not_owned++;
             continue;
         }
+        if ( !world.chunkLoader.light_settled_at( glm::ivec3( bx, top + 1, bz ) ) ) {
+            diag.light_unsettled++;
+            continue;
+        }
         // Java 1.18+ gate: the exact feet cell (integer block position —
         // the same cell the Spawn Marks overlay tests), not a bilinear
         // light_sample. Missing cells default like light_sample does: full

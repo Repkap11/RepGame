@@ -186,7 +186,11 @@ chunks) are unbound and their helpers no-op. `light_heal_idle` walks the
 words each frame, skips whole empty words, and re-finalizes up to
 `LIGHT_HEAL_PER_FRAME` flagged live chunks per frame, throttled by the
 `LIGHT_HEAL_FEED` backlog gate; `debug_loader_stats` reports the count
-as a popcount over the words.
+as a popcount over the words. `ChunkLoader::light_settled_at` is the
+consumer-side "has light converged at this cell" predicate — it requires
+every chunk in light reach to be live+finalized+unstale with no queued
+seeds, locks, claims or jobs on its columns (the hostile spawner gates
+on it, docs/mobs.md).
 
 ## Execution model
 

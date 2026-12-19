@@ -247,7 +247,12 @@ inside a `CHUNK_LIVE` chunk, and
 spawn where `hostile_spawn_light_ok` (Java 1.18+ rule, raw light units:
 block light must be level 0, and `max(sky * daylight, block)` must floor
 to a level <= a per-attempt roll uniform in [0,7])
-holds — `persistent=0` + `despawnable=1`. The type picked is a weighted
+holds — `persistent=0` + `despawnable=1`. Before the light read, the feet
+cell must also pass `ChunkLoader::light_settled_at` — CHUNK_LIVE is
+published before the finalize job runs and an unconverged volume reads
+sky 0 (a noon meadow would look dark), so attempts on unfinalized, stale
+or still-queued columns are deferred to a later cycle and counted in the
+`light_unsettled` spawn_diag field. The type picked is a weighted
 roll over `MobTypeDef::night_spawn_weight` among types whose `spawn_dims`
 bit covers the player's dimension: zombie .4 / skeleton .3 / creeper .3 in
 the overworld, zombified piglin .7 / wither skeleton 1.0 / ghast .1 /

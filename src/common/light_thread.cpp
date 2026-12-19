@@ -914,3 +914,84 @@ void ChunkLoader::debug_loader_stats( LoaderDebugStats *out ) const {
     out->async_promoted = this->async_jobs_promoted;
     out->async_in_flight = static_cast<int>( this->async_in_flight_seqs.size( ) );
 }
+
+// Consumer-side "light has converged here" predicate for the near-player
+// hostile spawner. CHUNK_LIVE is published before lighting runs, so an
+// unfinalized volume still reads sky 0 (a noon meadow looks dark); torch
+// light can also arrive via border-sync seeds after finalize, stale marks
+// mean under-lit, and a reseed re-finalize transiently wipes the volume on
+// a worker. A cell is only trustworthy once every chunk within light
+// reach is live+finalized+unstale and no queued/in-flight work touches
+// its columns. Conservative on races and hash collisions — a false
+// negative just defers the spawn attempt to a later cycle.
+bool ChunkLoader::light_settled_at( const glm::ivec3 &block_pos ) const {
+    const glm::ivec3 cp = light_chunk_pos_of( block_pos );
+    const glm::ivec3 local = block_pos - cp * CHUNK_SIZE_I;
+    // Max spread of a light source is LIGHT_MAX_LEVEL steps; only chunks
+    // within reach on each axis can hold a source that lands here.
+    const int R = LIGHT_MAX_LEVEL + 1;
+    const int lo_x = local.x < R ? -1 : 0;
+    const int hi_x = local.x >= CHUNK_SIZE_X - R ? 1 : 0;
+    const int lo_y = local.y < R ? -1 : 0;
+    const int hi_y = local.y >= CHUNK_SIZE_Y - R ? 1 : 0;
+    const int lo_z = local.z < R ? -1 : 0;
+    const int hi_z = local.z >= CHUNK_SIZE_Z - R ? 1 : 0;
+    for ( int oy = lo_y; oy <= hi_y; oy++ ) {
+        for ( int ox = lo_x; ox <= hi_x; ox++ ) {
+            for ( int oz = lo_z; oz <= hi_z; oz++ ) {
+                const Chunk *chunk = this->get_chunk( cp + glm::ivec3( ox, oy, oz ) );
+                if ( chunk == nullptr || chunk->load_state != CHUNK_LIVE ||
+                     !chunk->light.finalized.load( std::memory_order_relaxed ) ||
+                     chunk->light.stale_get( ) ||
+                     chunk->light.pending_listed.load( std::memory_order_relaxed ) != 0 ) {
+                    return false;
+                }
+            }
+        }
+    }
+    // Required columns: the x/z part of the same box. Queued BFS seeds
+    // (incident counts) and held column locks mean a flood is mid-write.
+    const int col_x0 = cp.x + lo_x, col_x1 = cp.x + hi_x;
+    const int col_z0 = cp.z + lo_z, col_z1 = cp.z + hi_z;
+    for ( int cx = col_x0; cx <= col_x1; cx++ ) {
+        for ( int cz = col_z0; cz <= col_z1; cz++ ) {
+            const int idx = light_col_lock_index( cx, cz );
+            if ( light_col_incident[ idx ].load( std::memory_order_relaxed ) > 0 ||
+                 light_col_locks[ idx ].load( std::memory_order_relaxed ) != 0 ) {
+                return false;
+            }
+        }
+    }
+    if ( !light_thread_running ) {
+        return true;
+    }
+    std::lock_guard<std::mutex> lock( light_work_mutex );
+    // Jobs write their ±1 column neighbourhood, so a queued/claimed job is
+    // unsafe when its center column sits within Chebyshev distance 1 of any
+    // required column.
+    auto col_touches = [ & ]( const int cx, const int cz ) {
+        for ( int rx = col_x0; rx <= col_x1; rx++ ) {
+            for ( int rz = col_z0; rz <= col_z1; rz++ ) {
+                const int dx = cx - rx, dz = cz - rz;
+                if ( dx >= -1 && dx <= 1 && dz >= -1 && dz <= 1 ) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    for ( int i = 0; i < light_claim_count; i++ ) {
+        if ( col_touches( light_claim_centers[ i ].x, light_claim_centers[ i ].y ) ) {
+            return false;
+        }
+    }
+    for ( const std::deque<LightJob> *lane : { &light_jobs_near, &light_jobs_init, &light_jobs_far } ) {
+        for ( const LightJob &job : *lane ) {
+            const glm::ivec3 col = job.type == LIGHT_JOB_FINALIZE ? job.pos : light_chunk_pos_of( job.pos );
+            if ( col_touches( col.x, col.z ) ) {
+                return false;
+            }
+        }
+    }
+    return true;
+}

@@ -513,6 +513,13 @@ class ChunkLoader {
     int light_raw( const glm::ivec3 &pos, int channel ) const {
         return this->light_get( pos, channel );
     }
+    // True once every light source that can reach block_pos has been applied:
+    // the containing chunk and each neighbour within light reach are
+    // CHUNK_LIVE, finalized, not stale and not pending-diff listed, and no
+    // queued BFS seeds, column locks, in-flight claims or queued
+    // finalize/recheck jobs touch those columns. Racy snapshot — callers that
+    // gate on it (the hostile spawner) just retry later.
+    bool light_settled_at( const glm::ivec3 &block_pos ) const;
     BlockID light_probe_id( const glm::ivec3 &pos ) { return this->light_block_id_at( pos ); }
     // Trilinear (sky, block) light sample at a world position, normalized to
     // [0,1]. For dynamic objects baked into instance data (avatars, debris).

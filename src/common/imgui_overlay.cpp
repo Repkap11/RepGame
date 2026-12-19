@@ -325,8 +325,8 @@ void imgui_overlay_draw( ImGuiOverlay *imgui_overlay, Input &input, RepGameState
                          pop.mirror, pop.players );
             const MobSpawnDiag &sd = state.world.mobs.spawner_diag( );
             if ( sd.attempts > 0 ) {
-                ImGui::Text( "Spawn tries: %ld (no-floor %ld, headroom %ld, not-live %ld, not-owned %ld, bright %ld, floor %ld) -> %ld",
-                             sd.attempts, sd.no_floor, sd.no_headroom, sd.not_live, sd.not_owned, sd.too_bright,
+                ImGui::Text( "Spawn tries: %ld (no-floor %ld, headroom %ld, not-live %ld, not-owned %ld, unsettled %ld, bright %ld, floor %ld) -> %ld",
+                             sd.attempts, sd.no_floor, sd.no_headroom, sd.not_live, sd.not_owned, sd.light_unsettled, sd.too_bright,
                              sd.bad_floor, sd.spawned );
             }
         }

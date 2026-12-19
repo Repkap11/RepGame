@@ -157,6 +157,7 @@ struct MobSpawnDiag {
     long no_headroom = 0; // first solid's two cells above blocked or liquid
     long not_live = 0;    // destination chunk not CHUNK_LIVE
     long not_owned = 0;   // MP: destination chunk has another/no owner
+    long light_unsettled = 0; // feet cell's light not converged (unfinalized/stale/queued work nearby)
     long too_bright = 0;  // light gate rejected
     long bad_floor = 0;   // rolled type's spawn_on whitelist rejected the floor
     long spawned = 0;
