@@ -21,7 +21,10 @@ class Shader;
 struct SkyParams {
     int style;                       // SKY_* from dimension_profile.hpp
     glm::vec3 sun_dir;               // unit vector toward the sun
-    glm::vec3 moon_dir;              // opposite the sun
+    // On the latitude-45 celestial sphere (sky_moon_dir): rises in +x at
+    // dusk, transits due south at midnight (60° up at full, 30° at new,
+    // 45° at the quarters), sets at -x at dawn.
+    glm::vec3 moon_dir;
     glm::vec3 zenith;                // straight-up gradient color (ungraded)
     glm::vec3 horizon;               // horizon gradient color toward the sun (ungraded)
     // Horizon colour opposite the sun's azimuth — dusky blue-violet at
@@ -40,9 +43,13 @@ struct SkyParams {
     // 1 at full darkness, dropped by moonlight — dim stars fade out first
     // under a full moon and near twilight.
     float star_limit;
-    // (cos, sin) of the sky's day angle about +z — the star field turns
-    // with the sun/moon.
-    glm::vec2 star_rot;
+    // Celestial frame the star field is drawn in: the rotating equatorial
+    // axes share the moon's hour angle, and the pole is fixed 45° above
+    // the northern horizon (world -z). The moon's frame coordinate is
+    // (cos dec, 0, sin dec) — locked to the stars apart from declination.
+    glm::vec3 star_axis_x;
+    glm::vec3 star_axis_y;
+    glm::vec3 sky_pole;
     float cloud_cover;               // interim sky4 cloud threshold drop
     float desaturate;                // u_SkyGrade.x
     float brightness;                // u_SkyGrade.y
@@ -68,13 +75,24 @@ float sky_moon_phase( long world_time, float alpha );
 // halo/ring scale and the ImGui phase override both derive it from this.
 float sky_moon_illumination( float phase );
 
+// Moon direction on the tilted celestial sphere for a world clock and
+// phase — sky_resolve uses it, and game_render reruns it when the ImGui
+// moon-phase dial pins a phase (a pinned phase moves the moon to the
+// matching declination/height).
+glm::vec3 sky_moon_dir( long world_time, float alpha, float phase );
+
+// The fixed celestial pole direction (45° above the northern horizon) —
+// shared by sky_resolve's star frame and the shader's moon disc frame.
+glm::vec3 sky_pole_dir( );
+
 // Faintest star magnitude visible for a sun elevation and moon state —
 // sky_resolve uses it, and game_render reruns it when the ImGui moon-phase
 // dial overrides moon_illumination.
 float sky_star_limit( float sun_y, float moon_illumination, float moon_y );
 
 // Uploads u_SkyStyle/u_SunDir/u_MoonDir/u_SkyZenith/u_SkyHorizon/u_SkyGround/
-// u_SunColor/u_SunParams/u_MoonParams/u_StarAlpha/u_StarLimit/u_StarRot/u_CloudCover/u_SkyGrade (declared in
+// u_SunColor/u_SunParams/u_MoonParams/u_StarAlpha/u_StarLimit/u_StarAxisX/
+// u_StarAxisY/u_SkyPole/u_CloudCover/u_SkyGrade (declared in
 // sky_glsl.hpp). Call on the programs that run sky_color — the object (sky
 // dome) and chunk (LOW-tier fog) shaders.
 void sky_apply_uniforms( Shader &shader, const SkyParams &params );

@@ -55,9 +55,13 @@ uniform float u_StarAlpha;
 // elevation and moon illumination; the shader lowers it locally for moon
 // glare and horizon extinction). < -0.1 hides every star.
 uniform float u_StarLimit;
-// (cos, sin) of the day angle about +z: rotates the star grid with the
-// sun/moon so stars rise and set.
-uniform vec2 u_StarRot;
+// Celestial frame the star grid is drawn in: star_q = dir projected onto
+// these axes. u_StarAxisX/u_StarAxisY rotate with the moon's hour angle;
+// u_SkyPole is the fixed celestial pole 45° above the northern horizon —
+// stars wheel around it through the night and the moon's q is fixed.
+uniform vec3 u_StarAxisX;
+uniform vec3 u_StarAxisY;
+uniform vec3 u_SkyPole;
 uniform float u_CloudCover;
 // x: desaturate toward luminance, y: brightness scale.
 uniform vec2 u_SkyGrade;
@@ -279,10 +283,15 @@ vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
     // it vanishes at new moon; a 22deg halo ring is gated by cloud cover.
     float moon_d = dot( dir, u_MoonDir );
     float moon_mask = smoothstep( MOON_EDGE, MOON_EDGE + 0.0004f, moon_d );
-    // Disc-local frame: right is the sun/moon path tangent (the dir's 0.15
-    // z tilt keeps it off the z axis), up completes it. p is the view dir
-    // in disc units — |p| < 1 is on the disc, n is the sphere normal.
-    vec3 moon_right = normalize( cross( u_MoonDir, vec3( 0.0f, 0.0f, 1.0f ) ) );
+    // Disc-local frame pole-locked to the celestial sphere: right is
+    // perpendicular to the moon's hour circle (west at meridian, so the
+    // east-sea maria land on the viewer's right like Mare Crisium), up is
+    // toward the projected pole. The declination stays within ±15° of the
+    // equator so the cross product never degenerates. With this frame a
+    // waxing phase lights the west limb (viewer's right facing south) and
+    // waning the east limb. p is the view dir in disc units — |p| < 1 is
+    // on the disc, n is the sphere normal.
+    vec3 moon_right = normalize( cross( u_MoonDir, u_SkyPole ) );
     vec3 moon_up = cross( moon_right, u_MoonDir );
     vec2 moon_p = vec2( dot( dir, moon_right ), dot( dir, moon_up ) ) / MOON_R;
     float moon_r2 = dot( moon_p, moon_p );
@@ -332,15 +341,15 @@ vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
     col += MOON_COLOR * ( moon_bright * moon_mask * 0.85f + moon_halo ) * u_SunParams.z;
 
     // 5. Stars: hashed cube-face cells in the celestial frame — star_q is
-    // dir rotated by -day angle about +z, so the grid turns with the
-    // sun/moon and stars rise/set (the +z pole sits on the horizon like
-    // theirs). Per-star magnitude fades against u_StarLimit (dim stars
+    // dir projected onto the rotating equatorial axes, so the grid turns
+    // about u_SkyPole (45° above the northern horizon) with the moon and
+    // stars wheel around the pole through the night. Per-star magnitude
+    // fades against u_StarLimit (dim stars
     // die first at dusk/dawn and under the moon); the limit is lowered
     // locally by moon glare and horizon extinction. Occluded by the moon
     // disc so none shine through the dark limb.
     if ( u_StarAlpha > 0.001f && u_StarLimit > -0.1f ) {
-        vec3 star_q = vec3( u_StarRot.x * dir.x + u_StarRot.y * dir.y,
-                            -u_StarRot.y * dir.x + u_StarRot.x * dir.y, dir.z );
+        vec3 star_q = vec3( dot( dir, u_StarAxisX ), dot( dir, u_StarAxisY ), dot( dir, u_SkyPole ) );
         int star_face;
         vec2 star_uv = sky_star_cube_uv( star_q, star_face ) * SKY_STAR_HALF;
         vec2 cell = floor( star_uv );

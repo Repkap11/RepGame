@@ -132,8 +132,13 @@ is under a roof per the same map.
 
 `sky_resolve(world_time, alpha, dim, fx)` produces `SkyParams` once per
 frame in `game_render.cpp` (both the flat and VR `World::draw` calls
-share it). The sun rises along +x with a small z tilt, the moon sits
-opposite, and a NIGHT/DAWN/DAY/DUSK key palette blends by sun elevation
+share it). The sun rises along +x with a small z tilt; the moon rides a
+celestial sphere tilted to latitude 45° (`sky_moon_dir` — celestial pole
+45° above the northern/-z horizon), so it rises in +x at dusk, transits
+due south at midnight and sets at -x at dawn. Its declination swings
+±15° with the phase (`δ = -15°·cos(2π·phase)`): +15° at full (transit
+60° up), -15° at new (30°), 0 at the quarters (45°). A NIGHT/DAWN/DAY/DUSK
+key palette blends by sun elevation
 (dawn vs dusk picked by the sun's x sign). The horizon is directional:
 each key carries `horizon` (sun side) and `horizon_away` (anti-sun side —
 dusky blue-violet at twilight, equal to `horizon` for DAY/NIGHT so noon
@@ -164,7 +169,11 @@ directions haze out over ~0.08 of `-dir.y`. The procedural sky skips the
 The moon runs an 8-day phase cycle resolved on the CPU from the synced
 world clock (`sky_moon_phase`, continuous in `alpha` so it never pops at
 a day boundary; midnight of day 0 is full, day 4 is new). The shader
-builds a disc-local frame, shades a sphere normal against the phase's
+builds a disc-local frame locked to the celestial pole
+(`moon_right = normalize(cross(u_MoonDir, u_SkyPole))` — west at the
+meridian, so waxing phases light the west limb / viewer's right and the
+east-sea maria land on the right like Mare Crisium), shades a sphere
+normal against the phase's
 terminator (`u_MoonParams.x`), and darkens the surface with a
 `MOON_SPOTS` const table of soft circles — two maria seas built from
 overlapping circles (silhouette is their union, tone a smooth weighted
@@ -194,9 +203,13 @@ fragment shaders read:
 
 The star layer is a hashed cube-face grid (`sky_star_cube_uv`, its own
 dominant-axis helper so the cell key includes the face — the End sky's
-`end_sky_cube_uv` is untouched) in a celestial frame rotated about +z by
-the day angle (`u_StarRot`), so stars rise and set with the sun and moon;
-the +z pole sits on the horizon, matching the sun/moon path. Cells are `SKY_STAR_HALF` per half-edge;
+`end_sky_cube_uv` is untouched) in the same tilted celestial frame as
+the moon — `star_q` projects the view dir onto the rotating equatorial
+axes (`u_StarAxisX`/`u_StarAxisY`, hour angle shared with the moon) and
+the fixed pole (`u_SkyPole`, 45° above the northern horizon), so stars
+wheel around the pole through the night and the moon sits at the fixed
+frame coordinate (cos δ, 0, sin δ), locked to the star field apart from
+its declination swing. Cells are `SKY_STAR_HALF` per half-edge;
 each cell's `(face, ix, iy)` feeds a highp-uint hash (the
 `chunk_fragment` dither idiom — all hash vars highp). Presence scales by
 `pow(1+u²+v², -1.5)` to cancel the cube-corner solid-angle crowding, the

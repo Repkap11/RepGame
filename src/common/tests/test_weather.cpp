@@ -454,17 +454,49 @@ int test_sky( ) {
         check_near( "overcast star_alpha ~0", midnight_oc.star_alpha, 0.0f, 1e-4f );
     }
 
-    // star_rot: Rz by the day angle about +z applied to the fixed sun
-    // direction (1,0,0.15) must reproduce sun_dir — the star field shares
-    // the sun/moon rotation.
+    // Moon path on the 45°-latitude celestial sphere: midnight transits
+    // due south at 90-lat+dec — 60° up at full (dec +15), 30° at new
+    // (-15), 45° at the quarters (dec 0). The phase drifts within a
+    // night, so the quarter-day elevations carry a wider tolerance.
     {
-        const float L = sqrtf( 1.0f + 0.15f * 0.15f );
         const long DAY = DAY_LENGTH_TICKS;
-        for ( const long t : { 0L, DAY / 8, DAY / 2, DAY * 3 / 4 } ) {
+        const long midn = DAY * 3 / 4;
+        const SkyParams m_full = sky_resolve( midn, 0.0f, DIM_OVERWORLD, clear );
+        check_near( "full-moon midnight elevation ~60", m_full.moon_dir.y, sinf( glm::radians( 60.0f ) ), 0.01f );
+        check_bool( "full moon transits south", m_full.moon_dir.z > 0.0f );
+        const SkyParams m_new = sky_resolve( 4 * DAY + midn, 0.0f, DIM_OVERWORLD, clear );
+        check_near( "new-moon midnight elevation ~30", m_new.moon_dir.y, sinf( glm::radians( 30.0f ) ), 0.01f );
+        const SkyParams m_q2 = sky_resolve( 2 * DAY + midn, 0.0f, DIM_OVERWORLD, clear );
+        const SkyParams m_q6 = sky_resolve( 6 * DAY + midn, 0.0f, DIM_OVERWORLD, clear );
+        check_near( "day-2 quarter midnight elevation ~45", m_q2.moon_dir.y, sinf( glm::radians( 45.0f ) ), 0.03f );
+        check_near( "day-6 quarter midnight elevation ~45", m_q6.moon_dir.y, sinf( glm::radians( 45.0f ) ), 0.03f );
+        // Moonrise at dusk: at sunset on a quarter day the moon sits near
+        // the horizon in the east (+x).
+        const SkyParams sunset_q = sky_resolve( 2 * DAY + DAY / 2, 0.0f, DIM_OVERWORLD, clear );
+        check_bool( "quarter sunset moon near horizon in east",
+                    sunset_q.moon_dir.x > 0.9f && fabsf( sunset_q.moon_dir.y ) < 0.2f );
+    }
+
+    // Star frame: orthonormal rotating axes plus a fixed pole; the moon's
+    // frame coordinate is (cos dec, 0, sin dec) — locked to the stars.
+    {
+        const long DAY = DAY_LENGTH_TICKS;
+        const glm::vec3 pole0 = sky_resolve( 0, 0.0f, DIM_OVERWORLD, clear ).sky_pole;
+        for ( const long t : { 0L, DAY / 8, DAY / 2, DAY * 3 / 4, 3 * DAY + DAY / 3 } ) {
             const SkyParams s = sky_resolve( t, 0.0f, DIM_OVERWORLD, clear );
-            const glm::vec3 sun_rot =
-                glm::vec3( s.star_rot.x * 1.0f - s.star_rot.y * 0.0f, s.star_rot.y * 1.0f + s.star_rot.x * 0.0f, 0.15f ) / L;
-            check_near( "star_rot tracks sun_dir", glm::length( sun_rot - s.sun_dir ), 0.0f, 1e-4f );
+            check_near( "star axis x unit", glm::length( s.star_axis_x ), 1.0f, 1e-4f );
+            check_near( "star axis y unit", glm::length( s.star_axis_y ), 1.0f, 1e-4f );
+            check_near( "star axes orthonormal", glm::dot( s.star_axis_x, s.star_axis_y ), 0.0f, 1e-4f );
+            check_near( "star axis x perpendicular to pole", glm::dot( s.star_axis_x, s.sky_pole ), 0.0f, 1e-4f );
+            check_near( "star axis y perpendicular to pole", glm::dot( s.star_axis_y, s.sky_pole ), 0.0f, 1e-4f );
+            check_near( "pole constant over time", glm::length( s.sky_pole - pole0 ), 0.0f, 1e-6f );
+            const float dec = asinf( glm::dot( s.moon_dir, s.sky_pole ) );
+            const glm::vec3 moon_q( glm::dot( s.moon_dir, s.star_axis_x ),
+                                    glm::dot( s.moon_dir, s.star_axis_y ),
+                                    glm::dot( s.moon_dir, s.sky_pole ) );
+            check_near( "moon star-frame x = cos dec", moon_q.x, cosf( dec ), 1e-4f );
+            check_near( "moon star-frame y = 0", moon_q.y, 0.0f, 1e-4f );
+            check_near( "moon star-frame z = sin dec", moon_q.z, sinf( dec ), 1e-4f );
         }
     }
 
