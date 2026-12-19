@@ -62,7 +62,7 @@ float sky_star_hash( vec2 p ) {
 }
 
 // Horizon colour at a view direction's azimuth: the warm key
-// concentrates within roughly ±60-90° of the sun's azimuth (the pow()
+// concentrates within roughly ±45-70° of the sun's azimuth (the pow()
 // sharpens the blend) while u_SkyHorizonAway fills the rest of the sky.
 float sky_horizon_sunward( vec3 dir ) {
     vec2 d_xz = dir.xz;
@@ -74,7 +74,7 @@ float sky_horizon_sunward( vec3 dir ) {
     float toward = ( d_len > 1e-4f && s_len > 1e-4f ) ? dot( d_xz, s_xz ) / ( d_len * s_len ) : 0.0f;
     // Clamp the base: a hair past -1 on the anti-sun meridian feeds pow()
     // a negative and NaNs a column of black pixels.
-    return pow( clamp( 0.5f + 0.5f * toward, 0.0f, 1.0f ), 2.5f );
+    return pow( clamp( 0.5f + 0.5f * toward, 0.0f, 1.0f ), 4.0f );
 }
 
 vec3 sky_horizon_at( vec3 dir ) {
@@ -98,8 +98,23 @@ vec3 sky_gradient( vec3 dir ) {
     // touches are no-ops and the old uniform dome comes back.
     float up = clamp( dir.y, -1.0f, 1.0f );
     float sunward = sky_horizon_sunward( dir );
+    // Low sun: 1 while the sun sits near/below the horizon, 0 by mid-morning.
+    float low_sun = 1.0f - smoothstep( 0.0f, 0.45f, u_SunDir.y );
+    // On the sun side the warm band is centred on the sun's elevation, not
+    // the horizon: everything between the horizon and the sun keeps the full
+    // horizon colour and the zenith gradient starts above the sun. Faded out
+    // by the time the DAY key owns the palette so noon stays unchanged.
+    float sun_h = max( u_SunDir.y, 0.0f ) * sunward * ( 1.0f - smoothstep( 0.22f, 0.40f, u_SunDir.y ) );
+    float rel_up = clamp( ( up - sun_h ) / ( 1.0f - sun_h ), 0.0f, 1.0f );
     vec3 col = mix( u_SkyZenith, mix( u_SkyHorizonAway, u_SkyHorizon, sunward ),
-                    pow( 1.0f - clamp( up, 0.0f, 1.0f ), mix( 1.6f, 2.3f, sunward ) ) );
+                    pow( 1.0f - rel_up, mix( 1.6f, 2.3f, sunward ) ) );
+    // Twilight glow: a broad lobe of the warm horizon key around the sun
+    // itself so the sunset colour surrounds the disc instead of only lining
+    // the horizon. Gated by low_sun (u_SkyHorizon is the pale day horizon
+    // otherwise) and faded out just below the horizon into the ground haze.
+    float glow_d = max( dot( dir, u_SunDir ), 0.0f );
+    float twilight_glow = pow( glow_d, 10.0f ) * low_sun * 0.75f;
+    col = mix( col, u_SkyHorizon, clamp( twilight_glow, 0.0f, 1.0f ) * smoothstep( -0.08f, 0.0f, up ) );
     col = mix( col, u_SkyGround, smoothstep( 0.0f, 0.30f, -up ) );
 
     // 2. Sun scattering: a golden lobe around the sun. Narrow, and the
@@ -109,7 +124,6 @@ vec3 sky_gradient( vec3 dir ) {
     // channels approach but never hard-clip, so only the step-3 disc and
     // its glow reach white.
     float sun_d = dot( dir, u_SunDir );
-    float low_sun = 1.0f - smoothstep( 0.0f, 0.45f, u_SunDir.y );
     float scatter = pow( max( sun_d, 0.0f ), 12.0f ) * ( 0.35f + 2.4f * low_sun * exp( -abs( dir.y ) * 5.0f ) );
     vec3 scatter_col = u_SunColor * vec3( 1.0f, 0.84f, 0.62f );
     col = mix( col, scatter_col, clamp( scatter * 0.55f, 0.0f, 1.0f ) );

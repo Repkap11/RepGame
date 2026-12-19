@@ -145,9 +145,12 @@ with the shader constants in `sky_glsl.hpp`).
 
 `sky_color(dir, clouds)` in `sky_glsl.hpp` does, per fragment: elevation
 gradient (`sky_horizon_at(dir)` blends `u_SkyHorizon`/`u_SkyHorizonAway`
-by azimuth — the warm side concentrates within ~±60-90° of the sun and
-the zenith takes over faster there, so the band hugs the horizon), low
-sun scatter toward the sun, disc + glow, moon, stars
+by azimuth — the warm side concentrates within ~±45-70° of the sun and
+on the sun side the gradient is measured from the sun's elevation
+(`sun_h`, faded out as the DAY key takes over) so the warm band rises
+with the sun, plus a broad `twilight_glow` lobe of `u_SkyHorizon`
+around the sun gated by `low_sun` — sunset colour surrounds the disc
+rather than only lining the horizon), low sun scatter toward the sun, disc + glow, moon, stars
 (highp `end_sky_cube_uv` hash — the same convention as
 `docs/rendering.md`), an interim cloud layer sampled from the `sky4`
 texture atlas's layer 0 with the seam-safe `textureGrad` equirect UV
