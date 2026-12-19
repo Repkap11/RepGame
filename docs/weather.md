@@ -165,7 +165,9 @@ disc + glow, the moon, stars
 (see below), an interim cloud layer sampled from the `sky4`
 texture atlas's layer 0 with the seam-safe `textureGrad` equirect UV
 (threshold lowered by `u_CloudCover`, sun-tinted, scaled by a sky-light
-factor so night clouds stay dark), an overcast grey veil (∝ cloud_cover,
+factor so night clouds stay dark — its `SKY_LIGHT_LO..HI` ramp follows the
+palette's twilight→night handoff, so clouds stay lit while the dusk/dawn
+dome is bright), an overcast grey veil (∝ cloud_cover,
 same sky-light dim), and the desaturate/brightness grade. Below-horizon
 directions haze out over ~0.08 of `-dir.y`. The procedural sky skips the
 `u_Daylight` multiply (it carries its own darkening) and skips

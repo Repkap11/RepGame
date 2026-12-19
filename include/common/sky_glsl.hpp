@@ -31,9 +31,13 @@ precision lowp sampler2DArray;
 #define SKY_FOG_VOID 2
 
 // Shared with sky.cpp (CPU fog_color mirrors the veil mix + light factor):
-// keep the three constants and the mix( FLOOR, 1, smoothstep(-0.25,0.25,y) )
-// formula in sync between the files.
+// keep the constants and the mix( FLOOR, 1, smoothstep(LO,HI,y) ) formula
+// in sync between the files. The LO..HI ramp tracks the palette's
+// twilight->night handoff (sky.cpp w_night, -0.55..-0.08): an earlier
+// ramp blacked the clouds out while the dusk/dawn dome was still bright.
 #define SKY_LIGHT_FLOOR 0.06f
+#define SKY_LIGHT_LO -0.50f
+#define SKY_LIGHT_HI 0.0f
 #define SKY_VEIL_COLOR vec3( 0.42f, 0.44f, 0.47f )
 #define SKY_VEIL_MIX 0.45f
 
@@ -219,7 +223,7 @@ vec3 sky_gradient( vec3 dir ) {
 // distant terrain never gets them stamped onto it).
 vec3 sky_fog_color( vec3 dir ) {
     dir = normalize( dir );
-    float sky_light = mix( SKY_LIGHT_FLOOR, 1.0f, smoothstep( -0.25f, 0.25f, u_SunHeight ) );
+    float sky_light = mix( SKY_LIGHT_FLOOR, 1.0f, smoothstep( SKY_LIGHT_LO, SKY_LIGHT_HI, u_SunHeight ) );
     vec3 fog = sky_gradient( dir );
     fog = mix( fog, SKY_VEIL_COLOR * sky_light, u_CloudCover * SKY_VEIL_MIX );
     float lum = 0.2126f * fog.r + 0.7152f * fog.g + 0.0722f * fog.b;
@@ -271,7 +275,7 @@ vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
     // night). Dims the cloud layer and the overcast veil so neither glows
     // at midnight. Keep the constants in sync with sky.cpp's
     // sky_light_factor (CPU fog_color needs the same value).
-    float sky_light = mix( SKY_LIGHT_FLOOR, 1.0f, smoothstep( -0.25f, 0.25f, u_SunHeight ) );
+    float sky_light = mix( SKY_LIGHT_FLOOR, 1.0f, smoothstep( SKY_LIGHT_LO, SKY_LIGHT_HI, u_SunHeight ) );
 
     vec3 col = sky_gradient( dir );
     float sun_d = dot( dir, u_SunDir );

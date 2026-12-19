@@ -73,11 +73,13 @@ static glm::vec3 sky_key_mix3( const glm::vec3 &a, const glm::vec3 &b, const glm
 // Sky-lit factor shared with sky_glsl.hpp's cloud/veil dimming — keep the
 // constants and formula in sync (the GLSL side reads them from SKY_LIGHT_*).
 #define SKY_LIGHT_FLOOR 0.06f
+#define SKY_LIGHT_LO -0.50f
+#define SKY_LIGHT_HI 0.0f
 #define SKY_VEIL_GREY 0.42f, 0.44f, 0.47f
 #define SKY_VEIL_MIX 0.45f
 
 static float sky_light_factor( const float sun_y ) {
-    return glm::mix( SKY_LIGHT_FLOOR, 1.0f, glm::smoothstep( -0.25f, 0.25f, sun_y ) );
+    return glm::mix( SKY_LIGHT_FLOOR, 1.0f, glm::smoothstep( SKY_LIGHT_LO, SKY_LIGHT_HI, sun_y ) );
 }
 
 // Lunar cycle: 8 days. The offset puts midnight of day 0 (a fresh world) at
