@@ -229,7 +229,9 @@ Each star draws a magnitude `m = pow(h, 0.4)` (faint stars dominate,
 colour: blue-white ↔ warm white for most, with ~30% of the dim band
 (m>0.55) going orange or red. Visibility is per-star against
 `u_StarLimit`, which `sky_resolve` computes as a twilight ramp
-(civil→astronomical darkness lifts the limit from -0.02 to 1) minus a
+(`sun_height` -0.12 → -0.65, a smoothstep raised to 1.5 so nothing shows
+before ~-10° elevation and the full field only once the sky palette is
+NIGHT — lifts the limit from -0.02 to 1) minus a
 moonlight washout term — so dim stars appear later at dusk, drop out
 first before sunrise, and a high full moon hides the faint (and all the
 red/orange) stars. The shader lowers the limit locally for moon-disc

@@ -448,6 +448,14 @@ int test_sky( ) {
         check_bool( "noon star_limit <= 0", noon.star_limit <= 0.0f );
         const SkyParams dusk = sky_resolve( 4 * DAY + t_for_sun_y( -0.1f, true ), 0.0f, DIM_OVERWORLD, clear );
         check_bool( "dusk limit below midnight limit", dusk.star_limit < midnight_new.star_limit );
+        // End of civil twilight (~-6°): only the brightest stars (fraction
+        // visible is limit^2.5 for m = pow(u, 0.4)).
+        const SkyParams civil = sky_resolve( 4 * DAY + t_for_sun_y( -0.15f, true ), 0.0f, DIM_OVERWORLD, clear );
+        check_bool( "civil-twilight limit shows only bright stars", civil.star_limit < 0.25f );
+        const SkyParams nautical = sky_resolve( 4 * DAY + t_for_sun_y( -0.30f, true ), 0.0f, DIM_OVERWORLD, clear );
+        check_bool( "nautical-twilight limit still sparse", nautical.star_limit < 0.2f );
+        const SkyParams astro = sky_resolve( 4 * DAY + t_for_sun_y( -0.65f, true ), 0.0f, DIM_OVERWORLD, clear );
+        check_bool( "full night shows the full field", astro.star_limit > 0.95f );
         check_bool( "full-moon limit below new-moon limit", midnight.star_limit < midnight_new.star_limit );
         check_bool( "full moon hides the red/orange band", midnight.star_limit < 0.7f );
         const SkyParams dawn = sky_resolve( 4 * DAY + t_for_sun_y( -0.1f, false ), 0.0f, DIM_OVERWORLD, clear );

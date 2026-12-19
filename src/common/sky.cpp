@@ -149,7 +149,11 @@ float sky_star_limit( const float sun_y, const float moon_illumination, const fl
     // stars at dusk, dim ones arrive late; dim ones go first before
     // sunrise), and a bright high moon washes out the faint end — under a
     // full moon the limit drops to ~0.6, hiding the red/orange dim band.
-    const float darkness = 1.0f - glm::smoothstep( -0.30f, -0.02f, sun_y );
+    // sun_y is time-of-day height (geometric elevation = asin(sun_y*cos45)):
+    // nothing until ~-0.25 (~-10°), the brightest few by -0.3, the full
+    // field only at -0.65 (~-27°) once the sky palette has settled into
+    // NIGHT (w_night saturates at -0.55). The pow keeps the early ramp slow.
+    const float darkness = powf( 1.0f - glm::smoothstep( -0.65f, -0.12f, sun_y ), 1.5f );
     return glm::mix( -0.02f, 1.0f, darkness ) -
            0.40f * moon_illumination * glm::smoothstep( -0.05f, 0.15f, moon_y );
 }
