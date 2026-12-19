@@ -86,11 +86,15 @@ to `audio_tick`, which plays the `cave` pool every ~60–120 s after a
 ~10 s entry delay, overworld only (the nether band always reads sky 0
 and has its own mood pool); the timer resets when the player steps back
 into the open. Weather ambience lives in `advance_clocks` too: while the
-camera dimension has weather and `precipitation > 0`, one `weather_rain_*`
-clip loops (a fresh random variant retriggers when the handle dies,
-`audio_sfx_playing`), at gain = precipitation × (1 − snow at the camera
-column) × (0.3 when the occlusion map says the head is roofed); it
-fade-stops when the weather dries up. Thunderstorm strikes
+camera dimension has weather and `precipitation > 0`, overlapping `weather_rain_*`
+voices play: the clips are only ~2 s, so a new random variant (slight
+pitch jitter) starts every 0.55–0.8 s into a free slot of
+`RAIN_VOICES` (game_tick.cpp) while the older ones finish — ~3 voices
+blend into a continuous wash instead of one clip pulsing with a gap. Each
+voice's gain = `RAIN_VOICE_GAIN` × precipitation × (1 − snow at the camera
+column) × (0.3 when the occlusion map says the head is roofed), so gain
+changes land within one interval; all voices fade-stop when the weather
+dries up. Thunderstorm strikes
 (`weather_lightning_at`, docs/weather.md) queue a `weather_thunder_*`
 clip with a random 0.5–4 s delay and 0.5–1.0 gain so closer strikes land
 sooner and louder. Positional

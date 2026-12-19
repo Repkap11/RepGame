@@ -189,7 +189,17 @@ struct PendingThunder {
 };
 static PendingThunder pending_thunders[ 8 ];
 static int pending_thunder_count = 0;
-static uint64_t rain_sfx_handle = 0;
+// Rain ambience voices: the rain clips are only ~2 s long, so a single
+// replayed clip pulses with an audible gap. Instead a new random variant
+// starts every RAIN_VOICE_INTERVAL (jittered, slight pitch spread) while
+// the older ones are still playing — 3ish overlapping voices blend into a
+// continuous wash, and gain changes land within one interval.
+#define RAIN_VOICES 4
+#define RAIN_VOICE_GAIN 0.6f
+static uint64_t rain_sfx_handles[ RAIN_VOICES ] = { };
+static long rain_next_voice_tick = 0;
+static int rain_voice_slot = 0;
+static uint32_t rain_voice_rng = 0x2545F491u;
 
 void repgame_tick_weather_audio( RepGameState &gs ) {
     const WeatherEffects fx = weather_effects( gs.weather, dimension_of_pos( gs.camera.pos ) );
@@ -213,19 +223,34 @@ void repgame_tick_weather_audio( RepGameState &gs ) {
         }
     }
 
-    // Rain ambience: one looping clip while it rains, a fresh random
-    // variant when the current one ends. Snow is silent — the snow
+    // Rain ambience: overlapping short clips (see RAIN_VOICES). Snow is silent — the snow
     // fraction at the camera mutes the loop where precipitation falls as
     // snow (M4's occlusion/snow map feeds precip_snow_at_camera).
     const float rain_gain = fx.precipitation * ( 1.0f - repgame_precip_snow_at_camera( gs ) ) *
                             ( repgame_precip_roofed_at_camera( gs ) ? 0.3f : 1.0f );
     if ( rain_gain >= 0.02f ) {
-        if ( !audio_sfx_playing( rain_sfx_handle ) ) {
-            rain_sfx_handle = audio_play_sfx_handle( "weather_rain", rain_gain );
+        if ( gs.tick_number >= rain_next_voice_tick ) {
+            // Round-robin: voices start in slot order, so the next slot
+            // holds the oldest voice (normally already finished).
+            const int slot = rain_voice_slot;
+            rain_voice_slot = ( rain_voice_slot + 1 ) % RAIN_VOICES;
+            audio_sfx_stop( rain_sfx_handles[ slot ] );
+            rain_sfx_handles[ slot ] = audio_play_sfx_handle( "weather_rain", rain_gain * RAIN_VOICE_GAIN, 0.06f );
+            rain_voice_rng ^= rain_voice_rng << 13;
+            rain_voice_rng ^= rain_voice_rng >> 17;
+            rain_voice_rng ^= rain_voice_rng << 5;
+            const float u = static_cast<float>( rain_voice_rng & 0xFFFF ) / 65536.0f;
+            // 0.55-0.8 s apart: ~3 of the ~2 s clips overlap at any time.
+            rain_next_voice_tick = gs.tick_number + static_cast<long>( ( 0.55f + 0.25f * u ) * UPS_RATE );
         }
-    } else if ( rain_sfx_handle != 0 ) {
-        audio_sfx_stop( rain_sfx_handle );
-        rain_sfx_handle = 0;
+    } else {
+        for ( uint64_t &h : rain_sfx_handles ) {
+            if ( h != 0 ) {
+                audio_sfx_stop( h );
+                h = 0;
+            }
+        }
+        rain_next_voice_tick = 0;
     }
 }
 
