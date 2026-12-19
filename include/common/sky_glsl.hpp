@@ -400,15 +400,15 @@ vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
     }
 
     // 5b. 22deg moon ring: a faint Gaussian band at acos(moon_d) ~ 22deg
-    // (~1.5deg wide), an ice-halo effect that needs thin cloud — gated to
+    // (~3deg wide), an ice-halo effect that needs thin cloud — gated to
     // peak around "cloudy" and die by overcast. Added before the cloud
     // layer so clouds draw over it; scaled by illumination and weather.
     {
         float ring_ang = acos( clamp( moon_d, -1.0f, 1.0f ) );
-        float ring_band = exp( -pow( ( ring_ang - 0.38397f ) / 0.02618f, 2.0f ) );
+        float ring_band = exp( -pow( ( ring_ang - 0.38397f ) / 0.05236f, 2.0f ) );
         float cc = u_CloudCover;
         float ring_gate = smoothstep( 0.15f, 0.35f, cc ) * ( 1.0f - smoothstep( 0.6f, 0.85f, cc ) );
-        col += MOON_COLOR * ring_band * ring_gate * 0.04f * u_MoonParams.y * u_SunParams.z;
+        col += MOON_COLOR * ring_band * ring_gate * 0.03f * u_MoonParams.y * u_SunParams.z;
     }
 
     // 6. Interim clouds: sample sky4's painted clouds (layer 0) with the
