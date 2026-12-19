@@ -55,6 +55,9 @@ uniform float u_StarAlpha;
 // elevation and moon illumination; the shader lowers it locally for moon
 // glare and horizon extinction). < -0.1 hides every star.
 uniform float u_StarLimit;
+// (cos, sin) of the day angle about +z: rotates the star grid with the
+// sun/moon so stars rise and set.
+uniform vec2 u_StarRot;
 uniform float u_CloudCover;
 // x: desaturate toward luminance, y: brightness scale.
 uniform vec2 u_SkyGrade;
@@ -328,13 +331,18 @@ vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
     float moon_halo = pow( max( moon_d, 0.0f ), 900.0f ) * 0.12f * u_MoonParams.y;
     col += MOON_COLOR * ( moon_bright * moon_mask * 0.85f + moon_halo ) * u_SunParams.z;
 
-    // 5. Stars: hashed cube-face cells. Per-star magnitude fades against
-    // u_StarLimit (dim stars die first at dusk/dawn and under the moon);
-    // the limit is lowered locally by moon glare and horizon extinction.
-    // Occluded by the moon disc so none shine through the dark limb.
+    // 5. Stars: hashed cube-face cells in the celestial frame — star_q is
+    // dir rotated by -day angle about +z, so the grid turns with the
+    // sun/moon and stars rise/set (the +z pole sits on the horizon like
+    // theirs). Per-star magnitude fades against u_StarLimit (dim stars
+    // die first at dusk/dawn and under the moon); the limit is lowered
+    // locally by moon glare and horizon extinction. Occluded by the moon
+    // disc so none shine through the dark limb.
     if ( u_StarAlpha > 0.001f && u_StarLimit > -0.1f ) {
+        vec3 star_q = vec3( u_StarRot.x * dir.x + u_StarRot.y * dir.y,
+                            -u_StarRot.y * dir.x + u_StarRot.x * dir.y, dir.z );
         int star_face;
-        vec2 star_uv = sky_star_cube_uv( dir, star_face ) * SKY_STAR_HALF;
+        vec2 star_uv = sky_star_cube_uv( star_q, star_face ) * SKY_STAR_HALF;
         vec2 cell = floor( star_uv );
         vec2 cell_c = ( cell + 0.5f ) / SKY_STAR_HALF;
         // fwidth inside the per-cell branch below is undefined (non-uniform
@@ -355,7 +363,7 @@ vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
             vec2 jitter = vec2( sky_star_u2f( h2 ), sky_star_u2f( h3 ) ) * 0.8f + 0.1f;
             vec2 star_p = ( cell + jitter ) / SKY_STAR_HALF;
             vec3 sdir = sky_star_cube_dir( star_face, star_p );
-            float star_d = length( dir - sdir );
+            float star_d = length( star_q - sdir );
             // 0 is brightest: pow keeps faint stars dominant (~5% m<0.3).
             float mag = pow( sky_star_u2f( h4 ), 0.4f );
             float intensity = 1.3f * exp2( -3.5f * mag );

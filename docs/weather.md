@@ -194,7 +194,9 @@ fragment shaders read:
 
 The star layer is a hashed cube-face grid (`sky_star_cube_uv`, its own
 dominant-axis helper so the cell key includes the face — the End sky's
-`end_sky_cube_uv` is untouched). Cells are `SKY_STAR_HALF` per half-edge;
+`end_sky_cube_uv` is untouched) in a celestial frame rotated about +z by
+the day angle (`u_StarRot`), so stars rise and set with the sun and moon;
+the +z pole sits on the horizon, matching the sun/moon path. Cells are `SKY_STAR_HALF` per half-edge;
 each cell's `(face, ix, iy)` feeds a highp-uint hash (the
 `chunk_fragment` dither idiom — all hash vars highp). Presence scales by
 `pow(1+u²+v², -1.5)` to cancel the cube-corner solid-angle crowding, the

@@ -454,6 +454,20 @@ int test_sky( ) {
         check_near( "overcast star_alpha ~0", midnight_oc.star_alpha, 0.0f, 1e-4f );
     }
 
+    // star_rot: Rz by the day angle about +z applied to the fixed sun
+    // direction (1,0,0.15) must reproduce sun_dir — the star field shares
+    // the sun/moon rotation.
+    {
+        const float L = sqrtf( 1.0f + 0.15f * 0.15f );
+        const long DAY = DAY_LENGTH_TICKS;
+        for ( const long t : { 0L, DAY / 8, DAY / 2, DAY * 3 / 4 } ) {
+            const SkyParams s = sky_resolve( t, 0.0f, DIM_OVERWORLD, clear );
+            const glm::vec3 sun_rot =
+                glm::vec3( s.star_rot.x * 1.0f - s.star_rot.y * 0.0f, s.star_rot.y * 1.0f + s.star_rot.x * 0.0f, 0.15f ) / L;
+            check_near( "star_rot tracks sun_dir", glm::length( sun_rot - s.sun_dir ), 0.0f, 1e-4f );
+        }
+    }
+
     // render_daylight: weather scales the factor; the night floor survives.
     const float dl_clear = render_daylight( DAY_LENGTH_TICKS / 4, 0.2f, clear );
     const float dl_oc = render_daylight( DAY_LENGTH_TICKS / 4, 0.2f, overcast );

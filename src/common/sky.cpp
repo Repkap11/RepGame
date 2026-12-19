@@ -155,8 +155,11 @@ SkyParams sky_resolve( const long world_time, const float alpha, const Dimension
     // star_limit below.
     p.star_alpha = glm::clamp( 1.0f - fx.cloud_cover * 1.2f, 0.0f, 1.0f ) *
                    ( 1.0f - glm::smoothstep( -0.02f, 0.06f, elev ) );
-    // star_limit is the faintest magnitude the shader draws.
+    // star_limit is the faintest magnitude the shader draws; star_rot is
+    // the day angle the celestial star grid rotates by — it shares the
+    // sun/moon Rz(ang) motion so stars rise and set with them.
     p.star_limit = sky_star_limit( elev, p.moon_illumination, p.moon_dir.y );
+    p.star_rot = glm::vec2( cosf( ang ), sinf( ang ) );
 
     p.sun_visibility = fx.sun_visibility;
     p.cloud_cover = fx.cloud_cover;
@@ -220,6 +223,7 @@ void sky_apply_uniforms( Shader &shader, const SkyParams &p ) {
     shader.set_uniform2f( "u_MoonParams", p.moon_phase, p.moon_illumination );
     shader.set_uniform1f( "u_StarAlpha", p.star_alpha );
     shader.set_uniform1f( "u_StarLimit", p.star_limit );
+    shader.set_uniform2f( "u_StarRot", p.star_rot.x, p.star_rot.y );
     shader.set_uniform1f( "u_CloudCover", p.cloud_cover );
     shader.set_uniform2f( "u_SkyGrade", p.desaturate, p.brightness );
 }

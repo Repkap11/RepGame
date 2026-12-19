@@ -40,6 +40,9 @@ struct SkyParams {
     // 1 at full darkness, dropped by moonlight — dim stars fade out first
     // under a full moon and near twilight.
     float star_limit;
+    // (cos, sin) of the sky's day angle about +z — the star field turns
+    // with the sun/moon.
+    glm::vec2 star_rot;
     float cloud_cover;               // interim sky4 cloud threshold drop
     float desaturate;                // u_SkyGrade.x
     float brightness;                // u_SkyGrade.y
@@ -71,7 +74,7 @@ float sky_moon_illumination( float phase );
 float sky_star_limit( float sun_y, float moon_illumination, float moon_y );
 
 // Uploads u_SkyStyle/u_SunDir/u_MoonDir/u_SkyZenith/u_SkyHorizon/u_SkyGround/
-// u_SunColor/u_SunParams/u_MoonParams/u_StarAlpha/u_StarLimit/u_CloudCover/u_SkyGrade (declared in
+// u_SunColor/u_SunParams/u_MoonParams/u_StarAlpha/u_StarLimit/u_StarRot/u_CloudCover/u_SkyGrade (declared in
 // sky_glsl.hpp). Call on the programs that run sky_color — the object (sky
 // dome) and chunk (LOW-tier fog) shaders.
 void sky_apply_uniforms( Shader &shader, const SkyParams &params );
