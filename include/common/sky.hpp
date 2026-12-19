@@ -20,7 +20,15 @@ class Shader;
 
 struct SkyParams {
     int style;                       // SKY_* from dimension_profile.hpp
-    glm::vec3 sun_dir;               // unit vector toward the sun
+    // On the 45°-latitude celestial equator (sky_sun_dir): rises due
+    // east, transits due south at 45° at noon, sets due west.
+    glm::vec3 sun_dir;
+    // Time-of-day height sin(day angle) = sun_dir.y / cos45°: 1 at noon,
+    // 0 at sunrise/sunset, -1 at midnight. The day/night timing input —
+    // palette weights, star gates, sky-light factor — NOT the geometric
+    // elevation; keyed to light_daylight_factor's sin(ang) so twilight
+    // matches the terrain light. u_SunHeight in the shader.
+    float sun_height;
     // On the latitude-45 celestial sphere (sky_moon_dir): rises in +x at
     // dusk, transits due south at midnight (60° up at full, 30° at new,
     // 45° at the quarters), sets at -x at dawn.
@@ -75,6 +83,10 @@ float sky_moon_phase( long world_time, float alpha );
 // halo/ring scale and the ImGui phase override both derive it from this.
 float sky_moon_illumination( float phase );
 
+// Sun direction on the tilted celestial equator for a world clock —
+// sky_resolve uses it (the sun's declination is always 0).
+glm::vec3 sky_sun_dir( long world_time, float alpha );
+
 // Moon direction on the tilted celestial sphere for a world clock and
 // phase — sky_resolve uses it, and game_render reruns it when the ImGui
 // moon-phase dial pins a phase (a pinned phase moves the moon to the
@@ -90,7 +102,7 @@ glm::vec3 sky_pole_dir( );
 // dial overrides moon_illumination.
 float sky_star_limit( float sun_y, float moon_illumination, float moon_y );
 
-// Uploads u_SkyStyle/u_SunDir/u_MoonDir/u_SkyZenith/u_SkyHorizon/u_SkyGround/
+// Uploads u_SkyStyle/u_SunDir/u_SunHeight/u_MoonDir/u_SkyZenith/u_SkyHorizon/u_SkyGround/
 // u_SunColor/u_SunParams/u_MoonParams/u_StarAlpha/u_StarLimit/u_StarAxisX/
 // u_StarAxisY/u_SkyPole/u_CloudCover/u_SkyGrade (declared in
 // sky_glsl.hpp). Call on the programs that run sky_color — the object (sky

@@ -37,6 +37,11 @@ precision lowp sampler2DArray;
 
 uniform int u_SkyStyle;
 uniform vec3 u_SunDir;
+// Time-of-day height sin(day angle): 1 noon, 0 sunrise/sunset, -1
+// midnight — the timing input for twilight/sky-light ramps, distinct
+// from the geometric u_SunDir.y (which tops out at sin45° on the tilted
+// celestial sphere). Matches the CPU's SkyParams::sun_height.
+uniform float u_SunHeight;
 uniform vec3 u_MoonDir;
 uniform vec3 u_SkyZenith;
 uniform vec3 u_SkyHorizon;
@@ -173,13 +178,14 @@ vec3 sky_gradient( vec3 dir ) {
     // touches are no-ops and the old uniform dome comes back.
     float up = clamp( dir.y, -1.0f, 1.0f );
     float sunward = sky_horizon_sunward( dir );
-    // Low sun: 1 while the sun sits near/below the horizon, 0 by mid-morning.
-    float low_sun = 1.0f - smoothstep( 0.0f, 0.45f, u_SunDir.y );
+    // Low sun: 1 while the sun sits near/below the horizon, 0 by
+    // mid-morning. Timing (u_SunHeight), not geometric elevation.
+    float low_sun = 1.0f - smoothstep( 0.0f, 0.45f, u_SunHeight );
     // On the sun side the warm band is centred on the sun's elevation, not
     // the horizon: everything between the horizon and the sun keeps the full
     // horizon colour and the zenith gradient starts above the sun. Faded out
     // by the time the DAY key owns the palette so noon stays unchanged.
-    float sun_h = max( u_SunDir.y, 0.0f ) * sunward * ( 1.0f - smoothstep( 0.22f, 0.40f, u_SunDir.y ) );
+    float sun_h = max( u_SunDir.y, 0.0f ) * sunward * ( 1.0f - smoothstep( 0.22f, 0.40f, u_SunHeight ) );
     float rel_up = clamp( ( up - sun_h ) / ( 1.0f - sun_h ), 0.0f, 1.0f );
     vec3 col = mix( u_SkyZenith, mix( u_SkyHorizonAway, u_SkyHorizon, sunward ),
                     pow( 1.0f - rel_up, mix( 1.6f, 2.3f, sunward ) ) );
@@ -211,7 +217,7 @@ vec3 sky_gradient( vec3 dir ) {
 // distant terrain never gets them stamped onto it).
 vec3 sky_fog_color( vec3 dir ) {
     dir = normalize( dir );
-    float sky_light = mix( SKY_LIGHT_FLOOR, 1.0f, smoothstep( -0.25f, 0.25f, u_SunDir.y ) );
+    float sky_light = mix( SKY_LIGHT_FLOOR, 1.0f, smoothstep( -0.25f, 0.25f, u_SunHeight ) );
     vec3 fog = sky_gradient( dir );
     fog = mix( fog, SKY_VEIL_COLOR * sky_light, u_CloudCover * SKY_VEIL_MIX );
     float lum = 0.2126f * fog.r + 0.7152f * fog.g + 0.0722f * fog.b;
@@ -263,7 +269,7 @@ vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
     // night). Dims the cloud layer and the overcast veil so neither glows
     // at midnight. Keep the constants in sync with sky.cpp's
     // sky_light_factor (CPU fog_color needs the same value).
-    float sky_light = mix( SKY_LIGHT_FLOOR, 1.0f, smoothstep( -0.25f, 0.25f, u_SunDir.y ) );
+    float sky_light = mix( SKY_LIGHT_FLOOR, 1.0f, smoothstep( -0.25f, 0.25f, u_SunHeight ) );
 
     vec3 col = sky_gradient( dir );
     float sun_d = dot( dir, u_SunDir );

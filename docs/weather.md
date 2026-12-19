@@ -132,14 +132,21 @@ is under a roof per the same map.
 
 `sky_resolve(world_time, alpha, dim, fx)` produces `SkyParams` once per
 frame in `game_render.cpp` (both the flat and VR `World::draw` calls
-share it). The sun rises along +x with a small z tilt; the moon rides a
-celestial sphere tilted to latitude 45° (`sky_moon_dir` — celestial pole
-45° above the northern/-z horizon), so it rises in +x at dusk, transits
-due south at midnight and sets at -x at dawn. Its declination swings
+share it). Sun, moon and stars all ride a celestial sphere tilted to
+latitude 45° (`sky_equatorial` — celestial pole 45° above the
+northern/-z horizon). The sun sits on the equator (declination 0, hour
+angle `ang`): rises due east, transits due south at 45° at noon, sets
+due west. The moon (`sky_moon_dir`, hour angle `ang+π`) rises in +x at
+dusk, transits due south at midnight and sets at -x at dawn. Its
+declination swings
 ±15° with the phase (`δ = -15°·cos(2π·phase)`): +15° at full (transit
 60° up), -15° at new (30°), 0 at the quarters (45°). A NIGHT/DAWN/DAY/DUSK
-key palette blends by sun elevation
-(dawn vs dusk picked by the sun's x sign). The horizon is directional:
+key palette blends by `sun_height`
+(the time-of-day height `sin(ang)`, `u_SunHeight` in the shader — not the
+geometric `sun_dir.y`, which tops out at sin 45°; keying the weights,
+star gates and sky-light factor on it keeps twilight in sync with
+`light_daylight_factor`'s terrain light; dawn vs dusk picked by the
+sun's x sign). The horizon is directional:
 each key carries `horizon` (sun side) and `horizon_away` (anti-sun side —
 dusky blue-violet at twilight, equal to `horizon` for DAY/NIGHT so noon
 and midnight stay azimuth-uniform). Weather desaturates/dims the
@@ -195,7 +202,7 @@ procedural dome is active the fog blend target is `sky_fog_color(dir)`
 azimuth — `fog_color`/`u_SkyAvgColor` remains the fallback and the
 non-procedural target). `sky_apply_uniforms` uploads the set both
 fragment shaders read:
-`u_SkyStyle`, `u_SunDir`, `u_MoonDir`, `u_SkyZenith`/`u_SkyHorizon`/
+`u_SkyStyle`, `u_SunDir`, `u_SunHeight`, `u_MoonDir`, `u_SkyZenith`/`u_SkyHorizon`/
 `u_SkyGround`, `u_SunColor`, `u_SunParams`, `u_MoonParams`, `u_StarAlpha`,
 `u_StarLimit`, `u_CloudCover`, `u_SkyGrade`, plus `u_FogColor`.
 

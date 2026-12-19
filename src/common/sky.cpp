@@ -116,25 +116,44 @@ glm::vec3 sky_pole_dir( ) {
     return glm::vec3( 0.0f, sinf( lat ), -cosf( lat ) );
 }
 
-glm::vec3 sky_moon_dir( const long world_time, const float alpha, const float phase ) {
+// Day fraction shared by sun/moon placement (0 = sunrise, 0.25 = noon,
+// 0.5 = sunset, 0.75 = midnight), slid by alpha for sub-tick motion.
+static float sky_day_frac( const long world_time, const float alpha ) {
     long t = world_time % DAY_LENGTH_TICKS;
     if ( t < 0 ) {
         t += DAY_LENGTH_TICKS;
     }
-    const float frac = ( static_cast<float>( t ) + alpha ) / static_cast<float>( DAY_LENGTH_TICKS );
+    return ( static_cast<float>( t ) + alpha ) / static_cast<float>( DAY_LENGTH_TICKS );
+}
+
+// Equatorial point at hour angle h and declination dec on the tilted
+// sphere: cos(dec) times the rotating axis X_h = cos(h)·E + sin(h)·S plus
+// sin(dec) times the pole. Shared by the sun, the moon and the star
+// frame's rotating axes (Y_h is the same point at h + PI/2).
+static glm::vec3 sky_equatorial( const float h, const float dec ) {
+    const float lat = glm::radians( SKY_LATITUDE_DEG );
+    const glm::vec3 south( 0.0f, cosf( lat ), sinf( lat ) );
+    const glm::vec3 x_h = cosf( h ) * glm::vec3( 1.0f, 0.0f, 0.0f ) + sinf( h ) * south;
+    return cosf( dec ) * x_h + sinf( dec ) * sky_pole_dir( );
+}
+
+glm::vec3 sky_sun_dir( const long world_time, const float alpha ) {
+    // Hour angle ang: rises due east at frac 0, transits due south at 45°
+    // at noon, sets due west at frac 0.5.
+    return sky_equatorial( 2.0f * glm::pi<float>( ) * sky_day_frac( world_time, alpha ), 0.0f );
+}
+
+glm::vec3 sky_moon_dir( const long world_time, const float alpha, const float phase ) {
+    const float frac = sky_day_frac( world_time, alpha );
     // Hour angle h = ang + PI keeps the old anti-sun timing: the moon
     // rises in +x at sunset, transits (due south) at midnight, sets at -x
     // at sunrise.
     const float h = 2.0f * glm::pi<float>( ) * frac + glm::pi<float>( );
-    const float lat = glm::radians( SKY_LATITUDE_DEG );
-    const glm::vec3 pole = sky_pole_dir( );
-    const glm::vec3 south( 0.0f, cosf( lat ), sinf( lat ) );
-    const glm::vec3 x_h = cosf( h ) * glm::vec3( 1.0f, 0.0f, 0.0f ) + sinf( h ) * south;
     // Declination swings +-15° with the phase: +15 at full (transit 60°
     // up), -15 at new (30°), 0 at the quarters (45°). Phase is
     // continuous, so the declination never pops.
     const float dec = -glm::radians( MOON_DECL_SWING_DEG ) * cosf( 2.0f * glm::pi<float>( ) * phase );
-    return cosf( dec ) * x_h + sinf( dec ) * pole;
+    return sky_equatorial( h, dec );
 }
 
 float sky_star_limit( const float sun_y, const float moon_illumination, const float moon_y ) {
@@ -154,34 +173,34 @@ SkyParams sky_resolve( const long world_time, const float alpha, const Dimension
 
     // Same frac as light_daylight_factor (0 = sunrise, 0.25 = noon, 0.5 =
     // sunset, 0.75 = midnight), slid by alpha for sub-tick sun motion.
-    long t = world_time % DAY_LENGTH_TICKS;
-    if ( t < 0 ) {
-        t += DAY_LENGTH_TICKS;
-    }
-    const float frac = ( static_cast<float>( t ) + alpha ) / static_cast<float>( DAY_LENGTH_TICKS );
-    // The sun rises in +x with a small z tilt so it isn't exactly overhead.
-    // The moon and the star field ride the tilted celestial sphere
-    // (sky_moon_dir): hour angle h = ang + PI keeps the moon opposite the
-    // sun in time — it rises in +x at dusk and transits south at midnight.
+    const float frac = sky_day_frac( world_time, alpha );
+    // The sun rides the same 45° celestial sphere on the equator
+    // (dec 0, hour angle ang): rises due east, transits due south at 45°
+    // at noon, sets due west. The moon shares the frame at h = ang + PI
+    // (sky_moon_dir), the star grid at the same h.
     const float ang = 2.0f * glm::pi<float>( ) * frac;
-    p.sun_dir = glm::normalize( glm::vec3( cosf( ang ), sinf( ang ), 0.15f ) );
+    p.sun_dir = sky_equatorial( ang, 0.0f );
+    // sun_height is the time-of-day height sin(ang) = sun_dir.y / cos45°:
+    // 1 at noon, 0 at sunrise/sunset, -1 at midnight — NOT the geometric
+    // elevation (which tops out at 45°). All day/night timing below keys
+    // on it so twilight stays in sync with light_daylight_factor's
+    // sin(ang) terrain light and the mob sun reactions.
+    p.sun_height = sinf( ang );
 
     // Rotating equatorial frame the star grid is drawn in (star_q in the
     // shader projects dir onto these axes). The moon sits at the fixed
     // frame coordinate (cos dec, 0, sin dec), locked to the stars apart
-    // from its declination swing.
+    // from its declination swing; the sun sits at (1, 0, 0).
     const float h = ang + glm::pi<float>( );
-    const float lat = glm::radians( SKY_LATITUDE_DEG );
-    const glm::vec3 east( 1.0f, 0.0f, 0.0f );
-    const glm::vec3 south( 0.0f, cosf( lat ), sinf( lat ) );
     p.sky_pole = sky_pole_dir( );
-    p.star_axis_x = cosf( h ) * east + sinf( h ) * south;
-    p.star_axis_y = -sinf( h ) * east + cosf( h ) * south;
+    p.star_axis_x = sky_equatorial( h, 0.0f );
+    p.star_axis_y = sky_equatorial( h + glm::half_pi<float>( ), 0.0f );
 
     // Elevation weights: DAY fades in over the morning, NIGHT owns the deep
-    // negative elevations, and the remainder is the twilight band (dawn on
-    // the +x side, dusk on -x).
-    const float elev = p.sun_dir.y;
+    // negative heights, and the remainder is the twilight band (dawn on
+    // the +x side, dusk on -x). elev is sun_height (time-of-day), not the
+    // geometric sun_dir.y — see the sun_height comment above.
+    const float elev = p.sun_height;
     const float w_day = glm::smoothstep( 0.04f, 0.32f, elev );
     const float w_night = 1.0f - glm::smoothstep( -0.55f, -0.08f, elev );
     const float w_twilight = glm::clamp( 1.0f - w_day - w_night, 0.0f, 1.0f );
@@ -222,7 +241,7 @@ SkyParams sky_resolve( const long world_time, const float alpha, const Dimension
     // the azimuth average (the shader's per-direction fog target lives in
     // sky_glsl.hpp's sky_fog_color).
     glm::vec3 fog_ungraded = glm::mix( glm::mix( p.horizon_away, p.horizon, 0.4f ), p.zenith, 0.25f );
-    fog_ungraded = glm::mix( fog_ungraded, glm::vec3( SKY_VEIL_GREY ) * sky_light_factor( p.sun_dir.y ), fx.cloud_cover * SKY_VEIL_MIX );
+    fog_ungraded = glm::mix( fog_ungraded, glm::vec3( SKY_VEIL_GREY ) * sky_light_factor( p.sun_height ), fx.cloud_cover * SKY_VEIL_MIX );
     const float lum = 0.2126f * fog_ungraded.r + 0.7152f * fog_ungraded.g + 0.0722f * fog_ungraded.b;
     p.fog_color = glm::mix( fog_ungraded, glm::vec3( lum ), fx.sky_desaturate ) * fx.sky_brightness;
 
@@ -260,6 +279,7 @@ SkyParams sky_resolve( const long world_time, const float alpha, const Dimension
 void sky_apply_uniforms( Shader &shader, const SkyParams &p ) {
     shader.set_uniform1i( "u_SkyStyle", p.style );
     shader.set_uniform3f( "u_SunDir", p.sun_dir.x, p.sun_dir.y, p.sun_dir.z );
+    shader.set_uniform1f( "u_SunHeight", p.sun_height );
     shader.set_uniform3f( "u_MoonDir", p.moon_dir.x, p.moon_dir.y, p.moon_dir.z );
     shader.set_uniform3f( "u_SkyZenith", p.zenith.r, p.zenith.g, p.zenith.b );
     shader.set_uniform3f( "u_SkyHorizon", p.horizon.r, p.horizon.g, p.horizon.b );

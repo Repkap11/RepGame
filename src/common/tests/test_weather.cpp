@@ -335,7 +335,9 @@ int test_sky( ) {
     const WeatherEffects overcast = profile_effects( WEATHER_OVERCAST );
 
     const SkyParams noon = sky_resolve( DAY_LENGTH_TICKS / 4, 0.0f, DIM_OVERWORLD, clear );
-    check_bool( "noon sun is high", noon.sun_dir.y > 0.8f );
+    check_near( "noon sun elevation ~45", noon.sun_dir.y, sinf( glm::radians( 45.0f ) ), 0.01f );
+    check_bool( "noon sun transits south", noon.sun_dir.z > 0.0f );
+    check_near( "noon sun_height ~1", noon.sun_height, 1.0f, 1e-4f );
     check_bool( "noon stars hidden", noon.star_alpha < 0.01f );
     check_bool( "noon style procedural", noon.style == SKY_PROCEDURAL );
 
@@ -345,9 +347,11 @@ int test_sky( ) {
     check_near( "midnight star_alpha ~1", midnight.star_alpha, 1.0f, 0.05f );
 
     const SkyParams sunrise = sky_resolve( 0, 0.0f, DIM_OVERWORLD, clear );
-    check_bool( "sunrise sun near horizon", fabsf( sunrise.sun_dir.y ) < 0.15f );
+    check_bool( "sunrise sun due east on horizon",
+                sunrise.sun_dir.x > 0.99f && fabsf( sunrise.sun_dir.y ) < 0.02f && fabsf( sunrise.sun_dir.z ) < 0.02f );
     const SkyParams sunset = sky_resolve( DAY_LENGTH_TICKS / 2, 0.0f, DIM_OVERWORLD, clear );
-    check_bool( "sunset sun near horizon", fabsf( sunset.sun_dir.y ) < 0.15f );
+    check_bool( "sunset sun due west on horizon",
+                sunset.sun_dir.x < -0.99f && fabsf( sunset.sun_dir.y ) < 0.02f && fabsf( sunset.sun_dir.z ) < 0.02f );
     check_bool( "dawn and dusk keys differ", sunrise.horizon != sunset.horizon );
 
     // sky_light_tint: hue only (luminance ~1), warm at sunrise, cool at
@@ -432,12 +436,10 @@ int test_sky( ) {
     // stars come in late at dusk and leave early before sunrise.
     {
         const long DAY = DAY_LENGTH_TICKS;
-        // Solve world_time for a sun elevation: sun_dir.y = sin(a)/L with
-        // L = |(cos a, sin a, 0.15)|; dusk is the falling side of midnight,
-        // dawn the rising side.
+        // Solve world_time for a time-of-day height: sun_height = sin(a);
+        // dusk is the falling side of midnight, dawn the rising side.
         const auto t_for_sun_y = []( const float sy, const bool dusk_side ) {
-            const float L = sqrtf( 1.0f + 0.15f * 0.15f );
-            const float a = asinf( glm::clamp( sy * L, -1.0f, 1.0f ) );
+            const float a = asinf( glm::clamp( sy, -1.0f, 1.0f ) );
             const float ang = dusk_side ? glm::pi<float>( ) - a : 2.0f * glm::pi<float>( ) + a;
             return static_cast<long>( ang / ( 2.0f * glm::pi<float>( ) ) * static_cast<float>( DAY_LENGTH_TICKS ) );
         };
@@ -497,6 +499,30 @@ int test_sky( ) {
             check_near( "moon star-frame x = cos dec", moon_q.x, cosf( dec ), 1e-4f );
             check_near( "moon star-frame y = 0", moon_q.y, 0.0f, 1e-4f );
             check_near( "moon star-frame z = sin dec", moon_q.z, sinf( dec ), 1e-4f );
+            // The sun rides the same frame on the equator at the opposite
+            // hour angle: frame coordinate (-1, 0, 0).
+            check_near( "sun on the celestial equator", glm::dot( s.sun_dir, s.sky_pole ), 0.0f, 1e-4f );
+        }
+        const SkyParams q_mid = sky_resolve( 2 * DAY + DAY * 3 / 4, 0.0f, DIM_OVERWORLD, clear );
+        // At a quarter phase (dec ~0) the midnight moon is exactly
+        // anti-solar; tolerance covers the in-night phase drift.
+        check_near( "quarter midnight moon == -sun", glm::length( q_mid.moon_dir + q_mid.sun_dir ), 0.0f, 1e-2f );
+    }
+
+    // sun_height parity: the day/night timing input is sin(day angle),
+    // not the geometric elevation — every consumer keys on it, so
+    // star_alpha/star_limit are unchanged from the pre-tilt behaviour
+    // (which keyed on the old ~sin(ang) sun_dir.y).
+    {
+        const long DAY = DAY_LENGTH_TICKS;
+        for ( const long t : { 0L, DAY / 4, DAY / 2, DAY * 3 / 4, DAY * 3 / 10, DAY * 7 / 10 } ) {
+            const SkyParams s = sky_resolve( t, 0.0f, DIM_OVERWORLD, clear );
+            const float frac = static_cast<float>( t % DAY ) / static_cast<float>( DAY );
+            check_near( "sun_height == sin(day angle)", s.sun_height, sinf( 2.0f * glm::pi<float>( ) * frac ), 1e-4f );
+            check_near( "star_alpha keyed on sun_height", s.star_alpha,
+                        1.0f - glm::smoothstep( -0.02f, 0.06f, s.sun_height ), 1e-4f );
+            check_near( "star_limit keyed on sun_height", s.star_limit,
+                        sky_star_limit( s.sun_height, s.moon_illumination, s.moon_dir.y ), 1e-4f );
         }
     }
 
