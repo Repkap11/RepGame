@@ -4,7 +4,7 @@
 // moved to the shared src/common/input_touch.cpp — the C++ touch
 // controls and WASM use the same implementations.
 
-void Input::lookMove( int x, int y ) {
+void Input::lookMove( const float x, const float y ) {
     this->mouse.currentPosition.x += x;
     this->mouse.currentPosition.y += y;
 }

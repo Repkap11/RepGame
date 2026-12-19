@@ -53,13 +53,11 @@ void RepGame::build_camera_view( float angle_H, float angle_V, const glm::dvec3 
 }
 
 void RepGame::process_camera_angle( ) {
-    float upAngleLimit = 90 - 0.001f;
-    if ( globalGameState.camera.angle_V > upAngleLimit ) {
-        globalGameState.camera.angle_V = upAngleLimit;
+    if ( globalGameState.camera.angle_V > CAMERA_PITCH_UP_LIMIT ) {
+        globalGameState.camera.angle_V = CAMERA_PITCH_UP_LIMIT;
     }
-    float downAngleLimit = -90 + 0.001f;
-    if ( globalGameState.camera.angle_V < downAngleLimit ) {
-        globalGameState.camera.angle_V = downAngleLimit;
+    if ( globalGameState.camera.angle_V < CAMERA_PITCH_DOWN_LIMIT ) {
+        globalGameState.camera.angle_V = CAMERA_PITCH_DOWN_LIMIT;
     }
     build_camera_view( globalGameState.camera.angle_H, globalGameState.camera.angle_V, globalGameState.camera.pos, //
                        globalGameState.camera.look, globalGameState.camera.rotation, globalGameState.camera.view_look, globalGameState.camera.view_trans );

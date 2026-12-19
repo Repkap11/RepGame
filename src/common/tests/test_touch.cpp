@@ -83,8 +83,8 @@ int test_touch( ) {
     touch.event( ctx, TOUCH_UP, 1, joy_x, joy_y - rects.touch_joystick.width );
 
     // --- Look drag -> mouse.currentPosition moves, no tap --------------
-    const int look_x0 = input.mouse.currentPosition.x;
-    const int look_y0 = input.mouse.currentPosition.y;
+    const float look_x0 = input.mouse.currentPosition.x;
+    const float look_y0 = input.mouse.currentPosition.y;
     touch.event( ctx, TOUCH_DOWN, 2, 960.0f, 400.0f );
     touch.event( ctx, TOUCH_MOVE, 2, 1060.0f, 430.0f );
     is_true( "look drag: currentPosition.x += ~125", input.mouse.currentPosition.x - look_x0 >= 120 && input.mouse.currentPosition.x - look_x0 <= 130 );
@@ -121,7 +121,7 @@ int test_touch( ) {
     is_true( "place release: buttons.right 0", input.mouse.buttons.right == 0 );
 
     // --- Two fingers concurrently: joystick + look ---------------------
-    const int lx = input.mouse.currentPosition.x;
+    const float lx = input.mouse.currentPosition.x;
     touch.event( ctx, TOUCH_DOWN, 5, joy_x, joy_y );          // finger 5: joystick
     touch.event( ctx, TOUCH_DOWN, 6, 960.0f, 400.0f );        // finger 6: look
     touch.event( ctx, TOUCH_MOVE, 5, joy_x + rects.touch_joystick.width, joy_y );

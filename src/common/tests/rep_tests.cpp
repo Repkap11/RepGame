@@ -74,6 +74,7 @@ constexpr Test all_tests[] = {  //
     MK_TEST( ui_layout ),       //
     MK_TEST( touch ),           //
     MK_TEST( input ),           //
+    MK_TEST( look ),            //
     MK_TEST( fences ),          //
     MK_TEST( walls ),           //
     MK_TEST( bars ),            //

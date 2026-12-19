@@ -136,6 +136,7 @@ JNIEXPORT void JNICALL Java_com_repkap11_repgame_RepGameJNIWrapper_onDrawFrame( 
         alpha = 1.0f;
     }
 
+    repgame.apply_frame_look( );
     repgame.clear( );
     repgame.draw( alpha );
 

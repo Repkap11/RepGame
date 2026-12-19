@@ -431,7 +431,7 @@ void Input::onMenuClicked( ) {
     }
 }
 
-void Input::lookMove( const int x, const int y ) {
+void Input::lookMove( const float x, const float y ) {
     // pr_debug( "Using location %d %d", x, y );
     this->mouse.currentPosition.x += x;
     this->mouse.currentPosition.y += y;

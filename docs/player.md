@@ -230,14 +230,24 @@ the view pitch is mirrored there.
 
 ## Look & selection
 
-Mouse deltas are low-pass filtered (`MOUSE_SMOOTHING`) into
-`angle_H`/`angle_V` (clamped just inside ±90°), then
+Mouse deltas apply once per rendered frame at a fixed phase
+(`apply_frame_look`; on desktop the loop peels `SDL_EVENT_MOUSE_MOTION`
+events off the queue right after swap returns, before the tick loop — ticks
+no longer apply look): each delta shifts both `angle_*` and `prev_angle_*`
+by the same amount, so tick interpolation never delays mouse look. Deltas pass through a time-based
+exponential smoother (`MOUSE_SMOOTHING_MS`, 20 ms time constant, measured in wall-clock
+time so the response is frame-rate independent;
+`REPGAME_MOUSE_SMOOTHING_MS=0` disables it). The per-tick mouse recenter
+shifts cur and prev by the same offset so un-applied motion survives.
+Angles are clamped just inside ±90° (`CAMERA_PITCH_*_LIMIT`), then
 `build_camera_view` derives the look vector and view matrices.
 The SDL3 desktop client sets `SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE=1`
 (`repgame_sdl2_main`), so mouse-look uses the OS pointer-acceleration
 curve like the browser build (whose `movementX` is always accelerated on
 Linux); `SDL_MOUSE_RELATIVE_SYSTEM_SCALE=0` in the environment restores
 raw deltas.
+Look deltas are accumulated as floats end to end — SDL3/touch fractional
+deltas reach `angle_H`/`angle_V` un-truncated.
 `RayTraversal::find_block_from_to` (`include/common/utils/ray_traversal.hpp`)
 marches the eye ray out to `REACH_DISTANCE`: the hit cell becomes
 `pos_destroy`, the adjacent cell along the hit face `pos_create`. A

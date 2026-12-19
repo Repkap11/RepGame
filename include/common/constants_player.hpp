@@ -5,10 +5,13 @@
 #include "common/constants_sim.hpp"
 
 #define MOUSE_SENSITIVITY 0.18f
-// Low-pass filter factor for look deltas. Each tick the applied delta is blended
-// with the previous smoothed delta: smoothed = smoothed*(1-X) + raw*X.
-// 1.0 = no smoothing (raw input), lower = more smoothing (less slow-pan jitter, more lag).
-#define MOUSE_SMOOTHING 0.5f
+// Camera pitch clamp: kept just inside +/-90 so the look vector never
+// degenerates exactly straight up/down.
+#define CAMERA_PITCH_UP_LIMIT ( 90.0f - 0.001f )
+#define CAMERA_PITCH_DOWN_LIMIT ( -90.0f + 0.001f )
+// Time constant (ms) of the exponential look smoothing, tuned by feel (10 ms
+// would match the old 0.5-per-tick EMA at 144 Hz); 0 disables.
+#define MOUSE_SMOOTHING_MS 20.0f
 #define MOVEMENT_SENSITIVITY_WALKING 0.0326f
 #define MOVEMENT_SENSITIVITY_SPRINTING 0.125f
 #define MOVEMENT_SENSITIVITY_FLYING 0.3f

@@ -56,22 +56,26 @@ class Input {
             bool middle_pressed_in_ui;
         } buttons;
         struct {
-            int x;
-            int y;
+            float x;
+            float y;
             int wheel_counts;
         } currentPosition;
         struct {
-            int x;
-            int y;
+            float x;
+            float y;
             int wheel_counts;
         } previousPosition;
         struct {
             int x;
             int y;
         } absPosition;
-        // Low-pass filtered look deltas, persisted across ticks.
-        float smoothed_dx;
-        float smoothed_dy;
+        // Exponential look smoothing (MOUSE_SMOOTHING_MS): pending_* holds raw
+        // look motion not yet applied to the camera; last_look_us timestamps
+        // the last apply so dt tracks the variable call rate (frame + tick).
+        float smoothing_ms;
+        float pending_dx;
+        float pending_dy;
+        long long last_look_us;
     } mouse;
     bool exitGame;
     int click_delay_left;
@@ -215,5 +219,5 @@ class Input {
     // Android back / WASM history-back: abandons an open text capture or
     // search box first, otherwise behaves like Menu/Escape.
     void backPressed( );
-    void lookMove( int x, int y );
+    void lookMove( float x, float y );
 };

@@ -59,6 +59,11 @@ class RepGame {
     void close_out_of_reach_containers( );
     void update_block_selection( );
     void apply_mouse_look( );
+    // Shared body of apply_mouse_look at an explicit dt (tests drive it
+    // directly); apply_mouse_look derives dt from wall time.
+    void apply_mouse_look_dt( float dt_s );
+    // Drop un-applied look motion + the dt baseline (pointer unlock paths).
+    void reset_look_smoothing( );
     void update_break_progress( );
     void recenter_mouse( );
     void apply_harness_input_overrides( );
@@ -131,6 +136,14 @@ class RepGame {
     void get_screen_size( int *width, int *height ) const;
     bool shouldExit( ) const;
     bool should_lock_pointer( ) const;
+    // Consume any look motion pending since the last apply and apply it now —
+    // called once per rendered frame by the platform loop at a fixed phase
+    // (on desktop: right after swap returns, before the tick loop), so mouse
+    // look lands at render rate (and, via the prev-angle shift, un-interpolated),
+    // through the time-based exponential smoother (mouse.smoothing_ms).
+    // While exiting, in capture mode, or when the pointer isn't locked it drops
+    // pending motion and the dt baseline instead.
+    void apply_frame_look( );
     // True when REPGAME_CAPTURE is set (deterministic screenshot capture mode).
     static bool capture_mode( );
     // True when REPGAME_FLY is set (scripted no-clip flight + FLYMET metrics).
@@ -196,6 +209,7 @@ class RepGame {
     static void mp_test_goto( RepGameState &state, const glm::dvec3 &pos );
 
     int rep_tests_start( );
+    friend int test_look( );
 };
 
 // The player's contact with liquid for movement: whether the standing-body

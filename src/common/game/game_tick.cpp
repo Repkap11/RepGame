@@ -73,12 +73,11 @@ void RepGame::tick( ) {
             RepGame::process_mouse_events( );
         }
         update_block_selection( );
-        if ( !run_policy().capture.enabled ) {
-            apply_mouse_look( );
-        }
     } else {
-        // Pointer unlocked (inventory open): abandon any in-progress mining.
+        // Pointer unlocked (inventory open): abandon any in-progress mining,
+        // and drop un-applied look motion so it can't drift the camera later.
         globalGameState.block_mining.progress_ticks = 0.0f;
+        reset_look_smoothing( );
     }
     update_break_progress( );
     recenter_mouse( );
@@ -490,27 +489,98 @@ void RepGame::update_block_selection( ) {
     globalGameState.world.set_selected_block( sel.pos_destroy, sel.selectionInBounds );
 }
 
-void RepGame::apply_mouse_look( ) {
+// Drop any un-applied look motion and the dt baseline. Called when the
+// pointer isn't lockable (inventory/menu open, exiting, capture) so leftover
+// motion can't drift the camera on relock and the next dt starts at 0.
+void RepGame::reset_look_smoothing( ) {
     Input &in = globalGameState.input;
-    const float raw_dx = static_cast<float>( in.mouse.currentPosition.x - in.mouse.previousPosition.x );
-    const float raw_dy = static_cast<float>( in.mouse.currentPosition.y - in.mouse.previousPosition.y );
-    // Low-pass filter the per-tick look delta so that sub-pixel / slow-pan motion
-    // (where integer mouse deltas alternate 0,1,0,1) becomes a steady fractional
-    // velocity instead of a stuttered step. Adds a small amount of input latency.
-    in.mouse.smoothed_dx = in.mouse.smoothed_dx * ( 1.0f - MOUSE_SMOOTHING ) + raw_dx * MOUSE_SMOOTHING;
-    in.mouse.smoothed_dy = in.mouse.smoothed_dy * ( 1.0f - MOUSE_SMOOTHING ) + raw_dy * MOUSE_SMOOTHING;
+    in.mouse.pending_dx = 0.0f;
+    in.mouse.pending_dy = 0.0f;
+    in.mouse.last_look_us = 0;
+    // Also consume the raw motion: cursor moves made while unlocked must not
+    // land as a look jump when the pointer relocks.
+    in.mouse.previousPosition.x = in.mouse.currentPosition.x;
+    in.mouse.previousPosition.y = in.mouse.currentPosition.y;
+}
+
+void RepGame::apply_mouse_look_dt( const float dt_s ) {
+    Input &in = globalGameState.input;
+    // Consume the motion accumulated since the last call (per-tick SDL poll or
+    // per-frame peel): prev re-baselines to cur so a later call in the same
+    // tick/frame only sees new motion. The pending delta goes through a
+    // time-based exponential smoother so the response is identical at any
+    // call rate; smoothing_ms <= 0 applies the motion raw.
+    in.mouse.pending_dx += in.mouse.currentPosition.x - in.mouse.previousPosition.x;
+    in.mouse.pending_dy += in.mouse.currentPosition.y - in.mouse.previousPosition.y;
+    in.mouse.previousPosition.x = in.mouse.currentPosition.x;
+    in.mouse.previousPosition.y = in.mouse.currentPosition.y;
+    const float k = in.mouse.smoothing_ms <= 0.0f ? 1.0f : 1.0f - expf( -dt_s * 1000.0f / in.mouse.smoothing_ms );
+    const float dx = in.mouse.pending_dx * k;
+    const float dy = in.mouse.pending_dy * k;
+    in.mouse.pending_dx -= dx;
+    in.mouse.pending_dy -= dy;
+    // Snap the exponential tail to zero instead of decaying forever.
+    if ( fabsf( in.mouse.pending_dx ) < 1e-4f ) {
+        in.mouse.pending_dx = 0.0f;
+    }
+    if ( fabsf( in.mouse.pending_dy ) < 1e-4f ) {
+        in.mouse.pending_dy = 0.0f;
+    }
+    // Both angle and prev_angle are shifted by the same delta, so the
+    // renderer's mix(prev, cur, alpha) shows mouse rotation immediately
+    // while every other angle change still interpolates.
     if ( globalGameState.vr.active ) {
         // VR: the mouse turns the body, not the head — horizontal
         // motion maps to body_yaw (the head's own orientation comes
         // from the HMD), vertical motion does nothing.
-        globalGameState.vr.body_yaw = wrap_degrees_360( globalGameState.vr.body_yaw + in.mouse.smoothed_dx * MOUSE_SENSITIVITY );
+        globalGameState.vr.body_yaw = wrap_degrees_360( globalGameState.vr.body_yaw + dx * MOUSE_SENSITIVITY );
     } else {
-        globalGameState.camera.angle_H = wrap_degrees_360( globalGameState.camera.angle_H + in.mouse.smoothed_dx * MOUSE_SENSITIVITY );
+        const float d_H = dx * MOUSE_SENSITIVITY;
+        globalGameState.camera.angle_H = wrap_degrees_360( globalGameState.camera.angle_H + d_H );
+        globalGameState.camera.prev_angle_H = wrap_degrees_360( globalGameState.camera.prev_angle_H + d_H );
         // FRONT faces the player with the view pitch mirrored, so invert the
         // vertical mouse axis there to keep "mouse up tilts the view up".
         const float pitch_sign = effective_camera_mode( globalGameState ) == CAMERA_FRONT ? -1.0f : 1.0f;
-        globalGameState.camera.angle_V += pitch_sign * in.mouse.smoothed_dy * MOUSE_SENSITIVITY;
+        const float want_V = pitch_sign * dy * MOUSE_SENSITIVITY;
+        const float raw_V = globalGameState.camera.angle_V + want_V;
+        const float new_V = fminf( CAMERA_PITCH_UP_LIMIT, fmaxf( CAMERA_PITCH_DOWN_LIMIT, raw_V ) );
+        const float applied_V = new_V - globalGameState.camera.angle_V;
+        globalGameState.camera.angle_V = new_V;
+        globalGameState.camera.prev_angle_V += applied_V;
+        if ( new_V != raw_V ) {
+            // The pitch limit ate part of the motion: drop the rest of the
+            // pending vertical delta so it can't wind up against the clamp
+            // and release the view when the player reverses.
+            in.mouse.pending_dy = 0.0f;
+        }
     }
+}
+
+void RepGame::apply_mouse_look( ) {
+    // dt since the last apply drives the exponential smoother: called once
+    // per tick and once per rendered frame, so the wall-clock gap is what
+    // keeps the response frame-rate independent. First call (or first after
+    // a reset) gets dt = 0; the 0.1s clamp bounds catch-up after stalls.
+    const long long now = repgame_now_us( );
+    float dt_s = 0.0f;
+    if ( globalGameState.input.mouse.last_look_us != 0 ) {
+        dt_s = static_cast<float>( now - globalGameState.input.mouse.last_look_us ) / 1e6f;
+        if ( dt_s < 0.0f ) {
+            dt_s = 0.0f;
+        } else if ( dt_s > 0.1f ) {
+            dt_s = 0.1f;
+        }
+    }
+    globalGameState.input.mouse.last_look_us = now;
+    apply_mouse_look_dt( dt_s );
+}
+
+void RepGame::apply_frame_look( ) {
+    if ( globalGameState.input.exitGame || capture_mode( ) || run_policy( ).capture.enabled || !should_lock_pointer( ) ) {
+        reset_look_smoothing( );
+        return;
+    }
+    apply_mouse_look( );
 }
 
 void RepGame::update_break_progress( ) {
@@ -526,8 +596,16 @@ void RepGame::update_break_progress( ) {
 
 void RepGame::recenter_mouse( ) {
     Input &in = globalGameState.input;
-    in.mouse.currentPosition.x = globalGameState.screen.width / 2.0f;
-    in.mouse.currentPosition.y = globalGameState.screen.height / 2.0f;
+    // Shift cur AND prev by the same offset instead of pinning cur to center:
+    // the not-yet-applied delta (cur - prev) is what apply_mouse_look_dt
+    // consumes, so a raw cur=center would silently discard motion that
+    // arrived since the per-frame look sample.
+    const float off_x = globalGameState.screen.width / 2.0f - in.mouse.currentPosition.x;
+    const float off_y = globalGameState.screen.height / 2.0f - in.mouse.currentPosition.y;
+    in.mouse.currentPosition.x += off_x;
+    in.mouse.currentPosition.y += off_y;
+    in.mouse.previousPosition.x += off_x;
+    in.mouse.previousPosition.y += off_y;
 }
 
 void RepGame::tick_entities( ) {
@@ -681,7 +759,5 @@ void RepGame::tick_input_latches( ) {
     const bool right_swing = in.mouse.buttons.right && !in.mouse.buttons.right_pressed_in_ui;
     globalGameState.held_swing.tick( ( left_swing || right_swing ) && !in.inventory_open && !in.menu_open );
 
-    in.mouse.previousPosition.x = in.mouse.currentPosition.x;
-    in.mouse.previousPosition.y = in.mouse.currentPosition.y;
     in.mouse.previousPosition.wheel_counts = in.mouse.currentPosition.wheel_counts;
 }

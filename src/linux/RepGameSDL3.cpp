@@ -184,7 +184,7 @@ void repgame_linux_process_sdl_events( RepGame &repgame ) {
                 if ( handledMouse ) {
                     break;
                 }
-                input.lookMove( static_cast<int>( event.motion.xrel ), static_cast<int>( event.motion.yrel ) );
+                input.lookMove( event.motion.xrel, event.motion.yrel );
                 input.mousePosition( static_cast<int>( event.motion.x ), static_cast<int>( event.motion.y ) );
                 break;
             default:
@@ -510,6 +510,26 @@ struct MainLoopStats {
     FrameTimeStats frame_stats;
 };
 
+// Peel SDL_EVENT_MOUSE_MOTION events off the queue once per rendered frame so
+// look applies at render rate instead of waiting for the next 144 Hz tick.
+// ONLY motion events are taken — buttons/keys/wheel stay queued for the
+// per-tick poll (clicks and one-tick input latches rely on per-tick polling).
+static void repgame_linux_drain_look_motion( RepGame &repgame ) {
+    if ( !repgame.should_lock_pointer( ) ) {
+        return;
+    }
+    Input &input = repgame.getInputState( );
+    SDL_PumpEvents( );
+    SDL_Event events[ 32 ];
+    int n;
+    while ( ( n = SDL_PeepEvents( events, 32, SDL_GETEVENT, SDL_EVENT_MOUSE_MOTION, SDL_EVENT_MOUSE_MOTION ) ) > 0 ) {
+        for ( int i = 0; i < n; i++ ) {
+            input.lookMove( events[ i ].motion.xrel, events[ i ].motion.yrel );
+            input.mousePosition( static_cast<int>( events[ i ].motion.x ), static_cast<int>( events[ i ].motion.y ) );
+        }
+    }
+}
+
 // Run all due fixed-step ticks (SDL events + pointer state are pumped before
 // each tick) and return the render interpolation alpha.
 static float main_loop_ticks( RepGame &repgame, MainLoopStats &stats ) {
@@ -588,6 +608,12 @@ void main_loop_full( RepGame &repgame ) {
         const double now = static_cast<double>( SDL_GetTicksNS( ) );
 
         if ( ( ( stats.next_game_step - now ) <= 0 ) || !SW_VSYNC_ENABLED ) {
+            // Look is sampled at one fixed phase per frame — right after the
+            // previous SDL_GL_SwapWindow returned, before the tick loop — so
+            // the sample time vs vblank is constant regardless of how many
+            // ticks this frame owes.
+            repgame_linux_drain_look_motion( repgame );
+            repgame.apply_frame_look( );
             const float alpha = main_loop_ticks( repgame, stats );
 
             repgame.clear( );
@@ -665,6 +691,10 @@ void main_loop_vr( RepGame &repgame, OpenXRSession &xr ) {
         VrControllerInput vin;
         xr.sync_input( vin );
         repgame.set_vr_input( vin );
+        // Same fixed-phase look sample as the flat loop (see main_loop_full):
+        // after frame begin, before the tick loop.
+        repgame_linux_drain_look_motion( repgame );
+        repgame.apply_frame_look( );
         const float alpha = main_loop_ticks( repgame, stats );
         if ( repgame.consume_vr_haptic( ) ) {
             xr.haptic_pulse( 0.5f, 0.02f );

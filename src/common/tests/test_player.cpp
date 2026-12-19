@@ -7,6 +7,8 @@
 #include "common/constants_sim.hpp"
 #include "common/constants_physics.hpp"
 #include "common/constants_player.hpp"
+#include "common/harness/run_policy.hpp"
+#include "common/utils/angles.hpp"
 // Sneak edge protection: Collision::check_move with edge_guard must keep a
 // standing player from walking off a drop — the AABB clamps at the edge —
 // while still allowing step-downs within STEP_HEIGHT (slabs/stairs) and
@@ -1709,6 +1711,175 @@ int test_third_person( ) {
     gs.vr.active = true;
     repgame_sync_self_avatar( gs );
     check_bool( "VR active: no self avatar", gs.camera.self_avatar_uid == 0 && gs.world.mobs.mobs.empty( ) );
+
+    return failures;
+}
+
+// Frame-rate mouse look (apply_frame_look -> apply_mouse_look): pending look
+// deltas are consumed once per call and shift BOTH angle_* and prev_angle_*
+// by the same amount, so the renderer's mix(prev, cur, alpha) shows mouse
+// rotation immediately instead of interpolating a tick behind.
+int test_look( ) {
+    int failures = 0;
+    auto check_bool = [ & ]( const char *name, bool cond ) {
+        pr_test( "  %-55s %s", name, cond ? "PASS" : "FAIL" );
+        if ( !cond ) {
+            failures++;
+        }
+    };
+    auto check_near = [ & ]( const char *name, double actual, double expected, double tol ) {
+        const bool ok = fabs( actual - expected ) <= tol;
+        pr_test( "  %-55s value=%-9.4f expected=%-9.4f  %s", name, actual, expected, ok ? "PASS" : "FAIL" );
+        if ( !ok ) {
+            failures++;
+        }
+    };
+
+    // Heap: RepGame embeds RepGameState (megabytes of light queues). Leaked on
+    // purpose like the other tests' states.
+    RepGame &repgame = *new RepGame( );
+    RepGameState &gs = repgame.globalGameState;
+    run_policy( ).capture.enabled = false;
+    gs.input.exitGame = false;
+    gs.input.inventory_open = false;
+    gs.input.menu_open = false;
+    gs.input.text_input_active = false;
+    gs.vr.active = false;
+    gs.input.camera_mode = CAMERA_FIRST;
+    // Smoothing off so the deltas below apply raw (dt-independent).
+    gs.input.mouse.smoothing_ms = 0.0f;
+    gs.input.mouse.pending_dx = 0.0f;
+    gs.input.mouse.pending_dy = 0.0f;
+    gs.input.mouse.last_look_us = 0;
+
+    const float h0 = 10.0f;
+    const float v0 = 20.0f;
+    gs.camera.angle_H = h0;
+    gs.camera.prev_angle_H = h0;
+    gs.camera.angle_V = v0;
+    gs.camera.prev_angle_V = v0;
+    gs.input.mouse.currentPosition.x = 100.0f;
+    gs.input.mouse.currentPosition.y = 100.0f;
+    gs.input.mouse.previousPosition.x = gs.input.mouse.currentPosition.x;
+    gs.input.mouse.previousPosition.y = gs.input.mouse.currentPosition.y;
+
+    gs.input.mouse.currentPosition.x += 10.0f;
+    gs.input.mouse.currentPosition.y += 5.0f;
+    repgame.apply_frame_look( );
+    const float d_H = 10.0f * MOUSE_SENSITIVITY;
+    const float d_V = 5.0f * MOUSE_SENSITIVITY;
+    check_near( "angle_H advanced by dx*sens", gs.camera.angle_H, wrap_degrees_360( h0 + d_H ), 1e-4 );
+    check_near( "prev_angle_H shifted equally", gs.camera.prev_angle_H, wrap_degrees_360( h0 + d_H ), 1e-4 );
+    check_near( "angle_V advanced by dy*sens", gs.camera.angle_V, v0 + d_V, 1e-4 );
+    check_near( "prev_angle_V shifted equally", gs.camera.prev_angle_V, v0 + d_V, 1e-4 );
+
+    // Consumed: a second call with no new motion changes nothing.
+    repgame.apply_frame_look( );
+    check_near( "second call: angle_H stable", gs.camera.angle_H, wrap_degrees_360( h0 + d_H ), 1e-4 );
+    check_near( "second call: angle_V stable", gs.camera.angle_V, v0 + d_V, 1e-4 );
+
+    // Inventory open -> pointer unlocked -> pending motion is ignored.
+    const float h_before = gs.camera.angle_H;
+    const float v_before = gs.camera.angle_V;
+    gs.input.inventory_open = true;
+    gs.input.mouse.currentPosition.x += 20.0f;
+    repgame.apply_frame_look( );
+    check_near( "inventory open: angle_H unchanged", gs.camera.angle_H, h_before, 1e-4 );
+    check_near( "inventory open: angle_V unchanged", gs.camera.angle_V, v_before, 1e-4 );
+
+    // Pitch clamp at the up limit: prev_angle_V moves by only the applied
+    // (post-clamp) amount.
+    gs.input.inventory_open = false;
+    gs.input.mouse.previousPosition.x = gs.input.mouse.currentPosition.x;
+    gs.input.mouse.previousPosition.y = gs.input.mouse.currentPosition.y;
+    gs.camera.angle_V = 89.0f;
+    gs.camera.prev_angle_V = 89.0f;
+    gs.input.mouse.currentPosition.y += 100.0f; // +18 degrees of pitch
+    repgame.apply_frame_look( );
+    const float applied_V = CAMERA_PITCH_UP_LIMIT - 89.0f;
+    check_near( "pitch clamps at up limit", gs.camera.angle_V, CAMERA_PITCH_UP_LIMIT, 1e-4 );
+    check_near( "prev_angle_V moved by applied only", gs.camera.prev_angle_V, 89.0f + applied_V, 1e-4 );
+    check_bool( "angles consumed (prev==cur)", gs.input.mouse.previousPosition.x == gs.input.mouse.currentPosition.x );
+
+    // --- Exponential smoothing (apply_mouse_look_dt at explicit dt) --------
+    gs.input.mouse.smoothing_ms = 10.0f;
+    gs.camera.angle_H = 0.0f;
+    gs.camera.prev_angle_H = 0.0f;
+    gs.camera.angle_V = 0.0f;
+    gs.camera.prev_angle_V = 0.0f;
+    gs.input.mouse.currentPosition.x = 100.0f;
+    gs.input.mouse.currentPosition.y = 100.0f;
+    gs.input.mouse.previousPosition.x = gs.input.mouse.currentPosition.x;
+    gs.input.mouse.previousPosition.y = gs.input.mouse.currentPosition.y;
+    gs.input.mouse.pending_dx = 0.0f;
+    gs.input.mouse.pending_dy = 0.0f;
+    gs.input.mouse.currentPosition.x += 10.0f;
+    repgame.apply_mouse_look_dt( 0.010f );
+    // dt == tau: k = 1 - e^-1 of the 10-unit delta applies this call.
+    const float first_k = 1.0f - expf( -1.0f );
+    check_near( "smoothed: first-call angle_H", gs.camera.angle_H, 10.0f * first_k * MOUSE_SENSITIVITY, 1e-4 );
+    check_near( "smoothed: first-call prev_angle_H", gs.camera.prev_angle_H, 10.0f * first_k * MOUSE_SENSITIVITY, 1e-4 );
+    // The remainder decays to ~0 over repeated calls and snaps out.
+    for ( int i = 0; i < 50; i++ ) {
+        repgame.apply_mouse_look_dt( 0.010f );
+    }
+    check_near( "smoothed: total advance = full delta", gs.camera.angle_H, 10.0f * MOUSE_SENSITIVITY, 1e-3 );
+    check_bool( "smoothed: pending_dx snapped to 0", gs.input.mouse.pending_dx == 0.0f );
+
+    // Frame-rate independence: 2x5ms applies the same total as 1x10ms.
+    gs.camera.angle_H = 0.0f;
+    gs.input.mouse.previousPosition.x = gs.input.mouse.currentPosition.x;
+    gs.input.mouse.pending_dx = 0.0f;
+    gs.input.mouse.currentPosition.x += 10.0f;
+    repgame.apply_mouse_look_dt( 0.005f );
+    repgame.apply_mouse_look_dt( 0.005f );
+    check_near( "frame-rate independent: 2x5ms == 1x10ms", gs.camera.angle_H, 10.0f * first_k * MOUSE_SENSITIVITY, 1e-4 );
+
+    // Pitch far from the limit: an unclamped apply must NOT wipe pending_dy
+    // (the windup check compares pre/post-clamp, not applied-vs-requested).
+    gs.camera.angle_V = 20.0f;
+    gs.camera.prev_angle_V = 20.0f;
+    gs.input.mouse.previousPosition.x = gs.input.mouse.currentPosition.x;
+    gs.input.mouse.previousPosition.y = gs.input.mouse.currentPosition.y;
+    gs.input.mouse.pending_dx = 0.0f;
+    gs.input.mouse.pending_dy = 5.0f;
+    repgame.apply_mouse_look_dt( 0.010f );
+    check_near( "unclamped pitch: pending_dy decays, not cleared", gs.input.mouse.pending_dy, 5.0f * expf( -1.0f ), 1e-4 );
+
+    // Pointer unlock clears pending motion (and the dt baseline).
+    gs.input.mouse.pending_dx = 7.0f;
+    gs.input.mouse.pending_dy = 7.0f;
+    gs.input.mouse.last_look_us = 12345;
+    gs.input.inventory_open = true;
+    repgame.apply_frame_look( );
+    check_bool( "unlock: pending_dx cleared", gs.input.mouse.pending_dx == 0.0f );
+    check_bool( "unlock: pending_dy cleared", gs.input.mouse.pending_dy == 0.0f );
+    check_bool( "unlock: dt baseline cleared", gs.input.mouse.last_look_us == 0 );
+    gs.input.inventory_open = false;
+
+    // --- recenter preserves un-applied motion ----------------------------
+    // cur-prev is the raw pending delta; recenter must shift both by the
+    // same offset rather than pinning cur to center (which would discard it).
+    gs.screen.width = 1600;
+    gs.screen.height = 900;
+    gs.input.mouse.currentPosition.x = 100.0f;
+    gs.input.mouse.currentPosition.y = 100.0f;
+    gs.input.mouse.previousPosition.x = gs.input.mouse.currentPosition.x;
+    gs.input.mouse.previousPosition.y = gs.input.mouse.currentPosition.y;
+    gs.input.mouse.currentPosition.x += 10.0f;
+    gs.input.mouse.currentPosition.y += 4.0f;
+    repgame.recenter_mouse( );
+    check_near( "recenter: cur.x centered", gs.input.mouse.currentPosition.x, 800.0f, 1e-4 );
+    check_near( "recenter: cur.y centered", gs.input.mouse.currentPosition.y, 450.0f, 1e-4 );
+    check_near( "recenter: pending dx preserved", gs.input.mouse.currentPosition.x - gs.input.mouse.previousPosition.x, 10.0f, 1e-4 );
+    check_near( "recenter: pending dy preserved", gs.input.mouse.currentPosition.y - gs.input.mouse.previousPosition.y, 4.0f, 1e-4 );
+
+    // --- reset consumes raw motion, not just the smoother -----------------
+    gs.input.mouse.currentPosition.x += 7.0f;
+    gs.input.inventory_open = true;
+    repgame.apply_frame_look( );
+    check_bool( "unlock: raw motion consumed (prev==cur)", gs.input.mouse.previousPosition.x == gs.input.mouse.currentPosition.x );
+    gs.input.inventory_open = false;
 
     return failures;
 }

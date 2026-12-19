@@ -58,6 +58,7 @@ int test_creative( );
 int test_ui_layout( );
 int test_touch( );
 int test_input( );
+int test_look( );
 int test_fences( );
 int test_walls( );
 int test_bars( );

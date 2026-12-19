@@ -518,11 +518,6 @@ void repgame_linux_process_window_and_pointer_state( RepGame &repgame ) {
         input.mouse.buttons.left_pressed_in_ui = false;
         input.mouse.buttons.right_pressed_in_ui = false;
         input.mouse.buttons.middle_pressed_in_ui = false;
-        // Clear smoothed look deltas so stale motion can't carry across the
-        // transition (the browser can't warp the cursor — SDL_WarpMouseInWindow
-        // is a no-op here that would only corrupt SDL's last position).
-        input.mouse.smoothed_dx = 0.0f;
-        input.mouse.smoothed_dy = 0.0f;
 #if ALLOW_GRAB_MOUSE
         // Skip the relative-mode request entirely under the touch UI:
         // SDL2's emscripten backend implements it as a pointer-lock
@@ -632,6 +627,7 @@ void main_loop_wasm( void *arg ) {
     // frame is never drawn.
     gate_pointer_lock_transition( repgame );
 
+    repgame.apply_frame_look( );
     repgame_main_probe.phase = PHASE_CLEAR;
     repgame.clear( );
     repgame_main_probe.phase = PHASE_DRAW;

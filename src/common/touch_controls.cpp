@@ -206,8 +206,8 @@ void TouchControls::event( const TouchContext &ctx, const TouchPhase phase, cons
             this->hmove( ctx, ux, uy );
         }
         if ( id == this->look_id ) {
-            input.lookMove( static_cast<int>( ( x - this->look_fx ) * TOUCH_LOOK_SENSITIVITY ),
-                            static_cast<int>( ( y - this->look_fy ) * TOUCH_LOOK_SENSITIVITY ) );
+            input.lookMove( ( x - this->look_fx ) * TOUCH_LOOK_SENSITIVITY, //
+                            ( y - this->look_fy ) * TOUCH_LOOK_SENSITIVITY );
             this->look_fx = x;
             this->look_fy = y;
         }

@@ -49,11 +49,11 @@ void repgame_set_screen_size( RepGameState &state, const int w, const int h ) {
     state.screen.height = static_cast<float>( h );
     glViewport( 0, 0, w, h );
 
-    state.input.mouse.currentPosition.x = w / 2;
-    state.input.mouse.currentPosition.y = h / 2;
+    state.input.mouse.currentPosition.x = w / 2.0f;
+    state.input.mouse.currentPosition.y = h / 2.0f;
 
-    state.input.mouse.previousPosition.x = w / 2;
-    state.input.mouse.previousPosition.y = h / 2;
+    state.input.mouse.previousPosition.x = w / 2.0f;
+    state.input.mouse.previousPosition.y = h / 2.0f;
     state.ui.overlay.on_screen_size_change( w, h );
     state.ui.font.onScreenSizeChange( w, h );
     // Sizing pass: every panel the Clay layout positions gets its grid

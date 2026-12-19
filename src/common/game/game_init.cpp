@@ -55,9 +55,14 @@ void RepGame::initializeGameState( const char *world_name ) {
     globalGameState.ui.hopper.open = false;
     globalGameState.pending_container_loot.clear( );
     globalGameState.input.no_clip = false;
-    globalGameState.input.mouse.smoothed_dx = 0.0f;
-    globalGameState.input.mouse.smoothed_dy = 0.0f;
     globalGameState.input.shift_held = false;
+    {
+        float ms = env_float( "REPGAME_MOUSE_SMOOTHING_MS", MOUSE_SMOOTHING_MS );
+        globalGameState.input.mouse.smoothing_ms = ms < 0.0f ? 0.0f : ms;
+    }
+    globalGameState.input.mouse.pending_dx = 0.0f;
+    globalGameState.input.mouse.pending_dy = 0.0f;
+    globalGameState.input.mouse.last_look_us = 0;
     globalGameState.input.screen_tap_pending = false;
 #if defined( REPGAME_ANDROID )
     // Android's primary input is the touchscreen; WASM sets this from JS

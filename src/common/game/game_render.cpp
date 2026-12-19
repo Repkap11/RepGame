@@ -68,8 +68,11 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
     profiling.num_chunks_remeshed = 0;
     // Interpolate the rendered camera between the previous tick's transform (prev_*) and the
     // current tick's transform. This decouples the visual camera from the fixed-timestep
-    // simulation, so panning/walking stays smooth even when the render rate exceeds UPS_RATE
-    // or when per-tick input deltas (e.g. mouse motion) are non-uniform.
+    // simulation, so walking stays smooth even when the render rate exceeds UPS_RATE.
+    // Mouse look is applied per rendered frame (apply_frame_look) by shifting BOTH
+    // prev_* and current angles by the same delta — through the time-based
+    // exponential smoother (MOUSE_SMOOTHING_MS) — so it is not delayed by this
+    // interpolation; only non-mouse angle changes interpolate.
     if ( alpha < 0.0f ) {
         alpha = 0.0f;
     } else if ( alpha > 1.0f ) {
