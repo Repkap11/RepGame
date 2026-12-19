@@ -113,7 +113,8 @@ skipped underwater and never runs in the reflection pass). A
 48×48-column grid (12 drops/cell) around the camera is animated entirely
 in the vertex shader on `u_Time`: drops are world-anchored in Y and
 wrap through a 48-block window centred on the camera (with short end
-fades so wrapped drops don't pop), Y-billboarded; the uploaded alive-drop fraction
+fades so wrapped drops don't pop); rain streaks are Y-billboarded,
+snowflakes fully camera-facing; the uploaded alive-drop fraction
 is `precipitation`^`PRECIP_DENSITY_EXP` so the field fades with
 transitions and rain (0.6) draws ~28% density while a thunderstorm (1.0)
 draws the full grid.

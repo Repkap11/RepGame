@@ -83,19 +83,28 @@ void main( ) {
         pos.z += cos( u_Time * 1.3 + h2 * 6.2832 ) * 0.2;
     }
 
-    // Y-facing billboard: the streak rotates about Y only, toward the camera.
-    vec2 to_cam = ( u_CameraPos.xz + u_Origin.xz ) - pos.xz;
+    // Rain streaks are Y-facing billboards (rotate about Y only, toward the
+    // camera); snowflakes fully face the camera, even from above or below.
+    vec3 to_cam3 = ( u_CameraPos + u_Origin ) - pos;
+    vec2 to_cam = to_cam3.xz;
     float tl = length( to_cam );
     vec2 right2 = tl > 0.001 ? vec2( to_cam.y, -to_cam.x ) / tl : vec2( 1.0, 0.0 );
     float half_w = snowflake ? 0.055 : 0.022;
     float len = snowflake ? 0.11 : 0.85;
-    pos.xz += right2 * quad.x * half_w;
-    // Slight wind tilt for rain streaks.
-    if ( !snowflake ) {
+    if ( snowflake ) {
+        // Spherical billboard: right stays horizontal (from right2, which
+        // also covers the camera-directly-above case), up = view dir x right.
+        vec3 right3 = vec3( right2.x, 0.0, right2.y );
+        float dl = length( to_cam3 );
+        vec3 up3 = dl > 0.001 ? normalize( cross( to_cam3 / dl, right3 ) ) : vec3( 0.0, 1.0, 0.0 );
+        pos += right3 * ( quad.x * half_w ) + up3 * ( ( quad.y - 0.5 ) * len );
+    } else {
+        pos.xz += right2 * quad.x * half_w;
+        // Slight wind tilt for rain streaks.
         pos.x += quad.y * len * 0.10;
         pos.z += quad.y * len * 0.03;
+        pos.y += quad.y * len;
     }
-    pos.y += quad.y * len;
 
     // Density gates on the alive drop fraction (the CPU applies the
     // precipitation^PRECIP_DENSITY_EXP curve before upload) so the field
