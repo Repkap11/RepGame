@@ -111,14 +111,17 @@ sky-only: no ground damage, no lightning bolt geometry.
 blend, depth-test on, depth-write off, colour attachment only —
 skipped underwater and never runs in the reflection pass). A
 48×48-column grid (12 drops/cell) around the camera is animated entirely
-in the vertex shader on `u_Time`: drops wrap through a 48-block window
-centred on the camera, Y-billboarded; the uploaded alive-drop fraction
+in the vertex shader on `u_Time`: drops are world-anchored in Y and
+wrap through a 48-block window centred on the camera (with short end
+fades so wrapped drops don't pop), Y-billboarded; the uploaded alive-drop fraction
 is `precipitation`^`PRECIP_DENSITY_EXP` so the field fades with
 transitions and rain (0.6) draws ~28% density while a thunderstorm (1.0)
 draws the full grid.
 
 A CPU-side 64×64 `u_OccMap` centred on the camera column (refreshed 256
-columns/frame, rebuilt when the camera crosses a cell) encodes per
+columns/frame; on recentre the old texels are remapped by
+`precip_remap_map` — XZ shift plus blocker re-encode against the new
+window base — then the scan cursor rebuilds the full pass) encodes per
 column: the highest rain-blocking y (first `collides_with_player` or
 fluid block scanning down — plants/torch-likes fall through, unloaded
 cells read open) and the snow factor. The shader kills drops below the

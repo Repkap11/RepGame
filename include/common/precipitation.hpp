@@ -62,6 +62,11 @@ int precip_column_top( World &world, int x, int z, int y_bottom, int y_top );
 #define PRECIP_SNOW_BAND 8
 float precip_snow_factor( DimensionId dim, int x, int z, int display_y );
 
+// Re-centre an occlusion map: texel (x,z) of `out` takes old texel (x+dx, z+dz)
+// with its blocker offset re-encoded from old_base_y to new_base_y (clamped 1..255;
+// 0 = open stays 0); texels with no old source become open (0,0).
+void precip_remap_map( const unsigned char *old_map, unsigned char *out_map, int dx, int dz, int old_base_y, int new_base_y );
+
 class Precipitation {
     VertexArray *va = nullptr;
     VertexBuffer *vb = nullptr;

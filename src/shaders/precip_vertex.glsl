@@ -70,10 +70,12 @@ void main( ) {
     float speed = snowflake ? mix( 1.0, 2.0, h2 ) : mix( 9.0, 13.0, h2 );
     vec2 in_cell = vec2( phash( seed + 1.3 ), phash( seed + 5.1 ) );
 
-    // Fall through the window [base, base + WIN_H]: fract sweeps the phase
-    // so drops respawn at the top with no CPU state.
+    // Drops are fixed in world space: the phase sweeps a world-anchored
+    // offset that only wraps at the window ends (mod, not the window
+    // base), so a base_y change doesn't teleport every drop.
     float ft = fract( u_Time * speed / WIN_H + h0 );
-    float y = u_MapCenter.z + WIN_H * ( 1.0 - ft );
+    float yw = WIN_H * ( 1.0 - ft );
+    float y = u_MapCenter.z + mod( yw - u_MapCenter.z, WIN_H );
 
     vec3 pos = vec3( cell.x + in_cell.x, y, cell.y + in_cell.y );
     if ( snowflake ) {
@@ -107,6 +109,8 @@ void main( ) {
     a *= snowflake ? 0.9 : 0.5;
     // Right at the camera a drop fills the screen — fade the closest ring.
     a *= smoothstep( 0.6, 2.0, tl );
+    // Fade near the window's vertical ends so wrapping drops don't pop.
+    a *= smoothstep( 0.0, 3.0, y - u_MapCenter.z ) * ( 1.0 - smoothstep( WIN_H - 3.0, WIN_H, y - u_MapCenter.z ) );
 
     v_color = ( snowflake ? vec3( 1.0 ) : vec3( 0.68, 0.76, 0.9 ) ) * u_Daylight * u_SkyLightTint;
     v_alpha = a;

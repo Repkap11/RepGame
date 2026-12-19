@@ -64,6 +64,32 @@ float precip_snow_factor( const DimensionId dim, const int x, const int z, const
     return 0.0f;
 }
 
+void precip_remap_map( const unsigned char *old_map, unsigned char *out_map, const int dx, const int dz,
+                       const int old_base_y, const int new_base_y ) {
+    for ( int z = 0; z < PRECIP_MAP_SIZE; z++ ) {
+        for ( int x = 0; x < PRECIP_MAP_SIZE; x++ ) {
+            const int sx = x + dx;
+            const int sz = z + dz;
+            unsigned char r = 0;
+            unsigned char g = 0;
+            if ( sx >= 0 && sx < PRECIP_MAP_SIZE && sz >= 0 && sz < PRECIP_MAP_SIZE ) {
+                const unsigned char *src = old_map + ( sz * PRECIP_MAP_SIZE + sx ) * 2;
+                g = src[ 1 ];
+                if ( src[ 0 ] != 0 ) {
+                    // r encodes blocker_y - base_y + 128; decode with the old
+                    // base then re-encode against the new one.
+                    const int blocker_y = static_cast<int>( src[ 0 ] ) - 128 + old_base_y;
+                    const int o = 128 + ( blocker_y - new_base_y );
+                    r = static_cast<unsigned char>( o < 1 ? 1 : o > 255 ? 255 : o );
+                }
+            }
+            unsigned char *dst = out_map + ( z * PRECIP_MAP_SIZE + x ) * 2;
+            dst[ 0 ] = r;
+            dst[ 1 ] = g;
+        }
+    }
+}
+
 // --- Precipitation -----------------------------------------------------------
 
 void Precipitation::init( ) {
@@ -98,9 +124,14 @@ void Precipitation::tick_map( World &world, const glm::dvec3 &camera_pos ) {
     const int ccz = static_cast<int>( floor( camera_pos.z ) );
     const int base_y = static_cast<int>( floor( camera_pos.y ) ) - PRECIP_Y_BELOW;
     if ( !map_valid || ccx != map_cell_x || ccz != map_cell_z || base_y != map_base_y ) {
-        // Recentre: a full rescan starts now; columns carry their absolute
-        // blocker y as an offset from map_base_y so stale texels are still
-        // coherent while the cursor catches up.
+        // Recentre: remap the existing map into the new frame (XZ shift +
+        // base_y re-encode) so kept texels stay coherent, then let the
+        // scan cursor rebuild the full pass from scratch.
+        if ( map_valid ) {
+            unsigned char tmp[ PRECIP_MAP_SIZE * PRECIP_MAP_SIZE * 2 ];
+            precip_remap_map( map, tmp, ccx - map_cell_x, ccz - map_cell_z, map_base_y, base_y );
+            memcpy( map, tmp, sizeof( map ) );
+        }
         map_cell_x = ccx;
         map_cell_z = ccz;
         map_base_y = base_y;

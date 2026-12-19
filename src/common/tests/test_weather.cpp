@@ -331,6 +331,46 @@ int test_weather( ) {
                         precip_snow_factor( DIM_REPHEIM, cold_x, cold_z, repheim_encoded_block_y( 0 ) ) == 1.0f );
         }
         check_bool( "nether has no precipitation", precip_snow_factor( DIM_NETHER, 0, 0, 400 ) == 0.0f );
+
+        // precip_remap_map: recentre shifts texels by (-dx,-dz) and
+        // re-encodes blocker offsets against the new base y; uncovered
+        // texels and open columns stay 0, offsets clamp to 1..255.
+        {
+            unsigned char old_map[ PRECIP_MAP_SIZE * PRECIP_MAP_SIZE * 2 ] = { 0 };
+            unsigned char out_map[ PRECIP_MAP_SIZE * PRECIP_MAP_SIZE * 2 ] = { 0 };
+            const auto set_t = [&old_map]( const int x, const int z, const int r, const int g ) {
+                old_map[ ( z * PRECIP_MAP_SIZE + x ) * 2 ] = static_cast<unsigned char>( r );
+                old_map[ ( z * PRECIP_MAP_SIZE + x ) * 2 + 1 ] = static_cast<unsigned char>( g );
+            };
+            const int dx = 1, dz = -2, old_base = 10, new_base = 12;
+            // Sources land at (x-dx, z-dz): (6,10)->(5,12), (2,4)->(1,6) open.
+            set_t( 6, 10, 128 + 5, 200 );
+            set_t( 2, 4, 0, 100 );
+            set_t( 63, 3, 128 + 20, 255 ); // lands at (62,5), inside frame
+            set_t( 10, 40, 255, 50 ); // max offset: blocker 137 -> re-encodes 128+125
+            precip_remap_map( old_map, out_map, dx, dz, old_base, new_base );
+            const auto get_t = [&out_map]( const int x, const int z ) {
+                return out_map + ( z * PRECIP_MAP_SIZE + x ) * 2;
+            };
+            // Old r=128+5 (offset +5) re-encoded against a base 2 higher -> 128+3.
+            check_bool( "remap re-encodes blocker offset", get_t( 5, 12 )[ 0 ] == 128 + 3 );
+            check_bool( "remap keeps snow g", get_t( 5, 12 )[ 1 ] == 200 );
+            check_bool( "remap keeps open columns open", get_t( 1, 6 )[ 0 ] == 0 && get_t( 1, 6 )[ 1 ] == 100 );
+            check_bool( "remap re-encodes far-edge texel", get_t( 62, 5 )[ 0 ] == 128 + 18 );
+            check_bool( "remap clears texels sourced outside x", get_t( 63, 5 )[ 0 ] == 0 && get_t( 63, 5 )[ 1 ] == 0 );
+            check_bool( "remap clears texels sourced outside z", get_t( 5, 0 )[ 0 ] == 0 && get_t( 5, 0 )[ 1 ] == 0 );
+            check_bool( "remap re-encodes max offset", get_t( 9, 42 )[ 0 ] == 253 );
+            // Clamps need a big base jump (stored offsets only span +-127):
+            // high clamp at 255, low clamp at 1 (not 0 = open).
+            unsigned char cl_map[ PRECIP_MAP_SIZE * PRECIP_MAP_SIZE * 2 ] = { 0 };
+            cl_map[ 0 ] = 200; // blocker = 200-128+10 = 82
+            cl_map[ 4 ] = 123; // blocker = 123-128+10 = 5
+            unsigned char cl_out[ PRECIP_MAP_SIZE * PRECIP_MAP_SIZE * 2 ] = { 0 };
+            precip_remap_map( cl_map, cl_out, 0, 0, 10, -60 );
+            check_bool( "remap clamps offset at 255", cl_out[ 0 ] == 255 );
+            precip_remap_map( cl_map, cl_out, 0, 0, 10, 140 );
+            check_bool( "remap clamps offset at 1", cl_out[ 4 ] == 1 );
+        }
     }
 
     pr_test( "Weather fog band" );
