@@ -253,9 +253,9 @@ the player flew close enough to make those chunks near.
 `light_daylight_factor(world_time)` maps `state.world_time`
 (`DAY_LENGTH_TICKS` per day, 0 = dawn, quarter = noon) to a 0.04..1.0
 scale the shaders multiply skylight by; `REPGAME_MIN_AMBIENT` /
-`REPGAME_NIGHT_AMBIENT` are the absolute floor and the daylight-factor
-floor (imgui overlay + pause menu adjustables, persisted in
-`player.dat`). The two channels also differ in colour: skylight is
+`REPGAME_NIGHT_AMBIENT` are the absolute floor (an override for the
+cave_ratio fraction of night) and the daylight-factor floor (imgui overlay
++ pause menu adjustables, persisted in `player.dat`). The two channels also differ in colour: skylight is
 multiplied by `u_SkyLightTint` — a luminance-normalised time-of-day hue
 from the procedural-sky palette (warm at dawn/dusk, cool blue at night,
 neutral under overcast or in non-procedural dims — see

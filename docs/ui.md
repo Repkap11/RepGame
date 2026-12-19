@@ -441,7 +441,7 @@ its bevels at every tracked pose.
   slot wells' grays with the bevel flipped to raised, brightening under
   the pointer and sinking into a recessed well while the click is held (dead mode tints the same bevels red). Six `[-][label][+]`
   stepper rows (the `stepper_row_table`) cover render distance, night/cave
-  brightness (`min_ambient_step`), time of day
+  brightness (`brightness_step`), time of day
   (`input.time_skip_hours`, same path as PgUp/PgDn), and the two
   volumes; a "Mobs: Peaceful/Hostile" button flips
   `state.peaceful`; "Spawn Marks" toggles

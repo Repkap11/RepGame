@@ -13,14 +13,13 @@ typedef struct {
 
 struct RepGameState;
 
-// Absolute light floor (ImGuiDebugVars::min_ambient): default, pause-menu
-// step size, and max.
-#define MIN_AMBIENT_DEFAULT 0.05f
-#define MIN_AMBIENT_STEP 0.05f
-#define MIN_AMBIENT_MAX 1.0f
+// Cave brightness (ImGuiDebugVars::cave_ratio): fraction of night_ambient
+// used as the absolute light floor. The 0.25 default keeps the effective
+// floor at 0.05 under the default 0.20 night_ambient.
+#define CAVE_RATIO_DEFAULT 0.25f
 
 // Moonlight floor on the daylight factor (ImGuiDebugVars::night_ambient):
-// default and max (shares MIN_AMBIENT_STEP's 5% step grid).
+// default and max (the pause-menu steppers use brightness_step's grid).
 #define NIGHT_AMBIENT_DEFAULT 0.20f
 #define NIGHT_AMBIENT_MAX 1.0f
 
@@ -29,11 +28,19 @@ struct ImGuiDebugVars {
     // Day/night clock (see light.hpp) — displayed in the overlay.
     long world_time;
     float daylight;
-    // Minimum light levels (0-1): min_ambient is an absolute floor applied in
-    // the chunk/object shaders so pitch-black caves stay faintly visible;
-    // night_ambient is a floor on the daylight factor, i.e. "moonlight".
-    float min_ambient = MIN_AMBIENT_DEFAULT;
+    // Minimum light levels (0-1): night_ambient is a floor on the daylight
+    // factor, i.e. "moonlight"; cave_ratio is the cave floor as a fraction
+    // of night_ambient. min_ambient() is the effective absolute floor
+    // applied in the chunk/object shaders so pitch-black caves stay
+    // faintly visible; min_ambient_override (>= 0, from
+    // REPGAME_MIN_AMBIENT) pins it to an absolute value until a Cave
+    // Brightness button clears it.
+    float cave_ratio = CAVE_RATIO_DEFAULT;
     float night_ambient = NIGHT_AMBIENT_DEFAULT;
+    float min_ambient_override = -1.0f;
+    float min_ambient( ) const {
+        return min_ambient_override >= 0.0f ? min_ambient_override : cave_ratio * night_ambient;
+    }
     // Experimental water-surface/fog controls, initialized from the
     // REPGAME_WATER_* environment variables and tunable live in the overlay.
     bool water_fog = false;
@@ -125,8 +132,13 @@ void imgui_overlay_handle_sdl2_event( ImGuiOverlay *ui_overlay, SDL_Event *event
 void imgui_overlay_draw( ImGuiOverlay *ui_overlay, Input &input, RepGameState &state );
 void imgui_overlay_cleanup( ImGuiOverlay *ui_overlay );
 ImGuiDebugVars &imgui_overlay_get_imgui_debug_vars( );
-// Pause-menu stepper for min_ambient and night_ambient (the Cave/Night
-// Brightness rows): snaps current to the MIN_AMBIENT_STEP grid, moves dir
-// steps, and clamps to [0, MIN_AMBIENT_MAX] (same bound as
-// NIGHT_AMBIENT_MAX).
-float min_ambient_step( float current, int dir );
+// Pause-menu stepper for cave_ratio and night_ambient (the Cave/Night
+// Brightness rows): snaps current to the nearest entry of a fixed
+// non-linear 0..1 table (fine steps in the dark end), moves dir entries,
+// and clamps at the table ends.
+float brightness_step( float current, int dir );
+// Resolves the saved player.dat fields into cave_ratio on load: a saved
+// ratio wins; an old save's absolute min_ambient migrates to a fraction of
+// the loaded night_ambient; otherwise the default. Pure (no clamp to the
+// step table — migrated values keep their exact ratio).
+float cave_ratio_from_saved( float saved_ratio, float saved_min_ambient, float night );

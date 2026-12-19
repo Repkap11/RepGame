@@ -124,7 +124,7 @@ const char *PauseMenu::worst_label( const int button, const bool dead, char *buf
             snprintf( buf, buf_size, "Render Distance: %d", RENDER_RADIUS_MAX );
             return buf;
         case BUTTON_BRIGHT_ROW:
-            return "Cave Brightness: 100%";
+            return "Cave Brightness: 100% of Night";
         case BUTTON_NIGHT_ROW:
             return "Night Brightness: 100%";
         case BUTTON_TIME_ROW:
@@ -282,9 +282,15 @@ static void button_label( const int button, const bool dead, const RepGameState 
         case PauseMenu::BUTTON_RENDER_RESET:
             snprintf( buf, buf_size, "Render Distance: %d", state.input.render_distance );
             break;
-        case PauseMenu::BUTTON_BRIGHT_RESET:
-            snprintf( buf, buf_size, "Cave Brightness: %d%%", ( int )lroundf( imgui_overlay_get_imgui_debug_vars( ).min_ambient * 100.0f ) );
+        case PauseMenu::BUTTON_BRIGHT_RESET: {
+            const ImGuiDebugVars &vars = imgui_overlay_get_imgui_debug_vars( );
+            if ( vars.min_ambient_override >= 0.0f ) {
+                snprintf( buf, buf_size, "Cave Brightness: %d%% (env)", ( int )lroundf( vars.min_ambient_override * 100.0f ) );
+            } else {
+                snprintf( buf, buf_size, "Cave Brightness: %d%% of Night", ( int )lroundf( vars.cave_ratio * 100.0f ) );
+            }
             break;
+        }
         case PauseMenu::BUTTON_NIGHT_RESET:
             snprintf( buf, buf_size, "Night Brightness: %d%%", ( int )lroundf( imgui_overlay_get_imgui_debug_vars( ).night_ambient * 100.0f ) );
             break;

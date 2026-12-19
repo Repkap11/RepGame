@@ -1,4 +1,4 @@
-// vr projection / min_ambient / angle-wrap / teleport-parse tests —
+// vr projection / brightness / angle-wrap / teleport-parse tests —
 // split out of rep_tests.cpp.
 #include "test_util.hpp"
 #include "common/utils/angles.hpp"
@@ -22,10 +22,11 @@ int test_vr_projection( ) {
     return worst < 1e-5f ? 0 : 1;
 }
 
-// Pause-menu stepper for the min_ambient light floor: snaps to the
-// MIN_AMBIENT_STEP grid (off-grid inputs snap first) and clamps to
-// [0, MIN_AMBIENT_MAX].
-int test_min_ambient_step( ) {
+// Pause-menu stepper for the night/cave brightness values: snaps to the
+// nearest entry of the non-linear brightness_step table (off-grid inputs
+// snap first) and clamps at the table ends. Also covers
+// cave_ratio_from_saved's player.dat migration.
+int test_brightness_step( ) {
     int failures = 0;
     auto check_near = [ & ]( const char *name, float actual, float expected ) {
         const bool ok = fabsf( actual - expected ) <= 1e-6f;
@@ -34,11 +35,19 @@ int test_min_ambient_step( ) {
             failures++;
         }
     };
-    check_near( "min_ambient_step: 5% +1 -> 10%", min_ambient_step( 0.05f, 1 ), 0.10f );
-    check_near( "min_ambient_step: 5% -1 -> 0%", min_ambient_step( 0.05f, -1 ), 0.0f );
-    check_near( "min_ambient_step: 0% -1 clamps at 0%", min_ambient_step( 0.0f, -1 ), 0.0f );
-    check_near( "min_ambient_step: 100% +1 clamps at 100%", min_ambient_step( 1.0f, 1 ), 1.0f );
-    check_near( "min_ambient_step: off-grid 7% +1 -> 10%", min_ambient_step( 0.07f, 1 ), 0.10f );
+    check_near( "brightness_step: 5% +1 -> 7%", brightness_step( 0.05f, 1 ), 0.07f );
+    check_near( "brightness_step: 5% -1 -> 4%", brightness_step( 0.05f, -1 ), 0.04f );
+    check_near( "brightness_step: 0% -1 clamps at 0%", brightness_step( 0.0f, -1 ), 0.0f );
+    check_near( "brightness_step: 100% +1 clamps at 100%", brightness_step( 1.0f, 1 ), 1.0f );
+    check_near( "brightness_step: 10% -1 -> 7%", brightness_step( 0.10f, -1 ), 0.07f );
+    check_near( "brightness_step: off-grid 6.5% +1 -> 10%", brightness_step( 0.065f, 1 ), 0.10f );
+    check_near( "brightness_step: off-grid 5.5% -1 -> 4%", brightness_step( 0.055f, -1 ), 0.04f );
+    check_near( "brightness_step: off-grid 33% +1 -> 40%", brightness_step( 0.33f, 1 ), 0.40f );
+    check_near( "cave_ratio_from_saved: saved ratio wins", cave_ratio_from_saved( 0.6f, 0.3f, 0.2f ), 0.6f );
+    check_near( "cave_ratio_from_saved: migrate 0.05/0.10 -> 0.5", cave_ratio_from_saved( -1.0f, 0.05f, 0.10f ), 0.5f );
+    check_near( "cave_ratio_from_saved: min > night clamps to 1", cave_ratio_from_saved( -1.0f, 0.5f, 0.2f ), 1.0f );
+    check_near( "cave_ratio_from_saved: night 0 -> default", cave_ratio_from_saved( -1.0f, 0.05f, 0.0f ), CAVE_RATIO_DEFAULT );
+    check_near( "cave_ratio_from_saved: both absent -> default", cave_ratio_from_saved( -1.0f, -1.0f, 0.2f ), CAVE_RATIO_DEFAULT );
     return failures;
 }
 

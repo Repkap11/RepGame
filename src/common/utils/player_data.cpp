@@ -11,8 +11,13 @@
 //   peaceful <0|1>
 //   world_time <int64>
 //   render_distance <int>
-//   min_ambient <float>
+//   min_ambient <float>                  (effective absolute floor; kept
+//                                          for older clients — cave_ratio
+//                                          below is authoritative)
 //   night_ambient <float>
+//   cave_ratio <float>                   (cave floor as a fraction of
+//                                          night_ambient; absent -> migrate
+//                                          from min_ambient, else default)
 //   music_volume <float>                  (0..1; absent -> env/default 0.5)
 //   sfx_volume <float>                    (0..1; absent -> env/default 1.0)
 //   health <float>                        (absent -> full)
@@ -230,6 +235,8 @@ std::string player_data_serialize( const PlayerData &data ) {
     out += line;
     snprintf( line, sizeof( line ), "night_ambient %.9g\n", data.night_ambient );
     out += line;
+    snprintf( line, sizeof( line ), "cave_ratio %.9g\n", data.cave_ratio );
+    out += line;
     snprintf( line, sizeof( line ), "music_volume %.9g\n", data.music_volume );
     out += line;
     snprintf( line, sizeof( line ), "sfx_volume %.9g\n", data.sfx_volume );
@@ -433,6 +440,11 @@ static bool player_data_parse_text( const char *buf, size_t len, PlayerData &out
             double a = 0.0;
             if ( parse_double( v, &v, a ) ) {
                 out.night_ambient = static_cast<float>( a );
+            }
+        } else if ( key_len == 10 && memcmp( s, "cave_ratio", 10 ) == 0 ) {
+            double a = 0.0;
+            if ( parse_double( v, &v, a ) ) {
+                out.cave_ratio = static_cast<float>( a );
             }
         } else if ( key_len == 12 && memcmp( s, "music_volume", 12 ) == 0 ) {
             double g = 0.0;

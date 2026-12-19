@@ -23,9 +23,11 @@ ImGuiDebugVars &imgui_overlay_get_imgui_debug_vars( ) {
         env_parsed = true;
         // Night brightness overrides: REPGAME_NIGHT_AMBIENT is the
         // moonlight floor on the daylight factor (outdoor night),
-        // REPGAME_MIN_AMBIENT is the absolute light floor (caves).
+        // REPGAME_MIN_AMBIENT is an absolute light floor (caves) that
+        // overrides the cave_ratio fraction until a Cave Brightness button
+        // clears it.
         debug_vars.night_ambient = env_float( "REPGAME_NIGHT_AMBIENT", debug_vars.night_ambient );
-        debug_vars.min_ambient = env_float( "REPGAME_MIN_AMBIENT", debug_vars.min_ambient );
+        debug_vars.min_ambient_override = env_float( "REPGAME_MIN_AMBIENT", debug_vars.min_ambient_override );
         debug_vars.water_fog = env_bool( "REPGAME_WATER_FOG", debug_vars.water_fog );
         debug_vars.water_opacity_boost = env_float( "REPGAME_WATER_OPACITY_BOOST", debug_vars.water_opacity_boost );
         debug_vars.water_darken = env_float( "REPGAME_WATER_DARKEN", debug_vars.water_darken );
@@ -37,12 +39,39 @@ ImGuiDebugVars &imgui_overlay_get_imgui_debug_vars( ) {
     return debug_vars;
 }
 
-float min_ambient_step( const float current, const int dir ) {
-    // Round to the step grid first so off-grid values (e.g. from
-    // REPGAME_MIN_AMBIENT) snap cleanly and repeated clicks don't drift.
-    const float steps = roundf( current / MIN_AMBIENT_STEP ) + dir;
-    const float next = steps * MIN_AMBIENT_STEP;
-    return fminf( fmaxf( next, 0.0f ), MIN_AMBIENT_MAX );
+// The pause-menu brightness grid: fine steps in the dark end (caves and
+// night both live near 0), coarse steps up high.
+static const float BRIGHTNESS_STEPS[] = { 0.0f, 0.01f, 0.02f, 0.03f, 0.04f, 0.05f, 0.07f, 0.10f, 0.12f, 0.15f,
+                                        0.20f, 0.25f, 0.30f, 0.40f, 0.50f, 0.60f, 0.70f, 0.80f, 0.90f, 1.0f };
+static const int BRIGHTNESS_STEP_COUNT = static_cast<int>( sizeof( BRIGHTNESS_STEPS ) / sizeof( BRIGHTNESS_STEPS[ 0 ] ) );
+
+float brightness_step( const float current, const int dir ) {
+    // Snap to the nearest entry first so off-grid values (e.g. a migrated
+    // or env-provided level) step cleanly and repeated clicks don't drift.
+    int idx = 0;
+    for ( int i = 1; i < BRIGHTNESS_STEP_COUNT; i++ ) {
+        // '<=' so a value equidistant between two entries snaps up.
+        if ( fabsf( current - BRIGHTNESS_STEPS[ i ] ) <= fabsf( current - BRIGHTNESS_STEPS[ idx ] ) ) {
+            idx = i;
+        }
+    }
+    idx += dir;
+    if ( idx < 0 ) {
+        idx = 0;
+    } else if ( idx >= BRIGHTNESS_STEP_COUNT ) {
+        idx = BRIGHTNESS_STEP_COUNT - 1;
+    }
+    return BRIGHTNESS_STEPS[ idx ];
+}
+
+float cave_ratio_from_saved( const float saved_ratio, const float saved_min_ambient, const float night ) {
+    if ( saved_ratio >= 0.0f ) {
+        return fminf( fmaxf( saved_ratio, 0.0f ), 1.0f );
+    }
+    if ( saved_min_ambient >= 0.0f && night > 0.0f ) {
+        return fminf( fmaxf( saved_min_ambient / night, 0.0f ), 1.0f );
+    }
+    return CAVE_RATIO_DEFAULT;
 }
 
 #if SUPPORTS_IMGUI_OVERLAY

@@ -267,20 +267,25 @@ void RepGame::process_inventory_events( ) {
                     // Same as the '0' key.
                     globalGameState.input.render_distance = RENDER_RADIUS_DEFAULT;
                     break;
+                // Cave Brightness buttons clear the REPGAME_MIN_AMBIENT
+                // override, then step the night_ambient fraction.
                 case PauseMenu::BUTTON_BRIGHT_MINUS:
-                    imgui_overlay_get_imgui_debug_vars( ).min_ambient = min_ambient_step( imgui_overlay_get_imgui_debug_vars( ).min_ambient, -1 );
+                    imgui_overlay_get_imgui_debug_vars( ).min_ambient_override = -1.0f;
+                    imgui_overlay_get_imgui_debug_vars( ).cave_ratio = brightness_step( imgui_overlay_get_imgui_debug_vars( ).cave_ratio, -1 );
                     break;
                 case PauseMenu::BUTTON_BRIGHT_PLUS:
-                    imgui_overlay_get_imgui_debug_vars( ).min_ambient = min_ambient_step( imgui_overlay_get_imgui_debug_vars( ).min_ambient, 1 );
+                    imgui_overlay_get_imgui_debug_vars( ).min_ambient_override = -1.0f;
+                    imgui_overlay_get_imgui_debug_vars( ).cave_ratio = brightness_step( imgui_overlay_get_imgui_debug_vars( ).cave_ratio, 1 );
                     break;
                 case PauseMenu::BUTTON_BRIGHT_RESET:
-                    imgui_overlay_get_imgui_debug_vars( ).min_ambient = MIN_AMBIENT_DEFAULT;
+                    imgui_overlay_get_imgui_debug_vars( ).min_ambient_override = -1.0f;
+                    imgui_overlay_get_imgui_debug_vars( ).cave_ratio = CAVE_RATIO_DEFAULT;
                     break;
                 case PauseMenu::BUTTON_NIGHT_MINUS:
-                    imgui_overlay_get_imgui_debug_vars( ).night_ambient = min_ambient_step( imgui_overlay_get_imgui_debug_vars( ).night_ambient, -1 );
+                    imgui_overlay_get_imgui_debug_vars( ).night_ambient = brightness_step( imgui_overlay_get_imgui_debug_vars( ).night_ambient, -1 );
                     break;
                 case PauseMenu::BUTTON_NIGHT_PLUS:
-                    imgui_overlay_get_imgui_debug_vars( ).night_ambient = min_ambient_step( imgui_overlay_get_imgui_debug_vars( ).night_ambient, 1 );
+                    imgui_overlay_get_imgui_debug_vars( ).night_ambient = brightness_step( imgui_overlay_get_imgui_debug_vars( ).night_ambient, 1 );
                     break;
                 case PauseMenu::BUTTON_NIGHT_RESET:
                     imgui_overlay_get_imgui_debug_vars( ).night_ambient = NIGHT_AMBIENT_DEFAULT;

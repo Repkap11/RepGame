@@ -244,16 +244,18 @@ void RepGame::initializeGameState( const char *world_name ) {
             }
             globalGameState.input.render_distance = r;
         }
-        // Same idea for the cave-brightness floor: the saved value wins
-        // over the default but not over REPGAME_MIN_AMBIENT; old saves
-        // lack the field (-1) and corrupt values clamp to [0, max].
-        if ( !env_is_set( "REPGAME_MIN_AMBIENT" ) && saved_data.min_ambient >= 0.0f ) {
-            imgui_overlay_get_imgui_debug_vars( ).min_ambient = glm::clamp( saved_data.min_ambient, 0.0f, MIN_AMBIENT_MAX );
-        }
-        // And the same for the night-brightness floor (REPGAME_NIGHT_AMBIENT
-        // wins over the saved value).
+        // The night-brightness floor first (REPGAME_NIGHT_AMBIENT wins
+        // over the saved value) — the cave ratio resolves against it.
         if ( !env_is_set( "REPGAME_NIGHT_AMBIENT" ) && saved_data.night_ambient >= 0.0f ) {
             imgui_overlay_get_imgui_debug_vars( ).night_ambient = glm::clamp( saved_data.night_ambient, 0.0f, NIGHT_AMBIENT_MAX );
+        }
+        // Then the cave floor: the saved ratio wins over the default but
+        // not over REPGAME_MIN_AMBIENT; old saves carry only an absolute
+        // min_ambient (-1 when absent too) and migrate to a fraction of
+        // the loaded night_ambient.
+        if ( !env_is_set( "REPGAME_MIN_AMBIENT" ) ) {
+            imgui_overlay_get_imgui_debug_vars( ).cave_ratio = cave_ratio_from_saved( saved_data.cave_ratio, saved_data.min_ambient,
+                                                                                    imgui_overlay_get_imgui_debug_vars( ).night_ambient );
         }
         // Saved volumes win over the env defaults unless the env var is
         // explicitly set (like REPGAME_MIN_AMBIENT); old saves carry -1 ->
@@ -469,7 +471,10 @@ void RepGame::save_player_data( ) {
     saved_data.weather_remaining = globalGameState.weather.remaining;
     saved_data.weather_transition_ticks = globalGameState.weather.transition_ticks;
     saved_data.render_distance = globalGameState.input.render_distance;
-    saved_data.min_ambient = imgui_overlay_get_imgui_debug_vars( ).min_ambient;
+    saved_data.cave_ratio = imgui_overlay_get_imgui_debug_vars( ).cave_ratio;
+    // min_ambient stays written as the effective absolute floor so older
+    // clients reading this save still get a sensible value.
+    saved_data.min_ambient = imgui_overlay_get_imgui_debug_vars( ).min_ambient( );
     saved_data.night_ambient = imgui_overlay_get_imgui_debug_vars( ).night_ambient;
     saved_data.music_volume = globalGameState.input.music_volume_pct / 100.0f;
     saved_data.sfx_volume = globalGameState.input.sfx_volume_pct / 100.0f;

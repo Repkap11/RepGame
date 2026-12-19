@@ -65,9 +65,10 @@ the mirrored pass. Lightning flash brightens the same frame through
   leaving Shadows full-width); Render Distance `-`/`+` (clamped to
   `1..RENDER_RADIUS_MAX`; clicking the label resets to
   `RENDER_RADIUS_DEFAULT`, same as `0`); Night Brightness `-`/`+` and Cave
-  Brightness `-`/`+` (5% steps, clamped 0..100% of `night_ambient` /
-  `min_ambient`; clicking the label resets to the 20% / 5% default — the
-  values persist in `player.dat` and `REPGAME_NIGHT_AMBIENT` /
+  Brightness `-`/`+` (`brightness_step`'s non-linear 0..100% table — fine
+  steps in the dark end; Cave is a fraction of the Night value; clicking
+  the label resets to the 20% / 25%-of-night default — the values persist
+  in `player.dat` and `REPGAME_NIGHT_AMBIENT` /
   `REPGAME_MIN_AMBIENT` override the saved values); Game Mode | Flying;
   Block Debug View (`m`) |
   Debug Overlay (only where `SUPPORTS_IMGUI_OVERLAY`, else Block Debug
@@ -194,14 +195,20 @@ per-platform defines in `chunk_dimensions.hpp`). The chunk torus is always alloc
   lava) vs neutral skylight; compile-time define mirrored in
   `src/shaders/chunk_fragment.glsl` and `src/shaders/object_fragment.glsl`.
 - `REPGAME_NIGHT_AMBIENT` / `REPGAME_MIN_AMBIENT` — night brightness floors
-  (0-1, defaults 0.20 / 0.05). `night_ambient` is the moonlight floor on the
-  daylight factor (outdoor night: terrain, sky, mobs, fog all scale by it);
-  `min_ambient` is the cave light floor so caves aren't pure black. It is a
-  linear lift, not a clamp: `light = mix(min_ambient, 1, raw)`, so falloff
-  gradients stay smooth at high settings and full light stays 1.0. Both are
-  also adjustable live from the pause menu (the Night/Cave Brightness rows
-  on the Video page) and persisted in `player.dat`. The dimension profile
-  adds its own inherent
+  (0-1, defaults 0.20 / 0.05 effective). `night_ambient` is the moonlight
+  floor on the daylight factor (outdoor night: terrain, sky, mobs, fog all
+  scale by it); the cave floor `min_ambient` keeps caves from going pure
+  black. The pause-menu Cave Brightness row sets `cave_ratio`, a fraction
+  of `night_ambient` (default 0.25 → 0.05 effective);
+  `REPGAME_MIN_AMBIENT` is an absolute override for that floor — it wins
+  over the ratio until any Cave Brightness button clears it. The floor is
+  a linear lift, not a clamp: `light = mix(min_ambient, 1, raw)`, so
+  falloff gradients stay smooth at high settings and full light stays 1.0.
+  Both are also adjustable live from the pause menu (the Night/Cave
+  Brightness rows on the Video page) and persisted in `player.dat` (the
+  `cave_ratio` key is authoritative; `min_ambient` stays written as the
+  effective absolute floor for older clients). The dimension profile adds
+  its own inherent
   floor (`DimensionProfile::min_ambient`, e.g. the nether's ember glow):
   the shader gets `max(user, dimension)`. Not
   HDR-related — these are sRGB-encoded light values, identical in SDR and

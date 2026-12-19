@@ -29,7 +29,7 @@ typedef struct {
     float fog_r, fog_g, fog_b; // fog + void tint when sky_style == SKY_FOG_VOID
     float fog_range;     // distance-fog span in blocks (REPGAME_FOG_RANGE for overworld)
     float min_ambient;   // inherent ambient light floor: max()'d with the
-                         // player's Cave Brightness (ImGuiDebugVars::min_ambient)
+                         // player's Cave Brightness (ImGuiDebugVars::min_ambient())
                          // before it reaches the shaders
     int water_allowed;   // 0: water placement evaporates (nether)
     int beds_explode;    // 1: sleeping attempts detonate the bed

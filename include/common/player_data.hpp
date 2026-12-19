@@ -55,10 +55,17 @@ struct PlayerData {
     int64_t weather_transition_ticks = -1;
     // 0 = absent (old saves) -> the default render distance is used.
     int render_distance = 0;
-    // Negative = absent (old saves) -> the default min_ambient is used.
+    // Negative = absent (old saves) -> cave_ratio's default is used. This
+    // is the effective absolute light floor (cave_ratio * night_ambient at
+    // save time); newer clients prefer cave_ratio below and only fall back
+    // to this for migration.
     float min_ambient = -1.0f;
     // Negative = absent (old saves) -> the default night_ambient is used.
     float night_ambient = -1.0f;
+    // Cave brightness as a fraction of night_ambient (the pause-menu Cave
+    // Brightness row). Negative = absent (old saves) -> migrate from
+    // min_ambient, else use the default.
+    float cave_ratio = -1.0f;
     // Music/SFX gains 0..1 (the pause-menu Audio page's steppers). Negative
     // = absent (old saves) -> the REPGAME_*_VOLUME env defaults are used.
     float music_volume = -1.0f;
