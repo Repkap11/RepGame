@@ -136,11 +136,9 @@ share it). Sun, moon and stars all ride a celestial sphere tilted to
 latitude 45° (`sky_equatorial` — celestial pole 45° above the
 northern/-z horizon). The sun sits on the equator (declination 0, hour
 angle `ang`): rises due east, transits due south at 45° at noon, sets
-due west. The moon (`sky_moon_dir`, hour angle `ang+π`) rises in +x at
-dusk, transits due south at midnight and sets at -x at dawn. Its
-declination swings
-±15° with the phase (`δ = -15°·cos(2π·phase)`): +15° at full (transit
-60° up), -15° at new (30°), 0 at the quarters (45°). A NIGHT/DAWN/DAY/DUSK
+due west. The moon is exactly opposite the sun on the same track
+(`moon_dir = -sun_dir`): rises due east at sunset, transits due south at
+45° at midnight, sets due west at sunrise. A NIGHT/DAWN/DAY/DUSK
 key palette blends by `sun_height`
 (the time-of-day height `sin(ang)`, `u_SunHeight` in the shader — not the
 geometric `sun_dir.y`, which tops out at sin 45°; keying the weights,
@@ -215,8 +213,8 @@ the moon — `star_q` projects the view dir onto the rotating equatorial
 axes (`u_StarAxisX`/`u_StarAxisY`, hour angle shared with the moon) and
 the fixed pole (`u_SkyPole`, 45° above the northern horizon), so stars
 wheel around the pole through the night and the moon sits at the fixed
-frame coordinate (cos δ, 0, sin δ), locked to the star field apart from
-its declination swing. Cells are `SKY_STAR_HALF` per half-edge;
+frame coordinate (1, 0, 0) (the sun at (-1, 0, 0)) — both locked to the
+star field. Cells are `SKY_STAR_HALF` per half-edge;
 each cell's `(face, ix, iy)` feeds a highp-uint hash (the
 `chunk_fragment` dither idiom — all hash vars highp). Presence scales by
 `pow(1+u²+v², -1.5)` to cancel the cube-corner solid-angle crowding, the

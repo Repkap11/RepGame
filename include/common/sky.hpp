@@ -29,9 +29,9 @@ struct SkyParams {
     // elevation; keyed to light_daylight_factor's sin(ang) so twilight
     // matches the terrain light. u_SunHeight in the shader.
     float sun_height;
-    // On the latitude-45 celestial sphere (sky_moon_dir): rises in +x at
-    // dusk, transits due south at midnight (60° up at full, 30° at new,
-    // 45° at the quarters), sets at -x at dawn.
+    // Exactly opposite the sun on the same 45° equator track: rises due
+    // east at sunset, transits due south at 45° at midnight, sets due
+    // west at sunrise.
     glm::vec3 moon_dir;
     glm::vec3 zenith;                // straight-up gradient color (ungraded)
     glm::vec3 horizon;               // horizon gradient color toward the sun (ungraded)
@@ -53,8 +53,9 @@ struct SkyParams {
     float star_limit;
     // Celestial frame the star field is drawn in: the rotating equatorial
     // axes share the moon's hour angle, and the pole is fixed 45° above
-    // the northern horizon (world -z). The moon's frame coordinate is
-    // (cos dec, 0, sin dec) — locked to the stars apart from declination.
+    // the northern horizon (world -z). star_axis_x is the moon's
+    // direction — the moon's frame coordinate is (1, 0, 0), the sun's
+    // (-1, 0, 0), both locked to the stars.
     glm::vec3 star_axis_x;
     glm::vec3 star_axis_y;
     glm::vec3 sky_pole;
@@ -86,12 +87,6 @@ float sky_moon_illumination( float phase );
 // Sun direction on the tilted celestial equator for a world clock —
 // sky_resolve uses it (the sun's declination is always 0).
 glm::vec3 sky_sun_dir( long world_time, float alpha );
-
-// Moon direction on the tilted celestial sphere for a world clock and
-// phase — sky_resolve uses it, and game_render reruns it when the ImGui
-// moon-phase dial pins a phase (a pinned phase moves the moon to the
-// matching declination/height).
-glm::vec3 sky_moon_dir( long world_time, float alpha, float phase );
 
 // The fixed celestial pole direction (45° above the northern horizon) —
 // shared by sky_resolve's star frame and the shader's moon disc frame.

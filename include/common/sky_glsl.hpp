@@ -292,8 +292,9 @@ vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
     // Disc-local frame pole-locked to the celestial sphere: right is
     // perpendicular to the moon's hour circle (west at meridian, so the
     // east-sea maria land on the viewer's right like Mare Crisium), up is
-    // toward the projected pole. The declination stays within ±15° of the
-    // equator so the cross product never degenerates. With this frame a
+    // toward the projected pole. The moon stays on the celestial equator
+    // (45° from the pole), so the cross product never degenerates. With
+    // this frame a
     // waxing phase lights the west limb (viewer's right facing south) and
     // waning the east limb. p is the view dir in disc units — |p| < 1 is
     // on the disc, n is the sphere normal.

@@ -107,7 +107,6 @@ float sky_moon_illumination( const float phase ) {
 // northern (-z) horizon so the moon and stars arc through the southern
 // (+z) sky. World axes: +x east, -z north, +y up.
 #define SKY_LATITUDE_DEG 45.0f
-#define MOON_DECL_SWING_DEG 15.0f
 
 // Fixed celestial pole and the equator point due south on the meridian —
 // the rotating equatorial frame (X_h/Y_h in sky_resolve) spins around P.
@@ -143,19 +142,6 @@ glm::vec3 sky_sun_dir( const long world_time, const float alpha ) {
     return sky_equatorial( 2.0f * glm::pi<float>( ) * sky_day_frac( world_time, alpha ), 0.0f );
 }
 
-glm::vec3 sky_moon_dir( const long world_time, const float alpha, const float phase ) {
-    const float frac = sky_day_frac( world_time, alpha );
-    // Hour angle h = ang + PI keeps the old anti-sun timing: the moon
-    // rises in +x at sunset, transits (due south) at midnight, sets at -x
-    // at sunrise.
-    const float h = 2.0f * glm::pi<float>( ) * frac + glm::pi<float>( );
-    // Declination swings +-15° with the phase: +15 at full (transit 60°
-    // up), -15 at new (30°), 0 at the quarters (45°). Phase is
-    // continuous, so the declination never pops.
-    const float dec = -glm::radians( MOON_DECL_SWING_DEG ) * cosf( 2.0f * glm::pi<float>( ) * phase );
-    return sky_equatorial( h, dec );
-}
-
 float sky_star_limit( const float sun_y, const float moon_illumination, const float moon_y ) {
     // Darkness ramps over civil->astronomical twilight (only the brightest
     // stars at dusk, dim ones arrive late; dim ones go first before
@@ -174,12 +160,16 @@ SkyParams sky_resolve( const long world_time, const float alpha, const Dimension
     // Same frac as light_daylight_factor (0 = sunrise, 0.25 = noon, 0.5 =
     // sunset, 0.75 = midnight), slid by alpha for sub-tick sun motion.
     const float frac = sky_day_frac( world_time, alpha );
-    // The sun rides the same 45° celestial sphere on the equator
+    // The sun rides the 45° celestial sphere on the equator
     // (dec 0, hour angle ang): rises due east, transits due south at 45°
-    // at noon, sets due west. The moon shares the frame at h = ang + PI
-    // (sky_moon_dir), the star grid at the same h.
+    // at noon, sets due west. The moon is exactly opposite on the same
+    // track; the star grid shares the moon's hour angle h = ang + PI.
     const float ang = 2.0f * glm::pi<float>( ) * frac;
     p.sun_dir = sky_equatorial( ang, 0.0f );
+    // Same track as the sun, always exactly 180° apart: rises due east at
+    // sunset, transits due south at 45° at midnight, sets due west at
+    // sunrise.
+    p.moon_dir = -p.sun_dir;
     // sun_height is the time-of-day height sin(ang) = sun_dir.y / cos45°:
     // 1 at noon, 0 at sunrise/sunset, -1 at midnight — NOT the geometric
     // elevation (which tops out at 45°). All day/night timing below keys
@@ -188,9 +178,9 @@ SkyParams sky_resolve( const long world_time, const float alpha, const Dimension
     p.sun_height = sinf( ang );
 
     // Rotating equatorial frame the star grid is drawn in (star_q in the
-    // shader projects dir onto these axes). The moon sits at the fixed
-    // frame coordinate (cos dec, 0, sin dec), locked to the stars apart
-    // from its declination swing; the sun sits at (1, 0, 0).
+    // shader projects dir onto these axes). star_axis_x is the moon's
+    // direction exactly — the moon sits at the fixed frame coordinate
+    // (1, 0, 0), the sun at (-1, 0, 0), both locked to the star field.
     const float h = ang + glm::pi<float>( );
     p.sky_pole = sky_pole_dir( );
     p.star_axis_x = sky_equatorial( h, 0.0f );
@@ -215,7 +205,6 @@ SkyParams sky_resolve( const long world_time, const float alpha, const Dimension
     p.sun_glow = SKY_KEY_NIGHT.sun_glow * w_night + tw.sun_glow * w_twilight + SKY_KEY_DAY.sun_glow * w_day;
     p.moon_phase = sky_moon_phase( world_time, alpha );
     p.moon_illumination = sky_moon_illumination( p.moon_phase );
-    p.moon_dir = sky_moon_dir( world_time, alpha, p.moon_phase );
 
     // Stars: alpha is only the weather/day gate — cloud cover and the last
     // sliver of twilight kill the whole layer. The per-star fade lives in

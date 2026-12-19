@@ -247,12 +247,11 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
     // ImGui "Sunlight tint" strength: 0 = neutral skylight, 1 = the palette
     // hue, up to 2 = exaggerated (debug dial — sky_resolve stays pure).
     sky_params.sky_light_tint = glm::mix( glm::vec3( 1.0f ), sky_params.sky_light_tint, debugVars.sky_light_tint_strength );
-    // ImGui "Moon phase" dial: >= 0 pins the phase (illumination and the
-    // moon's declination/position recomputed; sky_resolve stays pure).
+    // ImGui "Moon phase" dial: >= 0 pins the phase (illumination recomputed;
+    // sky_resolve stays pure).
     if ( debugVars.moon_phase_override >= 0.0f ) {
         sky_params.moon_phase = debugVars.moon_phase_override;
         sky_params.moon_illumination = sky_moon_illumination( debugVars.moon_phase_override );
-        sky_params.moon_dir = sky_moon_dir( globalGameState.world_time, alpha, debugVars.moon_phase_override );
         sky_params.star_limit = sky_star_limit( sky_params.sun_height, sky_params.moon_illumination, sky_params.moon_dir.y );
     }
 
