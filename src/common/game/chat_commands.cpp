@@ -14,6 +14,7 @@
 
 #include "common/RepGame.hpp"
 #include "common/chat.hpp"
+#include "common/constants_player.hpp" // SLEEP_WAKE_OFFSET
 #include "common/constants_sim.hpp" // UPS_RATE
 #include "common/constants_world.hpp"
 #include "common/weather.hpp"
@@ -352,32 +353,32 @@ static void cmd_time( RepGameState &state, const std::vector<std::string> &args 
         chat_info( state, buf );
         return;
     }
+    static const char *usage = "Usage: /time set <ticks|day|noon|night|midnight> | /time add <ticks|day>";
     if ( args.size( ) != 3 || ( args[ 1 ] != "set" && args[ 1 ] != "add" ) ) {
-        chat_err( state, "Usage: /time <set|add> <ticks|day|noon|night|midnight>" );
+        chat_err( state, usage );
         return;
     }
     const bool add = args[ 1 ] == "add";
     long value = 0;
     const std::string &v = args[ 2 ];
-    // Named times keep the current day index: day/noon = D/4,
-    // night/midnight = 3D/4 (D = DAY_LENGTH_TICKS).
+    // Named set times keep the current day index: day = the bed wake time
+    // (SLEEP_WAKE_OFFSET past dawn), noon = D/4, night/midnight = 3D/4
+    // (D = DAY_LENGTH_TICKS). "add day" advances one full day.
     long named = -1;
-    if ( v == "day" || v == "noon" ) {
+    if ( v == "day" ) {
+        named = add ? DAY_LENGTH_TICKS : SLEEP_WAKE_OFFSET;
+    } else if ( !add && v == "noon" ) {
         named = DAY_LENGTH_TICKS / 4;
-    } else if ( v == "night" || v == "midnight" ) {
+    } else if ( !add && ( v == "night" || v == "midnight" ) ) {
         named = 3 * DAY_LENGTH_TICKS / 4;
     }
     if ( named >= 0 ) {
-        if ( add ) {
-            value = state.world_time + named;
-        } else {
-            value = ( state.world_time / DAY_LENGTH_TICKS ) * DAY_LENGTH_TICKS + named;
-        }
+        value = add ? state.world_time + named : ( state.world_time / DAY_LENGTH_TICKS ) * DAY_LENGTH_TICKS + named;
     } else {
         char *end = nullptr;
         const long ticks = strtol( v.c_str( ), &end, 10 );
         if ( end == v.c_str( ) || *end != '\0' ) {
-            chat_err( state, "Usage: /time <set|add> <ticks|day|noon|night|midnight>" );
+            chat_err( state, usage );
             return;
         }
         value = add ? state.world_time + ticks : ticks;
@@ -668,7 +669,7 @@ const ChatCmd CHAT_COMMANDS_TABLE[ 25 ] = {
     { "kill", "respawn", "/kill", "Die and return to your respawn point (bed or world spawn).", cmd_kill },
     { "give", "", "/give <item> [count]", "Add items to the hotbar like a pickup.", cmd_give },
     { "gamemode", "gm", "/gamemode <survival|creative>", "Switch game mode (s/c/0/1 also work).", cmd_gamemode },
-    { "time", "", "/time <set|add> <ticks|day|noon|night|midnight>", "Set or add to the world clock.", cmd_time },
+    { "time", "", "/time <set <ticks|day|noon|night|midnight>|add <ticks|day>>", "Set or add to the world clock.", cmd_time },
     { "weather", "", weather_usage_string( ), "Set or query the weather.", cmd_weather },
     { "fly", "", "/fly [on|off]", "Toggle flight.", cmd_fly },
     { "peaceful", "", "/peaceful <on|off>", "Toggle hostile-mob immunity + regen.", cmd_peaceful },

@@ -426,6 +426,18 @@ int test_chat( ) {
         chat_submit( gs, "/time set night" );
         check_bool( "chat cmd: /time set night keeps the day index",
                     gs.world_time == 5 * DAY_LENGTH_TICKS + 3 * DAY_LENGTH_TICKS / 4 );
+        chat_submit( gs, "/time set day" );
+        check_bool( "chat cmd: /time set day matches the bed wake time",
+                    gs.world_time == 5 * DAY_LENGTH_TICKS + SLEEP_WAKE_OFFSET );
+        chat_submit( gs, "/time set noon" );
+        check_bool( "chat cmd: /time set noon -> D/4", gs.world_time == 5 * DAY_LENGTH_TICKS + DAY_LENGTH_TICKS / 4 );
+        chat_submit( gs, "/time add day" );
+        check_bool( "chat cmd: /time add day advances a full day",
+                    gs.world_time == 6 * DAY_LENGTH_TICKS + DAY_LENGTH_TICKS / 4 );
+        chat_submit( gs, "/time add noon" );
+        check_bool( "chat cmd: /time add noon rejected",
+                    gs.world_time == 6 * DAY_LENGTH_TICKS + DAY_LENGTH_TICKS / 4 &&
+                        gs.chat.entries( ).back( ).kind == CHAT_KIND_ERROR );
 
         chat_submit( gs, "/weather overcast 30" );
         check_bool( "chat cmd: /weather overcast 30 sets kind + duration",

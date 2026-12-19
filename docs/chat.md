@@ -94,7 +94,7 @@ can never cross dimensions (`dim_display_block_y`/`dim_encode_block_y`,
 | `/kill` (alias `/respawn`) | Die and return to the respawn point (bed, else world spawn) — same path as the death-screen Respawn button; inventory kept |
 | `/give <item> [count]` | Add items to the hotbar like a pickup |
 | `/gamemode <survival\|creative>` (alias `/gm`, `s`/`c`/`0`/`1`) | Switch game mode |
-| `/time set\|add <ticks\|day\|noon\|night\|midnight>` | World clock; names keep the current day; bare `/time`/`query` reports it |
+| `/time set <ticks\|day\|noon\|night\|midnight>`, `/time add <ticks\|day>` | World clock; `set` names keep the current day (`day` = the bed wake time, `SLEEP_WAKE_OFFSET` past dawn); `add day` advances a full day; bare `/time`/`query` reports it |
 | `/weather <clear\|overcast\|cloudy> [seconds]` | Weather (docs/weather.md); no seconds = the profile default duration; bare `/weather`/`query` reports kind + time left |
 | `/fly [on\|off]` | Toggle flight |
 | `/peaceful <on\|off>` | Hostile-mob immunity + regen |
