@@ -5,10 +5,12 @@
 // end_sky_glsl.hpp whose end_sky_cube_uv the star hash reuses.
 //
 // sky_color(dir, clouds) builds the dome in seven steps: horizon/zenith/
-// ground gradient, warm sun scattering, sun disc+glow, moon disc+halo,
-// stars, the interim sky4 cloud layer (u_CloudCover lowers its threshold;
-// deleted when 3D clouds land), then the weather desaturate/brightness
-// grade. The CPU mirror of the palette lives in sky.cpp's SkyKey table.
+// ground gradient, warm sun scattering, sun disc+glow, moon disc (8-day
+// phase cycle, circle-spot surface, earthshine) + halo + 22deg ring,
+// stars (occluded by the moon disc), the interim sky4 cloud layer
+// (u_CloudCover lowers its threshold; deleted when 3D clouds land), then
+// the weather desaturate/brightness grade. The CPU mirror of the palette
+// lives in sky.cpp's SkyKey table.
 //
 // The SKY_* ids mirror dimension_profile.hpp's sky_style values.
 // ---------------------------------------------------------------------------
@@ -44,6 +46,9 @@ uniform vec3 u_SkyGround;
 uniform vec3 u_SunColor;
 // x: disc edge (dot threshold), y: glow strength, z: weather visibility.
 uniform vec3 u_SunParams;
+// x: phase (0 new .. 0.5 full), y: illumination (0 new .. 1 full) —
+// phases the terminator and scales the halo/ring.
+uniform vec2 u_MoonParams;
 uniform float u_StarAlpha;
 uniform float u_CloudCover;
 // x: desaturate toward luminance, y: brightness scale.
@@ -143,6 +148,44 @@ vec3 sky_fog_color( vec3 dir ) {
     return mix( fog, vec3( lum ), u_SkyGrade.x ) * u_SkyGrade.y;
 }
 
+// Moon disc geometry: MOON_EDGE is the dot() edge threshold (same as the
+// old disc); MOON_R is the disc's angular radius as sin(theta) — the scale
+// of the disc-local frame the spot table is authored in (~0.0374, a ~2.1deg
+// radius).
+#define MOON_EDGE 0.9993f
+#define MOON_R 0.03742f
+#define MOON_EARTHSHINE 0.06f
+// Paler, cooler grey than the sun-tinted white of the old disc.
+#define MOON_COLOR vec3( 0.80f, 0.84f, 0.92f )
+// (cx, cy, radius, darkness): (cx,cy) is the spot centre as projected on
+// the disc, lifted onto the sphere in the albedo loop; radius and the
+// ~0.03 edge softness are measured on the sphere surface, so spots
+// foreshorten toward the limb (sphere units match disc units near the
+// centre). Entries with radius >=
+// 0.15 are soft maria — two seas: the west is 5 overlapping circles, the
+// east 6 reaching the limb where the sphere projection foreshortens it,
+// each reading as one irregular blob; smaller entries are craters and
+// get a lighter rim ring in the albedo loop.
+const vec4 MOON_SPOTS[] = vec4[](
+    vec4( -0.38f, 0.38f, 0.32f, 0.30f ),  // west sea (5 circles)
+    vec4( -0.62f, 0.08f, 0.15f, 0.27f ),
+    vec4( -0.15f, 0.58f, 0.15f, 0.27f ),
+    vec4( -0.45f, -0.12f, 0.20f, 0.26f ),
+    vec4( -0.18f, 0.22f, 0.17f, 0.28f ),
+    vec4( 0.28f, 0.40f, 0.22f, 0.27f ),   // east sea (6 circles, out to the limb)
+    vec4( 0.52f, 0.30f, 0.15f, 0.27f ),
+    vec4( 0.72f, 0.18f, 0.26f, 0.26f ),
+    vec4( 0.90f, 0.00f, 0.15f, 0.26f ),
+    vec4( 0.84f, -0.28f, 0.20f, 0.25f ),
+    vec4( 0.66f, -0.26f, 0.15f, 0.25f ),
+    vec4( 0.05f, -0.50f, 0.13f, 0.28f ),  // craters (r < 0.15 -> rim ring)
+    vec4( -0.30f, -0.55f, 0.08f, 0.25f ),
+    vec4( 0.45f, -0.45f, 0.07f, 0.22f ),
+    vec4( -0.05f, -0.10f, 0.09f, 0.20f ),
+    vec4( 0.30f, -0.15f, 0.04f, 0.18f ),
+    vec4( -0.78f, 0.40f, 0.05f, 0.15f ),
+    vec4( 0.10f, 0.80f, 0.06f, 0.16f ) );
+
 vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
     dir = normalize( dir );
 
@@ -162,15 +205,68 @@ vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
     float glow = pow( max( sun_d, 0.0f ), 600.0f ) * u_SunParams.y;
     col += u_SunColor * ( disc * 1.6f + glow ) * u_SunParams.z;
 
-    // 4. Moon disc with a soft edge and a faint halo (same visibility fade).
+    // 4. Moon disc: an 8-day phase cycle (u_MoonParams.x, resolved on the
+    // CPU from world_time so every client agrees) drives a terminator
+    // across a sphere-shaded disc; the surface is a table of soft circles
+    // (maria + rimmed craters) under that lighting, with a faint
+    // earthshine lift on the dark side. Halo scales with illumination so
+    // it vanishes at new moon; a 22deg halo ring is gated by cloud cover.
     float moon_d = dot( dir, u_MoonDir );
-    float moon_disc = smoothstep( 0.9993f, 0.9997f, moon_d );
-    // Simple crater shading: darken the disc's anti-center limb a touch.
-    moon_disc *= 0.80f + 0.20f * smoothstep( 0.9993f, 1.0f, moon_d );
-    float moon_halo = pow( max( moon_d, 0.0f ), 900.0f ) * 0.12f;
-    col += vec3( 0.86f, 0.89f, 0.98f ) * ( moon_disc * 0.85f + moon_halo ) * u_SunParams.z;
+    float moon_mask = smoothstep( MOON_EDGE, MOON_EDGE + 0.0004f, moon_d );
+    // Disc-local frame: right is the sun/moon path tangent (the dir's 0.15
+    // z tilt keeps it off the z axis), up completes it. p is the view dir
+    // in disc units — |p| < 1 is on the disc, n is the sphere normal.
+    vec3 moon_right = normalize( cross( u_MoonDir, vec3( 0.0f, 0.0f, 1.0f ) ) );
+    vec3 moon_up = cross( moon_right, u_MoonDir );
+    vec2 moon_p = vec2( dot( dir, moon_right ), dot( dir, moon_up ) ) / MOON_R;
+    float moon_r2 = dot( moon_p, moon_p );
+    float moon_nz = sqrt( max( 1.0f - moon_r2, 0.0f ) );
+    // Sphere point on the disc — shared by the spot lookup and the
+    // terminator dot.
+    vec3 moon_n = vec3( moon_p, moon_nz );
+    // Surface albedo: large soft maria clustered upper-left like the real
+    // near side — the silhouette is the union (max of coverages) while the
+    // darkness is a smooth Gaussian-weighted blend, so maria of different
+    // darkness overlap with no tone step — and small craters with a dark
+    // floor and a thin lighter rim.
+    float moon_maria_cov = 0.0f;
+    float moon_maria_tone_num = 0.0f;
+    float moon_maria_tone_den = 0.0f;
+    float moon_craters = 0.0f;
+    for ( int i = 0; i < MOON_SPOTS.length( ); i++ ) {
+        vec4 s = MOON_SPOTS[ i ];
+        // Lift the table centre onto the visible hemisphere and measure
+        // the chord distance on the sphere, so spots foreshorten/stretch
+        // toward the limb like paint on a ball.
+        vec3 c = vec3( s.xy, sqrt( max( 1.0f - dot( s.xy, s.xy ), 0.0f ) ) );
+        float sd = length( moon_n - c );
+        if ( s.z < 0.15f ) {
+            moon_craters -= s.w * ( 1.0f - smoothstep( s.z - 0.03f, s.z + 0.03f, sd ) );
+            // Crater rim: a thin bright ring just outside the floor.
+            moon_craters += s.w * 0.5f * smoothstep( s.z, s.z + 0.03f, sd ) * ( 1.0f - smoothstep( s.z + 0.03f, s.z + 0.09f, sd ) );
+        } else {
+            moon_maria_cov = max( moon_maria_cov, 1.0f - smoothstep( s.z - 0.03f, s.z + 0.03f, sd ) );
+            float k = exp( -pow( sd / s.z, 2.0f ) );
+            moon_maria_tone_num += s.w * k;
+            moon_maria_tone_den += k;
+        }
+    }
+    float moon_maria = moon_maria_cov * moon_maria_tone_num / max( moon_maria_tone_den, 1e-4f );
+    float moon_albedo = clamp( 1.0f - moon_maria + moon_craters, 0.0f, 1.0f );
+    // Terminator: theta = 2*pi*phase; L = (sin th, 0, -cos th) in the
+    // (right, up, toward-viewer) frame — phase 0 lit from behind (new),
+    // 0.5 lit from the front (full).
+    float moon_theta = 6.2831853f * u_MoonParams.x;
+    vec3 moon_L = vec3( sin( moon_theta ), 0.0f, -cos( moon_theta ) );
+    float moon_lit = smoothstep( -0.06f, 0.06f, dot( moon_n, moon_L ) );
+    // The flat-ish limb (0.85 + 0.15*nz) is deliberate: the real full moon
+    // is nearly uniform. EARTHSHINE keeps the unlit side faintly visible.
+    float moon_bright = moon_albedo * ( moon_lit * ( 0.85f + 0.15f * moon_nz ) + MOON_EARTHSHINE * ( 1.0f - moon_lit ) );
+    float moon_halo = pow( max( moon_d, 0.0f ), 900.0f ) * 0.12f * u_MoonParams.y;
+    col += MOON_COLOR * ( moon_bright * moon_mask * 0.85f + moon_halo ) * u_SunParams.z;
 
-    // 5. Stars: sparse hashed cells, faded by u_StarAlpha and the horizon.
+    // 5. Stars: sparse hashed cells, faded by u_StarAlpha and the horizon,
+    // occluded by the moon disc so none shine through the dark limb.
     if ( u_StarAlpha > 0.001f ) {
         vec2 star_uv = end_sky_cube_uv( dir ) * 4.0f;
         vec2 cell = floor( star_uv );
@@ -180,7 +276,20 @@ vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
         vec2 star_pos = vec2( sky_star_hash( cell + 13.7f ), sky_star_hash( cell + 71.3f ) ) * 0.6f + 0.2f;
         float star_d = length( f - star_pos );
         float twinkle = 0.75f + 0.25f * sky_star_hash( cell + 31.7f );
-        col += vec3( 1.0f ) * star * smoothstep( 0.07f, 0.0f, star_d ) * twinkle * u_StarAlpha * smoothstep( -0.05f, 0.12f, dir.y );
+        col += vec3( 1.0f ) * star * smoothstep( 0.07f, 0.0f, star_d ) * twinkle * u_StarAlpha * smoothstep( -0.05f, 0.12f, dir.y ) *
+               ( 1.0f - moon_mask );
+    }
+
+    // 5b. 22deg moon ring: a faint Gaussian band at acos(moon_d) ~ 22deg
+    // (~1.5deg wide), an ice-halo effect that needs thin cloud — gated to
+    // peak around "cloudy" and die by overcast. Added before the cloud
+    // layer so clouds draw over it; scaled by illumination and weather.
+    {
+        float ring_ang = acos( clamp( moon_d, -1.0f, 1.0f ) );
+        float ring_band = exp( -pow( ( ring_ang - 0.38397f ) / 0.02618f, 2.0f ) );
+        float cc = u_CloudCover;
+        float ring_gate = smoothstep( 0.15f, 0.35f, cc ) * ( 1.0f - smoothstep( 0.6f, 0.85f, cc ) );
+        col += MOON_COLOR * ring_band * ring_gate * 0.04f * u_MoonParams.y * u_SunParams.z;
     }
 
     // 6. Interim clouds: sample sky4's painted clouds (layer 0) with the

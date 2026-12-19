@@ -396,6 +396,35 @@ int test_sky( ) {
     check_bool( "nether tint is white", nether.sky_light_tint == glm::vec3( 1.0f ) );
     check_bool( "end tint is white", end.sky_light_tint == glm::vec3( 1.0f ) );
 
+    // Lunar phase: 8-day cycle, midnight day 0 is full, day 4 is new, and
+    // the quarter midnights are half-lit with opposite phases.
+    {
+        const long DAY = DAY_LENGTH_TICKS;
+        const long midnight0 = DAY * 3 / 4;
+        check_near( "day 0 midnight is full moon", sky_moon_phase( midnight0, 0.0f ), 0.5f, 1e-4f );
+        check_near( "day 0 illumination ~1", sky_moon_illumination( sky_moon_phase( midnight0, 0.0f ) ), 1.0f, 1e-3f );
+        check_near( "day 4 midnight is new moon", sky_moon_illumination( sky_moon_phase( 4 * DAY + midnight0, 0.0f ) ), 0.0f, 1e-3f );
+        const float ph2 = sky_moon_phase( 2 * DAY + midnight0, 0.0f );
+        const float ph6 = sky_moon_phase( 6 * DAY + midnight0, 0.0f );
+        check_near( "day 2 quarter illumination ~0.5", sky_moon_illumination( ph2 ), 0.5f, 1e-3f );
+        check_near( "day 6 quarter illumination ~0.5", sky_moon_illumination( ph6 ), 0.5f, 1e-3f );
+        check_bool( "quarters are waxing vs waning", fabsf( ph2 - ph6 ) > 0.4f );
+        // Continuous across ticks, including the 8-day wrap.
+        check_near( "phase continuous across a tick",
+                    sky_moon_phase( midnight0, 0.99f ), sky_moon_phase( midnight0 + 1, 0.0f ), 1e-4f );
+        check_near( "phase continuous across the 8-day wrap",
+                    sky_moon_phase( 8 * DAY - 1, 0.99f ), sky_moon_phase( 8 * DAY, 0.0f ), 1e-4f );
+        // Negative and very large clocks stay finite and in [0,1).
+        const float ph_neg = sky_moon_phase( -DAY, 0.0f );
+        check_bool( "negative clock phase in [0,1)", ph_neg >= 0.0f && ph_neg < 1.0f );
+        const long far_t = 1000 * 8 * DAY + midnight0;
+        check_near( "far-future phase equals day 0", sky_moon_phase( far_t, 0.0f ),
+                    sky_moon_phase( midnight0, 0.0f ), 1e-4f );
+        // SkyParams carries the resolved pair.
+        check_near( "SkyParams moon_phase at day-0 midnight", midnight.moon_phase, 0.5f, 1e-4f );
+        check_near( "SkyParams moon_illumination at day-0 midnight", midnight.moon_illumination, 1.0f, 1e-3f );
+    }
+
     // render_daylight: weather scales the factor; the night floor survives.
     const float dl_clear = render_daylight( DAY_LENGTH_TICKS / 4, 0.2f, clear );
     const float dl_oc = render_daylight( DAY_LENGTH_TICKS / 4, 0.2f, overcast );

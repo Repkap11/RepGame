@@ -94,6 +94,9 @@ struct ImGuiDebugVars {
     // neutral (game_render applies it after sky_resolve). Always live, not
     // part of sky_override.
     float sky_light_tint_strength = 1.0f;
+    // Lunar phase dial: >= 0 replaces the resolved moon_phase (game_render
+    // recomputes the illumination); negative = auto from the world clock.
+    float moon_phase_override = -1.0f;
     bool sky_override = false;
     float sky_sun_size = 0.9993f;
     float sky_sun_glow = 0.40f;

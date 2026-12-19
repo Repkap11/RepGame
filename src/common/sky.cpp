@@ -81,6 +81,29 @@ static float sky_light_factor( const float sun_y ) {
     return glm::mix( SKY_LIGHT_FLOOR, 1.0f, glm::smoothstep( -0.25f, 0.25f, sun_y ) );
 }
 
+// Lunar cycle: 8 days. The offset puts midnight of day 0 (a fresh world) at
+// full moon and midnight of day 4 at new.
+#define MOON_CYCLE_DAYS 8
+#define MOON_PHASE_OFFSET ( 0.5f - 0.75f / MOON_CYCLE_DAYS )
+
+float sky_moon_phase( const long world_time, const float alpha ) {
+    const long cycle = MOON_CYCLE_DAYS * DAY_LENGTH_TICKS;
+    // Modulo in long first so large clocks keep float precision.
+    long t = world_time % cycle;
+    if ( t < 0 ) {
+        t += cycle;
+    }
+    float phase = fmodf( ( static_cast<float>( t ) + alpha ) / static_cast<float>( cycle ) + MOON_PHASE_OFFSET, 1.0f );
+    if ( phase < 0.0f ) {
+        phase += 1.0f;
+    }
+    return phase;
+}
+
+float sky_moon_illumination( const float phase ) {
+    return 0.5f * ( 1.0f - cosf( 2.0f * glm::pi<float>( ) * phase ) );
+}
+
 SkyParams sky_resolve( const long world_time, const float alpha, const DimensionId dim, const WeatherEffects &fx, const float lightning_flash ) {
     SkyParams p;
     p.style = dimension_profile( dim )->sky_style;
@@ -118,6 +141,9 @@ SkyParams sky_resolve( const long world_time, const float alpha, const Dimension
     // Stars die with the sun and hide under cloud cover.
     const float star_base = SKY_KEY_NIGHT.star_alpha * w_night + tw.star_alpha * w_twilight + SKY_KEY_DAY.star_alpha * w_day;
     p.star_alpha = star_base * glm::clamp( 1.0f - fx.cloud_cover * 1.2f, 0.0f, 1.0f );
+
+    p.moon_phase = sky_moon_phase( world_time, alpha );
+    p.moon_illumination = sky_moon_illumination( p.moon_phase );
 
     p.sun_visibility = fx.sun_visibility;
     p.cloud_cover = fx.cloud_cover;
@@ -178,6 +204,7 @@ void sky_apply_uniforms( Shader &shader, const SkyParams &p ) {
     shader.set_uniform3f( "u_SkyGround", p.ground.r, p.ground.g, p.ground.b );
     shader.set_uniform3f( "u_SunColor", p.sun_color.r, p.sun_color.g, p.sun_color.b );
     shader.set_uniform3f( "u_SunParams", p.sun_size, p.sun_glow, p.sun_visibility );
+    shader.set_uniform2f( "u_MoonParams", p.moon_phase, p.moon_illumination );
     shader.set_uniform1f( "u_StarAlpha", p.star_alpha );
     shader.set_uniform1f( "u_CloudCover", p.cloud_cover );
     shader.set_uniform2f( "u_SkyGrade", p.desaturate, p.brightness );

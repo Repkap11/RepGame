@@ -33,6 +33,8 @@ struct SkyParams {
     float sun_size;                  // dot(dir,sun) threshold of the disc edge
     float sun_glow;                  // glow lobe strength
     float sun_visibility;            // weather fade on disc/glow/moon (0-1)
+    float moon_phase;                // 0 new, 0.25 first quarter, 0.5 full, 0.75 last
+    float moon_illumination;         // lit fraction of the disc (0 new .. 1 full)
     float star_alpha;                // 0 day .. 1 night (weather-faded)
     float cloud_cover;               // interim sky4 cloud threshold drop
     float desaturate;                // u_SkyGrade.x
@@ -50,8 +52,17 @@ struct SkyParams {
 // the sun smoothly between ticks.
 SkyParams sky_resolve( long world_time, float alpha, DimensionId dim, const WeatherEffects &fx, float lightning_flash = 0.0f );
 
+// Lunar phase from the world clock: continuous in (world_time, alpha) so it
+// never pops at a day boundary, identical on every client since world_time
+// is synced. 0 = new, 0.5 = full; midnight of day 0 is a full moon.
+float sky_moon_phase( long world_time, float alpha );
+
+// Lit fraction of the disc for a phase (0 new .. 1 full) — the shader's
+// halo/ring scale and the ImGui phase override both derive it from this.
+float sky_moon_illumination( float phase );
+
 // Uploads u_SkyStyle/u_SunDir/u_MoonDir/u_SkyZenith/u_SkyHorizon/u_SkyGround/
-// u_SunColor/u_SunParams/u_StarAlpha/u_CloudCover/u_SkyGrade (declared in
+// u_SunColor/u_SunParams/u_MoonParams/u_StarAlpha/u_CloudCover/u_SkyGrade (declared in
 // sky_glsl.hpp). Call on the programs that run sky_color — the object (sky
 // dome) and chunk (LOW-tier fog) shaders.
 void sky_apply_uniforms( Shader &shader, const SkyParams &params );

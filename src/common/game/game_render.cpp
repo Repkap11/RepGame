@@ -247,6 +247,12 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
     // ImGui "Sunlight tint" strength: 0 = neutral skylight, 1 = the palette
     // hue, up to 2 = exaggerated (debug dial — sky_resolve stays pure).
     sky_params.sky_light_tint = glm::mix( glm::vec3( 1.0f ), sky_params.sky_light_tint, debugVars.sky_light_tint_strength );
+    // ImGui "Moon phase" dial: >= 0 pins the phase (illumination recomputed;
+    // sky_resolve stays pure).
+    if ( debugVars.moon_phase_override >= 0.0f ) {
+        sky_params.moon_phase = debugVars.moon_phase_override;
+        sky_params.moon_illumination = sky_moon_illumination( debugVars.moon_phase_override );
+    }
 
     {
         const long long t_world_draw_start = repgame_now_us( );
@@ -353,11 +359,12 @@ void RepGame::draw_frame( float alpha, const RenderView *views, int num_views ) 
     debugVars.falling_blocks = static_cast<int>( globalGameState.world.bodies.count_falling( ) );
     debugVars.item_entities = static_cast<int>( globalGameState.world.items.count( ) );
     // PageUp/PageDown nudges: ±1 hour per keypress (±6 with Shift),
-    // accumulated on the input side. Wrap into one day cycle.
+    // accumulated on the input side. Keep the day count so the moon phase
+    // advances; clamp at 0 rather than wrapping into one day cycle.
     if ( globalGameState.input.time_skip_hours != 0 ) {
         globalGameState.world_time += static_cast<long>( globalGameState.input.time_skip_hours ) * ( DAY_LENGTH_TICKS / 24 );
         globalGameState.input.time_skip_hours = 0;
-        globalGameState.world_time = ( ( globalGameState.world_time % DAY_LENGTH_TICKS ) + DAY_LENGTH_TICKS ) % DAY_LENGTH_TICKS;
+        globalGameState.world_time = std::max( globalGameState.world_time, 0L );
         // When connected, push the new time to the server so every
         // player on it sees the change.
         globalGameState.multiplayer.send_world_time( globalGameState.world_time );

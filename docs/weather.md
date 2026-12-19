@@ -150,7 +150,8 @@ on the sun side the gradient is measured from the sun's elevation
 (`sun_h`, faded out as the DAY key takes over) so the warm band rises
 with the sun, plus a broad `twilight_glow` lobe of `u_SkyHorizon`
 around the sun gated by `low_sun` — sunset colour surrounds the disc
-rather than only lining the horizon), low sun scatter toward the sun, disc + glow, moon, stars
+rather than only lining the horizon), low sun scatter toward the sun,
+disc + glow, the moon, stars
 (highp `end_sky_cube_uv` hash — the same convention as
 `docs/rendering.md`), an interim cloud layer sampled from the `sky4`
 texture atlas's layer 0 with the seam-safe `textureGrad` equirect UV
@@ -160,6 +161,22 @@ same sky-light dim), and the desaturate/brightness grade. Below-horizon
 directions haze out over ~0.08 of `-dir.y`. The procedural sky skips the
 `u_Daylight` multiply (it carries its own darkening) and skips
 `fog_blend_color *= daylight` in `world_draw.cpp`.
+
+The moon runs an 8-day phase cycle resolved on the CPU from the synced
+world clock (`sky_moon_phase`, continuous in `alpha` so it never pops at
+a day boundary; midnight of day 0 is full, day 4 is new). The shader
+builds a disc-local frame, shades a sphere normal against the phase's
+terminator (`u_MoonParams.x`), and darkens the surface with a
+`MOON_SPOTS` const table of soft circles — two maria seas built from
+overlapping circles (silhouette is their union, tone a smooth weighted
+blend so overlaps show no steps) plus rimmed craters. Spot centres are
+lifted onto the sphere and sized by chord distance on its surface, so
+spots foreshorten toward the limb. The unlit side is lifted by
+`MOON_EARTHSHINE`. The halo scales
+by illumination (`u_MoonParams.y`) so it dies at new moon, stars are
+occluded by `moon_mask` (none shine through the dark limb), and a faint
+22deg ring appears only under thin cloud (gated to peak around CLOUDY
+and fade by overcast, drawn under the cloud layer).
 
 The cloud layer is **interim** — a 2D reuse of `sky4` until real 3D
 clouds replace it.
@@ -171,8 +188,8 @@ azimuth — `fog_color`/`u_SkyAvgColor` remains the fallback and the
 non-procedural target). `sky_apply_uniforms` uploads the set both
 fragment shaders read:
 `u_SkyStyle`, `u_SunDir`, `u_MoonDir`, `u_SkyZenith`/`u_SkyHorizon`/
-`u_SkyGround`, `u_SunColor`, `u_SunParams`, `u_StarAlpha`, `u_CloudCover`,
-`u_SkyGrade`, plus `u_FogColor`.
+`u_SkyGround`, `u_SunColor`, `u_SunParams`, `u_MoonParams`, `u_StarAlpha`,
+`u_CloudCover`, `u_SkyGrade`, plus `u_FogColor`.
 
 Separately, `SkyParams.sky_light_tint` (u_SkyLightTint) tints the
 **sky-light channel** that lights terrain/mobs — the `SkyKey.light`
@@ -238,7 +255,9 @@ and `SkyBox::get_avg_color`/`World::draw` switch on `u_SkyStyle`
 - ImGui debug overlay has a "Sky / Weather" section: kind combo +
   transition scrub (singleplayer), a **Sunlight tint** strength slider
   (0–2, always live — controls how much `sky_light_tint` hue reaches
-  terrain/mobs), sun/palette override sliders, a precipitation
+  terrain/mobs), a **Moon phase** dial (-1 = auto from the world clock,
+  0–1 pins `moon_phase` and recomputes the illumination),
+  sun/palette override sliders, a precipitation
   override, a snow-factor override, and a **Flash** button that
   triggers a local lightning flash.
 - `REPGAME_WEATHER` — see above.

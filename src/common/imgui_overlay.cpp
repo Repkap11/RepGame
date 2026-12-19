@@ -362,6 +362,7 @@ void imgui_overlay_draw( ImGuiOverlay *imgui_overlay, Input &input, RepGameState
                 ImGui::Text( "prev=%s remaining=%us", weather_profile( state.weather.prev )->name,
                              state.weather.remaining / UPS_RATE );
                 ImGui::SliderFloat( "Sunlight tint", &debug_vars.sky_light_tint_strength, 0.0f, 2.0f, "%.2f" );
+                ImGui::SliderFloat( "Moon phase", &debug_vars.moon_phase_override, -1.0f, 1.0f, "%.2f" );
                 ImGui::SliderFloat( "Precipitation", &debug_vars.precip_override, -1.0f, 1.0f, "%.2f" );
                 ImGui::SliderFloat( "Snow factor", &debug_vars.precip_snow_override, -1.0f, 1.0f, "%.2f" );
                 if ( ImGui::Button( "Flash" ) ) {
