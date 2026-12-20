@@ -87,7 +87,7 @@ def build(zoom, strict, ys=1.0, style="caps", gap_frac=0.6, place=0.0, scale=1.0
     full.alpha_composite(fg)
     return full, fg, s
 
-def export(zoom=1.25, strict=False, ys=1.0, style="caps", gap_frac=0.6, place=None, scale=1.0):
+def export(zoom=1.0, strict=False, ys=1.0, style="caps", gap_frac=0.6, place=None, scale=1.0):
     """Write the adaptive-icon layers into android mipmap-*/ (same files as export_adaptive.py)."""
     full, fg, s = build(zoom, strict, ys, style, gap_frac, place, scale)
     bg = A.background(zoom)
