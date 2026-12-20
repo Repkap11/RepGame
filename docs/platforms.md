@@ -25,12 +25,14 @@ file-level `out/...` rules) are omitted on purpose.
   SDL3 desktop builds (linux/arm/steamframe/windows).
 - Icons are generated from the game's block textures by `tools/icons/`:
   `export_desktop.py` writes `bitmaps/icons/*` + the legacy Android
-  `mipmap-*/ic_launcher.png`; `flat.py export` writes the shipped Android
-  8+ adaptive layers (`mipmap-*/ic_launcher_background/_foreground.png`,
-  wired by `mipmap-anydpi-v26/ic_launcher.xml`): a zoomed grass-block
-  corner with straight-on REP/GAME (`flat.py` alone renders a comparison
-  sheet). `export_adaptive.py [zoom] [shift] [stretch]` is the alternative
-  with the lettering projected onto the side faces. Previews go to
+  `mipmap-*/ic_launcher.png`; `perspective.py export` writes the shipped
+  Android 8+ adaptive layers (`mipmap-*/ic_launcher_background/
+  _foreground.png`, wired by `mipmap-anydpi-v26/ic_launcher.xml`): the
+  grass block under a perspective camera (3 block-widths away, front
+  corner centred) with straight-on REP/GAME. Alternatives: `flat.py
+  export` (same lettering over an isometric block) and
+  `export_adaptive.py [zoom] [shift] [stretch]` (lettering projected onto
+  the side faces); each script alone renders a comparison sheet. Previews go to
   `/tmp/repgame/icon_ideas/` (`make_icons.py` alone renders the concept
   sheets there).
 - `make bedrock_samples_build` — clone Mojang's bedrock-samples (pinned
