@@ -144,6 +144,61 @@ glm::vec3 sky_sun_dir( const long world_time, const float alpha ) {
     return sky_equatorial( 2.0f * glm::pi<float>( ) * sky_day_frac( world_time, alpha ), 0.0f );
 }
 
+// Cloud drift. Each wind set (calm, storm) moves as one rigid deck: a
+// shared mean drift plus a shared heading wobble, applied to every layer in
+// that layer's own texture space (scaled by SKY_CLOUD_DETAIL/BANK_SCALE —
+// keep in sync with sky_glsl.hpp). Detail and bank get a small integer
+// nudge on top of the exact rigid velocity, so cloud shapes and clear/
+// cloudy regions evolve slowly instead of churning.
+//
+// Per layer: fract( V*u + scale*B*(sin(2pi*k1*u), sin(2pi*k2*u)) ), u in
+// [0,1) over SKY_CLOUD_PERIOD_TICKS (8 in-game days — long enough that the
+// 0.1x bank space can drift a fraction of a tile per day with integer V).
+// V (tiles per period, layer space) and k1/k2 are integers, so u=1 equals
+// u=0 exactly and the wrap never pops. Wobble peak speed is 2pi*|B|*k;
+// keep it well under |V_base| so the heading veers but never reverses
+// (test_sky checks). Storm decks move ~3.5x faster on a similar heading.
+#define CLOUD_DETAIL_SCALE 1.5f
+#define CLOUD_BANK_SCALE 0.1f
+
+typedef struct {
+    float vx, vy;             // base drift: integer base tiles per period
+    float dvx, dvy;           // detail drift, detail tiles (~1.5 * base + nudge)
+    float kvx, kvy;           // bank drift, bank tiles (~0.1 * base + nudge)
+    float bx, by;             // shared wobble amplitude (base tiles)
+    float k1, k2;             // integer wobble frequencies (cycles per period)
+} CloudDeckMotion;
+
+// Calm: ~6 base tiles per in-game day. Detail rigid = (72,24), nudged
+// (+2,+1); bank rigid = (4.8,1.6), rounded to (5,2).
+static const CloudDeckMotion CLOUD_CALM = { 48.0f, 16.0f, 74.0f, 25.0f, 5.0f, 2.0f, 0.12f, 0.10f, 24.0f, 16.0f };
+// Storm: detail rigid = (252,96), nudged (+3,+2); bank rigid = (16.8,6.4)
+// rounded to (17,7).
+static const CloudDeckMotion CLOUD_STORM = { 168.0f, 64.0f, 255.0f, 98.0f, 17.0f, 7.0f, 0.30f, 0.30f, 32.0f, 24.0f };
+
+static void sky_cloud_deck( const CloudDeckMotion &m, const float u, glm::vec2 &base, glm::vec2 &detail, glm::vec2 &bank ) {
+    const float tau = 2.0f * glm::pi<float>( );
+    const glm::vec2 wobble( m.bx * sinf( tau * m.k1 * u ), m.by * sinf( tau * m.k2 * u ) );
+    // fract the drift term first: V*u reaches ~255 tiles, and splitting
+    // keeps the sum small before the final wrap.
+    base = glm::fract( glm::fract( glm::vec2( m.vx, m.vy ) * u ) + wobble );
+    detail = glm::fract( glm::fract( glm::vec2( m.dvx, m.dvy ) * u ) + wobble * CLOUD_DETAIL_SCALE );
+    bank = glm::fract( glm::fract( glm::vec2( m.kvx, m.kvy ) * u ) + wobble * CLOUD_BANK_SCALE );
+}
+
+SkyCloudOffsets sky_cloud_offsets( const long world_time, const float alpha ) {
+    // Modulo in long first so large clocks keep float precision.
+    long t = world_time % SKY_CLOUD_PERIOD_TICKS;
+    if ( t < 0 ) {
+        t += SKY_CLOUD_PERIOD_TICKS;
+    }
+    const float u = ( static_cast<float>( t ) + alpha ) / static_cast<float>( SKY_CLOUD_PERIOD_TICKS );
+    SkyCloudOffsets o;
+    sky_cloud_deck( CLOUD_CALM, u, o.calm_base, o.calm_detail, o.calm_bank );
+    sky_cloud_deck( CLOUD_STORM, u, o.storm_base, o.storm_detail, o.storm_bank );
+    return o;
+}
+
 float sky_star_limit( const float sun_y, const float moon_illumination, const float moon_y ) {
     // Darkness ramps over civil->astronomical twilight (only the brightest
     // stars at dusk, dim ones arrive late; dim ones go first before
@@ -224,6 +279,8 @@ SkyParams sky_resolve( const long world_time, const float alpha, const Dimension
 
     p.sun_visibility = fx.sun_visibility;
     p.cloud_cover = fx.cloud_cover;
+    p.clouds = sky_cloud_offsets( world_time, alpha );
+    p.cloud_wind = fx.wind;
     p.desaturate = fx.sky_desaturate;
     p.brightness = fx.sky_brightness;
 
@@ -231,7 +288,7 @@ SkyParams sky_resolve( const long world_time, const float alpha, const Dimension
     // overcast veil mix (same SKY_VEIL_* constants + sky-light factor) so
     // fogged terrain converges to what the veiled dome actually shows. Then
     // the weather grade, applied on the CPU since fog_color bypasses the
-    // shader's grade step. (Replaces the old hardcoded sky4 average.)
+    // shader's grade step.
     // The dome's horizon is directional at twilight; the CPU fog_color is
     // the azimuth average (the shader's per-direction fog target lives in
     // sky_glsl.hpp's sky_fog_color).
@@ -289,6 +346,11 @@ void sky_apply_uniforms( Shader &shader, const SkyParams &p ) {
     shader.set_uniform3f( "u_StarAxisY", p.star_axis_y.x, p.star_axis_y.y, p.star_axis_y.z );
     shader.set_uniform3f( "u_SkyPole", p.sky_pole.x, p.sky_pole.y, p.sky_pole.z );
     shader.set_uniform1f( "u_CloudCover", p.cloud_cover );
+    const SkyCloudOffsets &c = p.clouds;
+    shader.set_uniform4f( "u_CloudOffsetCalm", c.calm_base.x, c.calm_base.y, c.calm_detail.x, c.calm_detail.y );
+    shader.set_uniform4f( "u_CloudOffsetStorm", c.storm_base.x, c.storm_base.y, c.storm_detail.x, c.storm_detail.y );
+    shader.set_uniform4f( "u_CloudBank", c.calm_bank.x, c.calm_bank.y, c.storm_bank.x, c.storm_bank.y );
+    shader.set_uniform1f( "u_CloudWind", p.cloud_wind );
     shader.set_uniform2f( "u_SkyGrade", p.desaturate, p.brightness );
 }
 

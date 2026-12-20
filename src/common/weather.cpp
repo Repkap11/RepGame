@@ -9,12 +9,12 @@
 #include "common/dimension_profile.hpp"
 
 static const WeatherProfile weather_profiles[ WEATHER_COUNT ] = {
-    // name        arrive_msg            weight min          max           transition  cloud desat  bright sun   daylight fog_range fog_max precip mob_dl thunder
-    { "clear",    "Weather is now clear.", 6, 10 * 60 * UPS_RATE, 30 * 60 * UPS_RATE, 60 * UPS_RATE, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.38f, 0.0f, 1.0f, 0.0f },
-    { "overcast", "Weather is now overcast.", 2, 5 * 60 * UPS_RATE, 15 * 60 * UPS_RATE, 60 * UPS_RATE, 0.85f, 0.7f, 0.65f, 0.1f, 0.7f, 2.0f, 0.7f, 0.0f, 1.0f, 0.0f },
-    { "cloudy",   "Weather is now cloudy.", 4, 8 * 60 * UPS_RATE, 20 * 60 * UPS_RATE, 60 * UPS_RATE, 0.45f, 0.25f, 0.9f, 0.7f, 0.9f, 1.2f, 0.45f, 0.0f, 1.0f, 0.0f },
-    { "rain",     "Weather is now rainy.", 2, 4 * 60 * UPS_RATE, 10 * 60 * UPS_RATE, 60 * UPS_RATE, 0.95f, 0.75f, 0.5f, 0.0f, 0.6f, 2.5f, 0.75f, 0.6f, 0.0f, 0.0f },
-    { "thunderstorm", "A thunderstorm rolls in.", 1, 3 * 60 * UPS_RATE, 8 * 60 * UPS_RATE, 60 * UPS_RATE, 1.0f, 0.8f, 0.4f, 0.0f, 0.5f, 2.8f, 0.8f, 1.0f, 0.0f, 1.0f },
+    // name        arrive_msg            weight min          max           transition  cloud desat  bright sun   daylight fog_range fog_max precip mob_dl thunder wind
+    { "clear",    "Weather is now clear.", 6, 10 * 60 * UPS_RATE, 30 * 60 * UPS_RATE, 60 * UPS_RATE, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.38f, 0.0f, 1.0f, 0.0f, 0.0f },
+    { "overcast", "Weather is now overcast.", 2, 5 * 60 * UPS_RATE, 15 * 60 * UPS_RATE, 60 * UPS_RATE, 0.85f, 0.7f, 0.65f, 0.1f, 0.7f, 2.0f, 0.7f, 0.0f, 1.0f, 0.0f, 0.35f },
+    { "cloudy",   "Weather is now cloudy.", 4, 8 * 60 * UPS_RATE, 20 * 60 * UPS_RATE, 60 * UPS_RATE, 0.45f, 0.25f, 0.9f, 0.7f, 0.9f, 1.2f, 0.45f, 0.0f, 1.0f, 0.0f, 0.2f },
+    { "rain",     "Weather is now rainy.", 2, 4 * 60 * UPS_RATE, 10 * 60 * UPS_RATE, 60 * UPS_RATE, 0.95f, 0.75f, 0.5f, 0.0f, 0.6f, 2.5f, 0.75f, 0.6f, 0.0f, 0.0f, 0.7f },
+    { "thunderstorm", "A thunderstorm rolls in.", 1, 3 * 60 * UPS_RATE, 8 * 60 * UPS_RATE, 60 * UPS_RATE, 1.0f, 0.8f, 0.4f, 0.0f, 0.5f, 2.8f, 0.8f, 1.0f, 0.0f, 1.0f, 1.0f },
 };
 
 // "<kind>|<kind>|..." in table order — shared by /weather usage strings,
@@ -54,7 +54,7 @@ WeatherKind weather_kind_from_name( const char *name ) {
 
 static WeatherEffects weather_profile_effects( const WeatherProfile *p ) {
     return WeatherEffects{ p->cloud_cover,     p->sky_desaturate,    p->sky_brightness, p->sun_visibility,    p->daylight_scale,
-                           p->fog_range_scale, p->fog_max_frac,      p->precipitation,  p->mob_daylight_scale, p->thunder };
+                           p->fog_range_scale, p->fog_max_frac,      p->precipitation,  p->mob_daylight_scale, p->thunder, p->wind };
 }
 
 static uint32_t weather_rng_next( uint32_t &rng_state ) {
@@ -180,6 +180,7 @@ WeatherEffects weather_effects( const WeatherState &weather, const DimensionId d
     fx.precipitation = glm::mix( a.precipitation, b.precipitation, t );
     fx.mob_daylight_scale = glm::mix( a.mob_daylight_scale, b.mob_daylight_scale, t );
     fx.thunder = glm::mix( a.thunder, b.thunder, t );
+    fx.wind = glm::mix( a.wind, b.wind, t );
     return fx;
 }
 

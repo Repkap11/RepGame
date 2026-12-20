@@ -36,15 +36,15 @@ static bool effects_equal( const WeatherEffects &a, const WeatherEffects &b ) {
     return a.cloud_cover == b.cloud_cover && a.sky_desaturate == b.sky_desaturate && a.sky_brightness == b.sky_brightness &&
            a.sun_visibility == b.sun_visibility && a.daylight_scale == b.daylight_scale && a.fog_range_scale == b.fog_range_scale &&
            a.fog_max_frac == b.fog_max_frac && a.precipitation == b.precipitation && a.mob_daylight_scale == b.mob_daylight_scale &&
-           a.thunder == b.thunder;
+           a.thunder == b.thunder && a.wind == b.wind;
 }
 
 static bool effects_near( const WeatherEffects &a, const WeatherEffects &b, const float eps ) {
-    const float ea[ 10 ] = { a.cloud_cover, a.sky_desaturate, a.sky_brightness, a.sun_visibility, a.daylight_scale,
-                             a.fog_range_scale, a.fog_max_frac, a.precipitation, a.mob_daylight_scale, a.thunder };
-    const float eb[ 10 ] = { b.cloud_cover, b.sky_desaturate, b.sky_brightness, b.sun_visibility, b.daylight_scale,
-                             b.fog_range_scale, b.fog_max_frac, b.precipitation, b.mob_daylight_scale, b.thunder };
-    for ( int i = 0; i < 10; i++ ) {
+    const float ea[ 11 ] = { a.cloud_cover, a.sky_desaturate, a.sky_brightness, a.sun_visibility, a.daylight_scale,
+                             a.fog_range_scale, a.fog_max_frac, a.precipitation, a.mob_daylight_scale, a.thunder, a.wind };
+    const float eb[ 11 ] = { b.cloud_cover, b.sky_desaturate, b.sky_brightness, b.sun_visibility, b.daylight_scale,
+                             b.fog_range_scale, b.fog_max_frac, b.precipitation, b.mob_daylight_scale, b.thunder, b.wind };
+    for ( int i = 0; i < 11; i++ ) {
         if ( fabsf( ea[ i ] - eb[ i ] ) > eps ) {
             return false;
         }
@@ -55,7 +55,8 @@ static bool effects_near( const WeatherEffects &a, const WeatherEffects &b, cons
 static WeatherEffects profile_effects( const WeatherKind kind ) {
     const WeatherProfile *p = weather_profile( kind );
     return WeatherEffects{ p->cloud_cover,     p->sky_desaturate,    p->sky_brightness,     p->sun_visibility,       p->daylight_scale,
-                           p->fog_range_scale, p->fog_max_frac,      p->precipitation,      p->mob_daylight_scale,   p->thunder };
+                           p->fog_range_scale, p->fog_max_frac,      p->precipitation,      p->mob_daylight_scale,   p->thunder,
+                           p->wind };
 }
 
 int test_weather( ) {
@@ -105,6 +106,13 @@ int test_weather( ) {
                     ts.sky_brightness < rn.sky_brightness && ts.daylight_scale < rn.daylight_scale &&
                         ts.cloud_cover >= rn.cloud_cover );
     }
+
+    check_bool( "wind rises clear < cloudy < overcast < rain < storm",
+                profile_effects( WEATHER_CLEAR ).wind < profile_effects( WEATHER_CLOUDY ).wind &&
+                    profile_effects( WEATHER_CLOUDY ).wind < profile_effects( WEATHER_OVERCAST ).wind &&
+                    profile_effects( WEATHER_OVERCAST ).wind < profile_effects( WEATHER_RAIN ).wind &&
+                    profile_effects( WEATHER_RAIN ).wind < profile_effects( WEATHER_THUNDERSTORM ).wind &&
+                    profile_effects( WEATHER_CLEAR ).wind == 0.0f && profile_effects( WEATHER_THUNDERSTORM ).wind == 1.0f );
 
     // weather_effects endpoints: progress 0 is exactly the prev row,
     // progress 1 exactly the kind row.
@@ -619,5 +627,106 @@ int test_sky( ) {
     const float dl_oc = render_daylight( DAY_LENGTH_TICKS / 4, 0.2f, overcast );
     check_bool( "overcast daylight dimmer", dl_oc < dl_clear );
     check_near( "night floor", render_daylight( DAY_LENGTH_TICKS * 3 / 4, 0.2f, clear ), 0.2f, 1e-4f );
+
+    pr_test( "Sky cloud offsets" );
+    {
+        check_bool( "sky_resolve cloud_wind follows weather wind",
+                    sky_resolve( 1000, 0.0f, DIM_OVERWORLD, clear ).cloud_wind == clear.wind &&
+                        sky_resolve( 1000, 0.0f, DIM_OVERWORLD, profile_effects( WEATHER_RAIN ) ).cloud_wind ==
+                            profile_effects( WEATHER_RAIN ).wind );
+        // Offsets are fract()ed tiles: compare by the short way around.
+        const auto wrap_d = [ ]( const glm::vec2 a, const glm::vec2 b ) {
+            glm::vec2 d = a - b;
+            d -= glm::floor( d + 0.5f );
+            return d;
+        };
+        const auto layers = [ ]( const SkyCloudOffsets &o, glm::vec2 *out ) {
+            out[ 0 ] = o.calm_base;
+            out[ 1 ] = o.calm_detail;
+            out[ 2 ] = o.calm_bank;
+            out[ 3 ] = o.storm_base;
+            out[ 4 ] = o.storm_detail;
+            out[ 5 ] = o.storm_bank;
+        };
+        const long P = SKY_CLOUD_PERIOD_TICKS;
+        {
+            glm::vec2 a[ 6 ], b[ 6 ];
+            layers( sky_cloud_offsets( 123456, 0.25f ), a );
+            layers( sky_cloud_offsets( 123456, 0.25f ), b );
+            bool same = true;
+            for ( int i = 0; i < 6; i++ ) {
+                same &= a[ i ] == b[ i ];
+            }
+            check_bool( "cloud offsets are a pure function", same );
+        }
+        {
+            // One period later is the same sky (integer drift per period).
+            glm::vec2 a[ 6 ], b[ 6 ];
+            float worst = 0.0f;
+            for ( long t = 0; t < P; t += P / 37 ) {
+                layers( sky_cloud_offsets( t, 0.5f ), a );
+                layers( sky_cloud_offsets( t + 3 * P, 0.5f ), b );
+                for ( int i = 0; i < 6; i++ ) {
+                    worst = glm::max( worst, glm::length( wrap_d( a[ i ], b[ i ] ) ) );
+                }
+            }
+            check_near( "cloud offsets periodic over the cycle", worst, 0.0f, 1e-4f );
+        }
+        {
+            // Continuity: no tick-to-tick jump anywhere, including across
+            // the period wrap and at a large real-world clock.
+            const long starts[] = { 0, P / 3, P - 50, 24541920 - 50, 7 * P - 50, -50 };
+            float worst = 0.0f;
+            glm::vec2 prev[ 6 ], cur[ 6 ];
+            for ( const long s0 : starts ) {
+                layers( sky_cloud_offsets( s0, 0.0f ), prev );
+                for ( long t = s0 + 1; t < s0 + 100; t++ ) {
+                    layers( sky_cloud_offsets( t, 0.0f ), cur );
+                    for ( int i = 0; i < 6; i++ ) {
+                        worst = glm::max( worst, glm::length( wrap_d( cur[ i ], prev[ i ] ) ) );
+                        prev[ i ] = cur[ i ];
+                    }
+                }
+            }
+            // Fastest layer (storm detail) peaks around 37 tiles/day.
+            check_bool( "cloud offsets continuous tick to tick", worst < 1e-3f );
+        }
+        {
+            // Wind veers but never reverses: every step moves forward along
+            // the layer's mean heading; storm sets outpace calm ones.
+            glm::vec2 a[ 6 ], b[ 6 ], total[ 6 ] = { };
+            const long step = P / 2000;
+            // Mean heading = net displacement over a period (sum of steps).
+            for ( long t = 0; t < P; t += step ) {
+                layers( sky_cloud_offsets( t, 0.0f ), a );
+                layers( sky_cloud_offsets( t + step, 0.0f ), b );
+                for ( int i = 0; i < 6; i++ ) {
+                    total[ i ] += wrap_d( b[ i ], a[ i ] );
+                }
+            }
+            bool forward = true;
+            for ( long t = 0; t < P; t += step ) {
+                layers( sky_cloud_offsets( t, 0.0f ), a );
+                layers( sky_cloud_offsets( t + step, 0.0f ), b );
+                for ( int i = 0; i < 6; i++ ) {
+                    forward &= glm::dot( wrap_d( b[ i ], a[ i ] ), total[ i ] ) > 0.0f;
+                }
+            }
+            check_bool( "cloud layers never reverse", forward );
+            // Rigid decks: detail/bank drift, mapped back to base tiles,
+            // stays within ~0.5 base tiles/day of the base (slow morph).
+            const float days = static_cast<float>( P ) / DAY_LENGTH_TICKS;
+            const float rel_detail = glm::length( total[ 1 ] / 1.5f - total[ 0 ] ) / days;
+            const float rel_bank = glm::length( total[ 2 ] / 0.1f - total[ 0 ] ) / days;
+            const float rel_detail_s = glm::length( total[ 4 ] / 1.5f - total[ 3 ] ) / days;
+            const float rel_bank_s = glm::length( total[ 5 ] / 0.1f - total[ 3 ] ) / days;
+            check_bool( "cloud layers drift together (slow morph)",
+                        rel_detail < 0.5f && rel_bank < 0.6f && rel_detail_s < 0.5f && rel_bank_s < 0.9f );
+            check_bool( "storm clouds outpace calm",
+                        glm::length( total[ 3 ] ) > 2.5f * glm::length( total[ 0 ] ) &&
+                            glm::length( total[ 4 ] ) > 2.5f * glm::length( total[ 1 ] ) &&
+                            glm::length( total[ 5 ] ) > 2.5f * glm::length( total[ 2 ] ) );
+        }
+    }
     return check_failures;
 }

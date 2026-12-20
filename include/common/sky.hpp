@@ -18,6 +18,14 @@
 
 class Shader;
 
+// Cloud-plane scroll offsets (u_CloudOffsetCalm/Storm, u_CloudBank), in
+// sky_clouds texture tiles, already fract()ed: base (R) + detail (G) layer
+// per wind set, plus the slow bank (B) field. See sky_cloud_offsets.
+struct SkyCloudOffsets {
+    glm::vec2 calm_base, calm_detail, calm_bank;
+    glm::vec2 storm_base, storm_detail, storm_bank;
+};
+
 struct SkyParams {
     int style;                       // SKY_* from dimension_profile.hpp
     // On the 45°-latitude celestial equator (sky_sun_dir): rises due
@@ -59,7 +67,11 @@ struct SkyParams {
     glm::vec3 star_axis_x;
     glm::vec3 star_axis_y;
     glm::vec3 sky_pole;
-    float cloud_cover;               // interim sky4 cloud threshold drop
+    float cloud_cover;               // cloud-plane coverage threshold drop + veil
+    // Cloud drift: per-layer offsets for the calm and storm wind sets, and
+    // the weather wind (0 calm .. 1 storm) the shader crossfades them by.
+    SkyCloudOffsets clouds;
+    float cloud_wind;
     float desaturate;                // u_SkyGrade.x
     float brightness;                // u_SkyGrade.y
     glm::vec3 fog_color;             // horizon-weighted, graded fog target
@@ -88,6 +100,17 @@ float sky_moon_illumination( float phase );
 // sky_resolve uses it (the sun's declination is always 0).
 glm::vec3 sky_sun_dir( long world_time, float alpha );
 
+// Period of sky_cloud_offsets: 8 in-game days (the lunar cycle length).
+#define SKY_CLOUD_PERIOD_TICKS ( 8L * DAY_LENGTH_TICKS )
+
+// Cloud-plane offsets from the world clock: a pure, periodic function
+// (SKY_CLOUD_PERIOD_TICKS, integer tile drift per period) so the wrap
+// never pops and every client draws the same clouds — /time set jumps them.
+// Each wind set's layers move as one rigid deck (shared drift + heading
+// wobble) with small relative nudges, so shapes evolve slowly; the heading
+// veers without ever reversing.
+SkyCloudOffsets sky_cloud_offsets( long world_time, float alpha );
+
 // The fixed celestial pole direction (45° above the northern horizon) —
 // shared by sky_resolve's star frame and the shader's moon disc frame.
 glm::vec3 sky_pole_dir( );
@@ -99,7 +122,8 @@ float sky_star_limit( float sun_y, float moon_illumination, float moon_y );
 
 // Uploads u_SkyStyle/u_SunDir/u_SunHeight/u_MoonDir/u_SkyZenith/u_SkyHorizon/u_SkyGround/
 // u_SunColor/u_SunParams/u_MoonParams/u_StarAlpha/u_StarLimit/u_StarAxisX/
-// u_StarAxisY/u_SkyPole/u_CloudCover/u_SkyGrade (declared in
+// u_StarAxisY/u_SkyPole/u_CloudCover/u_CloudOffsetCalm/u_CloudOffsetStorm/
+// u_CloudBank/u_CloudWind/u_SkyGrade (declared in
 // sky_glsl.hpp). Call on the programs that run sky_color — the object (sky
 // dome) and chunk (LOW-tier fog) shaders.
 void sky_apply_uniforms( Shader &shader, const SkyParams &params );

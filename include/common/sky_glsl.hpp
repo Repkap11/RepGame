@@ -8,9 +8,10 @@
 // ground gradient, warm sun scattering, sun disc+glow, moon disc (8-day
 // phase cycle, circle-spot surface, earthshine) + halo + 22deg ring,
 // stars (hashed cube cells, per-star magnitude vs u_StarLimit, occluded
-// by the moon disc), the interim sky4 cloud layer
-// (u_CloudCover lowers its threshold; deleted when 3D clouds land), then
-// the weather desaturate/brightness grade. The CPU mirror of the palette
+// by the moon disc), the 2D cloud plane (tiling sky_clouds noise
+// projected onto a curved virtual plane, drifting on CPU-resolved wind
+// offsets; u_CloudCover sets coverage), then the weather
+// desaturate/brightness grade. The CPU mirror of the palette
 // lives in sky.cpp's SkyKey table. The sky pass applies a static
 // screen-space dither (dither_glsl.hpp) to the result before the RGBA8
 // attachment quantizes it — see docs/rendering.md.
@@ -81,6 +82,15 @@ uniform vec3 u_StarAxisX;
 uniform vec3 u_StarAxisY;
 uniform vec3 u_SkyPole;
 uniform float u_CloudCover;
+// Cloud-plane scroll offsets in sky_clouds tiles (sky.cpp
+// sky_cloud_offsets, a pure function of the synced world clock): xy = base
+// (R) layer, zw = detail (G) layer, for the calm and storm wind sets.
+// u_CloudBank: calm bank (B) offset in xy, storm in zw. u_CloudWind (0..1,
+// weather `wind`) crossfades the calm set into the storm set.
+uniform vec4 u_CloudOffsetCalm;
+uniform vec4 u_CloudOffsetStorm;
+uniform vec4 u_CloudBank;
+uniform float u_CloudWind;
 // x: desaturate toward luminance, y: brightness scale.
 uniform vec2 u_SkyGrade;
 // Skylight hue on terrain/mobs (luminance 1 — hue only): warm twilight,
@@ -275,6 +285,31 @@ const vec4 MOON_SPOTS[] = vec4[](
     vec4( -0.78f, 0.40f, 0.05f, 0.15f ),
     vec4( 0.10f, 0.80f, 0.06f, 0.16f ) );
 
+// Cloud plane: CURVE keeps the horizon finite (dir.y -> 0 lands at
+// |p| ~ SCALE / CURVE tiles) and SCALE sets tiles per unit of projected
+// xz — overhead one texture tile spans ~(1 + CURVE) / SCALE radians.
+#define SKY_CLOUD_CURVE 0.1f
+#define SKY_CLOUD_SCALE 0.5f
+#define SKY_CLOUD_DETAIL_SCALE 1.5f
+#define SKY_CLOUD_BANK_SCALE 0.1f
+
+// One wind set's cloud noise (~0..1): base shapes + detail (weight w.x,
+// base gets the rest) + the bank field's regional coverage shift (weight
+// w.y — the bank's ~10-tile period spans the whole visible sky, so it
+// splits it into clearer and cloudier regions). off.xy/off.zw are the
+// base/detail offsets, bank the bank offset (tiles; the texture wraps with
+// REPEAT). w.z widens the detail fetch's footprint (>1 drops its finest
+// octaves via the mip chain). Returns (coverage noise, raw detail) — the
+// detail also mottles the shading of thick decks.
+vec2 sky_cloud_noise( sampler2DArray clouds, vec2 p, vec2 dx, vec2 dy, vec4 off, vec2 bank, vec3 w ) {
+    float base = textureGrad( clouds, vec3( p + off.xy, 0.0f ), dx, dy ).r;
+    float detail = textureGrad( clouds, vec3( p * SKY_CLOUD_DETAIL_SCALE + off.zw, 0.0f ),
+                                dx * ( SKY_CLOUD_DETAIL_SCALE * w.z ), dy * ( SKY_CLOUD_DETAIL_SCALE * w.z ) ).g;
+    float bank_n = textureGrad( clouds, vec3( p * SKY_CLOUD_BANK_SCALE + bank, 0.0f ),
+                                dx * SKY_CLOUD_BANK_SCALE, dy * SKY_CLOUD_BANK_SCALE ).b;
+    return vec2( mix( base, detail, w.x ) + w.y * ( bank_n - 0.5f ), detail );
+}
+
 vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
     dir = normalize( dir );
 
@@ -426,39 +461,72 @@ vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
         col += MOON_COLOR * ring_band * ring_gate * 0.03f * u_MoonParams.y * u_SunParams.z * moon_set;
     }
 
-    // 6. Interim clouds: sample sky4's painted clouds (layer 0) with the
-    // equirect UV the LOW fog path uses, including the seam-safe gradient
-    // fix. The mask keys off "whiteness vs blue"; u_CloudCover lowers the
-    // threshold so overcast fills the sky, then a grey veil thickens it.
+    // 6. Clouds: the tiling sky_clouds noise projected onto a curved
+    // virtual plane above the camera (dir.xz / (dir.y + CURVE)), so clouds
+    // foreshorten toward the horizon and pass straight overhead with no
+    // pole pinch or seam. Three layers per wind set — base shapes (R),
+    // faster detail (G) at 1.5x scale, slow bank field (B) at 0.1x that
+    // thickens/thins whole regions of sky — each drifting at its own CPU-resolved
+    // offset so shapes morph as they move. u_CloudWind crossfades the calm
+    // and storm sets' noise values (3 fetches, 6 mid-transition).
+    // u_CloudCover drops the coverage threshold (clear: scattered puffs,
+    // cloudy: broken, overcast/rain: solid) and darkens the base for storms.
     if ( u_SkyStyle == SKY_PROCEDURAL ) {
-        vec2 skyUV = vec2( fract( atan( dir.z, dir.x ) / 6.2831853f ),
-                           acos( clamp( -dir.y, -1.0f, 1.0f ) ) / 3.14159265f );
-        vec2 skyUVdx = dFdx( skyUV );
-        vec2 skyUVdy = dFdy( skyUV );
-        skyUVdx.x -= floor( skyUVdx.x + 0.5f );
-        skyUVdy.x -= floor( skyUVdy.x + 0.5f );
-        // Pole pinch: every azimuth converges at the zenith, so du/dpixel
-        // explodes there and textureGrad picked the coarsest mip — whose
-        // average includes sky4's warm-white lower half, drawing a bright
-        // dot straight overhead. Scale the u footprint by the ring radius
-        // (sin(polar angle)) so it measures real arc length on the dome.
-        float ring = length( dir.xz );
-        skyUVdx.x *= ring;
-        skyUVdy.x *= ring;
-        // ...and keep v half a texel inside the zenith edge: with REPEAT
-        // wrap, bilinear filtering at v=1 blends in the opposite (ground
-        // haze) edge row, which left one warm pixel dead center.
-        skyUV.y = min( skyUV.y, 1.0f - 0.5f / float( textureSize( clouds, 0 ).y ) );
-        vec3 tex = textureGrad( clouds, vec3( skyUV, 0.0 ), skyUVdx, skyUVdy ).rgb;
-        float white = 1.0f - ( tex.b - tex.r );
-        float mask = smoothstep( 0.82f - u_CloudCover * 0.5f, 0.92f - u_CloudCover * 0.4f, white );
-        // Clouds are sky-lit too: scale by sky_light so they read as faint
-        // moonlit shapes at night instead of glowing near-white.
-        vec3 cloud_col = mix( tex.rgb, u_SunColor * 0.9f + 0.35f, 0.30f ) * sky_light;
-        // sky4's painted horizon haze (the last ~1.5 deg above the horizon)
-        // is near-white and passes the cloud mask, which drew a white band
-        // by day (black at night) — fade the layer out well above it.
-        col = mix( col, cloud_col, mask * smoothstep( 0.03f, 0.10f, dir.y ) );
+        vec2 cp = dir.xz / ( max( dir.y, 0.0f ) + SKY_CLOUD_CURVE ) * SKY_CLOUD_SCALE;
+        // Derivatives in uniform control flow (the branch is on a uniform).
+        vec2 cdx = dFdx( cp );
+        vec2 cdy = dFdy( cp );
+        float cover = u_CloudCover;
+        // Weights: bank variation fades as cover saturates so rain/storm
+        // decks stay solid instead of opening clear regions, and the fine
+        // detail fades from overcast up so a thick deck reads smooth
+        // instead of speckled with small holes.
+        // Thick-deck factor: 0 through cloudy, 1 from overcast up.
+        float deck = smoothstep( 0.45f, 0.85f, cover );
+        // z: thick decks blur the detail fetch (4x footprint) so its
+        // mottling reads as soft patches rather than grain.
+        vec3 cloud_w = vec3( mix( 0.22f, 0.06f, deck ), mix( 0.8f, 0.3f, smoothstep( 0.8f, 1.0f, cover ) ), mix( 1.0f, 4.0f, deck ) );
+        vec2 n;
+        if ( u_CloudWind <= 0.0f ) {
+            n = sky_cloud_noise( clouds, cp, cdx, cdy, u_CloudOffsetCalm, u_CloudBank.xy, cloud_w );
+        } else if ( u_CloudWind >= 1.0f ) {
+            n = sky_cloud_noise( clouds, cp, cdx, cdy, u_CloudOffsetStorm, u_CloudBank.zw, cloud_w );
+        } else {
+            n = mix( sky_cloud_noise( clouds, cp, cdx, cdy, u_CloudOffsetCalm, u_CloudBank.xy, cloud_w ),
+                     sky_cloud_noise( clouds, cp, cdx, cdy, u_CloudOffsetStorm, u_CloudBank.zw, cloud_w ), u_CloudWind );
+        }
+        // Coverage threshold falls faster near full cover (smoothstep) so
+        // overcast and up are a thick, nearly solid deck.
+        float thr = mix( 0.62f, 0.08f, smoothstep( 0.0f, 1.0f, cover ) );
+        float density = smoothstep( thr, thr + mix( 0.22f, 0.34f, cover ), n.x );
+        // Deck shading: thickness keeps building past full coverage, so the
+        // big shapes still shade a solid deck (darker cores, lighter thin
+        // areas), and the detail mottles it with darker/lighter patches
+        // instead of punching holes. `shade` brings both in gently — a hint
+        // (~0.3) by cloudy, full from overcast — so the transition is
+        // gradual; clear shades by plain density.
+        float shade = 0.3f * smoothstep( 0.15f, 0.45f, cover ) + 0.7f * deck;
+        float thick = mix( density, smoothstep( thr, thr + 0.55f, n.x ), shade );
+        float mottle = shade * ( n.y - 0.5f );
+        // Sun-tinted white, greyer where thick (more so as cover rises) and
+        // mottled by the detail layer; storms go slate grey.
+        // Low sun: clouds pick up the directional twilight horizon colour
+        // (warm toward the sun, dusky away) so dawn/dusk decks glow
+        // instead of reading as pale grey against an orange sky.
+        vec3 lit = mix( vec3( 1.0f ), u_SunColor, 0.35f );
+        float cloud_low_sun = 1.0f - smoothstep( 0.0f, 0.45f, u_SunHeight );
+        lit = mix( lit, sky_horizon_at( dir ) * 1.15f + u_SunColor * 0.1f, cloud_low_sun * 0.65f );
+        vec3 cloud_col = lit * mix( 1.0f, mix( 0.86f, 0.72f, cover ), thick * thick ) * ( 1.0f - 0.25f * mottle ) *
+                         mix( 1.0f, 0.75f, smoothstep( 0.8f, 1.0f, cover ) );
+        // Silver lining: thin edges near the sun glow.
+        cloud_col += u_SunColor * pow( max( sun_d, 0.0f ), 8.0f ) * density * ( 1.0f - density ) * 1.5f * u_SunParams.z;
+        // Sky-lit: faint moonlit shapes at night instead of glowing white.
+        cloud_col *= sky_light;
+        // Fade out near the horizon, where the plane's far field (bounded
+        // at |cp| ~ SCALE / CURVE by the curve) is mip-averaged mush, into
+        // the haze.
+        float fade = smoothstep( 0.02f, 0.12f, dir.y );
+        col = mix( col, cloud_col, density * fade );
         // Overcast veil: sky-lit grey (the step-7 grade applies the
         // brightness scale — don't double it here). Keep SKY_VEIL_* in sync
         // with sky.cpp's fog_color veil mix.

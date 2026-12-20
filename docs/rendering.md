@@ -17,7 +17,7 @@ end portal/gateway screen-space starfield — are documented in
 `include/common/end_sky_glsl.hpp`.
 
 The overworld/repheim sky is a procedural dome — palette gradient, sun,
-moon, stars, an interim `sky4`-texture cloud layer, and weather
+moon, stars, an animated 2D cloud plane (docs/weather.md "Clouds"), and weather
 (desaturate/dim/fog-band) driven by `WeatherEffects` — resolved once per
 frame by `sky_resolve` into `SkyParams` and evaluated per fragment by
 `sky_color` in `include/common/sky_glsl.hpp`. The horizon colour is

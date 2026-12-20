@@ -835,10 +835,11 @@ void main() {
                 finalColor.a *= (1.0f - alphaFog);
             }
         } else {
-            // No framebuffer: the sky is a static equirect-textured sphere
-            // centered on the camera, so the exact sky color behind this
-            // fragment is computable here (inverse of sky_box.cpp's mapping:
-            // y = -cos(phi), x/z = cos/sin(theta) * sin(phi)). Blend toward
+            // No framebuffer: the sky is a camera-centred dome (procedural
+            // sky_color, or the equirect-textured nether panorama — inverse
+            // of sky_box.cpp's mapping: y = -cos(phi), x/z =
+            // cos/sin(theta) * sin(phi)), so the exact sky color behind this
+            // fragment is computable here. Blend toward
             // it opaquely — alpha stays 1 so overlapping geometry (tree
             // canopies) can't accumulate transparency and darken, and there
             // is no sky-mismatch silhouette at the fog edge.

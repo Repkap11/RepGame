@@ -89,7 +89,7 @@ void main( ) {
     if ( u_IsSky == 1 && u_SkyStyle == SKY_PROCEDURAL ) {
         // Procedural sky: the sphere position is the view direction (the
         // dome is camera-centred). Built entirely from uniforms — the
-        // texture is only bound for the interim cloud layer.
+        // texture is only bound for the cloud plane (sky_clouds).
         texColor = vec4( sky_color( normalize( v_world_coords.xyz ), u_Texture ), 1.0f );
         // Static screen-space dither before the RGBA8 attachment quantizes
         // the dome gradient — see dither_glsl.hpp.

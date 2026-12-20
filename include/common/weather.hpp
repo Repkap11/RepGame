@@ -8,7 +8,7 @@
 // effect = adding a column plus one consumer.
 //
 // Effect -> consumer index:
-//   cloud_cover      -> sky_resolve/sky_glsl (interim sky4 cloud layer + veil)
+//   cloud_cover      -> sky_resolve/sky_glsl (cloud-plane coverage + veil)
 //   sky_desaturate   -> sky_resolve/sky_glsl (u_SkyGrade.x)
 //   sky_brightness   -> sky_resolve/sky_glsl (u_SkyGrade.y)
 //   sun_visibility   -> sky_resolve/sky_glsl (u_SunParams.z: disc, glow, moon)
@@ -19,6 +19,7 @@
 //   precipitation    -> Precipitation renderer + rain ambience
 //   mob_daylight_scale -> mobs_ai daylight-burn check (rain hides the sun)
 //   thunder          -> weather_lightning_at/flash schedule + thunder SFX
+//   wind             -> sky_resolve/sky_glsl (calm->storm cloud drift blend)
 // ---------------------------------------------------------------------------
 
 #include <stdint.h>
@@ -60,6 +61,7 @@ typedef struct {
     float precipitation;      // 0..1 falling-precipitation strength
     float mob_daylight_scale; // scales the daylight undead burn in
     float thunder;            // 0..1 storm/lightning activity
+    float wind;               // 0..1 cloud drift: calm layer set -> storm set
 } WeatherProfile;
 
 // The effect columns of a WeatherProfile, blended between rows during a
@@ -75,6 +77,7 @@ typedef struct {
     float precipitation;
     float mob_daylight_scale;
     float thunder;
+    float wind;
 } WeatherEffects;
 
 // Counts down in ticks on its own clock, separate from world_time, so
