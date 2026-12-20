@@ -23,6 +23,13 @@ file-level `out/...` rules) are omitted on purpose.
   decodes the embedded `window_icon` blob (`bitmaps/icons/icon_512.png`,
   the Android launcher icon) and calls `SDL_SetWindowIcon` — shared by all
   SDL3 desktop builds (linux/arm/steamframe/windows).
+- Icons are generated from the game's block textures by `tools/icons/`:
+  `export_desktop.py` writes `bitmaps/icons/*` + the legacy Android
+  `mipmap-*/ic_launcher.png`; `export_adaptive.py [zoom] [shift] [stretch]`
+  writes the Android 8+ adaptive layers (`mipmap-*/ic_launcher_background/
+  _foreground.png`, wired by `mipmap-anydpi-v26/ic_launcher.xml`); its
+  defaults are the shipped icon. Previews go to `/tmp/repgame/icon_ideas/`
+  (`make_icons.py` alone renders the concept sheets there).
 - `make bedrock_samples_build` — clone Mojang's bedrock-samples (pinned
   `BEDROCK_SAMPLES_TAG`) into `bedrock-samples/` (git-ignored); the input
   to `make blocks-import` / `make mobs-import` (see docs/blocks.md).
