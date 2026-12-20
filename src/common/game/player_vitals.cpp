@@ -28,6 +28,7 @@
 #include "common/game/game_internal.hpp"
 #include "common/break_drops.hpp"
 #include "common/rail.hpp"
+#include "common/weather.hpp"
 #include "common/repeater.hpp"
 #include "common/tree_grow.hpp"
 #include "common/vehicle_physics.hpp" // VEHICLE_BOAT_DRAFT
@@ -224,6 +225,17 @@ bool repgame_try_sleep( RepGameState &state, const glm::ivec3 &bed_pos ) {
     }
     state.world_time = ( state.world_time / DAY_LENGTH_TICKS + 1 ) * DAY_LENGTH_TICKS + SLEEP_WAKE_OFFSET;
     state.multiplayer.send_world_time( state.world_time );
+    // Sleeping through the night clears rain/thunder (MC rule). In
+    // multiplayer the server owns the weather — ask it for a clear snap
+    // (it broadcasts the arrive line); in singleplayer the client is the
+    // authority and clears silently.
+    if ( weather_kind_is_wet( state.weather.kind ) ) {
+        if ( state.multiplayer.is_active( ) ) {
+            state.multiplayer.send_weather( WEATHER_CLEAR, 0, WEATHER_COMMAND_FADE_TICKS );
+        } else {
+            weather_set( state.weather, WEATHER_CLEAR, 0, WEATHER_COMMAND_FADE_TICKS );
+        }
+    }
     state.chat.push( CHAT_KIND_INFO, "", "", "Respawn point set (sleeping until dawn)", state.tick_number );
     return true;
 }

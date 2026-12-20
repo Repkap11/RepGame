@@ -92,9 +92,36 @@ pitch jitter) starts every 0.55–0.8 s into a free slot of
 `RAIN_VOICES` (game_tick.cpp) while the older ones finish — ~3 voices
 blend into a continuous wash instead of one clip pulsing with a gap. Each
 voice's gain = `RAIN_VOICE_GAIN` × precipitation × (1 − snow at the camera
-column) × (0.3 when the occlusion map says the head is roofed), so gain
+column) × (1 − dry at the camera column — deserts are rain-free) × (0.3
+when the occlusion map says the head is roofed), so gain
 changes land within one interval; all voices fade-stop when the weather
-dries up. Thunderstorm strikes
+dries up. Wind ambience mirrors the loop on the `wind` column: the
+`weather_wind` clip isn't an asset — `sfx_pool_pcm` special-cases the
+base name and lazily synthesizes a `WIND_CLIP_SECONDS` (12 s) clips via
+`audio_synth_wind` (audio_synth.cpp: per-channel white noise through a
+Chamberlin-SVF band-pass (Q=0.8) whose centre wanders 350–750 Hz on
+incommensurate ~0.03–0.09 Hz sines — a periodic cutoff sweep repeats
+audibly, which is why the sines stay that slow and seeded — then a 120 Hz
+SVF high-pass against rumble and two cascaded 1 kHz SVF low-passes
+against hiss, under a two-sine gust LFO, Hann-windowed so
+half-period-overlapped voices sum to a constant wash, normalized to 0.15
+RMS with the peak clamped to 0.95). `sfx_pool_pcm` lazily generates
+`WIND_VARIANTS` (4) differently-seeded clips and picks one at random per
+play — restarting the SAME clip every half length makes its cutoff sweep
+an audible pattern, the reason for the variants. An earlier version
+brown-noised it (leaky integrator, corner ~1.5 Hz): ~98% of the energy
+landed below 60 Hz as inaudible rumble, so don't go back to a plain
+integrator/low-pass recipe — the energy must live in the ~150–1500 Hz
+whoosh band (test_audio asserts a 100 Hz low-band proxy < 20% and a
+first-difference hiss proxy < 2%).
+`WIND_VOICES` (3) slots each start every ~half clip (±1.5 s jitter,
+small pitch spread); gain = `WIND_GAIN` (0.07 — wind clip 0.15 RMS ends
+at ~0.011 RMS in the mix, a few dB under the ~3-voice rain loop's
+~0.032) × smoothstep(0.15, 1.0,
+`fx.wind`) × (0.35 roofed) × (0.15 in a sealed cave — the same skylight
+probe as the cave-mood check), so calm weather and weatherless
+dimensions are silent. The "Sky / Weather" debug section shows the live
+gain plus a **Wind gain** slider (0–3× `WIND_GAIN`). Thunderstorm strikes
 (`weather_lightning_at`, docs/weather.md) queue a thunder clip —
 `weather_thunder_near`/`_mid`/`_far`, picked by
 `weather_lightning_thunder_sfx` — whose delay and gain come from the

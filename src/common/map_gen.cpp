@@ -311,6 +311,16 @@ float map_gen_biome( const int x, const int z ) {
     return mg_biome( x, z );
 }
 
+float map_gen_desert( const int x, const int z ) {
+    // The repheim-band desert field (hot+dry badlands): precipitation reads
+    // it for the rain-free desert climate.
+    return mg_desert( x, z );
+}
+
+float map_gen_weird( const int x, const int z ) {
+    return mg_weird( x, z );
+}
+
 float MapGen::maxTerrainHeight( const DimensionId dim ) {
     // perlin_noise2d returns values in [0, 1]. Each terrain component applies a pure
     // transformation to that bounded input. We compute the exact max of each transform

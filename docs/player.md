@@ -434,7 +434,10 @@ starts dimming, just before the half-day sunset) it additionally sleeps: `world_
 just past the next dawn (`SLEEP_WAKE_OFFSET` — the boundary itself is
 still sunrise-dim) and goes out as `WORLD_TIME` when connected — one sleeper
 skips the night for everyone, the same permissive model as the
-PgUp/PgDn clock keys. Sleeping is refused while a live hostile mob is
+PgUp/PgDn clock keys. A successful sleep also clears wet weather (MC
+rule): multiplayer asks the server for CLEAR via `send_weather` (it
+broadcasts the arrive line), singleplayer `weather_set`s it silently —
+a refused sleep (daytime, monsters nearby) leaves rain running. Sleeping is refused while a live hostile mob is
 within `SLEEP_MONSTER_RADIUS` (8 blocks —
 `MobManager::hostiles_within`); the spawn point is still set either way.
 Sneak-click places against the bed like the other interactables, and

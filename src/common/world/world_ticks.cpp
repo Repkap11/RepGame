@@ -16,6 +16,7 @@
 #include "common/chunk_dimensions.hpp"
 #include "common/sim_authority.hpp"
 #include "common/observer.hpp"
+#include "common/precipitation.hpp"
 
 #include <assert.h>
 #include <stdio.h>
@@ -122,6 +123,87 @@ void World::grass_random_tick( RepGameState &state, const glm::ivec3 &world_pos,
 // planted bamboo reads as a plant right away.
 #define BAMBOO_SAPLING_SEGMENTS 3
 
+// Weather random ticks (MC's freeze/cauldron rules). Freezing is
+// climate-driven, not weather-driven: a cold column ices open still water
+// whenever it snows there, rain or shine — and only ever at the shoreline
+// (at least one horizontal neighbour is dry land/air), so ice grows
+// inward like MC's. A landed ICE write reschedules the 6 neighbours so
+// flow fed by the frozen source recedes. No melting.
+// Fraction of eligible water-source random ticks that freeze.
+#define FREEZE_CHANCE_DEN 2
+// Fraction of eligible empty-cauldron random ticks that rain-fill one level.
+#define CAULDRON_RAIN_FILL_DEN 2
+
+void World::weather_random_tick( RepGameState &state, const glm::ivec3 &world_pos, const BlockState &cell ) {
+    if ( cell.id == CAULDRON ) {
+        if ( !precip_rain_falls_at( state, world_pos ) ) {
+            return;
+        }
+        this->random_tick_state ^= this->random_tick_state << 13;
+        this->random_tick_state ^= this->random_tick_state >> 17;
+        this->random_tick_state ^= this->random_tick_state << 5;
+        if ( this->random_tick_state % CAULDRON_RAIN_FILL_DEN != 0 ) {
+            return;
+        }
+        // The bucket fill writes rotation 0 (repgame_convert_block) — a
+        // cauldron has no facing, only full/empty.
+        BlockState next = cell;
+        next.id = WATER_CAULDRON;
+        next.display_id = WATER_CAULDRON;
+        next.rotation = BLOCK_ROTATE_0;
+        if ( sim_write_block( state, world_pos, next, SimWrite::Owner, NET_BU_FLAG_NO_DEBRIS, WriteKind::Natural ) ) {
+            observer_notify_change( state, world_pos );
+        }
+        return;
+    }
+    // Freezing: only a plain still water source — not a flow level, not a
+    // waterlogged cell — with air above, open to the sky, in a column cold
+    // enough to snow.
+    if ( cell.id != WATER || cell.waterlogged || fluid_level( cell ) != 0 ) {
+        return;
+    }
+    if ( this->get_loaded_block( world_pos + glm::ivec3( 0, 1, 0 ) ).id != AIR ) {
+        return;
+    }
+    const DimensionId dim = dimension_of_block_y( world_pos.y );
+    if ( precip_snow_factor( dim, world_pos.x, world_pos.z, world_pos.y ) < 0.5f ) {
+        return;
+    }
+    // Shoreline rule (MC): ice only spreads from a dry edge inward — at
+    // least one horizontal neighbour must be loaded and not water.
+    static const glm::ivec3 sides[ 4 ] = { glm::ivec3( 1, 0, 0 ), glm::ivec3( -1, 0, 0 ), glm::ivec3( 0, 0, 1 ), glm::ivec3( 0, 0, -1 ) };
+    bool has_shore = false;
+    for ( const glm::ivec3 &off : sides ) {
+        const BlockState nb = this->get_loaded_block( world_pos + off );
+        if ( nb.id != LAST_BLOCK_ID && fluid_in_cell( nb ) != WATER ) {
+            has_shore = true;
+            break;
+        }
+    }
+    if ( !has_shore || !precip_open_to_sky( *this, world_pos ) ) {
+        return;
+    }
+    this->random_tick_state ^= this->random_tick_state << 13;
+    this->random_tick_state ^= this->random_tick_state >> 17;
+    this->random_tick_state ^= this->random_tick_state << 5;
+    if ( this->random_tick_state % FREEZE_CHANCE_DEN != 0 ) {
+        return;
+    }
+    BlockState next = cell;
+    next.id = ICE;
+    next.display_id = ICE;
+    next.rotation = BLOCK_ROTATE_0;
+    if ( sim_write_block( state, world_pos, next, SimWrite::Owner, NET_BU_FLAG_NO_DEBRIS, WriteKind::Natural ) ) {
+        observer_notify_change( state, world_pos );
+        // Flow fed by this source must recede; the scheduler dedupes.
+        for ( const glm::ivec3 &off : sides ) {
+            fluid_schedule_update( state, world_pos + off );
+        }
+        fluid_schedule_update( state, world_pos + glm::ivec3( 0, 1, 0 ) );
+        fluid_schedule_update( state, world_pos + glm::ivec3( 0, -1, 0 ) );
+    }
+}
+
 void World::crop_random_tick( RepGameState &state, const glm::ivec3 &world_pos, const BlockState &cell ) {
     const Block *cell_def = block_definition_get_definition( cell.id );
     BlockState next = cell;
@@ -194,6 +276,10 @@ void World::process_random_ticks( RepGameState &state ) {
                 // dies to dirt, open grass may spread to nearby dirt.
                 if ( cell.id == GRASS || cell.id == SNOWY_GRASS || cell.id == MYCELIUM ) {
                     this->grass_random_tick( state, world_pos, cell );
+                } else if ( ( cell.id == WATER && fluid_level( cell ) == 0 ) || cell.id == CAULDRON ) {
+                    // Still water sources may freeze over in cold open
+                    // columns; empty cauldrons fill in the rain.
+                    this->weather_random_tick( state, world_pos, cell );
                 }
                 continue;
             }

@@ -4,6 +4,8 @@
 #include "common/block_update_events/BlockNextToChangeEvent.hpp"
 #include "common/block_mesh_emit.hpp"
 #include "common/fluid.hpp"
+#include "common/precipitation.hpp"
+#include "common/weather.hpp"
 #include "common/tree_grow.hpp"
 #include "common/break_drops.hpp"
 #include "common/ui_overlay_buffers.hpp"
@@ -3040,6 +3042,110 @@ int test_grass( ) {
     // reach stays dirt.
     world.set_loaded_block( glm::ivec3( 58, 20, 58 ), dirt );
     failures += check_id( world, "grass: lone dirt stays dirt", glm::ivec3( 58, 20, 58 ), DIRT );
+    return failures;
+}
+
+// Weather random ticks (World::weather_random_tick — the sampler calls it
+// per sampled water-source/cauldron cell; the test drives it directly like
+// test_grass): a still water source with air above in a snowing column
+// ices over, but only at the shoreline; an open-sky empty cauldron fills
+// while it rains.
+int test_weather_ticks( ) {
+    if ( block_definitions == nullptr ) {
+        block_definitions_initilize_definitions( nullptr );
+    }
+    RepGameState &gs = *new RepGameState( );
+    gs.tick_number = 0;
+    gs.camera.pos = glm::dvec3( 0, 0, 0 );
+    test_setup_world( gs.world );
+    // A second live chunk at chunk y=1 (block y 62..123, still the
+    // overworld band) gives columns cold enough to snow (snow factor is
+    // 1 at display y >= PRECIP_SNOW_O_HI).
+    test_setup_chunk( gs.world, glm::ivec3( 0, 1, 0 ) );
+    World &world = gs.world;
+    int failures = 0;
+    auto check_bool = [ & ]( const char *name, bool cond ) {
+        pr_test( "  %-55s %s", name, cond ? "PASS" : "FAIL" );
+        if ( !cond ) {
+            failures++;
+        }
+    };
+    const BlockState water = { WATER, 0, 0, WATER, 0 };
+    const BlockState stone = { STONE, 0, 0, STONE, 0 };
+    const BlockState cauldron = { CAULDRON, 0, 0, CAULDRON, 0 };
+
+    // Cold open shoreline source -> freezes (64 calls >> mean of 2).
+    const glm::ivec3 cold( 10, 80, 10 );
+    world.set_loaded_block( cold, water );
+    world.set_loaded_block( cold + glm::ivec3( 1, 0, 0 ), stone ); // shore
+    for ( int i = 0; i < 64 && world.get_loaded_block( cold ).id == WATER; i++ ) {
+        world.weather_random_tick( gs, cold, water );
+    }
+    failures += check_id( world, "freeze: cold open shoreline freezes", cold, ICE );
+
+    // Same setup in a warm column (low overworld y -> snow factor 0).
+    const glm::ivec3 warm( 10, 10, 10 );
+    world.set_loaded_block( warm, water );
+    world.set_loaded_block( warm + glm::ivec3( 1, 0, 0 ), stone );
+    for ( int i = 0; i < 64; i++ ) {
+        world.weather_random_tick( gs, warm, water );
+    }
+    failures += check_id( world, "freeze: warm column stays water", warm, WATER );
+
+    // Cold but roofed — no open sky.
+    const glm::ivec3 roofed( 20, 80, 20 );
+    world.set_loaded_block( roofed, water );
+    world.set_loaded_block( roofed + glm::ivec3( 1, 0, 0 ), stone );
+    world.set_loaded_block( roofed + glm::ivec3( 0, 5, 0 ), stone );
+    for ( int i = 0; i < 64; i++ ) {
+        world.weather_random_tick( gs, roofed, water );
+    }
+    failures += check_id( world, "freeze: roofed column stays water", roofed, WATER );
+
+    // Cold and open but no dry edge — surrounded by water on all sides.
+    const glm::ivec3 mid( 30, 80, 30 );
+    world.set_loaded_block( mid, water );
+    world.set_loaded_block( mid + glm::ivec3( 1, 0, 0 ), water );
+    world.set_loaded_block( mid + glm::ivec3( -1, 0, 0 ), water );
+    world.set_loaded_block( mid + glm::ivec3( 0, 0, 1 ), water );
+    world.set_loaded_block( mid + glm::ivec3( 0, 0, -1 ), water );
+    for ( int i = 0; i < 64; i++ ) {
+        world.weather_random_tick( gs, mid, water );
+    }
+    failures += check_id( world, "freeze: mid-ocean stays water", mid, WATER );
+
+    // Cauldron in a warm open column. RAIN at full strength: jump the
+    // transition straight to progress 1 (weather_set starts a fade).
+    weather_set( gs.weather, WEATHER_RAIN, 100000 );
+    gs.weather.transition_elapsed = gs.weather.transition_ticks;
+    const glm::ivec3 pot( 40, 10, 40 );
+    world.set_loaded_block( pot, cauldron );
+    for ( int i = 0; i < 64 && world.get_loaded_block( pot ).id == CAULDRON; i++ ) {
+        world.weather_random_tick( gs, pot, cauldron );
+    }
+    failures += check_id( world, "cauldron: rain fills an open cauldron", pot, WATER_CAULDRON );
+
+    // Same under CLEAR — no precipitation, never fills.
+    weather_set( gs.weather, WEATHER_CLEAR, 100000 );
+    gs.weather.transition_elapsed = gs.weather.transition_ticks;
+    const glm::ivec3 pot_clear( 50, 10, 50 );
+    world.set_loaded_block( pot_clear, cauldron );
+    for ( int i = 0; i < 64; i++ ) {
+        world.weather_random_tick( gs, pot_clear, cauldron );
+    }
+    failures += check_id( world, "cauldron: clear sky stays empty", pot_clear, CAULDRON );
+
+    // Rain but roofed — no open sky.
+    weather_set( gs.weather, WEATHER_RAIN, 100000 );
+    gs.weather.transition_elapsed = gs.weather.transition_ticks;
+    const glm::ivec3 pot_roof( 60, 10, 40 );
+    world.set_loaded_block( pot_roof, cauldron );
+    world.set_loaded_block( pot_roof + glm::ivec3( 0, 5, 0 ), stone );
+    for ( int i = 0; i < 64; i++ ) {
+        world.weather_random_tick( gs, pot_roof, cauldron );
+    }
+    failures += check_id( world, "cauldron: roofed stays empty", pot_roof, CAULDRON );
+    gs.weather = WeatherState( );
     return failures;
 }
 

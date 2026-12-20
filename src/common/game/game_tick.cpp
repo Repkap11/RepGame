@@ -8,6 +8,7 @@
 
 #include "common/RepGame.hpp"
 #include "common/audio.hpp"
+#include "common/audio_synth.hpp"
 #include "common/dimension.hpp"
 #include "common/dimension_profile.hpp"
 #include "common/light.hpp"
@@ -171,7 +172,7 @@ void RepGame::advance_clocks( ) {
 
     // Thunder + rain ambience at the camera's dimension (weatherless dims
     // resolve the CLEAR row: thunder/precipitation 0, everything idles).
-    repgame_tick_weather_audio( globalGameState );
+    repgame_tick_weather_audio( globalGameState, in_cave );
 }
 
 // Thunder schedule: strikes are the pure world-clock function
@@ -199,8 +200,24 @@ static uint64_t rain_sfx_handles[ RAIN_VOICES ] = { };
 static long rain_next_voice_tick = 0;
 static int rain_voice_slot = 0;
 static uint32_t rain_voice_rng = 0x2545F491u;
+// Wind ambience voices: the generated clip is WIND_CLIP_SECONDS long with a
+// Hann window, so starting a new voice every ~half clip keeps ~3 voices in
+// flight summing to a constant wash (WIND_GAIN scales the whole loop down
+// under the storm SFX).
+#define WIND_VOICES 3
+// Wind ambience a couple dB under the rain loop: rain clips measure
+// ~0.031 RMS x RAIN_VOICE_GAIN(0.6) x ~3 overlapping voices ~= 0.032; a
+// wind clip normalized to 0.15 RMS -> 0.15 x 0.07 ~= 0.011 in the mix.
+#define WIND_GAIN 0.07f
+static uint64_t wind_sfx_handles[ WIND_VOICES ] = { };
+static long wind_next_voice_tick = 0;
+static int wind_voice_slot = 0;
+static uint32_t wind_voice_rng = 0x31A8C4E7u;
+static float wind_last_gain = 0.0f;
+// ImGui tuning multiplier on WIND_GAIN (Sky / Weather section).
+static float wind_gain_tune = 1.0f;
 
-void repgame_tick_weather_audio( RepGameState &gs ) {
+void repgame_tick_weather_audio( RepGameState &gs, const bool in_cave ) {
     const WeatherEffects fx = weather_effects( gs.weather, dimension_of_pos( gs.camera.pos ) );
     if ( fx.thunder > 0.0f ) {
         WeatherStrike s;
@@ -224,6 +241,7 @@ void repgame_tick_weather_audio( RepGameState &gs ) {
     // fraction at the camera mutes the loop where precipitation falls as
     // snow (M4's occlusion/snow map feeds precip_snow_at_camera).
     const float rain_gain = fx.precipitation * ( 1.0f - repgame_precip_snow_at_camera( gs ) ) *
+                            ( 1.0f - repgame_precip_dry_at_camera( gs ) ) *
                             ( repgame_precip_roofed_at_camera( gs ) ? 0.3f : 1.0f );
     if ( rain_gain >= 0.02f ) {
         if ( gs.tick_number >= rain_next_voice_tick ) {
@@ -249,6 +267,50 @@ void repgame_tick_weather_audio( RepGameState &gs ) {
         }
         rain_next_voice_tick = 0;
     }
+
+    // Wind ambience: gains with the weather `wind` column, muted under a
+    // roof and nearly silent in a sealed cave (in_cave is the skylight
+    // probe computed in advance_clocks).
+    const float w_t = fminf( fmaxf( ( fx.wind - 0.15f ) / ( 1.0f - 0.15f ), 0.0f ), 1.0f );
+    const float wind_gain = WIND_GAIN * wind_gain_tune * ( w_t * w_t * ( 3.0f - 2.0f * w_t ) ) *
+                            ( repgame_precip_roofed_at_camera( gs ) ? 0.35f : 1.0f ) *
+                            ( in_cave ? 0.15f : 1.0f );
+    wind_last_gain = wind_gain;
+    if ( wind_gain >= 0.02f ) {
+        if ( gs.tick_number >= wind_next_voice_tick ) {
+            const int slot = wind_voice_slot;
+            wind_voice_slot = ( wind_voice_slot + 1 ) % WIND_VOICES;
+            audio_sfx_stop( wind_sfx_handles[ slot ] );
+            wind_sfx_handles[ slot ] = audio_play_sfx_handle( "weather_wind", wind_gain, 0.08f );
+            wind_voice_rng ^= wind_voice_rng << 13;
+            wind_voice_rng ^= wind_voice_rng >> 17;
+            wind_voice_rng ^= wind_voice_rng << 5;
+            const float u = static_cast<float>( wind_voice_rng & 0xFFFF ) / 65536.0f;
+            // ~half a clip apart, jittered +-1.5 s.
+            wind_next_voice_tick = gs.tick_number + static_cast<long>( ( WIND_CLIP_SECONDS / 2.0f - 1.5f + 3.0f * u ) * UPS_RATE );
+        }
+    } else {
+        for ( uint64_t &h : wind_sfx_handles ) {
+            if ( h != 0 ) {
+                audio_sfx_stop( h );
+                h = 0;
+            }
+        }
+        wind_next_voice_tick = 0;
+    }
+}
+
+// The last computed wind-ambience gain (debug overlay readout).
+float repgame_weather_wind_gain( ) {
+    return wind_last_gain;
+}
+
+// The ImGui wind-gain tuning multiplier (Sky / Weather section).
+float repgame_weather_wind_gain_tune( ) {
+    return wind_gain_tune;
+}
+void repgame_weather_wind_gain_tune_set( float v ) {
+    wind_gain_tune = v;
 }
 
 void RepGame::resolve_pending_spawn( ) {

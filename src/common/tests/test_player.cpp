@@ -9,6 +9,7 @@
 #include "common/constants_player.hpp"
 #include "common/harness/run_policy.hpp"
 #include "common/utils/angles.hpp"
+#include "common/weather.hpp"
 // Sneak edge protection: Collision::check_move with edge_guard must keep a
 // standing player from walking off a drop — the AABB clamps at the edge —
 // while still allowing step-downs within STEP_HEIGHT (slabs/stairs) and
@@ -1197,6 +1198,25 @@ int test_sleep( ) {
     gs.world_time = 5 * DAY_LENGTH_TICKS + DAY_LENGTH_TICKS * 3 / 4;
     check_bool( "night: sleeps to next dawn",
                 repgame_try_sleep( gs, bed ) && gs.world_time == 6 * DAY_LENGTH_TICKS + SLEEP_WAKE_OFFSET );
+
+    // Sleeping clears wet weather (MC rule — singleplayer is the weather
+    // authority, so the kind flips to CLEAR directly).
+    gs.world_time = DAY_LENGTH_TICKS * 3 / 4;
+    weather_set( gs.weather, WEATHER_RAIN, 100000 );
+    gs.weather.transition_elapsed = gs.weather.transition_ticks;
+    check_bool( "rainy night: sleep clears rain",
+                repgame_try_sleep( gs, bed ) && gs.weather.kind == WEATHER_CLEAR );
+    // Clear weather sleeps fine and stays clear.
+    gs.world_time = DAY_LENGTH_TICKS * 3 / 4;
+    check_bool( "clear night: sleep still works",
+                repgame_try_sleep( gs, bed ) && gs.weather.kind == WEATHER_CLEAR );
+    // A refused sleep (daytime) leaves the rain running.
+    gs.world_time = DAY_LENGTH_TICKS / 4;
+    weather_set( gs.weather, WEATHER_RAIN, 100000 );
+    gs.weather.transition_elapsed = gs.weather.transition_ticks;
+    check_bool( "day: refused sleep keeps rain",
+                !repgame_try_sleep( gs, bed ) && gs.weather.kind == WEATHER_RAIN );
+    gs.weather = WeatherState( );
 
     // Non-bed target (the harness `sleep x y z` command can aim at any
     // cell): refused outright at night, existing point untouched.

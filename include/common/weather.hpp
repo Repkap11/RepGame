@@ -102,6 +102,9 @@ struct WeatherState {
 const WeatherProfile *weather_profile( WeatherKind kind );
 // "<kind>" -> WeatherKind, or WEATHER_COUNT on no match (env var, /weather).
 WeatherKind weather_kind_from_name( const char *name );
+// True for kinds that precipitate (rain/thunderstorm) — the overcast
+// bracketing rule and the sleep-clears-weather check share it.
+bool weather_kind_is_wet( WeatherKind kind );
 // "clear|overcast|..." in table order for usage/completion strings.
 const char *weather_kinds_list( );
 

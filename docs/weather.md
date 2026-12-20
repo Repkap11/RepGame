@@ -36,7 +36,11 @@ overcast (`weather_set`/commands are unrestricted). `weather_set` forces a kind
 (0 duration = the profile default `min_ticks`; 0 transition = the
 profile's `transition_ticks`). `weather_count_down` is the non-authority
 local advance — transition/remaining wind down but never roll (the MP
-client between server snaps). Reversing mid-transition (a set or roll
+client between server snaps). Sleeping through the night also clears
+weather: a successful `repgame_try_sleep` on a wet kind
+(`weather_kind_is_wet`) asks for CLEAR — in MP via `send_weather` (the
+server broadcasts the arrive line), in SP directly; a refused sleep
+leaves weather alone. Reversing mid-transition (a set or roll
 back to `prev` before the fade finished) swaps kind/prev and mirrors the
 progress off the stored length, so the effects never pop.
 
@@ -61,7 +65,7 @@ stable — never renumber):
 | `precipitation` | `Precipitation` drop density — drawn fraction is strength^`PRECIP_DENSITY_EXP` of `PRECIP_DROPS_PER_COLUMN` — + rain audio gain (linear in strength) |
 | `mob_daylight_scale` | undead daylight-burn check (`MobTickInput`) — 0 = safe in rain |
 | `thunder` | `weather_lightning_*` storm activity (0..1); `u_CloudStorm` (closes + darkens the cloud deck) |
-| `wind` | `sky_resolve` → `u_CloudWind`: calm→storm cloud drift crossfade (0..1) |
+| `wind` | `sky_resolve` → `u_CloudWind`: calm→storm cloud drift crossfade (0..1) + wind ambience gain |
 
 Adding a kind = one table row + `WeatherKind` id (append, never renumber)
 + `weather_kind_from_name` entry **plus a `NET_PROTOCOL_VERSION` bump** —
@@ -131,20 +135,38 @@ draws the full grid.
 A CPU-side 64×64 `u_OccMap` centred on the camera column (refreshed 256
 columns/frame; on recentre the old texels are remapped by
 `precip_remap_map` — XZ shift plus blocker re-encode against the new
-window base — then the scan cursor rebuilds the full pass) encodes per
-column: the highest rain-blocking y (first `collides_with_player` or
-fluid block scanning down — plants/torch-likes fall through, unloaded
-cells read open) and the snow factor. The shader kills drops below the
-blocker, so it stays dry under roofs, trees and caves.
+window base — and the newly exposed strips are encoded synchronously so
+rain/dry never flickers in while moving; the rolling scan cursor keeps
+refreshing the rest) encodes per
+column in an RGBA8 texture: r = the highest rain-blocking y (first
+`collides_with_player` or fluid block scanning down — plants/torch-likes
+fall through, unloaded cells read open), g = the snow factor, b = the
+dry factor, a unused. The shader kills drops below the blocker, so it
+stays dry under roofs, trees and caves.
 
 Snow is not a kind — it's how precipitation falls in cold columns
 (`precip_snow_factor`): overworld `smoothstep(45, 65, top_y)` (the
 legacy mountain-cap band), repheim `smoothstep` around `SNOW_LINE`
 (rep-frame y) OR cold biome `map_gen_biome < 0.22` with a soft edge;
 other bands never precipitate. Per drop `hash < snow` picks a slow
-swaying flake over a fast tilted streak. Rain audio gain scales by
-`(1 - snow)` at the camera column (snow is silent) × 0.3 when the head
-is under a roof per the same map.
+swaying flake over a fast tilted streak. Repheim desert columns add a
+dry factor (`precip_dry_factor` = `smoothstep(0.635, 0.695, map_gen_biome)` ×
+`smoothstep(0.685, 0.625, map_gen_weird)` — built from the two fields
+mg_desert multiplies, the ramp runs mostly outside the desert edge
+(`PRECIP_DESERT_FADE_OUT`) and finishes just inside (`PRECIP_DESERT_FADE_IN`;
+the 0.68/0.64 edge constants must track mg_desert's thresholds): rain thins
+across the border band, is light (~16%) at the edge, and the desert
+interior is fully dry,
+0 everywhere else): a rain drop on a dry column dies on an independent
+per-drop hash — flakes are untouched, so a cold desert still snows. The
+CPU side exposes the same tests for gameplay ticks: `precip_open_to_sky`
+(a 64-cell blocker scan above a cell) and `precip_rain_falls_at`
+(precipitating weather + not-snow + not-dry + open sky) drive cauldron
+rain-filling and water freezing — see docs/fluids.md "Weather ticks".
+Rain audio gain scales by `(1 - snow)` × `(1 - dry)` at the camera
+column (snow and desert air are silent) × 0.3 when the head is under a
+roof per the same map; wind ambience rides the `wind` column —
+docs/audio.md.
 
 ## Procedural sky
 

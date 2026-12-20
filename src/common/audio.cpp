@@ -1,4 +1,5 @@
 #include "common/audio.hpp"
+#include "common/audio_synth.hpp"
 #include "common/block_definitions.hpp"
 #include "common/dimension_profile.hpp"
 #include "common/utils/env_config.hpp"
@@ -889,6 +890,25 @@ static bool sfx_decode( int idx, SfxPcm *out ) {
 // Picks a random pool variant and returns its decoded PCM, or nullptr
 // when the pool is unknown or fails to decode.
 static const SfxPcm *sfx_pool_pcm( const char *base_name ) {
+    // Synthetic pools have no manifest variants: weather_wind is generated
+    // on first use (audio_synth_wind) at the device format — valid for
+    // both backends since they only read data/frames/channels/rate.
+    if ( strcmp( base_name, "weather_wind" ) == 0 ) {
+        static SfxPcm wind_pcm[ WIND_VARIANTS ];
+        static int wind_generated = 0;
+        // Generate every variant up front: the pick below may land on any.
+        for ( ; wind_generated < WIND_VARIANTS; ) {
+            SfxPcm &pcm = wind_pcm[ wind_generated ];
+            pcm.frames = WIND_CLIP_SECONDS * device_spec.freq;
+            pcm.channels = device_spec.channels;
+            pcm.rate = device_spec.freq;
+            pcm.data = ( float * )malloc( ( size_t )pcm.frames * ( size_t )pcm.channels * sizeof( float ) );
+            audio_synth_wind( pcm.data, pcm.frames, pcm.channels, pcm.rate, 0xB17DF00Du + ( uint32_t )wind_generated );
+            pcm.decoded = true;
+            wind_generated++;
+        }
+        return &wind_pcm[ rand( ) % WIND_VARIANTS ];
+    }
     int variants[ 32 ];
     int num_variants = 0;
     const int num_sfx = ( int )sfx_cache.size( );

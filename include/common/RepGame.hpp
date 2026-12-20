@@ -341,7 +341,13 @@ void repgame_resolve_pending_spawn( RepGameState &state );
 // Per-tick weather audio (src/common/game/game_tick.cpp): schedules
 // thunder rumbles off the world-clock lightning schedule and keeps the
 // rain ambience loop alive while it rains at the camera.
-void repgame_tick_weather_audio( RepGameState &gs );
+void repgame_tick_weather_audio( RepGameState &gs, bool in_cave );
+// The last wind-ambience gain repgame_tick_weather_audio computed
+// (debug overlay readout; 0 before the first tick).
+float repgame_weather_wind_gain( );
+// The ImGui wind-gain tuning multiplier on top of WIND_GAIN.
+float repgame_weather_wind_gain_tune( );
+void repgame_weather_wind_gain_tune_set( float v );
 
 // Vehicle riding (src/common/game/vehicle_ride.cpp): mount the vehicle by
 // id (fails when it's gone or already ridden), dismount to the first

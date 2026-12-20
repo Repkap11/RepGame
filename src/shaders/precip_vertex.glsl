@@ -4,8 +4,10 @@
 // the camera, PRECIP_DROPS_PER_COLUMN drops per column. Everything is
 // animated here on u_Time; the CPU only feeds uniforms + the occlusion map
 // (u_OccMap: r = top rain-blocker y as offset from map base + 128, 0 = open;
-// g = snow fraction). Drops below a column's blocker (roofs, leaves)
-// collapse; hash < snow makes a flake instead of a streak.
+// g = snow fraction; b = dry factor). Drops below a column's blocker
+// (roofs, leaves) collapse; hash < snow makes a flake instead of a streak;
+// on dry (desert) columns an independent hash < dry kills rain drops
+// outright — flakes are untouched, so a cold desert still snows.
 
 uniform mat4 u_MVP;
 uniform vec3 u_Origin;
@@ -49,12 +51,14 @@ void main( ) {
     vec2 mt = cell - u_MapCenter.xy;
     float blocker_top = u_MapCenter.z - 1.0;
     float snow = 0.0;
+    float dry = 0.0;
     if ( mt.x >= 0.0 && mt.x < float( MAP_W ) && mt.y >= 0.0 && mt.y < float( MAP_W ) ) {
         vec4 occ = texelFetch( u_OccMap, ivec2( mt ), 0 );
         if ( occ.r > 0.004 ) {
             blocker_top = u_MapCenter.z + ( occ.r * 255.0 - 128.0 ) + 1.0;
         }
         snow = occ.g;
+        dry = occ.b;
     }
     if ( u_SnowOverride >= 0.0 ) {
         snow = u_SnowOverride;
@@ -65,6 +69,7 @@ void main( ) {
     float h1 = phash( seed + 3.7 );
     float h2 = phash( seed + 7.3 );
     float h3 = phash( seed + 11.9 );
+    float h4 = phash( seed + 15.7 );
 
     bool snowflake = h1 < snow;
     float speed = snowflake ? mix( 1.0, 2.0, h2 ) : mix( 9.0, 13.0, h2 );
@@ -109,7 +114,7 @@ void main( ) {
     // Density gates on the alive drop fraction (the CPU applies the
     // precipitation^PRECIP_DENSITY_EXP curve before upload) so the field
     // thins/thickens with the weather transition.
-    bool dead = h3 > u_Precipitation || y < blocker_top;
+    bool dead = h3 > u_Precipitation || y < blocker_top || ( !snowflake && h4 < dry );
 
     // Fade drops near the grid edge and near the fog band.
     float edge = max( abs( rel.x ), abs( rel.y ) );

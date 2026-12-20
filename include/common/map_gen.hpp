@@ -73,6 +73,13 @@ class MapGen {
 // cold climate. Host-side wrapper so non-mapgen TUs can read it
 // (precipitation's snow factor).
 float map_gen_biome( int x, int z );
+// Repheim desert field (mg_desert in map_gen_fields.hpp): hot+dry
+// desertness [0,1], 0 outside desert badlands. Precipitation reads it for
+// the rain-free desert climate.
+float map_gen_desert( int x, int z );
+// Repheim weirdness field (mg_weird): the second mg_desert input —
+// precipitation's dry ramp gates on it directly.
+float map_gen_weird( int x, int z );
 
 void map_gen_load_block_cuda( glm::ivec3 *chunk_pos, BlockCell *cells );
 bool map_gen_load_block_hip( glm::ivec3 *chunk_pos, BlockCell *cells );

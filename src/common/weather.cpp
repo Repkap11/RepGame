@@ -92,7 +92,7 @@ static void weather_begin_transition( WeatherState &weather, const WeatherKind n
     weather.transition_elapsed = 0;
 }
 
-static bool weather_is_wet( const WeatherKind kind ) {
+bool weather_kind_is_wet( const WeatherKind kind ) {
     return weather_profile( kind )->precipitation > 0.0f;
 }
 
@@ -112,7 +112,7 @@ static void weather_roll_next( WeatherState &weather, uint32_t &rng_state ) {
     }
     // Rain is always bracketed by overcast: never roll directly between a
     // wet kind and clear/cloudy — detour through OVERCAST instead.
-    if ( weather_is_wet( next ) != weather_is_wet( weather.kind ) &&
+    if ( weather_kind_is_wet( next ) != weather_kind_is_wet( weather.kind ) &&
          next != WEATHER_OVERCAST && weather.kind != WEATHER_OVERCAST ) {
         next = WEATHER_OVERCAST;
     }

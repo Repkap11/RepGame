@@ -10,6 +10,7 @@
 #include "common/dimension_profile.hpp"
 #include "common/weather.hpp"
 #include "common/map_gen.hpp"
+#include "common/precipitation.hpp"
 #include "common/utils/frame_stats.hpp"
 #include "common/constants_world.hpp"
 #include "common/constants_sim.hpp" // UPS_RATE
@@ -390,6 +391,22 @@ void imgui_overlay_draw( ImGuiOverlay *imgui_overlay, Input &input, RepGameState
                 }
                 ImGui::Text( "prev=%s remaining=%us", weather_profile( state.weather.prev )->name,
                              state.weather.remaining / UPS_RATE );
+                // Camera-column precipitation/dry/wind probes — the same
+                // values the shader map and the ambience loops consume.
+                const int cam_cx = static_cast<int>( floor( state.camera.pos.x ) );
+                const int cam_cz = static_cast<int>( floor( state.camera.pos.z ) );
+                ImGui::Text( "desert=%.2f biome=%.2f weird=%.2f dry=%.2f snow=%.2f wind_gain=%.3f",
+                             map_gen_desert( cam_cx, cam_cz ), map_gen_biome( cam_cx, cam_cz ),
+                             map_gen_weird( cam_cx, cam_cz ),
+                             repgame_precip_dry_at_camera( state ),
+                             repgame_precip_snow_at_camera( state ),
+                             repgame_weather_wind_gain( ) );
+                {
+                    float tune = repgame_weather_wind_gain_tune( );
+                    if ( ImGui::SliderFloat( "Wind gain", &tune, 0.0f, 3.0f, "%.2f" ) ) {
+                        repgame_weather_wind_gain_tune_set( tune );
+                    }
+                }
                 ImGui::SliderFloat( "Sunlight tint", &debug_vars.sky_light_tint_strength, 0.0f, 2.0f, "%.2f" );
                 ImGui::SliderFloat( "Moon phase", &debug_vars.moon_phase_override, -1.0f, 1.0f, "%.2f" );
                 ImGui::SliderFloat( "Precipitation", &debug_vars.precip_override, -1.0f, 1.0f, "%.2f" );

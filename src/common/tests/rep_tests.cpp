@@ -101,6 +101,7 @@ constexpr Test all_tests[] = {  //
     MK_TEST( mobs ),             //
     MK_TEST( audio_sfx_budget ), //
     MK_TEST( audio_sfx_throttle ), //
+    MK_TEST( audio_wind ),         //
     MK_TEST( net_codec_registry ), //
     MK_TEST( net_containers ),  //
     MK_TEST( container_lease ), //
@@ -138,6 +139,7 @@ constexpr Test all_tests[] = {  //
     MK_TEST( shears_bonemeal ),  //
     MK_TEST_SLOW( farming ),     //
     MK_TEST_SLOW( grass ),       //
+    MK_TEST( weather_ticks ),     //
     MK_TEST_SLOW( grass_persist ), //
     { nullptr, nullptr, false }
 

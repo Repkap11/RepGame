@@ -169,6 +169,27 @@ the hull bottom to `surface − VEHICLE_BOAT_DRAFT`. Right-clicking water
 with a `*_BOAT` item places a boat through the same fluid ray the
 bucket uses (`pick_water`).
 
+## Weather ticks
+
+`World::weather_random_tick` (world_ticks.cpp) runs from the random-tick
+sampler on water-source and empty-cauldron cells (chunk OWNER only, like
+every natural tick; the writes are `sim_write_block` +
+`observer_notify_change` with `WriteKind::Natural`):
+
+- **Freezing** — a still water source (not flowing, not waterlogged) with
+  air above, open to sky (`precip_open_to_sky`), in a column cold enough
+  to snow (`precip_snow_factor >= 0.5`) turns to `ICE` on a 1-in-2 roll.
+  Like MC it only grows inward from a shore: at least one horizontal
+  neighbour must be loaded and not water, so mid-ocean stays liquid.
+  Freezing is climate-driven, not weather-driven — no rain is needed and
+  ice never melts. A landed write reschedules the 6 neighbours so flow
+  fed by the source recedes.
+- **Cauldron rain fill** — an empty `CAULDRON` under open sky where
+  `precip_rain_falls_at` (rain actually landing: wet weather, not a snow
+  or desert column) fills to `WATER_CAULDRON` on a 1-in-2 roll — the same
+  rotation-0 state a bucket pour writes. Snow and desert columns never
+  fill.
+
 ## Multiplayer
 
 Fluids follow the chunk-OWNER-simulates rule

@@ -33,6 +33,7 @@ class World {
     friend int test_farming( );
     friend int test_grass( );
     friend int test_grass_persist( );
+    friend int test_weather_ticks( );
     friend int test_cake( );
     friend void test_setup_world( World &world );
     friend void test_setup_chunk( World &world, const glm::ivec3 &chunk_pos );
@@ -133,6 +134,9 @@ class World {
     // and target eligibility; grass_random_tick runs one source cell's tick.
     bool grass_covered( const glm::ivec3 &pos ) const;
     void grass_random_tick( RepGameState &state, const glm::ivec3 &world_pos, const BlockState &cell );
+    // Weather random tick: freezing cold-open still water ices over
+    // (shoreline inward), and rain fills an open-sky empty cauldron.
+    void weather_random_tick( RepGameState &state, const glm::ivec3 &world_pos, const BlockState &cell );
 
   public:
     // Crop random tick: advances one stage of the cell's crop_next chain
@@ -283,6 +287,7 @@ class World {
     // Precipitation map queries (rain audio gating): snow fraction and
     // roofed flag at a world position; 0/false before the map builds.
     float precip_snow_at( const glm::dvec3 &pos ) const { return precipitation.snow_at( pos ); }
+    float precip_dry_at( const glm::dvec3 &pos ) const { return precipitation.dry_at( pos ); }
     bool precip_roofed_at( const glm::dvec3 &pos ) const { return precipitation.roofed_at( pos ); }
     void init( const glm::dvec3 &camera_pos, int width, int height, MapStorage &map_storage, int render_radius );
     void change_size( int width, int height );
