@@ -32,13 +32,13 @@ int precip_column_top( World &world, const int x, const int z, const int y_botto
     for ( int y = y_top - 1; y >= y_bottom; y-- ) {
         const BlockState bs = world.get_loaded_block( glm::ivec3( x, y, z ) );
         if ( bs.id == LAST_BLOCK_ID ) {
-            return -1; // unloaded cell: treat the column as not-built
+            return PRECIP_COLUMN_OPEN; // unloaded cell: treat the column as not-built
         }
         if ( precip_is_blocker( bs ) ) {
             return y;
         }
     }
-    return -1;
+    return PRECIP_COLUMN_OPEN;
 }
 
 static float precip_smoothstep( const float lo, const float hi, const float v ) {
@@ -181,11 +181,11 @@ void Precipitation::init( ) {
 static void precip_encode_texel( World &world, unsigned char *dst, const int wx, const int wz, const int base_y ) {
     const int top = precip_column_top( world, wx, wz, base_y, base_y + PRECIP_WIN_HEIGHT );
     unsigned char r = 0;
-    if ( top >= 0 ) {
+    if ( top != PRECIP_COLUMN_OPEN ) {
         const int o = 128 + ( top - base_y );
         r = static_cast<unsigned char>( o < 1 ? 1 : o > 255 ? 255 : o );
     }
-    const int surface_y = top >= 0 ? top : base_y;
+    const int surface_y = top != PRECIP_COLUMN_OPEN ? top : base_y;
     const DimensionId dim = dimension_of_block_y( surface_y );
     const float snow = precip_snow_factor( dim, wx, wz, surface_y );
     const float dry = precip_dry_factor( dim, wx, wz );

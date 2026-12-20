@@ -319,7 +319,7 @@ int test_weather( ) {
     {
         // Synthetic columns in the test world: a stone roof cell blocks the
         // scan, leaves block it too, tall grass does not, an all-air column
-        // is open (-1). Columns sit mid-chunk (x/z 4..11) so placing them
+        // is open (PRECIP_COLUMN_OPEN). Columns sit mid-chunk (x/z 4..11) so placing them
         // needs no neighbour-chunk fixups.
         if ( block_definitions == nullptr ) {
             block_definitions_initilize_definitions( nullptr );
@@ -341,8 +341,16 @@ int test_weather( ) {
         w.set_loaded_block( glm::ivec3( 9, 6, 5 ), grass_plant );
         check_bool( "roof cell blocks the scan", precip_column_top( w, 5, 5, 0, 20 ) == 12 );
         check_bool( "leaves block the scan", precip_column_top( w, 7, 5, 0, 20 ) == 14 );
-        check_bool( "tall grass does not block", precip_column_top( w, 9, 5, 0, 20 ) == -1 );
-        check_bool( "empty column is open", precip_column_top( w, 11, 5, 0, 20 ) == -1 );
+        check_bool( "tall grass does not block", precip_column_top( w, 9, 5, 0, 20 ) == PRECIP_COLUMN_OPEN );
+        check_bool( "empty column is open", precip_column_top( w, 11, 5, 0, 20 ) == PRECIP_COLUMN_OPEN );
+        // Negative-y roofs (nether, Repheim's low band, overworld caves)
+        // must not read as open — -1 used to be the "open" sentinel.
+        test_setup_chunk( w, glm::ivec3( 0, -1, 0 ) );
+        w.set_loaded_block( glm::ivec3( 5, -1, 7 ), stone );
+        w.set_loaded_block( glm::ivec3( 7, -5, 7 ), stone );
+        check_bool( "roof at y=-1 blocks the scan", precip_column_top( w, 5, 7, -20, 0 ) == -1 );
+        check_bool( "roof at y=-5 blocks the scan", precip_column_top( w, 7, 7, -20, 0 ) == -5 );
+        check_bool( "empty negative column is open", precip_column_top( w, 9, 7, -20, 0 ) == PRECIP_COLUMN_OPEN );
         check_bool( "stone is a blocker", precip_is_blocker( stone ) );
         check_bool( "tall grass is not a blocker", !precip_is_blocker( grass_plant ) );
         // Snow factor: overworld lowland is rain, high mountain is snow;

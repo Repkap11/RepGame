@@ -12,6 +12,8 @@
 // rep_tests can drive them.
 // ---------------------------------------------------------------------------
 
+#include <climits>
+
 #include <glm/glm.hpp>
 
 #include "common/block_types.hpp"  // BlockState
@@ -49,8 +51,12 @@ class VertexBufferLayout;
 // (Block::collides_with_player is the flag that matches "motion-blocking").
 bool precip_is_blocker( const BlockState &bs );
 
-// Top blocker y in column (x, z), scanning [y_bottom, y_top); -1 when
-// nothing blocks or the chunk isn't loaded.
+// precip_column_top's "no blocker" result. Not -1: every y in the nether,
+// Repheim's low band and overworld caves is negative.
+#define PRECIP_COLUMN_OPEN INT_MIN
+
+// Top blocker y in column (x, z), scanning [y_bottom, y_top);
+// PRECIP_COLUMN_OPEN when nothing blocks or the chunk isn't loaded.
 int precip_column_top( World &world, int x, int z, int y_bottom, int y_top );
 
 // Snow fraction 0..1 for a column surface at display-frame y:
