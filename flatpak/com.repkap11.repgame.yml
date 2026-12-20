@@ -50,6 +50,11 @@ modules:
       # adds the default `World1 repkap11.com` args so a bare `flatpak run`
       # connects to the public server instead of starting single-player.
       - install -Dm755 flatpak/RepGameRun /app/bin/RepGame
+      # Desktop entry + icon exported to the host: the window's app_id
+      # (SDL_PROP_APP_METADATA_IDENTIFIER_STRING) matches these names so
+      # GNOME/Wayland shows our icon (SDL_SetWindowIcon is ignored there).
+      - install -Dm644 src/linux/com.repkap11.repgame.desktop /app/share/applications/com.repkap11.repgame.desktop
+      - install -Dm644 bitmaps/icons/icon_512.png /app/share/icons/hicolor/512x512/apps/com.repkap11.repgame.png
       # libamdhip64 and its dep tree are dlopened at runtime
       # (src/linux/hip/hip_shim.cpp), never linked — install only the libs
       # the freedesktop runtime lacks. Bundling runtime-provided libs

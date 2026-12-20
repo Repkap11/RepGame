@@ -4,5 +4,6 @@ Type=Application
 Terminal=false
 Name=RepGame
 Exec=RepGame
-Icon=icon_512
+Icon=com.repkap11.repgame
+StartupWMClass=com.repkap11.repgame
 Categories=Game;

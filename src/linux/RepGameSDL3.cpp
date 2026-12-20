@@ -77,7 +77,8 @@ static void repgame_linux_crash_handler( int sig, siginfo_t *info, void * ) {
     const int n = snprintf( header, sizeof( header ),
                             "\n*** fatal signal %d at %p — backtrace:\n", sig, info->si_addr );
     if ( n > 0 ) {
-        write( STDERR_FILENO, header, static_cast<size_t>( n ) );
+        const ssize_t wr = write( STDERR_FILENO, header, static_cast<size_t>( n ) );
+        (void)wr;
     }
     void *frames[64];
     const int count = backtrace( frames, 64 );
@@ -211,6 +212,12 @@ void main_loop_vr( RepGame &repgame, OpenXRSession &xr );
 int repgame_sdl2_main( const char *world_path, const char *host, const bool connect_multi, const int test_argc, const char *const *test_argv ) {
     if ( test_argv != nullptr ) {
         return rep_tests_start( test_argc, test_argv );
+    }
+    // Stable app_id/WM_CLASS so Wayland and X11 shells can match the window
+    // to our .desktop entry (and icon). Must equal the flatpak app-id and the
+    // desktop file name; GNOME/Wayland ignores SDL_SetWindowIcon entirely.
+    if ( !SDL_SetAppMetadata( "RepGame", nullptr, "com.repkap11.repgame" ) ) {
+        pr_debug( "SDL_SetAppMetadata failed: %s", SDL_GetError( ) );
     }
     // Video driver hint is set in main() (RepGameLinux.cpp) before the first
     // SDL_Init, since SDL_Init is idempotent and locks in the driver early.

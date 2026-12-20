@@ -3064,12 +3064,6 @@ int test_weather_ticks( ) {
     test_setup_chunk( gs.world, glm::ivec3( 0, 1, 0 ) );
     World &world = gs.world;
     int failures = 0;
-    auto check_bool = [ & ]( const char *name, bool cond ) {
-        pr_test( "  %-55s %s", name, cond ? "PASS" : "FAIL" );
-        if ( !cond ) {
-            failures++;
-        }
-    };
     const BlockState water = { WATER, 0, 0, WATER, 0 };
     const BlockState stone = { STONE, 0, 0, STONE, 0 };
     const BlockState cauldron = { CAULDRON, 0, 0, CAULDRON, 0 };

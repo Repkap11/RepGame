@@ -22,10 +22,17 @@ file-level `out/...` rules) are omitted on purpose.
 - Window icon: `repgame_set_window_icon` in `src/linux/RepGameSDL3.cpp`
   decodes the embedded `window_icon` blob (`bitmaps/icons/icon_512.png`,
   the Android launcher icon) and calls `SDL_SetWindowIcon` — shared by all
-  SDL3 desktop builds (linux/arm/steamframe/windows).
+  SDL3 desktop builds (linux/arm/steamframe/windows). On GNOME/Wayland
+  `SDL_SetWindowIcon` is ignored, so the same file also calls
+  `SDL_SetAppMetadata("RepGame", nullptr, "com.repkap11.repgame")`: the
+  shell matches the window's app_id (X11 WM_CLASS) to a same-named
+  `.desktop` file to find the icon. Both the flatpak and the AppImage
+  ship `com.repkap11.repgame.desktop` + a `com.repkap11.repgame.png`
+  icon under hicolor/512x512/apps for that reason.
 - Icons are generated from the game's block textures by `tools/icons/`:
   `export_desktop.py` writes `bitmaps/icons/*` + the legacy Android
-  `mipmap-*/ic_launcher.png`; `perspective.py export` writes the shipped
+  `mipmap-*/ic_launcher.png` (the adaptive icon below, cropped to its
+  visible area with rounded-square corners); `perspective.py export` writes the shipped
   Android 8+ adaptive layers (`mipmap-*/ic_launcher_background/
   _foreground.png`, wired by `mipmap-anydpi-v26/ic_launcher.xml`): the
   grass block under a perspective camera (3 block-widths away, front
@@ -226,11 +233,17 @@ builds share the checked-in `cmake/toolchains/steamframe.cmake`.
   bsd, md, ffi, plus libhsakmt on ROCm≤6 builds) into usr/lib, resolved
   via the exe's $ORIGIN/../lib RUNPATH. HIP still needs the host's
   amdgpu/KFD kernel driver (/dev/kfd); with no usable GPU, mapgen falls
-  back to the CPU path.
+  back to the CPU path. The AppImage ships
+  `com.repkap11.repgame.desktop` (Exec=RepGame, which `RepGameAppRun`
+  reads back) and a matching hicolor icon so the shell can resolve the
+  app_id to an icon (see the window-icon bullet above).
 - `make flatpak` — build + install the flatpak (`flatpak run com.repkap11.repgame`).
   The flatpak `command:` is `flatpak/RepGameRun`, a wrapper like the AppImage's
   AppRun: no args → `RepGameBin World1 repkap11.com` (public server);
-  explicit args pass through. `make flatpak-run` runs it.
+  explicit args pass through. `make flatpak-run` runs it. The manifest also
+  installs `src/linux/com.repkap11.repgame.desktop` and the hicolor icon
+  (`icon_512.png` → `com.repkap11.repgame.png`) so the exported desktop entry
+  matches the window's app_id (see the window-icon bullet).
 - `make gpu-prebuilt` — compile HIP/CUDA objects + harvest runtime libs in Docker
   into `prebuilt/gpu` (gitignored). `make flatpak` depends on this: the flatpak
   sandbox has no hipcc/nvcc, so its manifest links the prebuilt objects via

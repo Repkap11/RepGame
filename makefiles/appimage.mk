@@ -37,9 +37,12 @@ appimage_build:
 	wget https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage -O appimage_build/linuxdeploy-x86_64.AppImage
 	chmod +x appimage_build/linuxdeploy-x86_64.AppImage
 
-$(APPIMAGE_OUT)/image/.stamp: $(LINUX_OUT)/release/$(TARGET) src/linux/$(TARGET).desktop src/linux/$(TARGET)AppRun bitmaps/icons/icon_512.png appimage_build | out
+$(APPIMAGE_OUT)/image/.stamp: $(LINUX_OUT)/release/$(TARGET) src/linux/com.repkap11.repgame.desktop src/linux/$(TARGET)AppRun bitmaps/icons/icon_512.png appimage_build | out
 	rm -rf $(APPIMAGE_OUT)/image
 	mkdir -p $(APPIMAGE_OUT)/image
+# linuxdeploy installs the icon by filename; it must match the Icon= key in
+# the desktop file (com.repkap11.repgame), so stage it under the app-id name.
+	cp bitmaps/icons/icon_512.png $(APPIMAGE_OUT)/com.repkap11.repgame.png
 # Exclude Wayland/libdecor libs from bundling so the AppImage uses the host's
 # Wayland stack at runtime. Bundled Wayland libs from the Docker build (Ubuntu
 # 24.04) can be incompatible with the host's Wayland compositor (e.g. Ubuntu 26.04).
@@ -47,8 +50,8 @@ $(APPIMAGE_OUT)/image/.stamp: $(LINUX_OUT)/release/$(TARGET) src/linux/$(TARGET)
 		--verbosity=2 \
 		--appdir $(APPIMAGE_OUT)/image \
 		--executable $(LINUX_OUT)/release/$(TARGET) \
-		--desktop-file src/linux/$(TARGET).desktop \
-		--icon-file bitmaps/icons/icon_512.png \
+		--desktop-file src/linux/com.repkap11.repgame.desktop \
+		--icon-file $(APPIMAGE_OUT)/com.repkap11.repgame.png \
 		--exclude-library='libwayland-client.so*' \
 		--exclude-library='libwayland-cursor.so*' \
 		--exclude-library='libwayland-egl.so*' \
@@ -85,7 +88,8 @@ $(APPIMAGE_OUT)/image/.stamp: $(LINUX_OUT)/release/$(TARGET) src/linux/$(TARGET)
 $(APPIMAGE_OUT)/$(TARGET)-1-x86_64.AppImage: appimage_build $(APPIMAGE_OUT)/image/.stamp
 	VERSION=1 appimage_build/linuxdeploy-x86_64.AppImage \
 		--verbosity=2 \
-		--desktop-file src/linux/$(TARGET).desktop \
+		--desktop-file src/linux/com.repkap11.repgame.desktop \
+		--icon-file $(APPIMAGE_OUT)/com.repkap11.repgame.png \
 		--appdir $(APPIMAGE_OUT)/image --output appimage \
 		--exclude-library='libwayland-client.so*' \
 		--exclude-library='libwayland-cursor.so*' \
