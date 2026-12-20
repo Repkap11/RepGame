@@ -372,7 +372,7 @@ static void button_label( const int button, const bool dead, const RepGameState 
     }
 }
 
-// The title band's text: the death screen's "You died!", "Paused" on the
+// The title band's text: the death screen's "You died!", "Menu" on the
 // main page, the section name on each sub-page.
 static const char *menu_title( const bool dead, const int page ) {
     if ( dead ) {
@@ -388,7 +388,7 @@ static const char *menu_title( const bool dead, const int page ) {
         case PauseMenu::PAGE_DEBUG:
             return "Debug";
         default:
-            return "Paused";
+            return "Menu";
     }
 }
 
