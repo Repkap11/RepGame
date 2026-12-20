@@ -196,6 +196,9 @@ WeatherEffects weather_effects( const WeatherState &weather, const DimensionId d
 #define WEATHER_LIGHTNING_MAX_DIST 1400.0f
 #define WEATHER_LIGHTNING_REF_DIST 150.0f
 #define WEATHER_SPEED_OF_SOUND 343.0f
+// Thunder clip bands: near crack, mid rumble, far rumble.
+#define WEATHER_THUNDER_NEAR_DIST 300.0f
+#define WEATHER_THUNDER_MID_DIST 800.0f
 
 static uint32_t weather_lightning_hash( const long bucket, const uint32_t salt ) {
     uint64_t h = static_cast<uint64_t>( bucket ) * 0x9E3779B97F4A7C15ull + salt * 0x85EBCA6Bull;
@@ -236,6 +239,16 @@ float weather_lightning_thunder_gain( const float distance ) {
 
 float weather_lightning_thunder_delay_s( const float distance ) {
     return distance / WEATHER_SPEED_OF_SOUND;
+}
+
+const char *weather_lightning_thunder_sfx( const float distance ) {
+    if ( distance < WEATHER_THUNDER_NEAR_DIST ) {
+        return "weather_thunder_near";
+    }
+    if ( distance < WEATHER_THUNDER_MID_DIST ) {
+        return "weather_thunder_mid";
+    }
+    return "weather_thunder_far";
 }
 
 bool weather_lightning_at( const long world_time_tick, const float thunder, WeatherStrike *strike ) {

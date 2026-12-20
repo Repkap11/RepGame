@@ -275,6 +275,14 @@ int test_weather( ) {
         check_bool( "near strike full strength",
                     weather_lightning_flash_peak( 70.0f ) == 1.0f &&
                         weather_lightning_thunder_gain( 70.0f ) == 1.0f );
+        // Thunder clip bands: <300 near, <800 mid, else far.
+        check_bool( "thunder sfx bands",
+                    strcmp( weather_lightning_thunder_sfx( 70.0f ), "weather_thunder_near" ) == 0 &&
+                        strcmp( weather_lightning_thunder_sfx( 299.0f ), "weather_thunder_near" ) == 0 &&
+                        strcmp( weather_lightning_thunder_sfx( 300.0f ), "weather_thunder_mid" ) == 0 &&
+                        strcmp( weather_lightning_thunder_sfx( 799.0f ), "weather_thunder_mid" ) == 0 &&
+                        strcmp( weather_lightning_thunder_sfx( 800.0f ), "weather_thunder_far" ) == 0 &&
+                        strcmp( weather_lightning_thunder_sfx( 1400.0f ), "weather_thunder_far" ) == 0 );
         // Flash peaks at a strike tick and decays inside ~2 s. Pick a
         // strike whose preceding 100 ticks carry no other strike, so the
         // pre-strike probe can't catch a neighbouring strike's tail.

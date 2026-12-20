@@ -813,6 +813,6 @@ weather_rain_5|mc_pack/ambient/weather/rain5.wav|sfx|Rain ambience
 weather_rain_6|mc_pack/ambient/weather/rain6.wav|sfx|Rain ambience
 weather_rain_7|mc_pack/ambient/weather/rain7.wav|sfx|Rain ambience
 weather_rain_8|mc_pack/ambient/weather/rain8.wav|sfx|Rain ambience
-weather_thunder_1|mc_pack/ambient/weather/thunder1.wav|sfx|Thunder rumble
-weather_thunder_2|mc_pack/ambient/weather/thunder2.wav|sfx|Thunder rumble
-weather_thunder_3|mc_pack/ambient/weather/thunder3.wav|sfx|Thunder rumble
+weather_thunder_far|mc_pack/ambient/weather/thunder1.wav|sfx|Thunder rumble (distant)
+weather_thunder_mid|mc_pack/ambient/weather/thunder2.wav|sfx|Thunder rumble (mid-distance)
+weather_thunder_near|mc_pack/ambient/weather/thunder3.wav|sfx|Thunder crack (close)

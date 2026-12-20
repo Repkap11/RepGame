@@ -179,10 +179,12 @@ void RepGame::advance_clocks( ) {
 // bucket) that dims the flash and sets the rumble's delay
 // (distance / speed of sound) and gain (inverse-distance), so near
 // strikes flash bright and rumble soon/loud, far ones faint and late.
+// The SFX clip is chosen by the same distance (near/mid/far pools).
 // A fixed 8-deep queue — storms never stack more than a couple.
 struct PendingThunder {
     long play_tick = 0;
     float gain = 0.0f;
+    const char *sfx = nullptr;
 };
 static PendingThunder pending_thunders[ 8 ];
 static int pending_thunder_count = 0;
@@ -205,12 +207,13 @@ void repgame_tick_weather_audio( RepGameState &gs ) {
         if ( weather_lightning_at( gs.world_time, fx.thunder, &s ) && pending_thunder_count < 8 ) {
             pending_thunders[ pending_thunder_count++ ] =
                 { gs.tick_number + lround( weather_lightning_thunder_delay_s( s.distance ) * UPS_RATE ),
-                  weather_lightning_thunder_gain( s.distance ) };
+                  weather_lightning_thunder_gain( s.distance ),
+                  weather_lightning_thunder_sfx( s.distance ) };
         }
     }
     for ( int i = 0; i < pending_thunder_count; ) {
         if ( gs.tick_number >= pending_thunders[ i ].play_tick ) {
-            audio_play_sfx_gain( "weather_thunder", pending_thunders[ i ].gain );
+            audio_play_sfx_gain( pending_thunders[ i ].sfx, pending_thunders[ i ].gain );
             pending_thunders[ i ] = pending_thunders[ --pending_thunder_count ];
         } else {
             i++;

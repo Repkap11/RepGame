@@ -127,6 +127,7 @@ struct WeatherStrike {
 float weather_lightning_flash_peak( float distance );   // 1 near -> ~0.19 far
 float weather_lightning_thunder_gain( float distance ); // 1 near -> ~0.1 far
 float weather_lightning_thunder_delay_s( float distance ); // distance / speed of sound
+const char *weather_lightning_thunder_sfx( float distance ); // SFX pool: near / mid / far clip
 // Lightning schedule: a deterministic pure function of the world clock, so
 // every client flashes/thunders in sync without extra wire state. True on
 // the tick a strike starts; `strike` (nullptr allowed) gets the flicker

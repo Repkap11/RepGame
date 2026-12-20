@@ -100,11 +100,13 @@ one per-strike distance. All clients agree without sync.
 decay, a second flicker on half the variants) scaled by
 `weather_lightning_flash_peak(distance)` — `sky_resolve` lerps
 zenith/horizon/fog toward cool white and `render_daylight` adds it
-(clamped). On a strike tick `game_tick` queues a `weather_thunder_*`
-SFX whose delay is `weather_lightning_thunder_delay_s` (distance /
-speed of sound) and whose gain is `weather_lightning_thunder_gain`
-(inverse-distance) — the same distance that dims the flash, so near
-strikes flash bright and rumble soon/loud, far ones faint and late.
+(clamped). On a strike tick `game_tick` queues a thunder SFX whose
+delay is `weather_lightning_thunder_delay_s` (distance / speed of
+sound), gain is `weather_lightning_thunder_gain` (inverse-distance)
+and clip is `weather_lightning_thunder_sfx` —
+`weather_thunder_near`/`_mid`/`_far` — the same distance that dims the
+flash, so near strikes flash bright and rumble soon/loud, far ones
+faint and late.
 Strikes are sky-only: no ground damage, no lightning bolt geometry.
 
 ## Precipitation & snow
