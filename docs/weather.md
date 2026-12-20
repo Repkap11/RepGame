@@ -121,8 +121,12 @@ Strikes are sky-only: no ground damage, no lightning bolt geometry.
 `Precipitation` (`include/common/precipitation.hpp`,
 `src/common/precipitation.cpp`, `src/shaders/precip_*.glsl`), owned by
 `World` and drawn in `World::draw` after the translucent pass (alpha
-blend, depth-test on, depth-write off, colour attachment only —
-skipped underwater and never runs in the reflection pass). A
+blend, depth-test on, depth-write off; on MEDIUM+ it blends into the
+colour AND sky-colour attachments with reflection/fog masked — the fog
+composite mixes colour toward the sky layer by the fog factor (1 over
+open sky), so a colour-only drop vanished against the sky; painting
+both layers yields drop-over-fogged-scene, matching LOW — skipped
+underwater and never runs in the reflection pass). A
 48×48-column grid (12 drops/cell) around the camera is animated entirely
 in the vertex shader on `u_Time`: drops are world-anchored in Y and
 wrap through a 48-block window centred on the camera (with short end

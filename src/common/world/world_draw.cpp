@@ -596,9 +596,12 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
 
     // Precipitation (rain/snow): last normal-pass draw, after opaque
     // terrain + water + translucent so drops composite over glass. Color
-    // attachment only — the reflection/fog attachments stay untouched (the
-    // drops' own fog factor would corrupt the per-attachment compositing),
-    // stencil writes stay off, depth-tested but no depth write. Skipped
+    // and sky-color attachments — the reflection/fog attachments stay
+    // untouched (the drops' own fog factor would corrupt the per-attachment
+    // compositing). The composite mixes color toward the sky attachment by
+    // the fog factor (fog=1 over open sky), so drops blended into both
+    // layers come out as drop-over-fogged-scene, matching LOW's forward
+    // blend. Stencil writes stay off, depth-tested but no depth write. Skipped
     // underwater and in the reflection pass (this draw only exists in the
     // normal view — the mirrored pass below never calls it).
     {
@@ -614,6 +617,8 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
             if ( useFrameBuffer ) {
                 glColorMaski( 1, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE );
                 glColorMaski( 2, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE );
+                glColorMaski( 3, GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE );
+                glBlendFuncSeparatei( 3, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ZERO );
             }
 #endif
             glDepthMask( GL_FALSE );
@@ -625,6 +630,8 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
             if ( useFrameBuffer ) {
                 glColorMaski( 1, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE );
                 glColorMaski( 2, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE );
+                glBlendFuncSeparatei( 3, GL_ONE, GL_ZERO, GL_ONE, GL_ZERO );
+                glColorMaski( 3, GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE );
             }
 #endif
         }

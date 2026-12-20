@@ -14,8 +14,10 @@ layout( location = 3 ) out vec4 skyColor;
 
 void main( ) {
     // Streaks get soft horizontal edges; flakes get a soft radial falloff.
-    // Drops are alpha-blended over terrain — the attachments besides color
-    // are masked off for this pass.
+    // Drops are alpha-blended into the color AND sky-color attachments
+    // (reflection/fog stay masked): the MEDIUM+ composite mixes color
+    // toward the sky layer by the fog factor, so a drop painted on both
+    // layers survives at any fog level — including fog=1 open sky.
     float a;
     if ( v_snow > 0.5 ) {
         a = v_alpha * smoothstep( 1.0, 0.35, length( vec2( v_uv.x, v_uv.y * 2.0 - 1.0 ) ) );
@@ -28,5 +30,5 @@ void main( ) {
     color = vec4( v_color, a );
     reflection = vec4( 0.0, 0.0, 0.0, 0.0 );
     fogFactor = vec4( 0.0, 0.0, 0.0, 0.0 );
-    skyColor = vec4( 0.0, 0.0, 0.0, 0.0 );
+    skyColor = vec4( v_color, a );
 }
