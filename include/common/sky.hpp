@@ -72,6 +72,8 @@ struct SkyParams {
     // the weather wind (0 calm .. 1 storm) the shader crossfades them by.
     SkyCloudOffsets clouds;
     float cloud_wind;
+    // Thunderstorm strength (fx.thunder): fully closes and darkens the deck.
+    float cloud_storm;
     float desaturate;                // u_SkyGrade.x
     float brightness;                // u_SkyGrade.y
     glm::vec3 fog_color;             // horizon-weighted, graded fog target
@@ -123,7 +125,7 @@ float sky_star_limit( float sun_y, float moon_illumination, float moon_y );
 // Uploads u_SkyStyle/u_SunDir/u_SunHeight/u_MoonDir/u_SkyZenith/u_SkyHorizon/u_SkyGround/
 // u_SunColor/u_SunParams/u_MoonParams/u_StarAlpha/u_StarLimit/u_StarAxisX/
 // u_StarAxisY/u_SkyPole/u_CloudCover/u_CloudOffsetCalm/u_CloudOffsetStorm/
-// u_CloudBank/u_CloudWind/u_SkyGrade (declared in
+// u_CloudBank/u_CloudWind/u_CloudStorm/u_SkyGrade (declared in
 // sky_glsl.hpp). Call on the programs that run sky_color — the object (sky
 // dome) and chunk (LOW-tier fog) shaders.
 void sky_apply_uniforms( Shader &shader, const SkyParams &params );

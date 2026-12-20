@@ -281,6 +281,7 @@ SkyParams sky_resolve( const long world_time, const float alpha, const Dimension
     p.cloud_cover = fx.cloud_cover;
     p.clouds = sky_cloud_offsets( world_time, alpha );
     p.cloud_wind = fx.wind;
+    p.cloud_storm = fx.thunder;
     p.desaturate = fx.sky_desaturate;
     p.brightness = fx.sky_brightness;
 
@@ -351,6 +352,7 @@ void sky_apply_uniforms( Shader &shader, const SkyParams &p ) {
     shader.set_uniform4f( "u_CloudOffsetStorm", c.storm_base.x, c.storm_base.y, c.storm_detail.x, c.storm_detail.y );
     shader.set_uniform4f( "u_CloudBank", c.calm_bank.x, c.calm_bank.y, c.storm_bank.x, c.storm_bank.y );
     shader.set_uniform1f( "u_CloudWind", p.cloud_wind );
+    shader.set_uniform1f( "u_CloudStorm", p.cloud_storm );
     shader.set_uniform2f( "u_SkyGrade", p.desaturate, p.brightness );
 }
 

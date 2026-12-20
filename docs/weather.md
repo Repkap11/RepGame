@@ -60,7 +60,7 @@ stable — never renumber):
 | `fog_range_scale`/`fog_max_frac` | `weather_fog_band` in `World::draw` — fog band width/cap |
 | `precipitation` | `Precipitation` drop density — drawn fraction is strength^`PRECIP_DENSITY_EXP` of `PRECIP_DROPS_PER_COLUMN` — + rain audio gain (linear in strength) |
 | `mob_daylight_scale` | undead daylight-burn check (`MobTickInput`) — 0 = safe in rain |
-| `thunder` | `weather_lightning_*` storm activity (0..1) |
+| `thunder` | `weather_lightning_*` storm activity (0..1); `u_CloudStorm` (closes + darkens the cloud deck) |
 | `wind` | `sky_resolve` → `u_CloudWind`: calm→storm cloud drift crossfade (0..1) |
 
 Adding a kind = one table row + `WeatherKind` id (append, never renumber)
@@ -238,7 +238,10 @@ footprint, dropping the finest octaves). A separate `shade` factor (a
 shades by plain density) mottles the clouds with soft darker/lighter
 patches from the detail layer, and keeps thickness building past full
 coverage so the large shapes still shade darker cores and lighter thin
-areas. Shading:
+areas. THUNDERSTORM goes past that: `u_CloudStorm` (the weather `thunder`
+column, so it blends through transitions) forces density to 1 — no blue
+gaps, the bank field's clear regions switched off — runs the deck down
+into the horizon haze, and darkens it a further 0.6x. Shading:
 sun-tinted white, greyer where thick and as cover rises, slate grey for
 storms, a silver lining near the sun, and the directional twilight
 horizon colour (`sky_horizon_at`) at low sun so dawn/dusk decks glow.
@@ -263,7 +266,7 @@ the shader by the weather `wind` column (`u_CloudWind`), so a speed
 change never jumps: 3 texture fetches normally, 6 during a transition.
 Uniforms: `u_CloudOffsetCalm`/
 `u_CloudOffsetStorm` (base xy, detail zw), `u_CloudBank` (calm xy,
-storm zw), `u_CloudWind`.
+storm zw), `u_CloudWind`, `u_CloudStorm`.
 
 Distant terrain fades toward the matching directional sky: where the
 procedural dome is active the fog blend target is `sky_fog_color(dir)`
@@ -274,7 +277,7 @@ fragment shaders read:
 `u_SkyStyle`, `u_SunDir`, `u_SunHeight`, `u_MoonDir`, `u_SkyZenith`/`u_SkyHorizon`/
 `u_SkyGround`, `u_SunColor`, `u_SunParams`, `u_MoonParams`, `u_StarAlpha`,
 `u_StarLimit`, `u_CloudCover`, `u_CloudOffsetCalm`/`u_CloudOffsetStorm`/
-`u_CloudBank`/`u_CloudWind`, `u_SkyGrade`, plus `u_FogColor`.
+`u_CloudBank`/`u_CloudWind`/`u_CloudStorm`, `u_SkyGrade`, plus `u_FogColor`.
 
 ### Stars
 

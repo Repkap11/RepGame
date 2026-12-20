@@ -634,6 +634,9 @@ int test_sky( ) {
                     sky_resolve( 1000, 0.0f, DIM_OVERWORLD, clear ).cloud_wind == clear.wind &&
                         sky_resolve( 1000, 0.0f, DIM_OVERWORLD, profile_effects( WEATHER_RAIN ) ).cloud_wind ==
                             profile_effects( WEATHER_RAIN ).wind );
+        check_bool( "sky_resolve cloud_storm follows weather thunder",
+                    sky_resolve( 1000, 0.0f, DIM_OVERWORLD, profile_effects( WEATHER_RAIN ) ).cloud_storm == 0.0f &&
+                        sky_resolve( 1000, 0.0f, DIM_OVERWORLD, profile_effects( WEATHER_THUNDERSTORM ) ).cloud_storm == 1.0f );
         // Offsets are fract()ed tiles: compare by the short way around.
         const auto wrap_d = [ ]( const glm::vec2 a, const glm::vec2 b ) {
             glm::vec2 d = a - b;
