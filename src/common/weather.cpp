@@ -195,7 +195,10 @@ WeatherEffects weather_effects( const WeatherState &weather, const DimensionId d
 #define WEATHER_LIGHTNING_MIN_DIST 70.0f
 #define WEATHER_LIGHTNING_MAX_DIST 1400.0f
 #define WEATHER_LIGHTNING_REF_DIST 150.0f
-#define WEATHER_SPEED_OF_SOUND 343.0f
+// Thunder delay: linear in distance from MIN_DIST -> MIN_DELAY to
+// MAX_DIST -> MAX_DELAY (shorter than real sound travel, which felt slow).
+#define WEATHER_THUNDER_MIN_DELAY_S 0.1f
+#define WEATHER_THUNDER_MAX_DELAY_S 2.0f
 // Thunder clip bands: near crack, mid rumble, far rumble.
 #define WEATHER_THUNDER_NEAR_DIST 300.0f
 #define WEATHER_THUNDER_MID_DIST 800.0f
@@ -238,7 +241,8 @@ float weather_lightning_thunder_gain( const float distance ) {
 }
 
 float weather_lightning_thunder_delay_s( const float distance ) {
-    return distance / WEATHER_SPEED_OF_SOUND;
+    const float t = ( distance - WEATHER_LIGHTNING_MIN_DIST ) / ( WEATHER_LIGHTNING_MAX_DIST - WEATHER_LIGHTNING_MIN_DIST );
+    return glm::mix( WEATHER_THUNDER_MIN_DELAY_S, WEATHER_THUNDER_MAX_DELAY_S, glm::clamp( t, 0.0f, 1.0f ) );
 }
 
 const char *weather_lightning_thunder_sfx( const float distance ) {

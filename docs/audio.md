@@ -99,7 +99,7 @@ dries up. Thunderstorm strikes
 `weather_thunder_near`/`_mid`/`_far`, picked by
 `weather_lightning_thunder_sfx` — whose delay and gain come from the
 strike's hashed distance: `weather_lightning_thunder_delay_s`
-(distance / speed of sound) and `weather_lightning_thunder_gain`
+(linear in distance, 0.1–2 s) and `weather_lightning_thunder_gain`
 (inverse-distance). It's the same distance that dims the flash peak,
 so closer strikes land sooner, sharper and louder. Positional
 SFX share `audio_distance_gain(dist)` (audio.hpp): an inverse-distance

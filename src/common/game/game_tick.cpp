@@ -177,7 +177,7 @@ void RepGame::advance_clocks( ) {
 // Thunder schedule: strikes are the pure world-clock function
 // weather_lightning_at; each strike carries one distance (hashed off the
 // bucket) that dims the flash and sets the rumble's delay
-// (distance / speed of sound) and gain (inverse-distance), so near
+// (linear in distance) and gain (inverse-distance), so near
 // strikes flash bright and rumble soon/loud, far ones faint and late.
 // The SFX clip is chosen by the same distance (near/mid/far pools).
 // A fixed 8-deep queue — storms never stack more than a couple.
