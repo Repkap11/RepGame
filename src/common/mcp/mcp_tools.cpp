@@ -81,7 +81,7 @@ const McpTool TOOLS[] = {
       "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"]}" },
     { "get_player",
       "Player snapshot: feet position (display y), block, dimension, yaw + compass facing, game mode, health, flying, "
-      "the targeted block/face, selected slot, and hotbar + survival inventory {item,count} lists.",
+      "mouse button/click-delay state, the targeted block/face, selected slot, and hotbar + survival inventory {item,count} lists.",
       "{\"type\":\"object\",\"properties\":{}}" },
     { "get_blocks",
       "Read a block box (<=32768 cells). Returns a name palette plus non-air [x,y,z,palette_idx,rotation] entries, "

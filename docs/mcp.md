@@ -90,7 +90,7 @@ Unloaded cells report `unloaded`.
 
 | Tool | Status |
 |---|---|
-| `get_player` | snapshot: feet pos (display y), block, dimension, yaw + compass facing, mode, health, flying, target block/face, selected slot, hotbar + survival inventory `{item,count}` |
+| `get_player` | snapshot: feet pos (display y), block, dimension, yaw + compass facing, mode, health, flying, mouse button/click-delay state, target block/face, selected slot, hotbar + survival inventory `{item,count}` |
 | `get_blocks` | ≤32768 cells; name palette + non-air `[x,y,z,idx,rot]` entries, `unloaded` count, `truncated` flag |
 | `get_heights` | top non-air display-y per column of a ≤128×128 rect (null column = unloaded chunk) |
 | `get_natural_blocks` | natural generated terrain (no edits) for a ≤32768-cell box spanning ≤8 chunks; same palette/entry shape as `get_blocks`, plus `changed` count. `changed_only:true` lists only cells differing from natural (their natural state, incl. `air`) — feed entries to `place_blocks` to reset an area |

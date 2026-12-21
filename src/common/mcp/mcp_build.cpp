@@ -272,6 +272,13 @@ std::string mcp::player_json( RepGameState &state ) {
     out[ "game_mode" ] = state.game_mode == GameMode_Survival ? "survival" : "creative";
     out[ "health" ] = state.vitals.health;
     out[ "flying" ] = state.input.player_flying;
+    out[ "input" ] = { { "left", state.input.mouse.buttons.left != 0 },
+                       { "right", state.input.mouse.buttons.right != 0 },
+                       { "middle", state.input.mouse.buttons.middle != 0 },
+                       { "left_click_delay", state.input.click_delay_left },
+                       { "right_click_delay", state.input.click_delay_right },
+                       { "middle_click_delay", state.input.click_delay_middle },
+                       { "mining_progress", state.block_mining.progress_ticks } };
     if ( state.block_selection.selectionInBounds ) {
         out[ "target" ] = { { "block", { state.block_selection.pos_destroy.x, dim_display_block_y( state.block_selection.pos_destroy.y ),
                                          state.block_selection.pos_destroy.z } },
