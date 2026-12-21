@@ -7,6 +7,7 @@ struct SkyParams;
 
 #include <set>
 #include <tuple>
+#include <unordered_set>
 #include <vector>
 
 #include "common/container.hpp"
@@ -59,6 +60,9 @@ class World {
     friend bool portal_destination_ready( RepGameState &state, int &unmet );
 
     ChunkLoader chunkLoader;
+    // Chunks a write_bulk_cell batch touched since the last
+    // finish_bulk_writes (which also clears it) — see those two methods.
+    std::unordered_set<Chunk *> bulk_touched;
     // World-owned xorshift state for random ticks — kept off rand() so debug
     // callers seeding rand() can't perturb growth timing.
     uint32_t random_tick_state = 0x243F6A88u;
@@ -156,6 +160,18 @@ class World {
     // Like set_loaded_block but restores the owning chunk's player_edited
     // flag: used by natural growth (random ticks), which isn't a player edit.
     void set_loaded_block_natural( const glm::ivec3 &block_pos, BlockState blockState );
+
+    // Bulk direct-storage writes (the MCP set_blocks tool and large undo
+    // replays): write_bulk_cell does the same cell mutation + neighbour
+    // apron propagation as set_loaded_block, but defers that call's
+    // per-cell bookkeeping — dirty/save flags, repop queueing, lighting —
+    // to finish_bulk_writes, which marks each touched chunk once and
+    // relights it wholesale instead of one light recheck per cell.
+    // Returns false when the home chunk isn't loaded/live; an unloaded
+    // apron neighbour just skips its copy. No placement, pair, loot or
+    // hopper handling — raw cell data.
+    bool write_bulk_cell( const glm::ivec3 &block_pos, const BlockState &blockState );
+    void finish_bulk_writes( );
 
     // Chest containers. Contents for the chest at block_pos, or nullptr when
     // the block isn't a chest, its chunk isn't loaded, or no contents exist.

@@ -1,11 +1,13 @@
 // The MCP tool implementations (docs/mcp.md): the read tools
 // (get_player/get_blocks/get_heights/list_blocks), the write path
 // (place_blocks/fill/undo/teleport — creative free, survival consumes
-// items), `say`, and the undo journal. Every write goes through
+// items), `say`, and the undo journal. place_blocks/fill go through
 // schedule_block_update<PlayerBlockPlacedEvent> exactly like
 // dbgcmd::setblock, so pair-block logic, survive rules and multiplayer
 // intent semantics all come along — the reply waits for the drain after
-// the schedule tick and reports what actually landed.
+// the schedule tick and reports what actually landed. set_blocks (and
+// undo restores) writes chunk storage directly instead: no event-queue
+// cost or cap, but no placement/pair rules either.
 
 #include "mcp_internal.hpp"
 
@@ -24,7 +26,11 @@
 #include "common/constants_player.hpp"
 #include "common/item.hpp"
 #include "common/mcp/mcp_tools.hpp"
+#include "common/multiplayer.hpp"
 #include "common/natural_terrain.hpp"
+#include "common/sim_authority.hpp"
+#include "common/world.hpp"
+#include "common/chunk.hpp"
 #include "common/Logging.hpp"
 
 #include <algorithm>
@@ -816,6 +822,122 @@ static bool tool_fill( RepGameState &state, const json &args, int gen, long long
     return schedule_batch( state, gen, sock_id, false, positions, wanted, pre_status, missing, err );
 }
 
+// ---- set_blocks: dense box straight into chunk storage -----------------
+
+// place_blocks/fill route every cell through PlayerBlockPlacedEvent —
+// placement rules, pair logic, one event per cell, and a hard abort past
+// 100k events per drain. set_blocks is the bulk path (imports, scene
+// mirrors): World::write_bulk_cell does the same storage mutation while
+// finish_bulk_writes batches the per-cell bookkeeping per touched chunk.
+// Creative only: nothing charges items, and no placement/pair/survive
+// rules run — door uppers, bed heads and the like are the caller's cells
+// to write.
+static bool direct_write_cell( RepGameState &state, const glm::ivec3 &pos, const BlockState &bs ) {
+    if ( !state.world.write_bulk_cell( pos, bs ) ) {
+        return false;
+    }
+    if ( state.multiplayer.is_active( ) ) {
+        state.multiplayer.set_block( pos, bs, 0 );
+    }
+    return true;
+}
+
+// Dense-box write: palette + a flat [palette_idx,rotation] pair per box
+// cell in get_blocks order (x outer, y, z inner) — every cell in the box
+// is written, so gaps need explicit air entries. Journaled for undo.
+static bool tool_set_blocks( RepGameState &state, const json &args, std::string &result_json, std::string &err ) {
+    if ( edits_refused( state, err ) ) {
+        return false;
+    }
+    if ( state.game_mode != GameMode_Creative ) {
+        err = "set_blocks is creative only";
+        return false;
+    }
+    const bool relative = args.value( "relative", false );
+    const glm::ivec3 a = agent_block_pos( state, { { "x", args.value( "x1", 0.0 ) }, { "y", args.value( "y1", 0.0 ) }, { "z", args.value( "z1", 0.0 ) } },
+                                          relative );
+    const glm::ivec3 b = agent_block_pos( state, { { "x", args.value( "x2", 0.0 ) }, { "y", args.value( "y2", 0.0 ) }, { "z", args.value( "z2", 0.0 ) } },
+                                          relative );
+    const glm::ivec3 lo = glm::min( a, b ), hi = glm::max( a, b );
+    const glm::ivec3 size = hi - lo + glm::ivec3( 1 );
+    const long long cells_total = static_cast<long long>( size.x ) * size.y * size.z;
+    if ( cells_total <= 0 ) {
+        err = "empty box";
+        return false;
+    }
+    if ( cells_total > CHUNK_SIZE_X * CHUNK_SIZE_Y * CHUNK_SIZE_Z ) {
+        err = "set_blocks box exceeds one chunk of cells";
+        return false;
+    }
+    if ( !args.contains( "palette" ) || !args[ "palette" ].is_array( ) ) {
+        err = "palette must be an array of block names";
+        return false;
+    }
+    std::vector<BlockID> palette;
+    for ( const json &p : args[ "palette" ] ) {
+        if ( !p.is_string( ) ) {
+            err = "palette entries must be block names";
+            return false;
+        }
+        const BlockID id = mcp_block_from_name( p.get<std::string>( ), err );
+        if ( id == LAST_BLOCK_ID ) {
+            return false;
+        }
+        palette.push_back( id );
+    }
+    if ( !args.contains( "cells" ) || !args[ "cells" ].is_array( ) ) {
+        err = "cells must be a flat [palette_idx,rotation] array";
+        return false;
+    }
+    const json &cells = args[ "cells" ];
+    if ( cells.size( ) != static_cast<size_t>( cells_total ) * 2 ) {
+        err = "cells must hold a palette_idx,rotation pair for every box cell";
+        return false;
+    }
+    McpUndoGroup *grp = mcp::group_for_writes( state );
+    long long written = 0, skipped = 0, unloaded = 0;
+    size_t ci = 0;
+    for ( int x = lo.x; x <= hi.x; x++ ) {
+        for ( int y = lo.y; y <= hi.y; y++ ) {
+            for ( int z = lo.z; z <= hi.z; z++, ci += 2 ) {
+                const int pi = cells[ ci ].get<int>( );
+                if ( pi < 0 || static_cast<size_t>( pi ) >= palette.size( ) ) {
+                    // Cells already written still need their chunk flags.
+                    state.world.finish_bulk_writes( );
+                    err = "cells palette index out of range";
+                    return false;
+                }
+                const BlockID id = palette[ pi ];
+                const BlockState bs{ id, static_cast<unsigned char>( cells[ ci + 1 ].get<int>( ) & 0xff ), 0, id, 0 };
+                const glm::ivec3 pos( x, y, z );
+                const BlockState prev = state.world.get_loaded_block( pos );
+                if ( cell_unloaded( prev ) ) {
+                    unloaded++;
+                    continue;
+                }
+                if ( state_equal( prev, bs ) ) {
+                    skipped++;
+                    continue;
+                }
+                if ( grp != nullptr ) {
+                    grp->cells.push_back( McpJournalCell{ pos, prev, bs, true, LAST_BLOCK_ID } );
+                }
+                direct_write_cell( state, pos, bs );
+                if ( grp != nullptr ) {
+                    // The stored state is what undo restores against —
+                    // read it back so Chunk::set_block's waterlogging
+                    // normalization lands in `wrote`.
+                    grp->cells.back( ).wrote = state.world.get_loaded_block( pos );
+                }
+                written++;
+            }
+        }
+    }
+    state.world.finish_bulk_writes( );
+    result_json = json{ { "written", written }, { "skipped", skipped }, { "unloaded", unloaded } }.dump( );
+    return true;
+}
+
 // Shared by the `undo` tool and `/ai undo` (chat_report routes the result
 // into the local chat log instead of the socket).
 bool mcp::undo( RepGameState &state, const std::string &args_json, int gen, long long sock_id, bool chat_report, std::string &err ) {
@@ -854,7 +976,6 @@ bool mcp::undo( RepGameState &state, const std::string &args_json, int gen, long
     call.scheduled_tick = state.tick_number;
     call.is_undo = true;
     call.group_id = grp.id;
-    long max_delay = 0;
     // Reverse order, only where the cell still holds what the agent wrote —
     // cells the player changed since are skipped, never wiped.
     for ( auto cit = grp.cells.rbegin( ); cit != grp.cells.rend( ); ++cit ) {
@@ -873,20 +994,17 @@ bool mcp::undo( RepGameState &state, const std::string &args_json, int gen, long
         }
         call.cells.push_back( McpPendingCall::Cell{ jc.pos, jc.prev, SIZE_MAX, jc.consumed_item, status } );
         if ( status == 0 ) {
-            // Restoring a non-air prev over a non-air cell hits the
-            // event's replaceable-cell rule like a same-cell batch does —
-            // clear the cell a tick ahead of the restore.
-            long delay = 0;
-            if ( jc.prev.id != AIR && live.id != AIR && !block_definition_get_definition( live.id )->can_be_placed_in ) {
-                schedule_block_update<PlayerBlockPlacedEvent>( state, 0, jc.pos, BlockState{ AIR, 0, 0, AIR, 0 }, false, BreakDrops::None,
-                                                               BreakDebris::None, true );
-                delay = 1;
+            // Direct-storage restore: a large group can't go through the
+            // event queue (a drain aborts past 100k events), and it needs
+            // no pair/replaceable handling — every journaled cell is
+            // restored literally.
+            if ( !direct_write_cell( state, jc.pos, jc.prev ) ) {
+                call.cells.back( ).status = 1;
             }
-            max_delay = std::max( max_delay, delay );
-            schedule_block_update<PlayerBlockPlacedEvent>( state, delay, jc.pos, jc.prev, false, BreakDrops::None, BreakDebris::None, true );
         }
     }
-    call.scheduled_tick = state.tick_number + max_delay;
+    state.world.finish_bulk_writes( );
+    call.scheduled_tick = state.tick_number;
     state.mcp.pending_calls.push_back( std::move( call ) );
     return true;
 }
@@ -955,6 +1073,9 @@ bool mcp::call_tool( RepGameState &state, const std::string &tool, const std::st
     }
     if ( tool == "teleport" ) {
         return tool_teleport( state, args, result_json, err );
+    }
+    if ( tool == "set_blocks" ) {
+        return tool_set_blocks( state, args, result_json, err );
     }
     // Deferred replies: the call completes after the drain verifies cells.
     if ( tool == "place_blocks" ) {

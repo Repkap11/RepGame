@@ -40,12 +40,16 @@ RepGame client: listener thread -> inbox (mutex) -> mcp::tick() in the
   mutexed queues. All game-state access is in `mcp::tick(RepGameState&)`,
   called from `game_harness.cpp` right after `script::tick`. The thread
   joins on `/mcp off` and at client cleanup.
-- Write tools (`place_blocks`/`fill`/`undo`) reply *after* the
+- Write tools (`place_blocks`/`fill`) reply *after* the
   block-update drain that applied them: the cells are scheduled with
   delay 0 through `PlayerBlockPlacedEvent` (the same call
   `dbgcmd::setblock` makes — pair blocks, survive rules and multiplayer
   intent semantics included), and the pending call verifies each cell's
   live state on the next `mcp::tick` once the schedule tick has passed.
+  `set_blocks` and `undo` write chunk storage directly and reply
+  immediately — the per-cell bookkeeping `World::set_loaded_block` pays
+  (dirty/save flags, remesh queue, lighting) is batched per touched
+  chunk, with a whole-chunk relight in place of per-cell rechecks.
 
 ## Turning it on
 
@@ -97,6 +101,7 @@ Unloaded cells report `unloaded`.
 | `list_blocks` | `{blocks:[...]}` of placeable names + `rotates`/`pair`/`half` flags; optional `filter`, `limit`≤200 |
 | `place_blocks` | ≤4096 ordered cells; per-cell status `placed\|rejected\|unloaded\|missing_material\|skipped`, rejections carry `reason` (`occupied` + `by` name, or `no_support`). Same-cell entries are spaced a tick apart — an earlier `air` entry clears a cell for a later write in the same call |
 | `fill` | inclusive box ≤65536 cells, `hollow:true` shells only; same statuses/reasons (no same-cell trick — clear with a separate `air` fill) |
+| `set_blocks` | dense box ≤238328 cells (one chunk) written straight into chunk storage — bypasses the event queue and its ~100k-events-per-drain abort, so it's the bulk-import path. `palette` = array of exact block names; `cells` = flat `[palette_idx,rotation]` pair for every box cell in `get_blocks` order (x outer, y, z inner); every cell is written — gaps need explicit `air`. Creative only; no occupied/support/pair checks (door uppers etc. are the caller's cells). Immediate `{written,skipped,unloaded}` reply; journaled for undo |
 | `undo` | restores a journal group; `request_id` picks a request group, else the newest |
 | `teleport` | moves the player's feet (display y); creative only |
 | `next_request` | parks ≤`timeout_s` (≤55, default 25) for the next `/ai` prompt → `{request_id,prompt,player}` or `{request:null}` |
@@ -146,7 +151,7 @@ then the survival inventory (same order as `player_projectiles.cpp`) and
 refresh `ui.overlay.set_holding_item`; removals drop like a player break
 (`BreakDrops::Survival`). `undo` refunds items for cells it actually
 reverted — hotbar, then survival, overflow spawns a dropped item at the
-player. `teleport` stays creative-only.
+player. `teleport` and `set_blocks` stay creative-only.
 
 ## HUD badge
 

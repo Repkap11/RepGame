@@ -292,6 +292,66 @@ void World::set_loaded_block( const glm::ivec3 &block_pos, BlockState blockState
     }
 }
 
+bool World::write_bulk_cell( const glm::ivec3 &block_pos, const BlockState &blockState ) {
+    const glm::ivec3 chunk_pos = glm::floor( glm::vec3( block_pos ) / CHUNK_SIZE_F );
+    Chunk *chunk = this->chunkLoader.get_chunk( chunk_pos );
+    if ( chunk == nullptr || chunk->load_state ) {
+        return false;
+    }
+    const glm::ivec3 diff = block_pos - chunk_pos * CHUNK_SIZE_I;
+    chunk->set_block( diff, blockState );
+    this->bulk_touched.insert( chunk );
+    // The same apron propagation as set_loaded_block (border cells also
+    // live in neighbours' apron storage), but a missing neighbour skips
+    // its copy — it derives the apron when it loads — rather than
+    // refusing the write like the single-cell path does.
+    for ( int i = -1; i < 2; i++ ) {
+        if ( i != 0 && !( ( i == -1 && diff.x == 0 ) || ( i == 1 && diff.x == CHUNK_SIZE_X - 1 ) ) ) {
+            continue;
+        }
+        for ( int j = -1; j < 2; j++ ) {
+            if ( j != 0 && !( ( j == -1 && diff.y == 0 ) || ( j == 1 && diff.y == CHUNK_SIZE_Y - 1 ) ) ) {
+                continue;
+            }
+            for ( int k = -1; k < 2; k++ ) {
+                if ( k != 0 && !( ( k == -1 && diff.z == 0 ) || ( k == 1 && diff.z == CHUNK_SIZE_Z - 1 ) ) ) {
+                    continue;
+                }
+                if ( i == 0 && j == 0 && k == 0 ) {
+                    continue;
+                }
+                const glm::ivec3 offset( i, j, k );
+                Chunk *neighbour = this->chunkLoader.get_chunk( chunk_pos + offset );
+                if ( neighbour == nullptr || neighbour->load_state ) {
+                    continue;
+                }
+                neighbour->set_block( diff - CHUNK_SIZE_I * offset, blockState );
+                this->bulk_touched.insert( neighbour );
+            }
+        }
+    }
+    return true;
+}
+
+void World::finish_bulk_writes( ) {
+    for ( Chunk *chunk_ptr : this->bulk_touched ) {
+        Chunk &chunk = *chunk_ptr;
+        chunk.dirty = 1;
+        chunk.sidecars.player_edited = 1;
+        chunk.needs_repopulation = 1;
+        this->chunkLoader.repop_must_enqueue( chunk );
+        chunk.is_empty_chunk = false;
+        // Like the single-cell path: an empty chunk has should_render == 0
+        // so the remeshing loop skips it; flag it drawable even before it
+        // has instances (Chunk::draw guards on num_instances).
+        chunk.set_should_render( 1 );
+        // Whole-chunk relight replaces the per-cell rechecks the
+        // single-cell path submits.
+        this->chunkLoader.light_submit_finalize( chunk );
+    }
+    this->bulk_touched.clear( );
+}
+
 void World::set_loaded_block_natural( const glm::ivec3 &block_pos, BlockState blockState ) {
     Chunk *chunk = this->get_loaded_chunk( block_pos );
     const uint8_t was_edited = chunk != nullptr ? chunk->sidecars.player_edited : 0;

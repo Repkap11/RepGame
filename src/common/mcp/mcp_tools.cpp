@@ -144,6 +144,19 @@ const McpTool TOOLS[] = {
       "\"hollow\":{\"type\":\"boolean\",\"default\":false},"
       "\"relative\":{\"type\":\"boolean\",\"default\":false}},"
       "\"required\":[\"x1\",\"y1\",\"z1\",\"x2\",\"y2\",\"z2\",\"block\"]}" },
+    { "set_blocks",
+      "Write a dense box (<=238328 cells, one chunk) straight into chunk storage — bypasses the block-update "
+      "queue and placement rules entirely, so it's far cheaper per cell than fill/place_blocks for bulk "
+      "imports and can't overflow the event queue. Takes a box like fill plus 'palette' (an array of exact "
+      "block names from list_blocks) and 'cells' (a flat [palette_idx,rotation] pair for EVERY box cell, in "
+      "get_blocks order: x outer, y middle, z inner). Every cell in the box is written — sparse writes need "
+      "explicit air entries. Creative only. No occupied/support/pair checks — door uppers, bed heads and "
+      "waterlogged halves are your cells to write. Replies immediately with {written,skipped,unloaded}; "
+      "journaled for undo like other writes.",
+      "{\"type\":\"object\",\"properties\":{" VEC3 ",\"palette\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},"
+      "\"cells\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},"
+      "\"relative\":{\"type\":\"boolean\",\"default\":false}},"
+      "\"required\":[\"x1\",\"y1\",\"z1\",\"x2\",\"y2\",\"z2\",\"palette\",\"cells\"]}" },
     { "undo",
       "Restore the cells an undo group wrote, skipping cells changed since. With no request_id undoes the "
       "most recent group.",
