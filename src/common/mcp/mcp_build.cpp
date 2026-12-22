@@ -298,6 +298,37 @@ std::string mcp::player_json( RepGameState &state ) {
     } else {
         out[ "target" ] = nullptr;
     }
+    out[ "target_mob" ] = nullptr;
+    if ( state.block_selection.target_mob >= 0 && state.block_selection.target_mob < static_cast<int>( state.world.mobs.count( ) ) ) {
+        const uint32_t uid = state.world.mobs.remote_uid_at( state.block_selection.target_mob );
+        std::string key;
+        for ( const auto &pair : state.mcp.synced_mobs ) {
+            if ( pair.second.uid == uid ) {
+                key = pair.first;
+                break;
+            }
+        }
+        out[ "target_mob" ] = { { "uid", uid },
+                                { "key", key },
+                                { "type", state.world.mobs.def_at( state.block_selection.target_mob ).name },
+                                { "dist", state.block_selection.target_mob_dist },
+                                { "interactable", state.world.mobs.remote_interactable_at( state.block_selection.target_mob ) } };
+    }
+    out[ "target_item" ] = nullptr;
+    if ( const ItemEntities::ItemEntity *target_item = state.world.items.entity_at( state.block_selection.target_item ) ) {
+        std::string key;
+        for ( const auto &pair : state.mcp.synced_items ) {
+            if ( pair.second.id == target_item->id ) {
+                key = pair.first;
+                break;
+            }
+        }
+        out[ "target_item" ] = { { "id", target_item->id },
+                                 { "key", key },
+                                 { "item", item_name( target_item->item ) },
+                                 { "count", target_item->count },
+                                 { "dist", state.block_selection.target_item_dist } };
+    }
     out[ "selected_slot" ] = state.hotbar.getSelectedSlot( );
     const ItemID held = state.hotbar.getSelectedItem( );
     out[ "selected_item" ] = held == LAST_BLOCK_ID ? json( nullptr ) : json( item_name( held ) );
@@ -1121,6 +1152,14 @@ static bool tool_sync_mobs( RepGameState &state, const json &args, std::string &
             }
             collides = entry[ "collides" ].get<bool>( );
         }
+        bool interactable = false;
+        if ( entry.contains( "interactable" ) ) {
+            if ( !entry[ "interactable" ].is_boolean( ) ) {
+                fail_entry( key, "bad_interactable" );
+                continue;
+            }
+            interactable = entry[ "interactable" ].get<bool>( );
+        }
         auto it = state.mcp.synced_mobs.find( key );
         if ( it != state.mcp.synced_mobs.end( ) &&
              ( it->second.type != static_cast<int>( type ) || !state.world.mobs.has_remote( it->second.uid ) ) ) {
@@ -1152,6 +1191,7 @@ static bool tool_sync_mobs( RepGameState &state, const json &args, std::string &
                                           static_cast<float>( yaw ), static_cast<float>( pitch ), eye_height );
         state.world.mobs.set_remote_name( it->second.uid, name );
         state.world.mobs.set_remote_crowd_collides( it->second.uid, collides );
+        state.world.mobs.set_remote_interactable( it->second.uid, interactable );
     }
     int removed = 0;
     if ( remove_missing ) {
@@ -1166,6 +1206,123 @@ static bool tool_sync_mobs( RepGameState &state, const json &args, std::string &
             if ( it != state.mcp.synced_mobs.end( ) ) {
                 state.world.mobs.remove_remote( it->second.uid );
                 state.mcp.synced_mobs.erase( it );
+                removed++;
+            }
+        }
+    }
+    result_json = json{ { "ok", true }, { "spawned", spawned }, { "updated", updated }, { "removed", removed }, { "failed", failed } }.dump( );
+    return true;
+}
+
+// sync_items is the dropped-item counterpart of sync_mobs: a complete-set
+// replication primitive for externally authoritative ground items. Mirrors
+// are visual only — they never persist, merge, despawn, magnet or enter the
+// player's inventory locally.
+static bool tool_sync_items( RepGameState &state, const json &args, std::string &result_json, std::string &err ) {
+    if ( !args.contains( "items" ) || !args[ "items" ].is_array( ) ) {
+        err = "sync_items requires an items array";
+        return true;
+    }
+    const json &entries = args[ "items" ];
+    if ( entries.size( ) > MAX_MOBS ) {
+        err = "sync_items accepts at most " + std::to_string( MAX_MOBS ) + " entries";
+        return true;
+    }
+    if ( args.contains( "remove_missing" ) && !args[ "remove_missing" ].is_boolean( ) ) {
+        err = "remove_missing must be a boolean";
+        return true;
+    }
+    const bool remove_missing = !args.contains( "remove_missing" ) || args[ "remove_missing" ].get<bool>( );
+    std::unordered_set<std::string> seen;
+    json failed = json::array( );
+    int spawned = 0;
+    int updated = 0;
+    auto fail_entry = [ &failed ]( const std::string &key, const std::string &reason ) {
+        failed.push_back( json{ { "key", key }, { "reason", reason } } );
+    };
+    const DimensionId dim = dimension_of_pos( agent_feet( state ) );
+    for ( const json &entry : entries ) {
+        const std::string key = entry.contains( "key" ) && entry[ "key" ].is_string( ) ? entry[ "key" ].get<std::string>( ) : "";
+        const std::string item_name_text = entry.contains( "item" ) && entry[ "item" ].is_string( ) ? entry[ "item" ].get<std::string>( ) : "";
+        if ( key.empty( ) || key.size( ) > 96 ) {
+            fail_entry( key, "bad_key" );
+            continue;
+        }
+        if ( seen.count( key ) != 0 ) {
+            fail_entry( key, "duplicate_key" );
+            continue;
+        }
+        seen.insert( key );
+        const ItemID item = item_id_from_name( item_name_text.c_str( ) );
+        if ( item == LAST_BLOCK_ID || !item_id_valid( item ) ) {
+            fail_entry( key, "unknown_item" );
+            continue;
+        }
+        if ( !entry.contains( "pos" ) || !entry[ "pos" ].is_array( ) || entry[ "pos" ].size( ) != 3 ) {
+            fail_entry( key, "bad_pos" );
+            continue;
+        }
+        glm::dvec3 pos( 0.0 );
+        bool pos_ok = true;
+        for ( int i = 0; i < 3; i++ ) {
+            pos_ok &= entry[ "pos" ][ i ].is_number( );
+            if ( pos_ok ) {
+                pos[ i ] = entry[ "pos" ][ i ].get<double>( );
+                pos_ok = std::isfinite( pos[ i ] );
+            }
+        }
+        if ( !pos_ok ) {
+            fail_entry( key, "bad_pos" );
+            continue;
+        }
+        if ( !entry.contains( "count" ) || !entry[ "count" ].is_number_integer( ) ) {
+            fail_entry( key, "bad_count" );
+            continue;
+        }
+        const int count = entry[ "count" ].get<int>( );
+        if ( count <= 0 || count > 4096 ) {
+            fail_entry( key, "bad_count" );
+            continue;
+        }
+        auto it = state.mcp.synced_items.find( key );
+        if ( it != state.mcp.synced_items.end( ) &&
+             ( it->second.item != static_cast<int>( item ) || !state.world.items.has_remote( it->second.id ) ) ) {
+            if ( state.world.items.has_remote( it->second.id ) ) {
+                state.world.items.remove_remote( it->second.id );
+            }
+            state.mcp.synced_items.erase( it );
+            it = state.mcp.synced_items.end( );
+        }
+        if ( it == state.mcp.synced_items.end( ) ) {
+            if ( state.mcp.synced_items.size( ) >= MAX_MOBS ) {
+                fail_entry( key, "item_cap" );
+                continue;
+            }
+            const uint32_t id = state.world.items.spawn_remote( item, count, glm::dvec3( pos.x, dim_encode_block_y( dim, pos.y ), pos.z ) );
+            if ( id == 0 ) {
+                fail_entry( key, "spawn_failed" );
+                continue;
+            }
+            state.mcp.synced_items[ key ] = McpSyncedItem{ id, static_cast<int>( item ) };
+            spawned++;
+        } else {
+            state.world.items.set_remote_pose( it->second.id, glm::dvec3( pos.x, dim_encode_block_y( dim, pos.y ), pos.z ), count );
+            updated++;
+        }
+    }
+    int removed = 0;
+    if ( remove_missing ) {
+        std::vector<std::string> stale;
+        for ( const auto &pair : state.mcp.synced_items ) {
+            if ( seen.count( pair.first ) == 0 ) {
+                stale.push_back( pair.first );
+            }
+        }
+        for ( const std::string &key : stale ) {
+            const auto it = state.mcp.synced_items.find( key );
+            if ( it != state.mcp.synced_items.end( ) ) {
+                state.world.items.remove_remote( it->second.id );
+                state.mcp.synced_items.erase( it );
                 removed++;
             }
         }
@@ -1241,6 +1398,9 @@ bool mcp::call_tool( RepGameState &state, const std::string &tool, const std::st
     }
     if ( tool == "sync_mobs" ) {
         return tool_sync_mobs( state, args, result_json, err );
+    }
+    if ( tool == "sync_items" ) {
+        return tool_sync_items( state, args, result_json, err );
     }
     if ( tool == "set_blocks" ) {
         return tool_set_blocks( state, args, result_json, err );

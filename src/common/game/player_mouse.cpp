@@ -103,8 +103,18 @@ void RepGame::process_mouse_events( ) {
     // recomputed here rather than trusting block_selection.target_mob —
     // mobs.tick runs between the selection resolution and this call and may
     // have removed mobs, so a stored index can go stale.
+    const bool agent_item_left = globalGameState.input.mouse.buttons.left && !globalGameState.input.mouse.buttons.left_pressed_in_ui && !globalGameState.input.inventory_open &&
+                                 globalGameState.input.click_delay_left == 0 && globalGameState.world.items.entity_at( globalGameState.block_selection.target_item ) != nullptr;
+    if ( agent_item_left ) {
+        // MCP-synced external ground items are selectable but authoritative
+        // elsewhere. Consume the click so the agent can forward a take action
+        // without the local client mining or swinging through it.
+        globalGameState.input.click_delay_left = 30;
+        globalGameState.vr.haptic_pending = true;
+        audio_play_sfx( "swing" );
+    }
     int hit_mob = -1;
-    if ( globalGameState.input.mouse.buttons.left && !globalGameState.input.mouse.buttons.left_pressed_in_ui && !globalGameState.input.inventory_open && globalGameState.input.click_delay_left == 0 ) {
+    if ( !agent_item_left && globalGameState.input.mouse.buttons.left && !globalGameState.input.mouse.buttons.left_pressed_in_ui && !globalGameState.input.inventory_open && globalGameState.input.click_delay_left == 0 ) {
         hit_mob = globalGameState.world.mobs.resolve_target( globalGameState.block_selection.ray_origin, globalGameState.block_selection.ray_dir, REACH_DISTANCE,
                                                            globalGameState.block_selection.block_hit_dist, nullptr );
     }
@@ -112,13 +122,23 @@ void RepGame::process_mouse_events( ) {
         globalGameState.input.click_delay_left = 30;
         globalGameState.block_mining.progress_ticks = 0.0f;
         globalGameState.vr.haptic_pending = true;
+        const bool agent_target = globalGameState.world.mobs.remote_interactable_at( hit_mob );
+        if ( agent_target ) {
+            // MCP-synced external entities are crosshair-selectable so the
+            // agent can forward the click, but their authoritative world owns
+            // the outcome. Don't apply local damage or mine through them.
+            audio_play_sfx( "swing" );
+        } else {
         audio_play_sfx( "successful_hit" );
         // Attack tier: a hit landed while falling is a crit, a sprinting
         // hit knocks back, otherwise a plain strong hit — MC's ladder.
         audio_play_sfx( !globalGameState.camera.standing_on_solid && globalGameState.camera.y_speed < -0.1 ? "attack_crit"
                         : globalGameState.input.player_sprinting                                                            ? "attack_knockback"
                                                                                                                             : "attack_strong" );
-        if ( globalGameState.world.mobs.net_mirror_at( hit_mob ) ) {
+        }
+        if ( agent_target ) {
+            // Intentionally no local hit; get_player exposes the target key.
+        } else if ( globalGameState.world.mobs.net_mirror_at( hit_mob ) ) {
             // A remote-owned mob: flash + sfx now, damage lands via
             // ENTITY_ACTION on the owner.
             globalGameState.world.mobs.mirror_hit_feedback( hit_mob, globalGameState.camera.pos );
@@ -187,19 +207,30 @@ void RepGame::process_mouse_events( ) {
     // at a mob while holding one of its use-items applies it — a breed food
     // feeds it, shears shear an unshorn sheep. A remote-owned mob gets
     // ENTITY_ACTION — the owner validates the claimed item and applies.
+    const bool agent_item_right = globalGameState.input.mouse.buttons.right && !globalGameState.input.mouse.buttons.right_pressed_in_ui && !globalGameState.input.inventory_open &&
+                                  globalGameState.input.click_delay_right == 0 && globalGameState.world.items.entity_at( globalGameState.block_selection.target_item ) != nullptr;
     int interact_mob = -1;
     uint8_t interact_action = NET_ACTION_FEED;
-    if ( globalGameState.input.mouse.buttons.right && !globalGameState.input.mouse.buttons.right_pressed_in_ui &&
+    bool agent_interact_mob = false;
+    if ( !agent_item_right && globalGameState.input.mouse.buttons.right && !globalGameState.input.mouse.buttons.right_pressed_in_ui &&
          !globalGameState.input.inventory_open && globalGameState.input.click_delay_right == 0 ) {
         const ItemID held = globalGameState.hotbar.getSelectedItem( );
         const int target = globalGameState.world.mobs.resolve_target( globalGameState.block_selection.ray_origin, globalGameState.block_selection.ray_dir, REACH_DISTANCE,
                                                                       globalGameState.block_selection.block_hit_dist, nullptr );
-        if ( target >= 0 && globalGameState.world.mobs.shearable( target, held ) ) {
+        if ( target >= 0 && globalGameState.world.mobs.remote_interactable_at( target ) ) {
+            agent_interact_mob = true;
+        } else if ( target >= 0 && globalGameState.world.mobs.shearable( target, held ) ) {
             interact_mob = target;
             interact_action = NET_ACTION_SHEAR;
         } else if ( target >= 0 && globalGameState.world.mobs.feedable( target, held ) ) {
             interact_mob = target;
         }
+    }
+    if ( agent_interact_mob ) {
+        // The attaching agent observes this click through get_player and owns
+        // the external interaction; consuming it prevents use/place fallout.
+        globalGameState.input.click_delay_right = 30;
+        globalGameState.vr.haptic_pending = true;
     }
     if ( interact_mob >= 0 ) {
         const ItemID held = globalGameState.hotbar.getSelectedItem( );
@@ -228,6 +259,12 @@ void RepGame::process_mouse_events( ) {
             globalGameState.hotbar.consumeSelected( 1 );
             globalGameState.ui.overlay.set_holding_item( globalGameState.hotbar.getSelectedItem( ) );
         }
+    }
+    if ( agent_item_right ) {
+        // External ground-item clicks are forwarded by the attaching MCP
+        // agent; consuming them prevents item-use or placement fallout.
+        globalGameState.input.click_delay_right = 30;
+        globalGameState.vr.haptic_pending = true;
     }
     const bool holding_break = hit_mob < 0 && hit_vehicle < 0 && globalGameState.block_selection.selectionInBounds && globalGameState.input.mouse.buttons.left && !globalGameState.input.mouse.buttons.left_pressed_in_ui;
     if ( holding_break && globalGameState.input.click_delay_left == 0 ) {

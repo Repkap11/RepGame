@@ -238,6 +238,10 @@ static void retire_generation( RepGameState &state, int gen ) {
         state.world.mobs.remove_remote( pair.second.uid );
     }
     state.mcp.synced_mobs.clear( );
+    for ( const auto &pair : state.mcp.synced_items ) {
+        state.world.items.remove_remote( pair.second.id );
+    }
+    state.mcp.synced_items.clear( );
 }
 
 // The HUD badge's automatic activity line: one phrase per tool so the

@@ -91,6 +91,19 @@ class ItemEntities {
     // collected.
     uint32_t spawn( ItemID item, int count, const glm::dvec3 &pos, const glm::dvec3 &vel, int pickup_delay, int persistent = 1, bool from_net = false );
 
+    // Agent-driven external item mirrors (MCP sync_items): visually use the
+    // mirror path, but carry no network id, never persist, merge, despawn or
+    // become collectable. Positions are bottom-center like spawn().
+    uint32_t spawn_remote( ItemID item, int count, const glm::dvec3 &pos );
+    bool has_remote( uint32_t id ) const;
+    void set_remote_pose( uint32_t id, const glm::dvec3 &pos, int count );
+    void remove_remote( uint32_t id );
+    // Raycast only agent-driven remote mirrors. Returns the vector index of
+    // the nearest hit before max_dist, or -1. The hitbox is the item's
+    // bottom-centered 0.25 cube, slightly expanded for practical clicking.
+    int raycast_remote( const glm::dvec3 &origin, const glm::dvec3 &dir, double max_dist, double *out_dist ) const;
+    const ItemEntity *entity_at( int index ) const;
+
     // Pushes every live item away from `center`, linearly fading to 0 at
     // `radius` — same semantics as BlockBodies::impulse, stronger shove for
     // the lighter items.

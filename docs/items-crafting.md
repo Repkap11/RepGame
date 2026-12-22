@@ -179,6 +179,14 @@ minutes (`ITEM_DESPAWN_TICKS`). `MAX_ITEM_ENTITIES` = 512; spawning at the
 cap evicts the oldest. `impulse(center, radius, strength)` is called
 wherever `bodies.impulse` is — items are light, so the shove is tripled.
 
+MCP `sync_items` (docs/mcp.md) also uses the mirror path for external
+ground-item mirrors: caller-keyed entities skip physics, merging, pickup,
+despawn and persistence, ease to their authoritative pose, and disappear
+when omitted from the next complete-set update or when the agent
+disconnects. They are the only dropped items included in
+`raycast_remote`/`get_player.target_item`; clicking one is consumed
+locally so the attaching agent can forward the authoritative pickup.
+
 Sources: survival block-break rolls `block_roll_drops` and spawns each
 result at the cell center with a small random hop (creative keeps the block
 instead); survival mob kills spawn the type's drops at the mob's center.

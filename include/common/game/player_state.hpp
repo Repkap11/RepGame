@@ -135,6 +135,10 @@ struct BlockSelection {
     // when nearer than the selected block (and than target_mob), else -1.
     int target_vehicle;
     double target_vehicle_dist;
+    // Same for an MCP-synced external ground item under the crosshair. It
+    // wins only when nearer than the block, mob and vehicle hitboxes.
+    int target_item = -1;
+    double target_item_dist = 0.0;
 };
 
 // Survival-mode mining: while the left button is held on the same block,

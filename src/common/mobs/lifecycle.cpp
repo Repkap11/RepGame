@@ -506,6 +506,23 @@ void MobManager::set_remote_name( const uint32_t uid, const std::string &name ) 
     }
 }
 
+void MobManager::set_remote_interactable( const uint32_t uid, const bool interactable ) {
+    for ( Mob &mob : this->mobs ) {
+        if ( mob.uid == uid ) {
+            mob.remote_interactable = interactable ? 1 : 0;
+            return;
+        }
+    }
+}
+
+bool MobManager::remote_interactable_at( const int index ) const {
+    return index >= 0 && index < static_cast<int>( this->mobs.size( ) ) && this->mobs[ index ].uid != 0 && this->mobs[ index ].remote_interactable != 0;
+}
+
+uint32_t MobManager::remote_uid_at( const int index ) const {
+    return index >= 0 && index < static_cast<int>( this->mobs.size( ) ) ? this->mobs[ index ].uid : 0;
+}
+
 void MobManager::fill_remote_nametags( const float alpha, std::vector<MobRemoteNametag> &out ) const {
     out.clear( );
     for ( const Mob &mob : this->mobs ) {
