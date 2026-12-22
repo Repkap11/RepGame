@@ -405,8 +405,9 @@ int ItemEntities::raycast_remote( const glm::dvec3 &origin, const glm::dvec3 &di
         if ( !it.net.mirror || it.net.id != 0 || it.pickup_pending ) {
             continue;
         }
-        const double half = ITEM_SIZE * 0.5 + 0.1;
-        const double height = ITEM_SIZE + 0.15;
+        const double visual_scale = 2.0;
+        const double half = ITEM_SIZE * visual_scale * 0.5 + 0.1;
+        const double height = ITEM_SIZE * visual_scale + 0.15;
         const glm::dvec3 lo( it.pos.x - half, it.pos.y, it.pos.z - half );
         const glm::dvec3 hi( it.pos.x + half, it.pos.y + height, it.pos.z + half );
         double t = 0.0;
@@ -1207,6 +1208,10 @@ void ItemEntities::update_render( const float alpha, const ChunkLoader &chunk_lo
             continue;
         }
         const bool cube = item_is_block( it.item ) && item_icon_is_isometric( it.item );
+        // 2009scape-scale external mirrors represent objects from a world
+        // where one tile spans two RepGame blocks; enlarge only those
+        // non-network mirrors, not normal multiplayer item entities.
+        const float visual_scale = it.net.mirror && it.net.id == 0 ? 2.0f : 1.0f;
         const glm::dvec3 rpos = glm::mix( it.prev_pos, it.pos, static_cast<double>( alpha ) );
         const glm::vec2 light = chunk_loader.light_sample( glm::vec3( item_center( it ) ) );
         // Spin about the vertical axis; lift bobs in [0, 0.1] (never below
@@ -1216,7 +1221,7 @@ void ItemEntities::update_render( const float alpha, const ChunkLoader &chunk_lo
         if ( cube ) {
             const Block *block = block_definition_get_definition( static_cast<BlockID>( it.item ) );
             const int nboxes = block_icon_box_count( block );
-            const float s = static_cast<float>( ITEM_SIZE );
+            const float s = static_cast<float>( ITEM_SIZE ) * visual_scale;
             glm::mat4 m = glm::translate( glm::mat4( 1.0f ), glm::vec3( rpos ) + glm::vec3( 0.0f, bob + s * 0.5f, 0.0f ) );
             m = glm::rotate( m, yaw, glm::vec3( 0.0f, 1.0f, 0.0f ) );
             m = glm::scale( m, glm::vec3( s ) );
@@ -1254,7 +1259,7 @@ void ItemEntities::update_render( const float alpha, const ChunkLoader &chunk_lo
             // while it rests on the ground or floats.
             glm::mat4 m = glm::translate( glm::mat4( 1.0f ), glm::vec3( rpos ) + glm::vec3( 0.0f, bob, 0.0f ) );
             m = glm::rotate( m, yaw, glm::vec3( 0.0f, 1.0f, 0.0f ) );
-            m = glm::scale( m, glm::vec3( 0.35f ) );
+            m = glm::scale( m, glm::vec3( 0.35f * visual_scale ) );
             m = glm::translate( m, glm::vec3( -0.5f, 0.0f, -0.5f * ( 1.0f / 16.0f ) ) );
             inst.transform = m;
             inst.light = light;

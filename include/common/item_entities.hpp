@@ -99,8 +99,9 @@ class ItemEntities {
     void set_remote_pose( uint32_t id, const glm::dvec3 &pos, int count );
     void remove_remote( uint32_t id );
     // Raycast only agent-driven remote mirrors. Returns the vector index of
-    // the nearest hit before max_dist, or -1. The hitbox is the item's
-    // bottom-centered 0.25 cube, slightly expanded for practical clicking.
+    // the nearest hit before max_dist, or -1. External mirrors render and
+    // target at double scale because the 2009scape bridge uses two RepGame
+    // blocks per source tile; the hitbox is slightly expanded beyond that.
     int raycast_remote( const glm::dvec3 &origin, const glm::dvec3 &dir, double max_dist, double *out_dist ) const;
     const ItemEntity *entity_at( int index ) const;
 
