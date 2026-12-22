@@ -68,18 +68,27 @@ void Input::mouseInput( const int button, const int state ) {
     this->shift_held = ( SDL_GetModState( ) & SDL_KMOD_SHIFT ) != 0;
     switch ( button ) {
         case SDL_BUTTON_LEFT:
+            if ( !state && !this->mouse.buttons.left ) {
+                this->mouse.buttons.left_press_count++;
+            }
             this->mouse.buttons.left = !state;
             this->mouse.buttons.left_click_handled = state;
             this->mouse.buttons.left_pressed_in_ui = !state && ( this->inventory_open || this->menu_open || this->text_input_active );
             // pr_debug( "Left Click %d", !state );
             break;
         case SDL_BUTTON_RIGHT:
+            if ( !state && !this->mouse.buttons.right ) {
+                this->mouse.buttons.right_press_count++;
+            }
             this->mouse.buttons.right = !state;
             this->mouse.buttons.right_click_handled = state;
             this->mouse.buttons.right_pressed_in_ui = !state && ( this->inventory_open || this->menu_open || this->text_input_active );
             // pr_debug( "Right Click %d", !state );
             break;
         case SDL_BUTTON_MIDDLE:
+            if ( !state && !this->mouse.buttons.middle ) {
+                this->mouse.buttons.middle_press_count++;
+            }
             this->mouse.buttons.middle = !state;
             this->mouse.buttons.middle_click_handled = state;
             this->mouse.buttons.middle_pressed_in_ui = !state && ( this->inventory_open || this->menu_open || this->text_input_active );

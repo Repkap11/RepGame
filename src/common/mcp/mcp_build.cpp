@@ -28,6 +28,7 @@
 #include "common/mcp/mcp_tools.hpp"
 #include "common/mob_types.hpp"
 #include "common/mobs.hpp"
+#include "common/arrows.hpp"
 #include "common/multiplayer.hpp"
 #include "common/natural_terrain.hpp"
 #include "common/sim_authority.hpp"
@@ -284,6 +285,9 @@ std::string mcp::player_json( RepGameState &state ) {
     out[ "input" ] = { { "left", state.input.mouse.buttons.left != 0 },
                        { "right", state.input.mouse.buttons.right != 0 },
                        { "middle", state.input.mouse.buttons.middle != 0 },
+                       { "left_press_count", state.input.mouse.buttons.left_press_count },
+                       { "right_press_count", state.input.mouse.buttons.right_press_count },
+                       { "middle_press_count", state.input.mouse.buttons.middle_press_count },
                        { "left_click_delay", state.input.click_delay_left },
                        { "right_click_delay", state.input.click_delay_right },
                        { "middle_click_delay", state.input.click_delay_middle },
@@ -1400,6 +1404,134 @@ static bool tool_sync_items( RepGameState &state, const json &args, std::string 
     return true;
 }
 
+static bool tool_sync_arrows( RepGameState &state, const json &args, std::string &result_json, std::string &err ) {
+    if ( !args.contains( "arrows" ) || !args[ "arrows" ].is_array( ) ) {
+        err = "sync_arrows requires an arrows array";
+        return true;
+    }
+    const json &entries = args[ "arrows" ];
+    if ( entries.size( ) > ArrowEntities::MAX_ARROWS ) {
+        err = "sync_arrows accepts at most " + std::to_string( ArrowEntities::MAX_ARROWS ) + " entries";
+        return true;
+    }
+    if ( args.contains( "remove_missing" ) && !args[ "remove_missing" ].is_boolean( ) ) {
+        err = "remove_missing must be a boolean";
+        return true;
+    }
+    const bool remove_missing = !args.contains( "remove_missing" ) || args[ "remove_missing" ].get<bool>( );
+    std::unordered_set<std::string> seen;
+    json failed = json::array( );
+    int spawned = 0;
+    int updated = 0;
+    auto fail_entry = [ &failed ]( const std::string &key, const std::string &reason ) {
+        failed.push_back( json{ { "key", key }, { "reason", reason } } );
+    };
+    const DimensionId dim = dimension_of_pos( agent_feet( state ) );
+    for ( const json &entry : entries ) {
+        const std::string key = entry.contains( "key" ) && entry[ "key" ].is_string( ) ? entry[ "key" ].get<std::string>( ) : "";
+        if ( key.empty( ) || key.size( ) > 96 ) {
+            fail_entry( key, "bad_key" );
+            continue;
+        }
+        if ( seen.count( key ) != 0 ) {
+            fail_entry( key, "duplicate_key" );
+            continue;
+        }
+        seen.insert( key );
+        int kind = 0;
+        if ( entry.contains( "kind" ) ) {
+            const std::string kind_name = entry[ "kind" ].is_string( ) ? entry[ "kind" ].get<std::string>( ) : "";
+            if ( kind_name == "arrow" ) {
+                kind = 0;
+            } else if ( kind_name == "fireball" ) {
+                kind = 1;
+            } else if ( kind_name == "ender_pearl" ) {
+                kind = 2;
+            } else {
+                fail_entry( key, "unknown_kind" );
+                continue;
+            }
+        }
+        glm::dvec3 pos( 0.0 );
+        glm::dvec3 vel( 0.0 );
+        bool pos_ok = entry.contains( "pos" ) && entry[ "pos" ].is_array( ) && entry[ "pos" ].size( ) == 3;
+        bool vel_ok = true;
+        if ( pos_ok ) {
+            for ( int i = 0; i < 3; i++ ) {
+                pos_ok &= entry[ "pos" ][ i ].is_number( );
+                if ( pos_ok ) {
+                    pos[ i ] = entry[ "pos" ][ i ].get<double>( );
+                    pos_ok = std::isfinite( pos[ i ] );
+                }
+            }
+        }
+        if ( entry.contains( "vel" ) ) {
+            vel_ok = entry[ "vel" ].is_array( ) && entry[ "vel" ].size( ) == 3;
+            if ( vel_ok ) {
+                for ( int i = 0; i < 3; i++ ) {
+                    vel_ok &= entry[ "vel" ][ i ].is_number( );
+                    if ( vel_ok ) {
+                        vel[ i ] = entry[ "vel" ][ i ].get<double>( );
+                        vel_ok = std::isfinite( vel[ i ] );
+                    }
+                }
+            }
+        }
+        if ( !pos_ok ) {
+            fail_entry( key, "bad_pos" );
+            continue;
+        }
+        if ( !vel_ok ) {
+            fail_entry( key, "bad_vel" );
+            continue;
+        }
+        auto it = state.mcp.synced_arrows.find( key );
+        if ( it != state.mcp.synced_arrows.end( ) && ( it->second.kind != kind || !state.world.arrows.has_remote( it->second.id ) ) ) {
+            if ( state.world.arrows.has_remote( it->second.id ) ) {
+                state.world.arrows.remove_remote( it->second.id );
+            }
+            state.mcp.synced_arrows.erase( it );
+            it = state.mcp.synced_arrows.end( );
+        }
+        pos.y = dim_encode_block_y( dim, pos.y );
+        if ( it == state.mcp.synced_arrows.end( ) ) {
+            if ( state.mcp.synced_arrows.size( ) >= ArrowEntities::MAX_ARROWS ) {
+                fail_entry( key, "arrow_cap" );
+                continue;
+            }
+            const uint32_t id = state.world.arrows.spawn_remote( pos, vel, kind == 1, kind == 2 );
+            if ( id == 0 ) {
+                fail_entry( key, "spawn_failed" );
+                continue;
+            }
+            state.mcp.synced_arrows[ key ] = McpSyncedArrow{ id, kind };
+            spawned++;
+        } else {
+            state.world.arrows.set_remote_pose( it->second.id, pos, vel );
+            updated++;
+        }
+    }
+    int removed = 0;
+    if ( remove_missing ) {
+        std::vector<std::string> stale;
+        for ( const auto &pair : state.mcp.synced_arrows ) {
+            if ( seen.count( pair.first ) == 0 ) {
+                stale.push_back( pair.first );
+            }
+        }
+        for ( const std::string &key : stale ) {
+            const auto it = state.mcp.synced_arrows.find( key );
+            if ( it != state.mcp.synced_arrows.end( ) ) {
+                state.world.arrows.remove_remote( it->second.id );
+                state.mcp.synced_arrows.erase( it );
+                removed++;
+            }
+        }
+    }
+    result_json = json{ { "ok", true }, { "spawned", spawned }, { "updated", updated }, { "removed", removed }, { "failed", failed } }.dump( );
+    return true;
+}
+
 static bool tool_teleport( RepGameState &state, const json &args, std::string &result_json, std::string &err ) {
     if ( edits_refused( state, err ) ) {
         return false;
@@ -1470,6 +1602,9 @@ bool mcp::call_tool( RepGameState &state, const std::string &tool, const std::st
     }
     if ( tool == "sync_items" ) {
         return tool_sync_items( state, args, result_json, err );
+    }
+    if ( tool == "sync_arrows" ) {
+        return tool_sync_arrows( state, args, result_json, err );
     }
     if ( tool == "set_blocks" ) {
         return tool_set_blocks( state, args, result_json, err );

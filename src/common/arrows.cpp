@@ -245,6 +245,49 @@ uint32_t ArrowEntities::spawn_ender_pearl( const glm::dvec3 &pos, const glm::dve
     return this->spawn( pos, vel, 0.0f, attacker_survival, false, false, false, true );
 }
 
+uint32_t ArrowEntities::spawn_remote( const glm::dvec3 &pos, const glm::dvec3 &vel, const bool fireball, const bool ender_pearl ) {
+    const uint32_t id = this->spawn( pos, vel, 0.0f, 0, false, fireball, true, ender_pearl );
+    for ( Arrow &a : this->arrows ) {
+        if ( a.id == id ) {
+            a.net.mirror = true;
+            a.net.pos = pos;
+            a.net.recv_pos = pos;
+            a.net.vel = vel;
+            return id;
+        }
+    }
+    return 0;
+}
+
+bool ArrowEntities::has_remote( const uint32_t id ) const {
+    for ( const Arrow &a : this->arrows ) {
+        if ( a.id == id && a.net.mirror && a.net.id == 0 ) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void ArrowEntities::set_remote_pose( const uint32_t id, const glm::dvec3 &pos, const glm::dvec3 &vel ) {
+    for ( Arrow &a : this->arrows ) {
+        if ( a.id == id ) {
+            a.net.pos = pos;
+            a.net.recv_pos = pos;
+            a.net.vel = vel;
+            return;
+        }
+    }
+}
+
+void ArrowEntities::remove_remote( const uint32_t id ) {
+    for ( size_t i = 0; i < this->arrows.size( ); i++ ) {
+        if ( this->arrows[ i ].id == id ) {
+            this->remove_arrow( i );
+            return;
+        }
+    }
+}
+
 void ArrowEntities::remove_arrow( const size_t i ) {
     Arrow &a = this->arrows[ i ];
     if ( a.entity != entt::null ) {

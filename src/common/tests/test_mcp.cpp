@@ -524,9 +524,33 @@ int test_mcp( ) {
         }
         check_bool( "sync_items: empty set clears all", si_clear[ "removed" ] == 1 && visual_remote_items == 0 && gs.mcp.synced_items.empty( ) );
 
+        const json sa = mcp_call( gs, "sync_arrows", "{\"arrows\":[{\"key\":\"spell:1\",\"kind\":\"fireball\",\"pos\":[10.5,11.5,5.5],\"vel\":[0.1,0,0]}]}" );
+        check_bool( "sync_arrows: spawn", sa[ "spawned" ] == 1 && sa[ "removed" ] == 0 );
+        bool saw_remote_fireball = false;
+        for ( const ArrowEntities::Arrow &arrow : gs.world.arrows.debug_arrows( ) ) {
+            if ( arrow.net.mirror && arrow.net.id == 0 && arrow.fireball && glm::distance( arrow.net.pos, glm::dvec3( 10.5, 11.5, 5.5 ) ) < 0.01 ) {
+                saw_remote_fireball = true;
+            }
+        }
+        check_bool( "sync_arrows: remote fireball", saw_remote_fireball );
+        const json sa_update = mcp_call( gs, "sync_arrows", "{\"arrows\":[{\"key\":\"spell:1\",\"kind\":\"fireball\",\"pos\":[11.5,11.5,5.5],\"vel\":[0.1,0,0]}]}" );
+        check_bool( "sync_arrows: update", sa_update[ "updated" ] == 1 && sa_update[ "spawned" ] == 0 );
+        const json sa_clear = mcp_call( gs, "sync_arrows", "{\"arrows\":[]}" );
+        check_bool( "sync_arrows: empty set clears all", sa_clear[ "removed" ] == 1 && gs.mcp.synced_arrows.empty( ) );
+        const json sa_bad = mcp_call( gs, "sync_arrows", "{\"arrows\":[{\"key\":\"bad\",\"kind\":\"rock\",\"pos\":[0,0,0]}]}" );
+        check_bool( "sync_arrows: unknown kind rejected", sa_bad[ "failed" ].is_array( ) && sa_bad[ "failed" ].size( ) == 1 );
+
+        // Monotonic press counters let slow MCP agents observe clicks that
+        // began and ended between their own polls.
+        const uint32_t before_presses = gs.input.mouse.buttons.left_press_count;
+        gs.input.mouseInput( SDL_BUTTON_LEFT, false );
+        gs.input.mouseInput( SDL_BUTTON_LEFT, true );
+        check_bool( "input: left press edge counted", gs.input.mouse.buttons.left_press_count == before_presses + 1 );
+
         // get_player reports the essentials.
         const json gp = mcp_call( gs, "get_player", "{}" );
         check_bool( "get_player: mode+facing+y", gp[ "game_mode" ] == "creative" && gp.contains( "pos" ) && gp.contains( "facing" ) );
+        check_bool( "get_player: press counters", gp[ "input" ][ "left_press_count" ] == gs.input.mouse.buttons.left_press_count );
 
         // list_blocks returns an object (structuredContent-safe) with the
         // names under "blocks".
