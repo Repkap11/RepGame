@@ -1532,6 +1532,69 @@ static bool tool_sync_arrows( RepGameState &state, const json &args, std::string
     return true;
 }
 
+static bool tool_sync_container( RepGameState &state, const json &args, std::string &result_json, std::string &err ) {
+    if ( !args.contains( "pos" ) || !args[ "pos" ].is_array( ) || args[ "pos" ].size( ) != 3 ) {
+        err = "sync_container requires pos [x,y,z]";
+        return true;
+    }
+    glm::ivec3 pos( 0 );
+    for ( int i = 0; i < 3; i++ ) {
+        if ( !args[ "pos" ][ i ].is_number( ) ) {
+            err = "sync_container pos entries must be numbers";
+            return true;
+        }
+        pos[ i ] = static_cast<int>( glm::floor( args[ "pos" ][ i ].get<double>( ) ) );
+    }
+    if ( !args.contains( "items" ) || !args[ "items" ].is_array( ) ) {
+        err = "sync_container requires an items array";
+        return true;
+    }
+    const json &entries = args[ "items" ];
+    if ( entries.size( ) > CHEST_SLOTS ) {
+        err = "sync_container accepts at most 27 entries";
+        return true;
+    }
+    const DimensionId dim = dimension_of_pos( agent_feet( state ) );
+    pos.y = static_cast<int>( dim_encode_block_y( dim, pos.y ) );
+    const BlockState existing = state.world.get_loaded_block( pos );
+    if ( cell_unloaded( existing ) ) {
+        err = "container cell is unloaded";
+        return true;
+    }
+    if ( !block_is_chest( existing.id ) ) {
+        err = "container cell is not a chest";
+        return true;
+    }
+    ChestContents contents;
+    json failed = json::array( );
+    int written = 0;
+    std::unordered_set<int> used_slots;
+    for ( const json &entry : entries ) {
+        const int slot = entry.value( "slot", -1 );
+        const std::string item_name = entry.contains( "item" ) && entry[ "item" ].is_string( ) ? entry[ "item" ].get<std::string>( ) : "";
+        const int count = entry.value( "count", 1 );
+        if ( slot < 0 || slot >= CHEST_SLOTS || used_slots.count( slot ) != 0 ) {
+            failed.push_back( json{ { "slot", slot }, { "reason", "bad_slot" } } );
+            continue;
+        }
+        const ItemID item = item_id_from_name( item_name.c_str( ) );
+        if ( item == LAST_BLOCK_ID || count < 1 || count > 4096 ) {
+            failed.push_back( json{ { "slot", slot }, { "item", item_name }, { "reason", item == LAST_BLOCK_ID ? "unknown_item" : "bad_count" } } );
+            continue;
+        }
+        used_slots.insert( slot );
+        contents.slots[ slot ].item_id = item;
+        contents.slots[ slot ].quantity = count;
+        written++;
+    }
+    state.world.set_chest_contents( pos, contents );
+    if ( std::find( state.mcp.synced_containers.begin( ), state.mcp.synced_containers.end( ), pos ) == state.mcp.synced_containers.end( ) ) {
+        state.mcp.synced_containers.push_back( pos );
+    }
+    result_json = json{ { "ok", true }, { "written", written }, { "failed", failed } }.dump( );
+    return true;
+}
+
 static bool tool_teleport( RepGameState &state, const json &args, std::string &result_json, std::string &err ) {
     if ( edits_refused( state, err ) ) {
         return false;
@@ -1605,6 +1668,9 @@ bool mcp::call_tool( RepGameState &state, const std::string &tool, const std::st
     }
     if ( tool == "sync_arrows" ) {
         return tool_sync_arrows( state, args, result_json, err );
+    }
+    if ( tool == "sync_container" ) {
+        return tool_sync_container( state, args, result_json, err );
     }
     if ( tool == "set_blocks" ) {
         return tool_set_blocks( state, args, result_json, err );

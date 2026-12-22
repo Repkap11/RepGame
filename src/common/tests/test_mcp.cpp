@@ -540,6 +540,17 @@ int test_mcp( ) {
         const json sa_bad = mcp_call( gs, "sync_arrows", "{\"arrows\":[{\"key\":\"bad\",\"kind\":\"rock\",\"pos\":[0,0,0]}]}" );
         check_bool( "sync_arrows: unknown kind rejected", sa_bad[ "failed" ].is_array( ) && sa_bad[ "failed" ].size( ) == 1 );
 
+        const json chest_place = mcp_call( gs, "place_blocks", "{\"blocks\":[{\"x\":12,\"y\":10,\"z\":12,\"block\":\"chest\"}]}" );
+        check_bool( "sync_container: chest placed", chest_place[ "placed" ] == 1 );
+        const json sc = mcp_call( gs, "sync_container", "{\"pos\":[12,10,12],\"items\":[{\"slot\":0,\"item\":\"bone\",\"count\":3},{\"slot\":4,\"item\":\"arrow\",\"count\":9}]}" );
+        const ChestContents *synced_chest = gs.world.get_chest_contents( glm::ivec3( 12, 10, 12 ) );
+        check_bool( "sync_container: writes chest slots", sc[ "written" ] == 2 && synced_chest != nullptr && synced_chest->slots[ 0 ].item_id == BONE &&
+                    synced_chest->slots[ 0 ].quantity == 3 && synced_chest->slots[ 4 ].item_id == ARROW && synced_chest->slots[ 4 ].quantity == 9 );
+        const json sc_clear = mcp_call( gs, "sync_container", "{\"pos\":[12,10,12],\"items\":[]}" );
+        synced_chest = gs.world.get_chest_contents( glm::ivec3( 12, 10, 12 ) );
+        check_bool( "sync_container: empty array clears", sc_clear[ "written" ] == 0 && synced_chest != nullptr && synced_chest->slots[ 0 ].item_id == LAST_BLOCK_ID );
+        mcp_call( gs, "place_blocks", "{\"blocks\":[{\"x\":12,\"y\":10,\"z\":12,\"block\":\"air\"}]}" );
+
         // Monotonic press counters let slow MCP agents observe clicks that
         // began and ended between their own polls.
         const uint32_t before_presses = gs.input.mouse.buttons.left_press_count;
