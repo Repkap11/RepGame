@@ -393,6 +393,14 @@ off the ground, not riding — `RepGame::player_gait_flying`) sets
 `Mob::flying` via `set_remote_flying`; while set the gait stops
 advancing and `leg_amp` eases to 0, so arms and legs hold still.
 
+The MCP `sync_mobs` tool (docs/mcp.md) reuses this remote pipeline for
+external entity mirrors: any mob type can be spawned by stable caller
+key, posed each tick from feet coordinates, given an optional
+`Mob::remote_name` overhead nametag through `set_remote_name`, and
+removed when it leaves the caller's next complete-set update. These
+mirrors are session-only like remote players — they never persist and
+are never raycast targets.
+
 The local player's third-person avatar (docs/player.md "Third-person
 camera") is the same mechanism: `repgame_sync_self_avatar` spawns it via
 `spawn_self_avatar` (a `MOB_PLAYER` remote with `exact_pose` set and

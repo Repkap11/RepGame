@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <random>
 #include <set>
+#include <string>
 #include <vector>
 
 #include "common/constants_player.hpp"
@@ -38,6 +39,16 @@ struct MobRemoteTarget {
     glm::dvec3 eye_pos;
     float eye_height;
     bool targetable;
+};
+
+// A remote mob carrying a caller-supplied nametag. `name` points into the
+// live mob and is only valid until the next mob tick/removal — world drawing
+// consumes it immediately after fill_remote_nametags.
+struct MobRemoteNametag {
+    uint32_t uid;
+    glm::dvec3 head;
+    float sneak;
+    const std::string *name;
 };
 
 // Optional input to MobManager::tick: NULL means the player isn't targetable,
@@ -209,6 +220,9 @@ class MobManager {
         float step_acc;   // horizontal distance since the last step sound
         glm::dvec3 kb;    // knockback impulse, decays ~x0.85/tick
         uint32_t uid;     // != 0 for network-driven mobs (MOB_AI_REMOTE)
+        // Optional caller-supplied overhead label (MCP-synced external NPCs).
+        // Real multiplayer avatars still use the PLAYER_NAME table instead.
+        std::string remote_name;
         float look_yaw;   // remote look target, degrees (angle_H convention)
         float look_pitch; // remote look target, degrees (angle_V convention)
         float sneak;        // eased 0..1 crouch amount (remote pose anim)
@@ -511,6 +525,12 @@ class MobManager {
     // backwards) and folds the legs forward; seated=false returns to the
     // streamed pose. While seated, set_remote_pose only steers the head.
     void set_remote_seated( uint32_t uid, const glm::dvec3 &seat_pos, float cart_yaw, bool seated = true );
+    // Caller-supplied overhead label for an agent-driven remote mob. Empty
+    // clears it; real multiplayer avatars are labelled by the network name
+    // table instead.
+    void set_remote_name( uint32_t uid, const std::string &name );
+    // Every named remote mob's interpolated hitbox-top anchor at render alpha.
+    void fill_remote_nametags( float alpha, std::vector<MobRemoteNametag> &out ) const;
     void remove_remote( uint32_t uid );
     // Interpolated top-of-hitbox anchor for a remote mob (feet mix of
     // prev/pos at render alpha + hitbox height * scale) — the same eased

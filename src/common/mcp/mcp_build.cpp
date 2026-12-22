@@ -26,6 +26,8 @@
 #include "common/constants_player.hpp"
 #include "common/item.hpp"
 #include "common/mcp/mcp_tools.hpp"
+#include "common/mob_types.hpp"
+#include "common/mobs.hpp"
 #include "common/multiplayer.hpp"
 #include "common/natural_terrain.hpp"
 #include "common/sim_authority.hpp"
@@ -37,6 +39,7 @@
 #include <cmath>
 #include <string.h>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include <glm/gtx/hash.hpp>
@@ -1009,6 +1012,168 @@ bool mcp::undo( RepGameState &state, const std::string &args_json, int gen, long
     return true;
 }
 
+// ---- ephemeral remote-mob sync ---------------------------------------------
+
+static bool json_number_or( const json &obj, const char *key, double fallback, double &out ) {
+    if ( !obj.contains( key ) ) {
+        out = fallback;
+        return true;
+    }
+    if ( !obj[ key ].is_number( ) ) {
+        return false;
+    }
+    out = obj[ key ].get<double>( );
+    return std::isfinite( out );
+}
+
+static bool mob_type_from_name( const std::string &name, MobType &out ) {
+    for ( int t = 0; t < MOB_TYPE_COUNT; t++ ) {
+        if ( name == mob_types[ t ].name ) {
+            out = static_cast<MobType>( t );
+            return true;
+        }
+    }
+    return false;
+}
+
+// sync_mobs is a complete-set replication primitive for external entity
+// mirrors: each entry carries a stable caller key, and keys missing from the
+// next call are removed by default. The entities are ephemeral remote mobs —
+// never persisted, never raycast targets, and cleaned up when the MCP shim
+// disconnects.
+static bool tool_sync_mobs( RepGameState &state, const json &args, std::string &result_json, std::string &err ) {
+    if ( !args.contains( "mobs" ) || !args[ "mobs" ].is_array( ) ) {
+        err = "sync_mobs requires a mobs array";
+        return true;
+    }
+    const json &entries = args[ "mobs" ];
+    if ( entries.size( ) > MAX_MOBS ) {
+        err = "sync_mobs accepts at most " + std::to_string( MAX_MOBS ) + " entries";
+        return true;
+    }
+    if ( args.contains( "remove_missing" ) && !args[ "remove_missing" ].is_boolean( ) ) {
+        err = "remove_missing must be a boolean";
+        return true;
+    }
+    const bool remove_missing = !args.contains( "remove_missing" ) || args[ "remove_missing" ].get<bool>( );
+    std::unordered_set<std::string> seen;
+    json failed = json::array( );
+    int spawned = 0;
+    int updated = 0;
+    auto fail_entry = [ &failed ]( const std::string &key, const std::string &reason ) {
+        failed.push_back( json{ { "key", key }, { "reason", reason } } );
+    };
+    const DimensionId dim = dimension_of_pos( agent_feet( state ) );
+    for ( const json &entry : entries ) {
+        const std::string key = entry.contains( "key" ) && entry[ "key" ].is_string( ) ? entry[ "key" ].get<std::string>( ) : "";
+        const std::string type_name = entry.contains( "type" ) && entry[ "type" ].is_string( ) ? entry[ "type" ].get<std::string>( ) : "";
+        if ( key.empty( ) || key.size( ) > 96 ) {
+            fail_entry( key, "bad_key" );
+            continue;
+        }
+        if ( seen.count( key ) != 0 ) {
+            fail_entry( key, "duplicate_key" );
+            continue;
+        }
+        seen.insert( key );
+        MobType type = MOB_TYPE_COUNT;
+        if ( !mob_type_from_name( type_name, type ) ) {
+            fail_entry( key, "unknown_type" );
+            continue;
+        }
+        if ( !entry.contains( "pos" ) || !entry[ "pos" ].is_array( ) || entry[ "pos" ].size( ) != 3 ) {
+            fail_entry( key, "bad_pos" );
+            continue;
+        }
+        glm::dvec3 feet( 0.0 );
+        bool pos_ok = true;
+        for ( int i = 0; i < 3; i++ ) {
+            pos_ok &= entry[ "pos" ][ i ].is_number( );
+            if ( pos_ok ) {
+                feet[ i ] = entry[ "pos" ][ i ].get<double>( );
+                pos_ok = std::isfinite( feet[ i ] );
+            }
+        }
+        double yaw = 0.0;
+        double pitch = 0.0;
+        pos_ok &= json_number_or( entry, "yaw", 0.0, yaw ) && json_number_or( entry, "pitch", 0.0, pitch );
+        if ( !pos_ok ) {
+            fail_entry( key, "bad_pos" );
+            continue;
+        }
+        std::string name;
+        if ( entry.contains( "name" ) ) {
+            if ( !entry[ "name" ].is_string( ) ) {
+                fail_entry( key, "bad_name" );
+                continue;
+            }
+            name = entry[ "name" ].get<std::string>( );
+            if ( name.size( ) > 64 ) {
+                fail_entry( key, "name_too_long" );
+                continue;
+            }
+        }
+        bool collides = true;
+        if ( entry.contains( "collides" ) ) {
+            if ( !entry[ "collides" ].is_boolean( ) ) {
+                fail_entry( key, "bad_collides" );
+                continue;
+            }
+            collides = entry[ "collides" ].get<bool>( );
+        }
+        auto it = state.mcp.synced_mobs.find( key );
+        if ( it != state.mcp.synced_mobs.end( ) &&
+             ( it->second.type != static_cast<int>( type ) || !state.world.mobs.has_remote( it->second.uid ) ) ) {
+            if ( state.world.mobs.has_remote( it->second.uid ) ) {
+                state.world.mobs.remove_remote( it->second.uid );
+            }
+            state.mcp.synced_mobs.erase( it );
+            it = state.mcp.synced_mobs.end( );
+        }
+        if ( it == state.mcp.synced_mobs.end( ) ) {
+            if ( state.mcp.synced_mobs.size( ) >= MAX_MOBS ) {
+                fail_entry( key, "mob_cap" );
+                continue;
+            }
+            const uint32_t uid = state.world.mobs.spawn_remote( type );
+            if ( uid == 0 ) {
+                fail_entry( key, "spawn_failed" );
+                continue;
+            }
+            state.mcp.synced_mobs[ key ] = McpSyncedMob{ uid, static_cast<int>( type ) };
+            it = state.mcp.synced_mobs.find( key );
+            spawned++;
+        } else {
+            updated++;
+        }
+        const float eye_height = mob_types[ type ].eye_h;
+        feet.y = dim_encode_block_y( dim, feet.y );
+        state.world.mobs.set_remote_pose( it->second.uid, feet + glm::dvec3( 0.0, static_cast<double>( eye_height ), 0.0 ),
+                                          static_cast<float>( yaw ), static_cast<float>( pitch ), eye_height );
+        state.world.mobs.set_remote_name( it->second.uid, name );
+        state.world.mobs.set_remote_crowd_collides( it->second.uid, collides );
+    }
+    int removed = 0;
+    if ( remove_missing ) {
+        std::vector<std::string> stale;
+        for ( const auto &pair : state.mcp.synced_mobs ) {
+            if ( seen.count( pair.first ) == 0 ) {
+                stale.push_back( pair.first );
+            }
+        }
+        for ( const std::string &key : stale ) {
+            const auto it = state.mcp.synced_mobs.find( key );
+            if ( it != state.mcp.synced_mobs.end( ) ) {
+                state.world.mobs.remove_remote( it->second.uid );
+                state.mcp.synced_mobs.erase( it );
+                removed++;
+            }
+        }
+    }
+    result_json = json{ { "ok", true }, { "spawned", spawned }, { "updated", updated }, { "removed", removed }, { "failed", failed } }.dump( );
+    return true;
+}
+
 static bool tool_teleport( RepGameState &state, const json &args, std::string &result_json, std::string &err ) {
     if ( edits_refused( state, err ) ) {
         return false;
@@ -1073,6 +1238,9 @@ bool mcp::call_tool( RepGameState &state, const std::string &tool, const std::st
     }
     if ( tool == "teleport" ) {
         return tool_teleport( state, args, result_json, err );
+    }
+    if ( tool == "sync_mobs" ) {
+        return tool_sync_mobs( state, args, result_json, err );
     }
     if ( tool == "set_blocks" ) {
         return tool_set_blocks( state, args, result_json, err );

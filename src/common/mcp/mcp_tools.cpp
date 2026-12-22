@@ -165,6 +165,18 @@ const McpTool TOOLS[] = {
       "Move the player to feet coords (display y). Creative mode only.",
       "{\"type\":\"object\",\"properties\":{\"x\":{\"type\":\"number\"},\"y\":{\"type\":\"number\"},\"z\":{\"type\":\"number\"}},"
       "\"required\":[\"x\",\"y\",\"z\"]}" },
+    { "sync_mobs",
+      "Synchronize ephemeral external entities as remote mobs. Each entry needs a stable key, exact mob type from the game "
+      "(player/cow/chicken/pig/sheep/zombie/etc.), feet pos [x,y,z] in display-y world coordinates, plus optional yaw/pitch/name/collides. "
+      "Keys absent from the next call are removed unless remove_missing is false. These visual entities are session-only and vanish "
+      "when the MCP agent disconnects.",
+      "{\"type\":\"object\",\"properties\":{\"remove_missing\":{\"type\":\"boolean\",\"default\":true},"
+      "\"mobs\":{\"type\":\"array\",\"maxItems\":256,\"items\":{\"type\":\"object\",\"properties\":{"
+      "\"key\":{\"type\":\"string\",\"maxLength\":96},\"type\":{\"type\":\"string\"},"
+      "\"pos\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"minItems\":3,\"maxItems\":3},"
+      "\"yaw\":{\"type\":\"number\",\"default\":0},\"pitch\":{\"type\":\"number\",\"default\":0},"
+      "\"name\":{\"type\":\"string\",\"maxLength\":64},\"collides\":{\"type\":\"boolean\",\"default\":true}},"
+      "\"required\":[\"key\",\"type\",\"pos\"]}}},\"required\":[\"mobs\"]}" },
 };
 
 const int TOOL_COUNT = static_cast<int>( sizeof( TOOLS ) / sizeof( TOOLS[ 0 ] ) );

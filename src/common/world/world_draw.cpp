@@ -470,19 +470,29 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
         // Nametags yaw-billboard over each live avatar's head at the eased
         // render pose (the same interp the mob model draws with), dimmed
         // while the player sneaks. Past ~64 blocks the plate is unreadable,
-        // so they're skipped instead of shimmering in the fog.
-        if ( this->multiplayer != nullptr ) {
-            constexpr float NAMETAG_MAX_DIST = 64.0f;
-            constexpr float NAMETAG_LIFT = 0.45f;   // gap above the hitbox top
-            constexpr float NAMETAG_HEIGHT = 0.24f; // cap+descender band, blocks
-            glm::vec3 tag_fwd( cam_forward.x, 0.0f, cam_forward.z );
-            if ( glm::length( tag_fwd ) < 1.0e-3f ) {
-                // Looking straight up/down: fall back to the camera's
-                // horizontal right so the basis can't degenerate.
-                tag_fwd = glm::vec3( -cam_right.x, 0.0f, -cam_right.z );
+        // so they're skipped instead of shimmering in the fog. Multiplayer
+        // names come from the network table; MCP-synced external entities
+        // carry their own remote_name.
+        constexpr float NAMETAG_MAX_DIST = 64.0f;
+        constexpr float NAMETAG_LIFT = 0.45f;   // gap above the hitbox top
+        constexpr float NAMETAG_HEIGHT = 0.24f; // cap+descender band, blocks
+        glm::vec3 tag_fwd( cam_forward.x, 0.0f, cam_forward.z );
+        if ( glm::length( tag_fwd ) < 1.0e-3f ) {
+            // Looking straight up/down: fall back to the camera's
+            // horizontal right so the basis can't degenerate.
+            tag_fwd = glm::vec3( -cam_right.x, 0.0f, -cam_right.z );
+        }
+        tag_fwd = glm::normalize( tag_fwd );
+        const glm::vec3 tag_right = glm::normalize( glm::cross( tag_fwd, glm::vec3( 0.0f, 1.0f, 0.0f ) ) );
+        auto append_nametag = [ & ]( const glm::dvec3 &head, float sneak, const char *text, int len ) {
+            const glm::dvec3 delta = head - camera_pos;
+            if ( glm::dot( delta, delta ) > NAMETAG_MAX_DIST * NAMETAG_MAX_DIST ) {
+                return;
             }
-            tag_fwd = glm::normalize( tag_fwd );
-            const glm::vec3 tag_right = glm::normalize( glm::cross( tag_fwd, glm::vec3( 0.0f, 1.0f, 0.0f ) ) );
+            const glm::vec3 anchor = glm::vec3( head - glm::dvec3( renderOrigin ) ) + glm::vec3( 0.0f, NAMETAG_LIFT, 0.0f );
+            this->worldText.append_billboard( anchor, tag_right, tag_fwd, text, len, NAMETAG_HEIGHT, 1.0f - 0.7f * sneak );
+        };
+        if ( this->multiplayer != nullptr ) {
             for ( int fd = 0; fd < MAX_CLIENT_FDS; fd++ ) {
                 const uint32_t uid = this->multiplayer_avatars.uid_of( fd );
                 if ( uid == 0 ) {
@@ -491,10 +501,6 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
                 glm::dvec3 head;
                 float sneak = 0.0f;
                 if ( !this->mobs.remote_head_pos( uid, alpha, head, sneak ) ) {
-                    continue;
-                }
-                const glm::dvec3 delta = head - camera_pos;
-                if ( glm::dot( delta, delta ) > NAMETAG_MAX_DIST * NAMETAG_MAX_DIST ) {
                     continue;
                 }
                 char fallback[ 24 ];
@@ -508,9 +514,13 @@ void World::draw( const Texture &blocksTexture, const glm::mat4 &mvp, const glm:
                     len = snprintf( fallback, sizeof( fallback ), "Player%d", fd );
                     text = fallback;
                 }
-                const glm::vec3 anchor = glm::vec3( head - glm::dvec3( renderOrigin ) ) + glm::vec3( 0.0f, NAMETAG_LIFT, 0.0f );
-                this->worldText.append_billboard( anchor, tag_right, tag_fwd, text, len, NAMETAG_HEIGHT, 1.0f - 0.7f * sneak );
+                append_nametag( head, sneak, text, len );
             }
+        }
+        std::vector<MobRemoteNametag> remote_tags;
+        this->mobs.fill_remote_nametags( alpha, remote_tags );
+        for ( const MobRemoteNametag &tag : remote_tags ) {
+            append_nametag( tag.head, tag.sneak, tag.name->c_str( ), static_cast<int>( tag.name->size( ) ) );
         }
         this->worldText.flush( this->renderer, mvp, camera_pos_rebased, renderOriginF, fog_near, fog_far, water_fog_near, water_fog_far,
                                fog_blend_color, water_murk, fluid_tint_color, underwater_wash, fluid_medium, useFogBlend ? 1 : 0, block_water_tint_type, sea_surface_y );

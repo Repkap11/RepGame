@@ -497,6 +497,31 @@ void MobManager::set_remote_armor( const uint32_t uid, const ItemID armor[ ARMOR
     }
 }
 
+void MobManager::set_remote_name( const uint32_t uid, const std::string &name ) {
+    for ( Mob &mob : this->mobs ) {
+        if ( mob.uid == uid ) {
+            mob.remote_name = name;
+            return;
+        }
+    }
+}
+
+void MobManager::fill_remote_nametags( const float alpha, std::vector<MobRemoteNametag> &out ) const {
+    out.clear( );
+    for ( const Mob &mob : this->mobs ) {
+        if ( mob.uid == 0 || mob.remote_name.empty( ) ) {
+            continue;
+        }
+        const glm::dvec3 feet = glm::mix( mob.prev_pos, mob.pos, static_cast<double>( alpha ) );
+        MobRemoteNametag tag;
+        tag.uid = mob.uid;
+        tag.head = feet + glm::dvec3( 0.0, mob_types[ mob.type ].hitbox_h * scale_of( mob ), 0.0 );
+        tag.sneak = mob.prev_sneak + ( mob.sneak - mob.prev_sneak ) * alpha;
+        tag.name = &mob.remote_name;
+        out.push_back( tag );
+    }
+}
+
 void MobManager::remove_remote( uint32_t uid ) {
     for ( auto it = this->mobs.begin( ); it != this->mobs.end( ); ++it ) {
         if ( it->uid == uid ) {
