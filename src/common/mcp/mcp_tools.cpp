@@ -175,8 +175,19 @@ const McpTool TOOLS[] = {
       "\"key\":{\"type\":\"string\",\"maxLength\":96},\"type\":{\"type\":\"string\"},"
       "\"pos\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"minItems\":3,\"maxItems\":3},"
       "\"yaw\":{\"type\":\"number\",\"default\":0},\"pitch\":{\"type\":\"number\",\"default\":0},"
-      "\"name\":{\"type\":\"string\",\"maxLength\":64},\"collides\":{\"type\":\"boolean\",\"default\":true}},"
+      "\"name\":{\"type\":\"string\",\"maxLength\":64},\"collides\":{\"type\":\"boolean\",\"default\":true},"
+      "\"interactable\":{\"type\":\"boolean\",\"default\":false,\"description\":\"include this mirror in crosshair target_mob reports and consume local clicks without applying local damage/use\"}},"
       "\"required\":[\"key\",\"type\",\"pos\"]}}},\"required\":[\"mobs\"]}" },
+    { "sync_items",
+      "Synchronize ephemeral external ground items as dropped-item entities. Each entry needs a stable key, exact RepGame item name, "
+      "bottom-center pos [x,y,z] in display-y world coordinates, and count. Keys absent from the next call are removed unless "
+      "remove_missing is false. These visual entities are session-only, never locally collectable, and vanish when the MCP agent disconnects.",
+      "{\"type\":\"object\",\"properties\":{\"remove_missing\":{\"type\":\"boolean\",\"default\":true},"
+      "\"items\":{\"type\":\"array\",\"maxItems\":256,\"items\":{\"type\":\"object\",\"properties\":{"
+      "\"key\":{\"type\":\"string\",\"maxLength\":96},\"item\":{\"type\":\"string\"},"
+      "\"pos\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"minItems\":3,\"maxItems\":3},"
+      "\"count\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":4096}},"
+      "\"required\":[\"key\",\"item\",\"pos\",\"count\"]}}},\"required\":[\"items\"]}" },
 };
 
 const int TOOL_COUNT = static_cast<int>( sizeof( TOOLS ) / sizeof( TOOLS[ 0 ] ) );

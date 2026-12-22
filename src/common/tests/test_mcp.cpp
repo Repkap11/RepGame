@@ -465,6 +465,55 @@ int test_mcp( ) {
         const json sm_clear = mcp_call( gs, "sync_mobs", "{\"mobs\":[]}" );
         check_bool( "sync_mobs: empty set clears all", sm_clear[ "removed" ] == 2 && gs.world.mobs.remote_count( ) == 0 && gs.mcp.synced_mobs.empty( ) );
 
+        // Interactable mirrors enter the crosshair raycast without becoming
+        // locally damageable; get_player exposes their stable caller key.
+        const json sm_click = mcp_call( gs, "sync_mobs",
+                                        "{\"mobs\":[{\"key\":\"npc:9\",\"type\":\"cow\",\"pos\":[10.5,11.0,10.5],\"interactable\":true}]}" );
+        check_bool( "sync_mobs: interactable spawn", sm_click[ "spawned" ] == 1 && sm_click[ "failed" ].empty( ) );
+        gs.world.mobs.tick( gs.world, gs.camera.pos );
+        double hit_dist = 0.0;
+        const int hit_index = gs.world.mobs.resolve_target( glm::dvec3( 10.5, 11.7, 5.5 ), glm::dvec3( 0.0, 0.0, 1.0 ), 10.0, 99.0, &hit_dist );
+        check_bool( "sync_mobs: interactable raycast target", hit_index >= 0 && gs.world.mobs.remote_interactable_at( hit_index ) );
+        gs.block_selection.ray_origin = glm::dvec3( 10.5, 11.7, 5.5 );
+        gs.block_selection.ray_dir = glm::dvec3( 0.0, 0.0, 1.0 );
+        gs.block_selection.block_hit_dist = 99.0;
+        RepGame::resolve_target_mob( gs, gs.block_selection.ray_origin );
+        const json click_gp = mcp_call( gs, "get_player", "{}" );
+        check_bool( "get_player: interactable target key", click_gp[ "target_mob" ].is_object( ) && click_gp[ "target_mob" ][ "key" ] == "npc:9" &&
+                                                            click_gp[ "target_mob" ][ "interactable" ] == true );
+        mcp_call( gs, "sync_mobs", "{\"mobs\":[]}" );
+
+        // sync_items mirrors caller-keyed dropped items as visual-only
+        // remote entities, updates stable keys, and removes missing keys.
+        const json si = mcp_call( gs, "sync_items",
+                                  "{\"items\":[{\"key\":\"ground:1\",\"item\":\"bone\",\"pos\":[10.5,11.0,10.5],\"count\":2},"
+                                  "{\"key\":\"ground:2\",\"item\":\"oak_log\",\"pos\":[12.5,11.0,10.5],\"count\":1}]}" );
+        check_bool( "sync_items: initial spawn counts", si[ "spawned" ] == 2 && si[ "updated" ] == 0 && si[ "failed" ].empty( ) );
+        int visual_remote_items = 0;
+        for ( const auto &item : gs.world.items.test_items( ) ) {
+            visual_remote_items += item.net.mirror && item.net.id == 0;
+        }
+        check_bool( "sync_items: two visual remote items", visual_remote_items == 2 );
+        gs.block_selection.ray_origin = glm::dvec3( 10.5, 11.2, 5.5 );
+        gs.block_selection.ray_dir = glm::dvec3( 0.0, 0.0, 1.0 );
+        gs.block_selection.block_hit_dist = 99.0;
+        RepGame::resolve_target_mob( gs, gs.block_selection.ray_origin );
+        const json item_gp = mcp_call( gs, "get_player", "{}" );
+        check_bool( "get_player: target item key", item_gp[ "target_item" ].is_object( ) && item_gp[ "target_item" ][ "key" ] == "ground:1" &&
+                                                       item_gp[ "target_item" ][ "item" ] == "BONE" );
+        const json si_update = mcp_call( gs, "sync_items",
+                                         "{\"items\":[{\"key\":\"ground:1\",\"item\":\"bone\",\"pos\":[14.5,11.0,10.5],\"count\":3}]}" );
+        check_bool( "sync_items: update plus removal", si_update[ "spawned" ] == 0 && si_update[ "updated" ] == 1 && si_update[ "removed" ] == 1 );
+        const json si_bad = mcp_call( gs, "sync_items",
+                                      "{\"remove_missing\":false,\"items\":[{\"key\":\"bad\",\"item\":\"runite_platebody\",\"pos\":[0,11,0],\"count\":1}]}" );
+        check_bool( "sync_items: unknown item rejected", si_bad[ "failed" ].size( ) == 1 && si_bad[ "failed" ][ 0 ][ "reason" ] == "unknown_item" );
+        const json si_clear = mcp_call( gs, "sync_items", "{\"items\":[]}" );
+        visual_remote_items = 0;
+        for ( const auto &item : gs.world.items.test_items( ) ) {
+            visual_remote_items += item.net.mirror && item.net.id == 0;
+        }
+        check_bool( "sync_items: empty set clears all", si_clear[ "removed" ] == 1 && visual_remote_items == 0 && gs.mcp.synced_items.empty( ) );
+
         // get_player reports the essentials.
         const json gp = mcp_call( gs, "get_player", "{}" );
         check_bool( "get_player: mode+facing+y", gp[ "game_mode" ] == "creative" && gp.contains( "pos" ) && gp.contains( "facing" ) );

@@ -398,8 +398,10 @@ external entity mirrors: any mob type can be spawned by stable caller
 key, posed each tick from feet coordinates, given an optional
 `Mob::remote_name` overhead nametag through `set_remote_name`, and
 removed when it leaves the caller's next complete-set update. These
-mirrors are session-only like remote players — they never persist and
-are never raycast targets.
+mirrors are session-only like remote players and never persist. By
+default they are not raycast targets; `interactable:true` opts one into
+crosshair selection, `get_player.target_mob`, and click consumption while
+still keeping local damage/use disabled.
 
 The local player's third-person avatar (docs/player.md "Third-person
 camera") is the same mechanism: `repgame_sync_self_avatar` spawns it via

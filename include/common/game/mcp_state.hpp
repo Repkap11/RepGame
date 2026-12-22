@@ -102,6 +102,13 @@ struct McpSyncedMob {
     int type = 0;
 };
 
+// One agent-driven dropped-item mirror synced through sync_items. `item`
+// is the ItemID as an int so this state header stays independent of item.hpp.
+struct McpSyncedItem {
+    uint32_t id = 0;
+    int item = 0;
+};
+
 struct McpState {
     // The /mcp on|off toggle, persisted as mcp_enabled in player.dat.
     // `transport` non-null is the live state; `enabled` is the wanted one
@@ -152,6 +159,8 @@ struct McpState {
     // Stable external key -> ephemeral remote mob for sync_mobs. These are
     // session-only visual entities; a shim replacement/disconnect removes them.
     std::unordered_map<std::string, McpSyncedMob> synced_mobs;
+    // Stable external key -> ephemeral remote dropped item for sync_items.
+    std::unordered_map<std::string, McpSyncedItem> synced_items;
     // Tick the parked next_request was last seen alive (parked or
     // released) — the badge's "listening" grace covers the re-poll gap
     // between next_request timeouts (-1: no waiter has ever parked).

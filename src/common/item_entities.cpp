@@ -19,6 +19,7 @@
 #include "common/net_entities.hpp"
 #include "common/ui_overlay_buffers.hpp"
 #include "common/utils/profile.hpp"
+#include "common/utils/ray_traversal.hpp"
 #include "common/constants_sim.hpp"
 #include "common/chunk_dimensions.hpp"
 #include "common/constants_physics.hpp"
@@ -350,6 +351,78 @@ uint32_t ItemEntities::spawn( const ItemID item, const int count, const glm::dve
         }
     }
     return it.id;
+}
+
+uint32_t ItemEntities::spawn_remote( const ItemID item, const int count, const glm::dvec3 &pos ) {
+    const uint32_t id = this->spawn( item, count, pos, glm::dvec3( 0.0 ), INT_MAX / 2, 0, true );
+    for ( ItemEntity &it : this->items ) {
+        if ( it.id == id ) {
+            it.net.mirror = true;
+            it.net.pos = pos;
+            it.net.recv_pos = pos;
+            it.net.vel = glm::dvec3( 0.0 );
+            return id;
+        }
+    }
+    return 0;
+}
+
+bool ItemEntities::has_remote( const uint32_t id ) const {
+    for ( const ItemEntity &it : this->items ) {
+        if ( it.id == id && it.net.mirror && it.net.id == 0 ) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void ItemEntities::set_remote_pose( const uint32_t id, const glm::dvec3 &pos, const int count ) {
+    for ( ItemEntity &it : this->items ) {
+        if ( it.id == id ) {
+            it.net.pos = pos;
+            it.net.recv_pos = pos;
+            it.net.vel = glm::dvec3( 0.0 );
+            it.count = count;
+            return;
+        }
+    }
+}
+
+void ItemEntities::remove_remote( const uint32_t id ) {
+    for ( size_t i = 0; i < this->items.size( ); i++ ) {
+        if ( this->items[ i ].id == id ) {
+            this->remove_item( i );
+            return;
+        }
+    }
+}
+
+int ItemEntities::raycast_remote( const glm::dvec3 &origin, const glm::dvec3 &dir, const double max_dist, double *out_dist ) const {
+    int best = -1;
+    double best_t = max_dist;
+    for ( size_t i = 0; i < this->items.size( ); i++ ) {
+        const ItemEntity &it = this->items[ i ];
+        if ( !it.net.mirror || it.net.id != 0 || it.pickup_pending ) {
+            continue;
+        }
+        const double half = ITEM_SIZE * 0.5 + 0.1;
+        const double height = ITEM_SIZE + 0.15;
+        const glm::dvec3 lo( it.pos.x - half, it.pos.y, it.pos.z - half );
+        const glm::dvec3 hi( it.pos.x + half, it.pos.y + height, it.pos.z + half );
+        double t = 0.0;
+        if ( RayTraversal::ray_aabb_entry( origin, dir, lo, hi, best_t, &t ) && t < best_t ) {
+            best = static_cast<int>( i );
+            best_t = t;
+        }
+    }
+    if ( best >= 0 && out_dist != nullptr ) {
+        *out_dist = best_t;
+    }
+    return best;
+}
+
+const ItemEntities::ItemEntity *ItemEntities::entity_at( const int index ) const {
+    return index >= 0 && index < static_cast<int>( this->items.size( ) ) ? &this->items[ index ] : nullptr;
 }
 
 void ItemEntities::impulse( const glm::dvec3 &center, const double radius, const double strength ) {

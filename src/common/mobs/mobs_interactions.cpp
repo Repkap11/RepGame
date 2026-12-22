@@ -68,12 +68,12 @@ std::vector<MobManager::Mob>::iterator MobManager::remove_mob( std::vector<Mob>:
 }
 
 // AABB slab test: ray vs [feet, feet + (w, h, w)] for every live mob.
-int MobManager::raycast( const glm::dvec3 &origin, const glm::dvec3 &dir, double max_dist, double *out_dist ) const {
+int MobManager::raycast( const glm::dvec3 &origin, const glm::dvec3 &dir, double max_dist, double *out_dist, bool include_interactable_remote ) const {
     int best = -1;
     double best_t = max_dist;
     for ( size_t i = 0; i < this->mobs.size( ); i++ ) {
         const Mob &mob = this->mobs[ i ];
-        if ( mob.death_ticks > 0 || mob.uid != 0 ) {
+        if ( mob.death_ticks > 0 || ( mob.uid != 0 && !( include_interactable_remote && mob.remote_interactable ) ) ) {
             continue;
         }
         const double hw = mob_types[ mob.type ].hitbox_w * scale_of( mob ) / 2.0;
@@ -101,7 +101,7 @@ int MobManager::resolve_target( const glm::dvec3 &origin, const glm::dvec3 &dir,
         return -1;
     }
     double mob_dist = 0.0;
-    const int mob = this->raycast( origin, dir, max_dist, &mob_dist );
+    const int mob = this->raycast( origin, dir, max_dist, &mob_dist, true );
     if ( mob < 0 || mob_dist >= block_dist ) {
         return -1;
     }

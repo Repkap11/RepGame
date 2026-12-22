@@ -223,6 +223,9 @@ class MobManager {
         // Optional caller-supplied overhead label (MCP-synced external NPCs).
         // Real multiplayer avatars still use the PLAYER_NAME table instead.
         std::string remote_name;
+        // MCP-synced external entities opt into crosshair selection. They
+        // still never take local damage; clicks are reported to the agent.
+        int remote_interactable = 0;
         float look_yaw;   // remote look target, degrees (angle_H convention)
         float look_pitch; // remote look target, degrees (angle_V convention)
         float sneak;        // eased 0..1 crouch amount (remote pose anim)
@@ -529,6 +532,11 @@ class MobManager {
     // clears it; real multiplayer avatars are labelled by the network name
     // table instead.
     void set_remote_name( uint32_t uid, const std::string &name );
+    // Agent-driven external entities may opt into crosshair selection so the
+    // attaching agent can forward clicks to its own authoritative world.
+    void set_remote_interactable( uint32_t uid, bool interactable );
+    bool remote_interactable_at( int index ) const;
+    uint32_t remote_uid_at( int index ) const;
     // Every named remote mob's interpolated hitbox-top anchor at render alpha.
     void fill_remote_nametags( float alpha, std::vector<MobRemoteNametag> &out ) const;
     void remove_remote( uint32_t uid );
@@ -547,7 +555,7 @@ class MobManager {
     bool spawn_in_front( MobType type, const glm::dvec3 &camera_pos, const glm::dvec3 &look, World &world );
     // AABB slab test against every live (non-dying) mob's hitbox. Returns the
     // mob index or -1; *out_dist gets the entry distance when hit.
-    int raycast( const glm::dvec3 &origin, const glm::dvec3 &dir, double max_dist, double *out_dist ) const;
+    int raycast( const glm::dvec3 &origin, const glm::dvec3 &dir, double max_dist, double *out_dist, bool include_interactable_remote = false ) const;
     // The crosshair's mob target: the ray's mob hit when its entry distance
     // is nearer than `block_dist` — the pick ray's hit distance on the
     // selected block (block_selection.block_hit_dist; pass >= max_dist when

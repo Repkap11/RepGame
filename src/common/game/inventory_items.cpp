@@ -111,7 +111,25 @@ void RepGame::resolve_target_mob( RepGameState &state, const glm::dvec3 &ray_ori
     } else {
         state.block_selection.target_vehicle = -1;
     }
-    if ( state.block_selection.target_mob >= 0 || state.block_selection.target_vehicle >= 0 ) {
+    double item_dist = 0.0;
+    state.block_selection.target_item = state.world.items.raycast_remote( ray_origin, state.block_selection.ray_dir, fmin( REACH_DISTANCE, state.block_selection.block_hit_dist ), &item_dist );
+    state.block_selection.target_item_dist = item_dist;
+    if ( state.block_selection.target_item >= 0 ) {
+        double entity_dist = REACH_DISTANCE;
+        if ( state.block_selection.target_mob >= 0 ) {
+            entity_dist = mob_dist;
+        }
+        if ( state.block_selection.target_vehicle >= 0 ) {
+            entity_dist = fmin( entity_dist, vehicle_dist );
+        }
+        if ( item_dist < entity_dist ) {
+            state.block_selection.target_mob = -1;
+            state.block_selection.target_vehicle = -1;
+        } else {
+            state.block_selection.target_item = -1;
+        }
+    }
+    if ( state.block_selection.target_mob >= 0 || state.block_selection.target_vehicle >= 0 || state.block_selection.target_item >= 0 ) {
         state.block_selection.selectionInBounds = 0;
         state.block_selection.floatSelectionInBounds = 0;
         state.block_selection.fluidSelectionInBounds = 0;
