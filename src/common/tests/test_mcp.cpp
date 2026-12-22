@@ -440,16 +440,22 @@ int test_mcp( ) {
         // mobs, keeps stable keys across updates, and removes missing keys.
         const json sm = mcp_call( gs, "sync_mobs",
                                   "{\"mobs\":[{\"key\":\"cow:1\",\"type\":\"cow\",\"pos\":[10.5,11.0,10.5],\"yaw\":90,\"name\":\"Cow\"},"
-                                  "{\"key\":\"npc:2\",\"type\":\"player\",\"pos\":[12.5,11.0,10.5],\"name\":\"Hans\"}]}" );
+                                  "{\"key\":\"npc:2\",\"type\":\"player\",\"pos\":[12.5,11.0,10.5],\"name\":\"Hans\",\"held\":\"iron_sword\","
+                                  "\"armor\":[\"iron_helmet\",null,\"iron_leggings\",null],\"swinging\":true}]}" );
         check_bool( "sync_mobs: initial spawn counts", sm[ "spawned" ] == 2 && sm[ "updated" ] == 0 && sm[ "failed" ].empty( ) );
         check_bool( "sync_mobs: two remote mobs", gs.world.mobs.remote_count( ) == 2 );
         bool cow_named = false;
         bool cow_posed = false;
+        bool player_cosmetics = false;
         for ( const auto &mob : gs.world.mobs.debug_mobs( ) ) {
             cow_named |= mob.type == MOB_COW && mob.remote_name == "Cow";
             cow_posed |= mob.type == MOB_COW && std::abs( mob.target.x - 10.5 ) < 0.001 && std::abs( mob.target.y - 11.0 ) < 0.001;
+            player_cosmetics |= mob.type == MOB_PLAYER && mob.remote_name == "Hans" && mob.held_item == IRON_SWORD &&
+                                mob.armor_items[ 0 ] == IRON_HELMET && mob.armor_items[ 1 ] == LAST_BLOCK_ID &&
+                                mob.armor_items[ 2 ] == IRON_LEGGINGS && mob.swing.held;
         }
         check_bool( "sync_mobs: cow name and feet target", cow_named && cow_posed );
+        check_bool( "sync_mobs: held armor and swing cosmetics", player_cosmetics );
         std::vector<MobRemoteNametag> tags;
         gs.world.mobs.fill_remote_nametags( 1.0f, tags );
         check_bool( "sync_mobs: nametags collected", tags.size( ) == 2 );

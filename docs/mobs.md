@@ -396,7 +396,7 @@ advancing and `leg_amp` eases to 0, so arms and legs hold still.
 The MCP `sync_mobs` tool (docs/mcp.md) reuses this remote pipeline for
 external entity mirrors: any mob type can be spawned by stable caller
 key, posed each tick from feet coordinates, given an optional
-`Mob::remote_name` overhead nametag through `set_remote_name`, and
+`Mob::remote_name` overhead nametag and held/armor/swinging cosmetics, and
 removed when it leaves the caller's next complete-set update. These
 mirrors are session-only like remote players and never persist. By
 default they are not raycast targets; `interactable:true` opts one into

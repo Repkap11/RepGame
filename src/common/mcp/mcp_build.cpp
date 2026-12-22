@@ -1160,6 +1160,66 @@ static bool tool_sync_mobs( RepGameState &state, const json &args, std::string &
             }
             interactable = entry[ "interactable" ].get<bool>( );
         }
+        bool has_held = false;
+        ItemID held = LAST_BLOCK_ID;
+        if ( entry.contains( "held" ) ) {
+            has_held = true;
+            if ( entry[ "held" ].is_string( ) ) {
+                held = item_id_from_name( entry[ "held" ].get<std::string>( ).c_str( ) );
+                if ( held == LAST_BLOCK_ID ) {
+                    fail_entry( key, "unknown_held" );
+                    continue;
+                }
+            } else if ( !entry[ "held" ].is_null( ) ) {
+                fail_entry( key, "bad_held" );
+                continue;
+            }
+        }
+        bool has_armor = false;
+        ItemID armor[ ARMOR_SLOT_COUNT ];
+        for ( int slot = 0; slot < ARMOR_SLOT_COUNT; slot++ ) {
+            armor[ slot ] = LAST_BLOCK_ID;
+        }
+        bool bad_armor = false;
+        bool unknown_armor = false;
+        if ( entry.contains( "armor" ) ) {
+            has_armor = true;
+            if ( entry[ "armor" ].is_array( ) && entry[ "armor" ].size( ) == ARMOR_SLOT_COUNT ) {
+                for ( int slot = 0; slot < ARMOR_SLOT_COUNT; slot++ ) {
+                    armor[ slot ] = LAST_BLOCK_ID;
+                    const json &piece = entry[ "armor" ][ slot ];
+                    if ( piece.is_null( ) ) {
+                        continue;
+                    }
+                    if ( !piece.is_string( ) ) {
+                        bad_armor = true;
+                        break;
+                    }
+                    armor[ slot ] = item_id_from_name( piece.get<std::string>( ).c_str( ) );
+                    if ( armor[ slot ] == LAST_BLOCK_ID || item_armor_slot( armor[ slot ] ) != slot ) {
+                        armor[ slot ] = LAST_BLOCK_ID;
+                        unknown_armor = true;
+                        break;
+                    }
+                }
+            } else if ( !entry[ "armor" ].is_null( ) ) {
+                bad_armor = true;
+            }
+            if ( bad_armor || unknown_armor ) {
+                fail_entry( key, unknown_armor ? "unknown_armor" : "bad_armor" );
+                continue;
+            }
+        }
+        bool has_swinging = false;
+        bool swinging = false;
+        if ( entry.contains( "swinging" ) ) {
+            if ( !entry[ "swinging" ].is_boolean( ) ) {
+                fail_entry( key, "bad_swinging" );
+                continue;
+            }
+            has_swinging = true;
+            swinging = entry[ "swinging" ].get<bool>( );
+        }
         auto it = state.mcp.synced_mobs.find( key );
         if ( it != state.mcp.synced_mobs.end( ) &&
              ( it->second.type != static_cast<int>( type ) || !state.world.mobs.has_remote( it->second.uid ) ) ) {
@@ -1192,6 +1252,15 @@ static bool tool_sync_mobs( RepGameState &state, const json &args, std::string &
         state.world.mobs.set_remote_name( it->second.uid, name );
         state.world.mobs.set_remote_crowd_collides( it->second.uid, collides );
         state.world.mobs.set_remote_interactable( it->second.uid, interactable );
+        if ( has_held ) {
+            state.world.mobs.set_remote_held_item( it->second.uid, held );
+        }
+        if ( has_armor ) {
+            state.world.mobs.set_remote_armor( it->second.uid, armor );
+        }
+        if ( has_swinging ) {
+            state.world.mobs.set_remote_swinging( it->second.uid, swinging );
+        }
     }
     int removed = 0;
     if ( remove_missing ) {

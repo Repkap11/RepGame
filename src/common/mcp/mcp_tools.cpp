@@ -167,7 +167,8 @@ const McpTool TOOLS[] = {
       "\"required\":[\"x\",\"y\",\"z\"]}" },
     { "sync_mobs",
       "Synchronize ephemeral external entities as remote mobs. Each entry needs a stable key, exact mob type from the game "
-      "(player/cow/chicken/pig/sheep/zombie/etc.), feet pos [x,y,z] in display-y world coordinates, plus optional yaw/pitch/name/collides. "
+      "(player/cow/chicken/pig/sheep/zombie/etc.), feet pos [x,y,z] in display-y world coordinates, plus optional yaw/pitch/name/collides "
+      "and cosmetic held/armor/swinging state. "
       "Keys absent from the next call are removed unless remove_missing is false. These visual entities are session-only and vanish "
       "when the MCP agent disconnects.",
       "{\"type\":\"object\",\"properties\":{\"remove_missing\":{\"type\":\"boolean\",\"default\":true},"
@@ -176,6 +177,9 @@ const McpTool TOOLS[] = {
       "\"pos\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"minItems\":3,\"maxItems\":3},"
       "\"yaw\":{\"type\":\"number\",\"default\":0},\"pitch\":{\"type\":\"number\",\"default\":0},"
       "\"name\":{\"type\":\"string\",\"maxLength\":64},\"collides\":{\"type\":\"boolean\",\"default\":true},"
+      "\"held\":{\"type\":[\"string\",\"null\"],\"description\":\"optional exact RepGame item shown in the avatar hand; null clears it\"},"
+      "\"armor\":{\"type\":[\"array\",\"null\"],\"items\":{\"type\":[\"string\",\"null\"]},\"minItems\":4,\"maxItems\":4,\"description\":\"head,chest,legs,feet armor item names or null; array null clears all\"},"
+      "\"swinging\":{\"type\":\"boolean\",\"description\":\"hold the remote avatar arm-swing animation\"},"
       "\"interactable\":{\"type\":\"boolean\",\"default\":false,\"description\":\"include this mirror in crosshair target_mob reports and consume local clicks without applying local damage/use\"}},"
       "\"required\":[\"key\",\"type\",\"pos\"]}}},\"required\":[\"mobs\"]}" },
     { "sync_items",
