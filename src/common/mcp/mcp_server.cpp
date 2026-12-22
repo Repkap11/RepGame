@@ -233,6 +233,11 @@ static void retire_generation( RepGameState &state, int gen ) {
             call.no_reply = true;
         }
     }
+    // Ephemeral external mirrors belong to the dead shim generation.
+    for ( const auto &pair : state.mcp.synced_mobs ) {
+        state.world.mobs.remove_remote( pair.second.uid );
+    }
+    state.mcp.synced_mobs.clear( );
 }
 
 // The HUD badge's automatic activity line: one phrase per tool so the
@@ -297,6 +302,11 @@ static std::string describe_call( const std::string &tool, const json &args ) {
     }
     if ( tool == "teleport" ) {
         return "teleporting you";
+    }
+    if ( tool == "sync_mobs" ) {
+        const size_t n = args.contains( "mobs" ) && args[ "mobs" ].is_array( ) ? args[ "mobs" ].size( ) : 0;
+        snprintf( buf, sizeof( buf ), "syncing %zu entities", n );
+        return buf;
     }
     if ( tool == "say" ) {
         return "talking";

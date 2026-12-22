@@ -436,6 +436,35 @@ int test_mcp( ) {
         const json tp = mcp_call( gs, "teleport", "{\"x\":1.5,\"y\":24,\"z\":1.5}" );
         check_bool( "teleport: moved to display y", tp[ "ok" ] == true && dim_display_block_y( gs.camera.pos.y - gs.camera.eye_height ) >= 23 );
 
+        // sync_mobs mirrors a caller-keyed complete set into ephemeral remote
+        // mobs, keeps stable keys across updates, and removes missing keys.
+        const json sm = mcp_call( gs, "sync_mobs",
+                                  "{\"mobs\":[{\"key\":\"cow:1\",\"type\":\"cow\",\"pos\":[10.5,11.0,10.5],\"yaw\":90,\"name\":\"Cow\"},"
+                                  "{\"key\":\"npc:2\",\"type\":\"player\",\"pos\":[12.5,11.0,10.5],\"name\":\"Hans\"}]}" );
+        check_bool( "sync_mobs: initial spawn counts", sm[ "spawned" ] == 2 && sm[ "updated" ] == 0 && sm[ "failed" ].empty( ) );
+        check_bool( "sync_mobs: two remote mobs", gs.world.mobs.remote_count( ) == 2 );
+        bool cow_named = false;
+        bool cow_posed = false;
+        for ( const auto &mob : gs.world.mobs.debug_mobs( ) ) {
+            cow_named |= mob.type == MOB_COW && mob.remote_name == "Cow";
+            cow_posed |= mob.type == MOB_COW && std::abs( mob.target.x - 10.5 ) < 0.001 && std::abs( mob.target.y - 11.0 ) < 0.001;
+        }
+        check_bool( "sync_mobs: cow name and feet target", cow_named && cow_posed );
+        std::vector<MobRemoteNametag> tags;
+        gs.world.mobs.fill_remote_nametags( 1.0f, tags );
+        check_bool( "sync_mobs: nametags collected", tags.size( ) == 2 );
+        const json sm_update = mcp_call( gs, "sync_mobs",
+                                         "{\"mobs\":[{\"key\":\"cow:1\",\"type\":\"cow\",\"pos\":[14.5,11.0,10.5],\"yaw\":90,\"name\":\"Cow\"}]}" );
+        check_bool( "sync_mobs: update plus removal", sm_update[ "spawned" ] == 0 && sm_update[ "updated" ] == 1 && sm_update[ "removed" ] == 1 &&
+                                                        gs.world.mobs.remote_count( ) == 1 );
+        const json sm_bad = mcp_call( gs, "sync_mobs",
+                                      "{\"remove_missing\":false,\"mobs\":[{\"key\":\"bad\",\"type\":\"dragon\",\"pos\":[0,11,0]},"
+                                      "{\"key\":\"pig:1\",\"type\":\"pig\",\"pos\":[8.5,11.0,8.5]}]}" );
+        check_bool( "sync_mobs: unknown type fails only its entry",
+                    sm_bad[ "spawned" ] == 1 && sm_bad[ "failed" ].size( ) == 1 && sm_bad[ "failed" ][ 0 ][ "reason" ] == "unknown_type" );
+        const json sm_clear = mcp_call( gs, "sync_mobs", "{\"mobs\":[]}" );
+        check_bool( "sync_mobs: empty set clears all", sm_clear[ "removed" ] == 2 && gs.world.mobs.remote_count( ) == 0 && gs.mcp.synced_mobs.empty( ) );
+
         // get_player reports the essentials.
         const json gp = mcp_call( gs, "get_player", "{}" );
         check_bool( "get_player: mode+facing+y", gp[ "game_mode" ] == "creative" && gp.contains( "pos" ) && gp.contains( "facing" ) );
