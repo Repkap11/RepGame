@@ -192,6 +192,17 @@ const McpTool TOOLS[] = {
       "\"pos\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"minItems\":3,\"maxItems\":3},"
       "\"count\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":4096}},"
       "\"required\":[\"key\",\"item\",\"pos\",\"count\"]}}},\"required\":[\"items\"]}" },
+    { "sync_arrows",
+      "Synchronize ephemeral external projectiles as remote arrow/fireball/ender-pearl visuals. Each entry needs a stable key and center "
+      "pos [x,y,z] in display-y world coordinates; optional vel [x,y,z] is blocks/tick and drives orientation/dead-reckoning, and kind is "
+      "arrow, fireball, or ender_pearl (default arrow). Keys absent from the next call are removed unless remove_missing is false. These "
+      "visual entities are session-only, never collide or damage, and vanish when the MCP agent disconnects.",
+      "{\"type\":\"object\",\"properties\":{\"remove_missing\":{\"type\":\"boolean\",\"default\":true},"
+      "\"arrows\":{\"type\":\"array\",\"maxItems\":256,\"items\":{\"type\":\"object\",\"properties\":{"
+      "\"key\":{\"type\":\"string\",\"maxLength\":96},\"kind\":{\"type\":\"string\",\"enum\":[\"arrow\",\"fireball\",\"ender_pearl\"]},"
+      "\"pos\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"minItems\":3,\"maxItems\":3},"
+      "\"vel\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"minItems\":3,\"maxItems\":3}},"
+      "\"required\":[\"key\",\"pos\"]}}},\"required\":[\"arrows\"]}" },
 };
 
 const int TOOL_COUNT = static_cast<int>( sizeof( TOOLS ) / sizeof( TOOLS[ 0 ] ) );

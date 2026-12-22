@@ -129,6 +129,16 @@ class ArrowEntities {
     // projectile spawn doesn't grow positional bools at call sites.
     uint32_t spawn_ender_pearl( const glm::dvec3 &pos, const glm::dvec3 &vel, int attacker_survival );
 
+    // Agent-driven external projectile mirrors (MCP sync_arrows): visually
+    // use the mirror path, but carry no network id and never collide, damage,
+    // stick, persist or teleport. Positions are arrow centers and velocities
+    // blocks/tick; mirrors ease toward the authoritative pose and use velocity
+    // for orientation.
+    uint32_t spawn_remote( const glm::dvec3 &pos, const glm::dvec3 &vel, bool fireball = false, bool ender_pearl = false );
+    bool has_remote( uint32_t id ) const;
+    void set_remote_pose( uint32_t id, const glm::dvec3 &pos, const glm::dvec3 &vel );
+    void remove_remote( uint32_t id );
+
     // Rebuilds the instance buffer for this frame. alpha interpolates
     // prev_pos -> pos; camera_pos rolls each sprite's plane toward the eye.
     void update_render( float alpha, const ChunkLoader &chunk_loader, const glm::mat4 &view_look );

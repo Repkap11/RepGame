@@ -171,7 +171,10 @@ owned by `World` as `world.arrows`) is the projectile sim for bow arrows,
 blaze fireballs and thrown ender pearls — a headless CPU tick in the same
 shape as `ItemEntities`/`BlockBodies`
 (`MAX_ARROWS` = 256, oldest evicted at the cap; frozen in capture mode and
-while the center's chunk isn't `CHUNK_LIVE`). `repgame_fire_arrow` (the
+while the center's chunk isn't `CHUNK_LIVE`). MCP `sync_arrows` may also
+create external projectile mirrors: they reuse this renderer and mirror
+motion path but carry no network id, never collide/damage/stick/persist or
+teleport, and are removed when the agent omits or disconnects them. `repgame_fire_arrow` (the
 bow's right-click) spawns one at `ARROW_SPEED` (0.42 blocks/tick, ~60
 blocks/s) biased a step along the look vector; each tick integrates
 gravity 0.001/tick² + drag (air 0.9986, water/lava medium 0.93 — arrows

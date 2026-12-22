@@ -54,6 +54,12 @@ class Input {
             bool left_pressed_in_ui;
             bool right_pressed_in_ui;
             bool middle_pressed_in_ui;
+            // Monotonic press edges observed by platform mouse events. MCP
+            // agents use these because a short click can begin and end
+            // between their much slower polling samples.
+            uint32_t left_press_count = 0;
+            uint32_t right_press_count = 0;
+            uint32_t middle_press_count = 0;
         } buttons;
         struct {
             float x;

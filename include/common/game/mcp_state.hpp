@@ -109,6 +109,14 @@ struct McpSyncedItem {
     int item = 0;
 };
 
+// One agent-driven projectile mirror synced through sync_arrows. `kind`
+// is 0 arrow, 1 fireball, 2 ender pearl so this header stays independent
+// of the arrow wire flags.
+struct McpSyncedArrow {
+    uint32_t id = 0;
+    int kind = 0;
+};
+
 struct McpState {
     // The /mcp on|off toggle, persisted as mcp_enabled in player.dat.
     // `transport` non-null is the live state; `enabled` is the wanted one
@@ -161,6 +169,8 @@ struct McpState {
     std::unordered_map<std::string, McpSyncedMob> synced_mobs;
     // Stable external key -> ephemeral remote dropped item for sync_items.
     std::unordered_map<std::string, McpSyncedItem> synced_items;
+    // Stable external key -> ephemeral remote projectile for sync_arrows.
+    std::unordered_map<std::string, McpSyncedArrow> synced_arrows;
     // Tick the parked next_request was last seen alive (parked or
     // released) — the badge's "listening" grace covers the re-poll gap
     // between next_request timeouts (-1: no waiter has ever parked).
