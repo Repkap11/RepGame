@@ -203,6 +203,15 @@ const McpTool TOOLS[] = {
       "\"pos\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"minItems\":3,\"maxItems\":3},"
       "\"vel\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"minItems\":3,\"maxItems\":3}},"
       "\"required\":[\"key\",\"pos\"]}}},\"required\":[\"arrows\"]}" },
+    { "sync_container",
+      "Overwrite a single chest's 27 slots from exact RepGame item names for read-only-style external container mirrors. pos is the chest cell "
+      "(display y); items are {slot,item,count}. Unspecified slots are cleared, and contents are cleared again when the MCP agent disconnects. "
+      "Use a dedicated ephemeral chest: this deliberately overwrites any prior contents and RepGame's normal chest UI can still mutate them between syncs.",
+      "{\"type\":\"object\",\"properties\":{\"pos\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"minItems\":3,\"maxItems\":3},"
+      "\"items\":{\"type\":\"array\",\"maxItems\":27,\"items\":{\"type\":\"object\",\"properties\":{"
+      "\"slot\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":26},\"item\":{\"type\":\"string\"},"
+      "\"count\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":4096}},"
+      "\"required\":[\"slot\",\"item\",\"count\"]}}},\"required\":[\"pos\",\"items\"]}" },
 };
 
 const int TOOL_COUNT = static_cast<int>( sizeof( TOOLS ) / sizeof( TOOLS[ 0 ] ) );

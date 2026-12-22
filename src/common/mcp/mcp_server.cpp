@@ -246,6 +246,11 @@ static void retire_generation( RepGameState &state, int gen ) {
         state.world.arrows.remove_remote( pair.second.id );
     }
     state.mcp.synced_arrows.clear( );
+    for ( const glm::ivec3 &pos : state.mcp.synced_containers ) {
+        ChestContents empty;
+        state.world.set_chest_contents( pos, empty );
+    }
+    state.mcp.synced_containers.clear( );
 }
 
 // The HUD badge's automatic activity line: one phrase per tool so the

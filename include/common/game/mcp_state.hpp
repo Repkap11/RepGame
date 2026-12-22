@@ -171,6 +171,10 @@ struct McpState {
     std::unordered_map<std::string, McpSyncedItem> synced_items;
     // Stable external key -> ephemeral remote projectile for sync_arrows.
     std::unordered_map<std::string, McpSyncedArrow> synced_arrows;
+    // Chest positions whose contents were overwritten through sync_container.
+    // They are cleared when the owning shim disconnects; the caller is
+    // responsible for using dedicated/ephemeral chest blocks.
+    std::vector<glm::ivec3> synced_containers;
     // Tick the parked next_request was last seen alive (parked or
     // released) — the badge's "listening" grace covers the re-poll gap
     // between next_request timeouts (-1: no waiter has ever parked).
