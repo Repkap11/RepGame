@@ -400,8 +400,9 @@ key, posed each tick from feet coordinates, given an optional
 removed when it leaves the caller's next complete-set update. These
 mirrors are session-only like remote players and never persist. By
 default they are not raycast targets; `interactable:true` opts one into
-crosshair selection, `get_player.target_mob`, and click consumption while
-still keeping local damage/use disabled.
+crosshair selection (with a small hitbox pad for easier external-entity
+clicking), `get_player.target_mob`, and click consumption while still
+keeping local damage/use disabled.
 
 The local player's third-person avatar (docs/player.md "Third-person
 camera") is the same mechanism: `repgame_sync_self_avatar` spawns it via

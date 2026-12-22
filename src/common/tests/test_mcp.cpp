@@ -507,6 +507,10 @@ int test_mcp( ) {
         const json item_gp = mcp_call( gs, "get_player", "{}" );
         check_bool( "get_player: target item key", item_gp[ "target_item" ].is_object( ) && item_gp[ "target_item" ][ "key" ] == "ground:1" &&
                                                        item_gp[ "target_item" ][ "item" ] == "BONE" );
+        gs.block_selection.ray_origin = glm::dvec3( 10.8, 11.2, 5.5 );
+        RepGame::resolve_target_mob( gs, gs.block_selection.ray_origin );
+        const json item_edge_gp = mcp_call( gs, "get_player", "{}" );
+        check_bool( "get_player: enlarged external item hitbox", item_edge_gp[ "target_item" ].is_object( ) && item_edge_gp[ "target_item" ][ "key" ] == "ground:1" );
         const json si_update = mcp_call( gs, "sync_items",
                                          "{\"items\":[{\"key\":\"ground:1\",\"item\":\"bone\",\"pos\":[14.5,11.0,10.5],\"count\":3}]}" );
         check_bool( "sync_items: update plus removal", si_update[ "spawned" ] == 0 && si_update[ "updated" ] == 1 && si_update[ "removed" ] == 1 );

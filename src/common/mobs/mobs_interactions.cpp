@@ -76,9 +76,11 @@ int MobManager::raycast( const glm::dvec3 &origin, const glm::dvec3 &dir, double
         if ( mob.death_ticks > 0 || ( mob.uid != 0 && !( include_interactable_remote && mob.remote_interactable ) ) ) {
             continue;
         }
-        const double hw = mob_types[ mob.type ].hitbox_w * scale_of( mob ) / 2.0;
+        const bool external_interactable = mob.uid != 0 && mob.remote_interactable;
+        const double pad = external_interactable ? 0.15 : 0.0;
+        const double hw = mob_types[ mob.type ].hitbox_w * scale_of( mob ) / 2.0 + pad;
         const glm::dvec3 bmin( mob.pos.x - hw, mob.pos.y, mob.pos.z - hw );
-        const glm::dvec3 bmax( mob.pos.x + hw, mob.pos.y + mob_types[ mob.type ].hitbox_h * scale_of( mob ), mob.pos.z + hw );
+        const glm::dvec3 bmax( mob.pos.x + hw, mob.pos.y + mob_types[ mob.type ].hitbox_h * scale_of( mob ) + pad, mob.pos.z + hw );
         double t0 = 0.0;
         if ( RayTraversal::ray_aabb_entry( origin, dir, bmin, bmax, best_t, &t0 ) ) {
             best_t = t0;
