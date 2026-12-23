@@ -51,7 +51,10 @@ stays visible underneath them — see `docs/ui.md`.
 ## Multiplayer chat
 
 Plain lines go through `chat_submit` → `Multiplayer::send_chat` → wire
-`CHAT`; the server stamps the sender's name (client-sent `from` is
+`CHAT`; while the attached MCP agent is the 2009scape bridge
+(`state.mcp.chat_bridge`, docs/mcp.md) `chat_submit` also mirrors each
+line onto the MCP socket as an `{"event":"chat"}` line for the bridge to
+relay; the server stamps the sender's name (client-sent `from` is
 ignored), echoes to every client including the sender, and logs it.
 Whispers (`/msg`, `/w`, `/tell`) send a `CHAT` with `kind=WHISPER` and
 the target name in `target`; the server routes it to the target and

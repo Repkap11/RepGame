@@ -132,6 +132,11 @@ struct McpState {
     // empty while no shim is connected.
     std::string client_name;
     std::string client_version;
+    // The 2009scape voxel bridge (tools/repgame_bridge.py) names itself
+    // "2009scape-bridge" at attach; while set, chat_submit mirrors each
+    // submitted line onto the socket as an {"event":"chat"} line so the
+    // bridge can relay it into the other game's chat.
+    bool chat_bridge = false;
     // Newest at the back, capped at 16 groups (session-only, never saved).
     std::deque<McpUndoGroup> undo_groups;
     std::deque<McpPendingCall> pending_calls;

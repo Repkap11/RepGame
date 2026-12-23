@@ -79,6 +79,12 @@ const McpTool TOOLS[] = {
     { "say",
       "Say something to the player. Multiplayer: sent as normal chat prefixed [AI]. Single-player: a local chat line.",
       "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"]}" },
+    { "chat",
+      "Inject a line into the player's local chat log — it never goes on the wire. With 'name' it renders as a "
+      "player line '<name> text'; without a name it renders as a plain system line. External chat relays "
+      "(the 2009scape bridge) use this to show the other game's chat.",
+      "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\",\"maxLength\":16},"
+      "\"text\":{\"type\":\"string\"}},\"required\":[\"text\"]}" },
     { "get_player",
       "Player snapshot: feet position (display y), block, dimension, yaw + compass facing, game mode, health, flying, "
       "mouse button/click-delay state, the targeted block/face, selected slot, and hotbar + survival inventory {item,count} lists.",

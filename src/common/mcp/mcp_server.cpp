@@ -223,6 +223,7 @@ static void retire_generation( RepGameState &state, int gen ) {
     state.mcp.gen = gen;
     state.mcp.client_name.clear( );
     state.mcp.client_version.clear( );
+    state.mcp.chat_bridge = false;
     // A bridge agent's mob-suppression dies with its generation.
     state.world.mobs.set_bridge_mode( false );
     if ( state.mcp.waiter.sock_id != 0 && state.mcp.waiter.gen != gen ) {
@@ -326,6 +327,9 @@ static std::string describe_call( const std::string &tool, const json &args ) {
     if ( tool == "say" ) {
         return "talking";
     }
+    if ( tool == "chat" ) {
+        return "relaying chat";
+    }
     return "";
 }
 
@@ -353,8 +357,11 @@ void mcp::handle_line( RepGameState &state, int gen, const std::string &line ) {
         state.mcp.client_version = info.value( "version", "" );
         // The 2009scape bridge owns the mob population while attached —
         // natural spawning stops (and live locals are culled) since its
-        // mobs only arrive through sync_mobs.
-        state.world.mobs.set_bridge_mode( state.mcp.client_name == "2009scape-bridge" );
+        // mobs only arrive through sync_mobs — and it gets the player's
+        // chat lines mirrored as {"event":"chat"} socket lines.
+        const bool bridge = state.mcp.client_name == "2009scape-bridge";
+        state.world.mobs.set_bridge_mode( bridge );
+        state.mcp.chat_bridge = bridge;
         return;
     }
     if ( msg.contains( "cancel" ) ) {
@@ -425,6 +432,23 @@ void mcp::stop_request( RepGameState &state ) {
     state.mcp.done_text = "AI stopped by player";
     state.mcp.done_warn = true;
     state.mcp.done_until_tick = state.tick_number + 10 * UPS_RATE;
+}
+
+// chat_submit mirror: while the attached agent is the 2009scape bridge,
+// push the player's submitted line as an unsolicited {"event":"chat"}
+// line — the bridge relays it into the other game's chat (or runs it as
+// a ::command there).
+void mcp::chat_submitted( RepGameState &state, const std::string &text ) {
+    if ( !state.mcp.chat_bridge ) {
+        return;
+    }
+    const std::string line =
+        json{ { "event", "chat" }, { "name", state.player_name }, { "text", text } }.dump( );
+    if ( state.mcp.transport == nullptr ) {
+        state.mcp.test_outbox.push_back( std::move( line ) );
+        return;
+    }
+    transport_push_outbox( state.mcp.transport, state.mcp.gen, line );
 }
 
 void mcp::undo_latest( RepGameState &state ) {
@@ -618,6 +642,8 @@ bool mcp::queue_prompt( RepGameState &, const std::string &, std::string *err ) 
     return false;
 }
 void mcp::stop_request( RepGameState & ) {
+}
+void mcp::chat_submitted( RepGameState &, const std::string & ) {
 }
 void mcp::undo_latest( RepGameState & ) {
 }

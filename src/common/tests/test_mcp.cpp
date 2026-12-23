@@ -716,6 +716,51 @@ int test_mcp( ) {
         check_bool( "say: cap exhausted -> all dropped", say2[ "lines" ] == 0 && say2[ "dropped" ] == 1 );
     }
 
+    // --- chat bridging (the 2009scape bridge) ---------------------------------
+    {
+        RepGameState &gs = *new RepGameState( );
+        gs.tick_number = 0;
+        gs.player_name = "tester";
+        test_setup_world( gs.world );
+        test_setup_inventories( gs );
+
+        // chat_submit with no bridge agent attached: the line lands in the
+        // local log, nothing is mirrored.
+        chat_submit( gs, "hello world" );
+        check_bool( "bridge chat: no agent -> no event", gs.mcp.test_outbox.empty( ) );
+
+        // The hello names the bridge agent -> chat_bridge arms the mirror.
+        mcp::handle_line( gs, 0, "{\"hello\":{\"clientInfo\":{\"name\":\"2009scape-bridge\",\"version\":\"1\"}}}" );
+        check_bool( "bridge chat: hello arms the mirror", gs.mcp.chat_bridge );
+        gs.mcp.test_outbox.clear( );
+        chat_submit( gs, "hi rs" );
+        check_bool( "bridge chat: line mirrored as event",
+                    !gs.mcp.test_outbox.empty( ) &&
+                        json::parse( gs.mcp.test_outbox.back( ) ) ==
+                            json{ { "event", "chat" }, { "name", "tester" }, { "text", "hi rs" } } );
+        chat_submit( gs, "/help" );
+        check_bool( "bridge chat: slash commands not mirrored",
+                    json::parse( gs.mcp.test_outbox.back( ) )[ "text" ] == "hi rs" );
+
+        // A replacement generation drops the mirror.
+        mcp::handle_line( gs, 1, "{\"hello\":{\"clientInfo\":{\"name\":\"other-agent\",\"version\":\"1\"}}}" );
+        check_bool( "bridge chat: non-bridge agent disarms", !gs.mcp.chat_bridge );
+        chat_submit( gs, "not mirrored" );
+        check_bool( "bridge chat: disarmed -> no event",
+                    json::parse( gs.mcp.test_outbox.back( ) )[ "text" ] == "hi rs" );
+
+        // The chat tool injects local-only lines: named -> '<name> text',
+        // nameless -> a plain system line.
+        const json chat_r = mcp_call( gs, "chat", "{\"name\":\"RS_Bob\",\"text\":\"hi from rs\"}" );
+        check_bool( "chat tool: named -> player line",
+                    chat_r.value( "ok", false ) && gs.chat.entries( ).back( ).kind == CHAT_KIND_PLAYER &&
+                        chat_format( gs.chat.entries( ).back( ) ) == "<RS_Bob> hi from rs" );
+        mcp_call( gs, "chat", "{\"text\":\"You bury the bones.\"}" );
+        check_bool( "chat tool: nameless -> system line",
+                    gs.chat.entries( ).back( ).kind == CHAT_KIND_SYSTEM &&
+                        chat_format( gs.chat.entries( ).back( ) ) == "You bury the bones." );
+    }
+
     // --- the HUD badge -----------------------------------------------------
     {
         RepGameState &gs = *new RepGameState( );

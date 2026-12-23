@@ -48,6 +48,12 @@ void stop_request( RepGameState &state );
 // the local chat log (no socket reply).
 void undo_latest( RepGameState &state );
 
+// chat_submit hooks: while the attached agent is the 2009scape bridge
+// (state.mcp.chat_bridge), mirror the submitted line onto the socket as
+// an {"event":"chat","name":..,"text":..} line for the bridge to relay.
+// A no-op otherwise and on non-REPGAME_MCP builds.
+void chat_submitted( RepGameState &state, const std::string &text );
+
 // The badge's colour tone per state (docs/mcp.md): Off = the
 // not-connected grey, Ready = idle blue, Working = amber, Done = the
 // green post-request state, Warn = orange-red (not listening / stopped).

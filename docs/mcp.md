@@ -32,7 +32,10 @@ RepGame client: listener thread -> inbox (mutex) -> mcp::tick() in the
   shim wins — a reconnect replaces the old client fd. An agent named
   `2009scape-bridge` additionally flips `MobManager` into bridge mode:
   local mob spawning stops for the attach (mobs only arrive through
-  `sync_mobs` — docs/mobs.md).
+  `sync_mobs` — docs/mobs.md), and the player's submitted chat lines are
+  mirrored onto the socket as unsolicited `{"event":"chat","name":..,
+  "text":..}` lines (`mcp::chat_submitted`, fired from `chat_submit`)
+  so the bridge can relay them into the other game.
 - stdout hygiene: the shim `dup`s fd 1 for protocol and `dup2(2,1)`s so
   stray `pr_debug` logging lands on stderr.
 - The tool table (`include/common/mcp/mcp_tools.hpp`,
@@ -115,6 +118,7 @@ Unloaded cells report `unloaded`.
 | `finish_request` | `{request_id,summary}` seals the undo group and says the summary |
 | `status` | `{text}` — the agent's own progress line on HUD badge line 2 (wraps in the HUD, capped at 200 chars); cleared when the request finishes |
 | `say` | `{text}` to the player: `[AI] ...` chat lines (multiplayer sends real chat; SP is a local `CHAT_KIND_AI` line) |
+| `chat` | `{text,name?}` injects a local-only chat line — never on the wire. With `name` it renders as a player line `<name> text`; without one it renders as a plain system line. For external chat relays (the 2009scape bridge shows the other game's chat with it) |
 
 Write replies return counts plus at most 50 non-placed cells
 (`{pos,status}`, plus `reason`/`by` on rejections) and a `more` count —

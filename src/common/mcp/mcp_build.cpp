@@ -1657,6 +1657,19 @@ bool mcp::call_tool( RepGameState &state, const std::string &tool, const std::st
         result_json = say_send( state, args.value( "text", "" ) );
         return true;
     }
+    if ( tool == "chat" ) {
+        // A local-only chat line for external relays (the 2009scape
+        // bridge mirrors the other game's chat with it): named lines
+        // render "<name> text", nameless ones as plain system text.
+        std::string name = args.value( "name", "" );
+        chat_sanitize_name( name );
+        std::string text = args.value( "text", "" );
+        chat_sanitize_text( text );
+        state.chat.push( name.empty( ) ? CHAT_KIND_SYSTEM : CHAT_KIND_PLAYER,
+                         name, "", text, state.tick_number );
+        result_json = json{ { "ok", true } }.dump( );
+        return true;
+    }
     if ( tool == "teleport" ) {
         return tool_teleport( state, args, result_json, err );
     }

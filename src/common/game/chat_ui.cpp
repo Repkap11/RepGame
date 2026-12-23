@@ -9,6 +9,7 @@
 #include "common/RepGame.hpp"
 #include "common/chat.hpp"
 #include "common/constants_sim.hpp"
+#include "common/mcp/mcp.hpp"
 #include "common/ui_layout.hpp"
 #include "common/font_renderer.hpp"
 #include "common/weather.hpp"
@@ -280,6 +281,9 @@ void chat_submit( RepGameState &state, const std::string &line_in ) {
         chat_run_command( state, line.substr( 1 ) );
         return;
     }
+    // The 2009scape bridge relays the line into the other game's chat
+    // (a no-op for every other agent).
+    mcp::chat_submitted( state, line );
     if ( state.multiplayer.is_active( ) ) {
         state.multiplayer.send_chat( CHAT_KIND_PLAYER, "", line );
     } else {
