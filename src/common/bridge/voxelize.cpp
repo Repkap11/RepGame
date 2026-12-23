@@ -10,11 +10,13 @@
 #include <cstdint>
 #include <cstring>
 #include <cctype>
+#include <functional>
 #include <initializer_list>
 #include <list>
 #include <memory>
 #include <cstdio>
 #include <mutex>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -1204,6 +1206,291 @@ const MeshCellOffsets *mesh_cell_offsets( int geometry, const std::vector<MeshPo
     return &cache.emplace( key, std::move( out ) ).first->second;
 }
 
+using MeshDensityCell = std::array<int, 3>; // scene subtile x, scene subtile y, base-relative vertical layer
+
+std::vector<std::array<double, 2>> mean_shift_centers_2d( const std::vector<std::array<double, 2>> &points, double bandwidth, double merge_distance,
+                                                          const std::vector<std::array<double, 2>> *seed_xy ) {
+    if ( points.empty() ) return {};
+    std::vector<std::array<double, 2>> seeds;
+    const std::vector<std::array<double, 2>> &seed_source = seed_xy != nullptr && !seed_xy->empty() ? *seed_xy : points;
+    for ( const auto &p : seed_source ) {
+        seeds.push_back( { double( round_half_even( p[ 0 ] ) ), double( round_half_even( p[ 1 ] ) ) } );
+    }
+    std::sort( seeds.begin(), seeds.end() );
+    seeds.erase( std::unique( seeds.begin(), seeds.end() ), seeds.end() );
+    if ( seeds.empty() ) return {};
+    std::vector<std::array<double, 2>> centers = seeds;
+    const double bandwidth2 = bandwidth * bandwidth;
+    for ( int iteration = 0; iteration < 12; iteration++ ) {
+        double max_delta = 0.0;
+        for ( auto &center : centers ) {
+            double sx = 0.0, sz = 0.0;
+            int count = 0;
+            for ( const auto &p : points ) {
+                const double dx = center[ 0 ] - p[ 0 ], dz = center[ 1 ] - p[ 1 ];
+                if ( dx * dx + dz * dz <= bandwidth2 ) {
+                    sx += p[ 0 ];
+                    sz += p[ 1 ];
+                    count++;
+                }
+            }
+            if ( count == 0 ) continue;
+            const double nx = sx / count, nz = sz / count;
+            max_delta = std::max( max_delta, hypot( nx - center[ 0 ], nz - center[ 1 ] ) );
+            center = { nx, nz };
+        }
+        if ( max_delta < 0.25 ) break;
+    }
+
+    std::vector<char> seen( centers.size(), 0 );
+    std::vector<std::array<double, 2>> merged;
+    for ( size_t start = 0; start < centers.size(); start++ ) {
+        if ( seen[ start ] ) continue;
+        std::vector<size_t> stack{ start };
+        std::vector<size_t> members;
+        seen[ start ] = 1;
+        while ( !stack.empty() ) {
+            const size_t current = stack.back();
+            stack.pop_back();
+            members.push_back( current );
+            for ( size_t other = 0; other < centers.size(); other++ ) {
+                if ( seen[ other ] ) continue;
+                const double dx = centers[ current ][ 0 ] - centers[ other ][ 0 ];
+                const double dz = centers[ current ][ 1 ] - centers[ other ][ 1 ];
+                if ( hypot( dx, dz ) <= merge_distance ) {
+                    seen[ other ] = 1;
+                    stack.push_back( other );
+                }
+            }
+        }
+        double sx = 0.0, sz = 0.0;
+        for ( size_t member : members ) {
+            sx += centers[ member ][ 0 ];
+            sz += centers[ member ][ 1 ];
+        }
+        merged.push_back( { sx / members.size(), sz / members.size() } );
+    }
+    return merged;
+}
+
+std::vector<std::set<MeshDensityCell>> voxel_edge_components( const std::set<MeshDensityCell> &cells ) {
+    std::vector<MeshDensityCell> neighbor_deltas;
+    for ( int dx = -1; dx <= 1; dx++ )
+        for ( int dz = -1; dz <= 1; dz++ )
+            for ( int dy = -1; dy <= 1; dy++ ) {
+                const int axes = ( dx != 0 ) + ( dz != 0 ) + ( dy != 0 );
+                if ( axes > 0 && axes <= 2 ) neighbor_deltas.push_back( { dx, dz, dy } );
+            }
+    std::set<MeshDensityCell> remaining = cells;
+    std::vector<std::set<MeshDensityCell>> components;
+    while ( !remaining.empty() ) {
+        const MeshDensityCell seed = *remaining.begin();
+        remaining.erase( remaining.begin() );
+        std::set<MeshDensityCell> component{ seed };
+        std::vector<MeshDensityCell> stack{ seed };
+        while ( !stack.empty() ) {
+            const MeshDensityCell cell = stack.back();
+            stack.pop_back();
+            for ( const MeshDensityCell &delta : neighbor_deltas ) {
+                const MeshDensityCell neighbor{ cell[ 0 ] + delta[ 0 ], cell[ 1 ] + delta[ 1 ], cell[ 2 ] + delta[ 2 ] };
+                auto it = remaining.find( neighbor );
+                if ( it != remaining.end() ) {
+                    remaining.erase( it );
+                    component.insert( neighbor );
+                    stack.push_back( neighbor );
+                }
+            }
+        }
+        components.push_back( std::move( component ) );
+    }
+    std::sort( components.begin(), components.end(), []( const auto &a, const auto &b ) { return a.size() > b.size(); } );
+    return components;
+}
+
+std::vector<MeshDensityCell> voxel_connector_path( MeshDensityCell start, MeshDensityCell end, const std::set<MeshDensityCell> &allowed,
+                                                   const std::function<bool( const MeshDensityCell & )> &valid, bool diagonal = true ) {
+    std::vector<MeshDensityCell> path{ start };
+    MeshDensityCell current = start;
+    while ( current != end ) {
+        std::vector<std::pair<int, int>> active;
+        for ( int axis = 0; axis < 3; axis++ ) {
+            const int delta = end[ axis ] - current[ axis ];
+            if ( delta != 0 ) active.push_back( { axis, delta > 0 ? 1 : -1 } );
+        }
+        std::vector<std::vector<std::pair<int, int>>> moves;
+        if ( diagonal ) {
+            for ( size_t i = 0; i < active.size(); i++ )
+                for ( size_t j = i + 1; j < active.size(); j++ ) moves.push_back( { active[ i ], active[ j ] } );
+        }
+        for ( const auto &move : active ) moves.push_back( { move } );
+        MeshDensityCell best = current;
+        int best_rank0 = INT32_MAX, best_rank1 = INT32_MAX, best_rank2 = INT32_MAX;
+        for ( const auto &move : moves ) {
+            MeshDensityCell candidate = current;
+            for ( const auto &[ axis, step ] : move ) candidate[ axis ] += step;
+            const int invalid = valid && !valid( candidate ) ? 1 : 0;
+            const int dimensions = int( move.size() );
+            const int dense = allowed.count( candidate ) != 0 ? 0 : 1;
+            if ( invalid < best_rank0 || ( invalid == best_rank0 && -dimensions < best_rank1 ) ||
+                 ( invalid == best_rank0 && -dimensions == best_rank1 && dense < best_rank2 ) ) {
+                best = candidate;
+                best_rank0 = invalid;
+                best_rank1 = -dimensions;
+                best_rank2 = dense;
+            }
+        }
+        current = best;
+        path.push_back( current );
+    }
+    return path;
+}
+
+std::set<MeshDensityCell> connect_sparse_mesh_cells( const std::set<MeshDensityCell> &sparse, const std::set<MeshDensityCell> &dense,
+                                                     const std::function<bool( const MeshDensityCell & )> &valid ) {
+    std::set<MeshDensityCell> connected = sparse;
+    while ( true ) {
+        const auto components = voxel_edge_components( connected );
+        if ( components.size() <= 1 ) return connected;
+        const auto &main = components[ 0 ];
+        int best_distance = INT32_MAX;
+        MeshDensityCell best_a{}, best_b{};
+        for ( size_t component_index = 1; component_index < components.size(); component_index++ ) {
+            for ( const MeshDensityCell &a : main ) {
+                for ( const MeshDensityCell &b : components[ component_index ] ) {
+                    const int distance = ( a[ 0 ] - b[ 0 ] ) * ( a[ 0 ] - b[ 0 ] ) + ( a[ 1 ] - b[ 1 ] ) * ( a[ 1 ] - b[ 1 ] ) +
+                                         ( a[ 2 ] - b[ 2 ] ) * ( a[ 2 ] - b[ 2 ] );
+                    if ( distance < best_distance ) {
+                        best_distance = distance;
+                        best_a = a;
+                        best_b = b;
+                    }
+                }
+            }
+        }
+        if ( best_distance == INT32_MAX ) return connected;
+        for ( const MeshDensityCell &cell : voxel_connector_path( best_a, best_b, dense, valid ) ) connected.insert( cell );
+    }
+}
+
+std::set<MeshDensityCell> support_mesh_trunk_cells( const std::set<MeshDensityCell> &cells, int trunk_top_layer, const std::set<MeshDensityCell> &dense,
+                                                    const std::function<bool( const MeshDensityCell & )> &valid ) {
+    if ( cells.empty() ) return cells;
+    std::set<MeshDensityCell> supported = cells;
+    int lowest = INT32_MAX;
+    std::unordered_map<int64_t, int> counts;
+    for ( const MeshDensityCell &cell : cells ) {
+        lowest = std::min( lowest, cell[ 2 ] );
+        counts[ int64_t( uint32_t( cell[ 0 ] ) ) << 32 | uint32_t( cell[ 1 ] ) ]++;
+    }
+    std::vector<std::pair<int, int>> columns;
+    for ( const MeshDensityCell &cell : cells )
+        if ( cell[ 2 ] == lowest ) columns.push_back( { cell[ 0 ], cell[ 1 ] } );
+    std::sort( columns.begin(), columns.end() );
+    columns.erase( std::unique( columns.begin(), columns.end() ), columns.end() );
+    const auto column_count = [&]( const std::pair<int, int> &column ) {
+        return counts[ int64_t( uint32_t( column.first ) ) << 32 | uint32_t( column.second ) ];
+    };
+    const auto best_column = *std::min_element( columns.begin(), columns.end(), [&]( const auto &a, const auto &b ) {
+        if ( column_count( a ) != column_count( b ) ) return column_count( a ) > column_count( b );
+        return a < b;
+    } );
+    MeshDensityCell previous{ best_column.first, best_column.second, lowest };
+    for ( int layer = lowest + 1; layer <= trunk_top_layer; layer++ ) {
+        std::vector<MeshDensityCell> layer_cells;
+        for ( const MeshDensityCell &cell : cells )
+            if ( cell[ 2 ] == layer ) layer_cells.push_back( cell );
+        if ( layer_cells.empty() ) continue;
+        const MeshDensityCell chosen = *std::min_element( layer_cells.begin(), layer_cells.end(), [&]( const MeshDensityCell &a, const MeshDensityCell &b ) {
+            const int da = abs( a[ 0 ] - previous[ 0 ] ) + abs( a[ 1 ] - previous[ 1 ] );
+            const int db = abs( b[ 0 ] - previous[ 0 ] ) + abs( b[ 1 ] - previous[ 1 ] );
+            if ( da != db ) return da < db;
+            if ( abs( a[ 0 ] - previous[ 0 ] ) != abs( b[ 0 ] - previous[ 0 ] ) ) return abs( a[ 0 ] - previous[ 0 ] ) < abs( b[ 0 ] - previous[ 0 ] );
+            if ( abs( a[ 1 ] - previous[ 1 ] ) != abs( b[ 1 ] - previous[ 1 ] ) ) return abs( a[ 1 ] - previous[ 1 ] ) < abs( b[ 1 ] - previous[ 1 ] );
+            return a < b;
+        } );
+        if ( chosen != previous ) {
+            for ( const MeshDensityCell &cell : voxel_connector_path( previous, chosen, dense, valid, false ) ) supported.insert( cell );
+        }
+        previous = chosen;
+    }
+    return supported;
+}
+
+std::set<MeshDensityCell> ground_mesh_cells( const std::set<MeshDensityCell> &cells, const std::function<int( int, int )> &contact_layer ) {
+    if ( cells.empty() ) return cells;
+    std::set<MeshDensityCell> grounded = cells;
+    int lowest = INT32_MAX;
+    std::unordered_map<int64_t, int> counts;
+    for ( const MeshDensityCell &cell : cells ) {
+        lowest = std::min( lowest, cell[ 2 ] );
+        counts[ int64_t( uint32_t( cell[ 0 ] ) ) << 32 | uint32_t( cell[ 1 ] ) ]++;
+    }
+    std::vector<std::pair<int, int>> candidates;
+    for ( const MeshDensityCell &cell : cells )
+        if ( cell[ 2 ] == lowest ) candidates.push_back( { cell[ 0 ], cell[ 1 ] } );
+    std::sort( candidates.begin(), candidates.end() );
+    candidates.erase( std::unique( candidates.begin(), candidates.end() ), candidates.end() );
+    const auto count_column = [&]( const std::pair<int, int> &column ) {
+        return counts[ int64_t( uint32_t( column.first ) ) << 32 | uint32_t( column.second ) ];
+    };
+    const auto column = *std::min_element( candidates.begin(), candidates.end(), [&]( const auto &a, const auto &b ) {
+        if ( count_column( a ) != count_column( b ) ) return count_column( a ) > count_column( b );
+        return a < b;
+    } );
+    const int target = contact_layer( column.first, column.second );
+    for ( int layer = target; layer < lowest; layer++ ) grounded.insert( { column.first, column.second, layer } );
+    return grounded;
+}
+
+std::set<MeshDensityCell> mesh_tree_density_cells( const std::vector<MeshPoint> &points, const GeometryModel &model, const SceneLoc &loc, int scale,
+                                                   double vertical_scale ) {
+    const double cell_units = 128.0 / scale;
+    const double vertical_units = 128.0 / vertical_scale;
+    struct AbsolutePoint {
+        double x, y, z;
+    };
+    std::vector<AbsolutePoint> absolute;
+    absolute.reserve( points.size() );
+    std::unordered_map<int, std::vector<size_t>> layers;
+    for ( size_t i = 0; i < points.size(); i++ ) {
+        const MeshPoint &point = points[ i ];
+        const double ax = point.x + loc.geometry_pos[ 0 ];
+        const double ay = point.y + loc.geometry_pos[ 1 ];
+        const double az = point.z + loc.geometry_pos[ 2 ];
+        absolute.push_back( { ax, ay, az } );
+        const int layer = int( floor( ( ay - 1e-4 ) / vertical_units ) );
+        layers[ layer ].push_back( i );
+    }
+    std::unordered_map<int, std::vector<size_t>> vertex_layers;
+    for ( size_t i = 0; i + 2 < model.vertices.size(); i += 3 ) {
+        const double ay = model.vertices[ i + 1 ] + loc.geometry_pos[ 1 ];
+        const int layer = int( floor( ( ay - 1e-4 ) / vertical_units ) );
+        vertex_layers[ layer ].push_back( i / 3 );
+    }
+    std::set<MeshDensityCell> sparse;
+    const double bandwidth = cell_units * 0.75;
+    const double merge_distance = cell_units * 0.375;
+    for ( const auto &layer_pair : layers ) {
+        const int layer = layer_pair.first;
+        std::vector<std::array<double, 2>> layer_points;
+        for ( size_t index : layer_pair.second ) layer_points.push_back( { absolute[ index ].x, absolute[ index ].z } );
+        std::vector<std::array<double, 2>> seed_points;
+        auto vertex_it = vertex_layers.find( layer );
+        if ( vertex_it != vertex_layers.end() ) {
+            for ( size_t vertex_index : vertex_it->second ) {
+                seed_points.push_back( { double( model.vertices[ vertex_index * 3 ] ) + loc.geometry_pos[ 0 ], double( model.vertices[ vertex_index * 3 + 2 ] ) + loc.geometry_pos[ 2 ] } );
+            }
+        }
+        const auto centers = mean_shift_centers_2d( layer_points, bandwidth, merge_distance, seed_points.empty() ? nullptr : &seed_points );
+        for ( const auto &center : centers ) {
+            const int lx = int( floor( center[ 0 ] / cell_units ) );
+            const int ly = int( floor( -center[ 1 ] / cell_units ) );
+            sparse.insert( { lx, ly, layer } );
+        }
+    }
+    return sparse;
+}
+
 bool mesh_direct_kind( const std::string &kind ) {
     return kind == "wall" || kind == "roof" || kind == "rock" || kind == "decor" || kind == "furniture" || kind == "pillar" || kind == "ground_decor" || kind == "generic" || kind == "tree";
 }
@@ -1244,6 +1531,8 @@ void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const st
     const auto tree_species = kind == "tree" ? tree_blocks( loc.name ) : std::pair<BlockID, BlockID>{ AIR, AIR };
     const bool leafless_dead = kind == "tree" && tree_species.second == AIR && ( contains( tree_name, "dead" ) || contains( tree_name, "burnt" ) );
     int tree_max_y = INT32_MAX;
+    int tree_contact_y = 0;
+    int trunk = 0;
     if ( leafless_dead ) {
         int height = std::max( 1, std::min( 8 * scale, int( ceil( std::max( 1.0, ( loc.max_bounds[ 1 ] - loc.min_bounds[ 1 ] ) / 128.0 * vscale ) ) ) ) );
         const int short_tree_height = 3 * scale;
@@ -1252,20 +1541,26 @@ void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const st
         const int u = std::clamp( cx, 0, SCENE_SIZE * scale - 1 );
         const int v = std::clamp( cy, 0, SCENE_SIZE * scale - 1 );
         const double units = ( -subtile_height( plane, u, v, scale ) / 128.0 ) * vscale;
-        const int contact = base + round_half_even( units );
-        tree_max_y = contact + height;
+        tree_contact_y = base + round_half_even( units );
+        tree_max_y = tree_contact_y + height;
+        const auto dims = loc_tile_dims( loc );
+        const double spread_tiles = std::max( dims[ 0 ], dims[ 2 ] );
+        const double trunk_ratio = spread_tiles >= 1.5 ? 0.55 : 0.62;
+        trunk = std::max( 2, std::min( height - 1, int( ceil( height * trunk_ratio ) ) ) );
     }
     std::unordered_map<PosKey, std::unordered_map<int, int>, PosHash> styles;
     int fast_tx = 0, fast_ty = 0, fast_tz = 0;
     const MeshCellOffsets *fast = mesh_cell_offsets( loc.geometry, points, loc, scale, vscale, offset_cache, fast_tx, fast_ty, fast_tz );
     const size_t row_count = fast != nullptr ? fast->cells.size() : points.size();
-    for ( size_t row_index = 0; row_index < row_count; row_index++ ) {
-        int lx, ly, yy, style;
+    const ScenePlane &plane = scene.planes[ std::clamp( int( loc.level ), 0, SCENE_PLANES - 1 ) ];
+
+    auto quantize_row = [&]( size_t row_index, int &lx, int &ly, int &yy, int &style, int &layer ) {
         if ( fast != nullptr ) {
             const MeshCellPoint &row = fast->cells[ row_index ];
             lx = row.x + fast_tx;
             ly = row.y + fast_ty;
-            yy = row.z + fast_tz + base + 1;
+            layer = row.z + fast_tz;
+            yy = layer + base + 1;
             style = row.style;
         } else {
             const MeshPoint &point = points[ row_index ];
@@ -1276,37 +1571,83 @@ void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const st
             ly = int( floor( -az / 128.0 * scale ) );
             const double wy = base + ay / 128.0 * vscale + 1.0;
             yy = int( floor( wy - 1e-4 ) );
+            layer = yy - base - 1;
             style = point.style;
         }
-        const ScenePlane &plane = scene.planes[ std::clamp( int( loc.level ), 0, SCENE_PLANES - 1 ) ];
+    };
+    auto contact_for = [&]( int lx, int ly, bool exact_contact ) {
+        if ( exact_contact ) {
+            const int u = std::clamp( lx, 0, SCENE_SIZE * scale - 1 );
+            const int v = std::clamp( ly, 0, SCENE_SIZE * scale - 1 );
+            const double units = ( -subtile_height( plane, u, v, scale ) / 128.0 ) * vscale;
+            return base + round_half_even( units );
+        }
         const int tx = std::clamp( lx / scale, 0, SCENE_SIZE - 1 );
         const int ty = std::clamp( ly / scale, 0, SCENE_SIZE - 1 );
-        double ground_units;
-        if ( leafless_dead ) {
-            const int uu = std::clamp( lx, 0, SCENE_SIZE * scale - 1 );
-            const int vv = std::clamp( ly, 0, SCENE_SIZE * scale - 1 );
-            ground_units = ( -subtile_height( plane, uu, vv, scale ) / 128.0 ) * vscale;
-        } else {
-            ground_units = ( -corner_height( plane, tx, ty ) / 128.0 ) * vscale;
-        }
-        const int contact = base + round_half_even( ground_units );
-        if ( yy < contact + 1 || yy > tree_max_y ) continue;
-        if ( loc.level + 1 < SCENE_PLANES && kind != "stairs" && kind != "roof" ) {
-            const ScenePlane &upper = scene.planes[ loc.level + 1 ];
-            const int tidx = tx * SCENE_SIZE + ty;
-            const int overlay_index = int( upper.overlays[ tidx ] ) - 1;
-            const bool colourless = overlay_index >= 0 && overlay_index < int( scene.overlay_types.size() ) && scene.overlay_types[ overlay_index ].color == -1;
-            if ( ( upper.underlays[ tidx ] != 0 || upper.overlays[ tidx ] != 0 ) && !colourless ) {
-                const int u = std::clamp( lx, 0, SCENE_SIZE * scale - 1 );
-                const int v = std::clamp( ly, 0, SCENE_SIZE * scale - 1 );
-                const double upper_units = ( -subtile_height( upper, u, v, scale ) / 128.0 ) * vscale;
-                const int ceiling = base + round_half_even( upper_units );
-                if ( yy >= ceiling ) continue;
-            }
-        }
+        const double units = ( -corner_height( plane, tx, ty ) / 128.0 ) * vscale;
+        return base + round_half_even( units );
+    };
+    auto ceiling_for = [&]( int lx, int ly ) {
+        if ( loc.level + 1 >= SCENE_PLANES ) return INT32_MIN;
+        const ScenePlane &upper = scene.planes[ loc.level + 1 ];
+        const int tx = std::clamp( lx / scale, 0, SCENE_SIZE - 1 );
+        const int ty = std::clamp( ly / scale, 0, SCENE_SIZE - 1 );
+        const int tidx = tx * SCENE_SIZE + ty;
+        if ( upper.underlays[ tidx ] == 0 && upper.overlays[ tidx ] == 0 ) return INT32_MIN;
+        const int overlay_index = int( upper.overlays[ tidx ] ) - 1;
+        if ( overlay_index >= 0 && overlay_index < int( scene.overlay_types.size() ) && scene.overlay_types[ overlay_index ].color == -1 ) return INT32_MIN;
+        const int u = std::clamp( lx, 0, SCENE_SIZE * scale - 1 );
+        const int v = std::clamp( ly, 0, SCENE_SIZE * scale - 1 );
+        const double units = ( -subtile_height( upper, u, v, scale ) / 128.0 ) * vscale;
+        return base + round_half_even( units );
+    };
+    auto mesh_cell_visible = [&]( int lx, int ly, int yy, bool exact_contact ) {
+        const int contact = contact_for( lx, ly, exact_contact );
+        if ( yy < contact + 1 ) return false;
+        const int ceiling = ceiling_for( lx, ly );
+        return ceiling == INT32_MIN || yy < ceiling || kind == "stairs" || kind == "roof";
+    };
+    auto insert_style = [&]( int lx, int ly, int yy, int style ) {
         const int x = int( round( world_x_from_rs_subtile( scene.origin_x, lx ) ) );
         const int z = int( round( world_z_from_rs_subtile( scene.origin_y, ly ) ) );
         styles[ PosKey{ x, yy, z } ][ style ]++;
+    };
+
+    if ( leafless_dead ) {
+        std::set<MeshDensityCell> dense_keys;
+        for ( size_t row_index = 0; row_index < row_count; row_index++ ) {
+            int lx, ly, yy, style, layer;
+            quantize_row( row_index, lx, ly, yy, style, layer );
+            dense_keys.insert( { lx, ly, layer } );
+        }
+        const std::set<MeshDensityCell> sparse_cells = mesh_tree_density_cells( points, scene.geometry_models[ loc.geometry ], loc, scale, vscale );
+        auto density_cell_visible = [&]( const MeshDensityCell &cell ) {
+            const int yy = cell[ 2 ] + base + 1;
+            return yy <= tree_max_y && mesh_cell_visible( cell[ 0 ], cell[ 1 ], yy, true );
+        };
+        std::set<MeshDensityCell> visible_sparse;
+        std::set<MeshDensityCell> visible_dense;
+        for ( const MeshDensityCell &cell : sparse_cells )
+            if ( density_cell_visible( cell ) ) visible_sparse.insert( cell );
+        for ( const MeshDensityCell &cell : dense_keys )
+            if ( density_cell_visible( cell ) ) visible_dense.insert( cell );
+        visible_sparse = ground_mesh_cells( visible_sparse, [&]( int lx, int ly ) {
+            const int u = std::clamp( lx, 0, SCENE_SIZE * scale - 1 );
+            const int v = std::clamp( ly, 0, SCENE_SIZE * scale - 1 );
+            const double units = ( -subtile_height( plane, u, v, scale ) / 128.0 ) * vscale;
+            return round_half_even( units );
+        } );
+        std::set<MeshDensityCell> connected_sparse = connect_sparse_mesh_cells( visible_sparse, visible_dense, density_cell_visible );
+        const int trunk_top_layer = tree_contact_y + trunk - base - 1;
+        connected_sparse = support_mesh_trunk_cells( connected_sparse, trunk_top_layer, visible_dense, density_cell_visible );
+        for ( const MeshDensityCell &cell : connected_sparse ) insert_style( cell[ 0 ], cell[ 1 ], cell[ 2 ] + base + 1, 0 );
+    } else {
+        for ( size_t row_index = 0; row_index < row_count; row_index++ ) {
+            int lx, ly, yy, style, layer;
+            quantize_row( row_index, lx, ly, yy, style, layer );
+            if ( yy > tree_max_y || !mesh_cell_visible( lx, ly, yy, false ) ) continue;
+            insert_style( lx, ly, yy, style );
+        }
     }
     if ( styles.empty() ) return;
 
