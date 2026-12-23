@@ -29,7 +29,10 @@ RepGame client: listener thread -> inbox (mutex) -> mcp::tick() in the
   names the path the shim dialed and points at `REPGAME_MCP_SOCKET`
   when `/mcp status` disagrees. On connect the shim sends
   `{"hello":{clientInfo}}` so the game can name the agent. The newest
-  shim wins — a reconnect replaces the old client fd.
+  shim wins — a reconnect replaces the old client fd. An agent named
+  `2009scape-bridge` additionally flips `MobManager` into bridge mode:
+  local mob spawning stops for the attach (mobs only arrive through
+  `sync_mobs` — docs/mobs.md).
 - stdout hygiene: the shim `dup`s fd 1 for protocol and `dup2(2,1)`s so
   stray `pr_debug` logging lands on stderr.
 - The tool table (`include/common/mcp/mcp_tools.hpp`,

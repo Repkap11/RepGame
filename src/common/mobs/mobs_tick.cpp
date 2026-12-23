@@ -179,7 +179,7 @@ void MobManager::tick( World &world, const glm::dvec3 &player_pos, const MobTick
         this->poll_owned( world );
     }
     // Night spawner: only a live game tick with a targetable-player input.
-    if ( in != nullptr && this->enabled && this->spawner_enabled && !this->test_mode && !RepGame::capture_mode( ) && !RepGame::fly_mode( ) ) {
+    if ( in != nullptr && this->enabled && this->spawner_enabled && !this->test_mode && !this->bridge_mode && !RepGame::capture_mode( ) && !RepGame::fly_mode( ) ) {
         this->tick_spawner( world, player_feet, *in );
     }
 }

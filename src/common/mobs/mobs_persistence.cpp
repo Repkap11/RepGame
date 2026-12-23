@@ -36,8 +36,9 @@
 // spawns the worker-side pending_mobs as live mobs.
 void MobManager::adopt_chunk( World &world, Chunk &chunk ) {
     // Multiplayer: mob files live server-side; the roll runs on CHUNK_ROLE
-    // OWNER instead, so local pending_mobs are discarded.
-    if ( !this->enabled || this->test_mode || this->mp_mode || this->stress.enabled( ) ) {
+    // OWNER instead, so local pending_mobs are discarded. The 2009scape
+    // bridge drops them too — its mobs arrive only as sync_mobs remotes.
+    if ( !this->enabled || this->test_mode || this->mp_mode || this->stress.enabled( ) || this->bridge_mode ) {
         chunk.sidecars.mobs.clear( );
         chunk.sidecars.mobs_removed.clear( );
         return;

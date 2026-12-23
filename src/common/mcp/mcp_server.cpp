@@ -223,6 +223,8 @@ static void retire_generation( RepGameState &state, int gen ) {
     state.mcp.gen = gen;
     state.mcp.client_name.clear( );
     state.mcp.client_version.clear( );
+    // A bridge agent's mob-suppression dies with its generation.
+    state.world.mobs.set_bridge_mode( false );
     if ( state.mcp.waiter.sock_id != 0 && state.mcp.waiter.gen != gen ) {
         // The old waiter's reply never reaches the dead shim.
         state.mcp.waiter = McpWaiter{ };
@@ -349,6 +351,10 @@ void mcp::handle_line( RepGameState &state, int gen, const std::string &line ) {
         const json &info = h.contains( "clientInfo" ) ? h[ "clientInfo" ] : h;
         state.mcp.client_name = info.value( "name", "" );
         state.mcp.client_version = info.value( "version", "" );
+        // The 2009scape bridge owns the mob population while attached —
+        // natural spawning stops (and live locals are culled) since its
+        // mobs only arrive through sync_mobs.
+        state.world.mobs.set_bridge_mode( state.mcp.client_name == "2009scape-bridge" );
         return;
     }
     if ( msg.contains( "cancel" ) ) {

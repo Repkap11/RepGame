@@ -291,6 +291,14 @@ always fit, and the live count can exceed the cap.
   persistence) but NOT remote players: `spawn_remote` and remote
   rendering still work.
 - `REPGAME_MOB_SPAWNER=0` — disables only the night spawner.
+- 2009scape bridge mode — while the MCP agent named `2009scape-bridge`
+  is attached (`MobManager::bridge_mode`, set from the hello/generation
+  lifecycle in `mcp_server.cpp`), mobs only come from the bridge's
+  `sync_mobs`: the night spawner, `adopt_chunk` record loads (natural
+  roll products and file restores alike), the MP owner re-roll and
+  `spawn()` itself are all gated off, and enabling culls any local mobs
+  already live. Remote/mirror mobs (`uid != 0`, `net.mirror`) are
+  untouched.
 - `REPGAME_MOB_TEST="type,x,y,z,yaw[,pitch[,sneak[,item]]][;...]"` — exact
   deterministic spawns (non-persistent; also disables natural spawn and
   mobs-file loading for the run). `player` entries spawn a remote
@@ -402,7 +410,9 @@ mirrors are session-only like remote players and never persist. By
 default they are not raycast targets; `interactable:true` opts one into
 crosshair selection (with a small hitbox pad for easier external-entity
 clicking), `get_player.target_mob`, and click consumption while still
-keeping local damage/use disabled.
+keeping local damage/use disabled. When the agent is the 2009scape
+bridge (hello name `2009scape-bridge`), these mirrors are the only mob
+source — see the bridge-mode bullet under spawn control above.
 
 The local player's third-person avatar (docs/player.md "Third-person
 camera") is the same mechanism: `repgame_sync_self_avatar` spawns it via

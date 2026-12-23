@@ -369,6 +369,12 @@ class MobManager {
     // Multiplayer sync hub; bound while multiplayer_mode (hostname given).
     NetEntities *net = nullptr;
     bool mp_mode = false;
+    // Set while the 2009scape bridge is attached (the MCP agent that calls
+    // itself "2009scape-bridge"): mobs only come from 2009scape, so every
+    // local spawn path is off — adopt_chunk drops chunk sidecar records
+    // (naturals and file restores alike), the MP owner re-roll and the
+    // night spawner are gated, and enabling culls the locals already live.
+    bool bridge_mode = false;
     // Mob stress world (REPGAME_MOB_WORLD, common/mob_stress.hpp): every
     // mob in this manager is a stress mob. tick() tops the population back
     // up to stress_target once a second (undead burn, creepers, kills) and
@@ -622,6 +628,11 @@ class MobManager {
     void draw_preview( const Renderer &renderer, const Shader &mob_shader, const Shader &block_object_shader, const Shader &item_sprite_shader );
     // Persist every owned chunk's mobs (World::cleanup).
     void persist_all( );
+
+    // 2009scape bridge attach/detach (its MCP hello names
+    // "2009scape-bridge"): on = mobs only come from the bridge — all local
+    // spawning suppressed and live locals culled; off = normal spawning.
+    void set_bridge_mode( bool on );
 
     // ---- Multiplayer sync (NetEntities drives these; all no-ops in single
     // player). Local mobs_* file reads/writes are off in multiplayer mode.

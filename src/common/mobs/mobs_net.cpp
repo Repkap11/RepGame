@@ -503,7 +503,7 @@ void MobManager::net_apply_chunk_role( RepGameState &state, const glm::ivec3 &ch
     // Pristine naturals are dropped on uncover, so a re-cover must re-roll;
     // tombstoned indices (removed_natural) and ids already live locally
     // are skipped. CHUNK_POPULATED reports the roll either way.
-    if ( owned && !populated && !this->test_mode && this->net != nullptr ) {
+    if ( owned && !populated && !this->test_mode && !this->bridge_mode && this->net != nullptr ) {
         Chunk *live = state.world.get_loaded_chunk( chunk * CHUNK_SIZE_I + CHUNK_SIZE_I / 2 );
         if ( live != nullptr && live->load_state == CHUNK_LIVE ) {
             live->sidecars.mobs.clear( );

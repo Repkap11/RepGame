@@ -121,8 +121,29 @@ void MobManager::init( const VertexBufferLayout &vbl_object_vertex, const Vertex
     }
 }
 
+void MobManager::set_bridge_mode( const bool on ) {
+    if ( this->bridge_mode == on ) {
+        return;
+    }
+    this->bridge_mode = on;
+    if ( !on ) {
+        return;
+    }
+    // The bridge owns the mob population: drop every local mob (natural,
+    // despawnable or persisted) already live — only sync_mobs remotes and
+    // MP mirrors survive.
+    for ( auto it = this->mobs.begin( ); it != this->mobs.end( ); ) {
+        if ( it->uid == 0 && !it->net.mirror ) {
+            this->send_net_remove( *it, NET_REMOVE_DESPAWN );
+            it = this->remove_mob( it );
+        } else {
+            ++it;
+        }
+    }
+}
+
 bool MobManager::spawn( MobType type, const glm::dvec3 &pos, float yaw, int persistent, bool capped ) {
-    if ( !this->enabled ) {
+    if ( !this->enabled || this->bridge_mode ) {
         return false;
     }
     if ( capped && !this->under_mob_cap( ) ) {
