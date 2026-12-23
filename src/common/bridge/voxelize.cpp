@@ -14,7 +14,6 @@
 #include <list>
 #include <memory>
 #include <cstdio>
-#include <chrono>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -399,7 +398,11 @@ std::string classify_voxel_loc( const SceneLoc &loc ) {
     if ( bluish( loc.color ) || bluish( loc.tex_color ) ) return "water_feature";
     if ( dims[ 1 ] <= 0.12 ) return "ground_decor";
     if ( dims[ 1 ] >= 1.15 ) {
-        if ( narrow <= 0.48 || horizontal / std::max( narrow, 0.01 ) >= 2.4 ) return "wall";
+        // The binary scene record carries renderer bounds rather than the object
+        // config footprint. A mesh filling most of a multi-tile square is the
+        // same evidence the bake uses its exact size field for here.
+        const bool multi_tile_footprint = dims[ 0 ] >= 1.5 && dims[ 2 ] >= 1.5;
+        if ( narrow <= 0.48 || horizontal / std::max( narrow, 0.01 ) >= 2.4 || multi_tile_footprint ) return "wall";
         return "pillar";
     }
     if ( narrow <= 0.06 && horizontal >= 2.0 ) return "wall";
@@ -420,7 +423,118 @@ std::pair<BlockID, BlockID> tree_blocks( const std::string &name ) {
     return { OAK_LOG, OAK_LEAVES_PERSISTENT };
 }
 
+BlockID resource_block( int object_id ) {
+    // Exact 2009scape SkillingResource object ids, generated from
+    // tools/repgame_skilling_resources.json in the exporter checkout.
+    static const std::pair<int, BlockID> resources[] = {
+        {2090, COPPER_ORE}, {2091, COPPER_ORE}, {2092, IRON_ORE}, {2093, IRON_ORE},
+        {2094, COPPER_ORE}, {2095, COPPER_ORE}, {2096, COAL_ORE}, {2097, COAL_ORE},
+        {2098, GOLD_ORE}, {2099, GOLD_ORE}, {2100, IRON_ORE}, {2101, IRON_ORE},
+        {2102, LAPIS_ORE}, {2103, LAPIS_ORE}, {2104, EMERALD_ORE}, {2105, EMERALD_ORE},
+        {2106, DIAMOND_ORE}, {2107, DIAMOND_ORE}, {2108, CLAY}, {2109, CLAY},
+        {2491, PRISMARINE}, {2609, GOLD_ORE}, {2610, GOLD_ORE}, {2611, GOLD_ORE},
+        {3042, COPPER_ORE}, {3043, COPPER_ORE}, {4027, CALCITE}, {4028, CALCITE},
+        {4029, CALCITE}, {4030, CALCITE}, {4676, COAL_ORE}, {4976, COPPER_ORE},
+        {4977, COPPER_ORE}, {4978, COPPER_ORE}, {4979, COPPER_ORE}, {4980, COPPER_ORE},
+        {4981, COPPER_ORE}, {4982, IRON_ORE}, {4983, IRON_ORE}, {4984, IRON_ORE},
+        {4985, COAL_ORE}, {4986, COAL_ORE}, {4987, COAL_ORE}, {4988, LAPIS_ORE},
+        {4989, LAPIS_ORE}, {4990, LAPIS_ORE}, {4991, EMERALD_ORE}, {4992, EMERALD_ORE},
+        {4993, EMERALD_ORE}, {6669, PRISMARINE}, {6670, PRISMARINE}, {6671, PRISMARINE},
+        {6943, IRON_ORE}, {6944, IRON_ORE}, {6945, IRON_ORE}, {6946, IRON_ORE},
+        {9708, COPPER_ORE}, {9709, COPPER_ORE}, {9710, COPPER_ORE}, {9711, CLAY},
+        {9712, CLAY}, {9713, CLAY}, {9714, IRON_ORE}, {9715, IRON_ORE},
+        {9716, IRON_ORE}, {9717, IRON_ORE}, {9718, IRON_ORE}, {9719, IRON_ORE},
+        {9720, GOLD_ORE}, {9721, GOLD_ORE}, {9722, GOLD_ORE}, {10946, SANDSTONE},
+        {10947, GRANITE}, {10948, COAL_ORE}, {10949, CLAY}, {11183, GOLD_ORE},
+        {11184, GOLD_ORE}, {11185, GOLD_ORE}, {11186, IRON_ORE}, {11187, IRON_ORE},
+        {11188, IRON_ORE}, {11189, CLAY}, {11190, CLAY}, {11191, CLAY},
+        {11930, COAL_ORE}, {11931, COAL_ORE}, {11932, COAL_ORE}, {11933, COPPER_ORE},
+        {11934, COPPER_ORE}, {11935, COPPER_ORE}, {11936, COPPER_ORE}, {11937, COPPER_ORE},
+        {11938, COPPER_ORE}, {11939, EMERALD_ORE}, {11940, EMERALD_ORE}, {11941, EMERALD_ORE},
+        {11942, LAPIS_ORE}, {11943, LAPIS_ORE}, {11944, LAPIS_ORE}, {11945, LAPIS_ORE},
+        {11946, LAPIS_ORE}, {11947, LAPIS_ORE}, {11948, IRON_ORE}, {11949, IRON_ORE},
+        {11950, IRON_ORE}, {11951, GOLD_ORE}, {11952, GOLD_ORE}, {11953, GOLD_ORE},
+        {11954, IRON_ORE}, {11955, IRON_ORE}, {11956, IRON_ORE}, {11957, COPPER_ORE},
+        {11958, COPPER_ORE}, {11959, COPPER_ORE}, {11960, COPPER_ORE}, {11961, COPPER_ORE},
+        {11962, COPPER_ORE}, {11963, COAL_ORE}, {11964, COAL_ORE}, {11965, COAL_ORE},
+        {12746, COPPER_ORE}, {12941, CLAY}, {12942, CLAY}, {12943, CLAY},
+        {14850, COAL_ORE}, {14851, COAL_ORE}, {14852, COAL_ORE}, {14853, LAPIS_ORE},
+        {14854, LAPIS_ORE}, {14855, LAPIS_ORE}, {14856, IRON_ORE}, {14857, IRON_ORE},
+        {14858, IRON_ORE}, {14859, DIAMOND_ORE}, {14860, DIAMOND_ORE}, {14861, DIAMOND_ORE},
+        {14862, EMERALD_ORE}, {14863, EMERALD_ORE}, {14864, EMERALD_ORE}, {14900, IRON_ORE},
+        {14901, IRON_ORE}, {14902, COPPER_ORE}, {14903, COPPER_ORE}, {14904, CLAY},
+        {14905, CLAY}, {14906, COPPER_ORE}, {14907, COPPER_ORE}, {14913, IRON_ORE},
+        {14914, IRON_ORE}, {15246, COAL_ORE}, {15247, COAL_ORE}, {15248, COAL_ORE},
+        {15503, CLAY}, {15504, CLAY}, {15505, CLAY}, {15576, GOLD_ORE},
+        {15577, GOLD_ORE}, {15578, GOLD_ORE}, {15579, IRON_ORE}, {15580, IRON_ORE},
+        {15581, IRON_ORE}, {16687, LAPIS_ORE}, {16998, IRON_ORE}, {16999, IRON_ORE},
+        {17000, IRON_ORE}, {17001, GOLD_ORE}, {17002, GOLD_ORE}, {17003, GOLD_ORE},
+        {17007, IRON_ORE}, {17008, IRON_ORE}, {17009, IRON_ORE}, {17385, IRON_ORE},
+        {17386, IRON_ORE}, {17387, IRON_ORE}, {18991, COPPER_ORE}, {18992, COPPER_ORE},
+        {18993, COPPER_ORE}, {18994, COPPER_ORE}, {18995, COPPER_ORE}, {18996, COPPER_ORE},
+        {18997, COAL_ORE}, {18998, COAL_ORE}, {18999, COAL_ORE}, {19000, IRON_ORE},
+        {19001, IRON_ORE}, {19002, IRON_ORE}, {19006, COPPER_ORE}, {19007, COPPER_ORE},
+        {19008, COPPER_ORE}, {19012, LAPIS_ORE}, {19013, LAPIS_ORE}, {19014, LAPIS_ORE},
+        {19018, EMERALD_ORE}, {19019, EMERALD_ORE}, {19020, EMERALD_ORE}, {19024, COPPER_ORE},
+        {19025, COPPER_ORE}, {19026, COPPER_ORE}, {20408, COPPER_ORE}, {20409, CLAY},
+        {20410, COAL_ORE}, {20411, COAL_ORE}, {20412, COAL_ORE}, {20413, COAL_ORE},
+        {20414, EMERALD_ORE}, {20415, EMERALD_ORE}, {20416, EMERALD_ORE}, {20417, EMERALD_ORE},
+        {20418, LAPIS_ORE}, {20419, LAPIS_ORE}, {20420, LAPIS_ORE}, {20421, LAPIS_ORE},
+        {20422, IRON_ORE}, {20423, IRON_ORE}, {20424, IRON_ORE}, {20425, IRON_ORE},
+        {20446, COPPER_ORE}, {20447, COPPER_ORE}, {20448, COPPER_ORE}, {20449, CLAY},
+        {20450, CLAY}, {20451, COPPER_ORE}, {21275, EMERALD_ORE}, {21276, EMERALD_ORE},
+        {21277, EMERALD_ORE}, {21278, LAPIS_ORE}, {21279, LAPIS_ORE}, {21280, LAPIS_ORE},
+        {21281, IRON_ORE}, {21282, IRON_ORE}, {21283, IRON_ORE}, {21284, COPPER_ORE},
+        {21285, COPPER_ORE}, {21286, COPPER_ORE}, {21287, COAL_ORE}, {21288, COAL_ORE},
+        {21289, COAL_ORE}, {21290, GOLD_ORE}, {21291, GOLD_ORE}, {21292, GOLD_ORE},
+        {21293, COPPER_ORE}, {21294, COPPER_ORE}, {21295, COPPER_ORE}, {23563, COAL_ORE},
+        {23564, COAL_ORE}, {23565, COAL_ORE}, {23566, EMERALD_ORE}, {23567, EMERALD_ORE},
+        {23568, EMERALD_ORE}, {25368, LAPIS_ORE}, {25369, LAPIS_ORE}, {25370, LAPIS_ORE},
+        {29215, COAL_ORE}, {29216, COAL_ORE}, {29217, COAL_ORE}, {29221, IRON_ORE},
+        {29222, IRON_ORE}, {29223, IRON_ORE}, {29224, IRON_ORE}, {29225, IRON_ORE},
+        {29226, IRON_ORE}, {29227, COPPER_ORE}, {29228, COPPER_ORE}, {29229, COPPER_ORE},
+        {29230, COPPER_ORE}, {29231, COPPER_ORE}, {29232, COPPER_ORE}, {29233, EMERALD_ORE},
+        {29234, EMERALD_ORE}, {29235, EMERALD_ORE}, {29236, LAPIS_ORE}, {29237, LAPIS_ORE},
+        {29238, LAPIS_ORE}, {29746, REDSTONE_ORE}, {31062, CLAY}, {31063, CLAY},
+        {31064, CLAY}, {31065, GOLD_ORE}, {31066, GOLD_ORE}, {31067, GOLD_ORE},
+        {31068, COAL_ORE}, {31069, COAL_ORE}, {31070, COAL_ORE}, {31071, IRON_ORE},
+        {31072, IRON_ORE}, {31073, IRON_ORE}, {31074, IRON_ORE}, {31075, IRON_ORE},
+        {31076, IRON_ORE}, {31077, COPPER_ORE}, {31078, COPPER_ORE}, {31079, COPPER_ORE},
+        {31080, COPPER_ORE}, {31081, COPPER_ORE}, {31082, COPPER_ORE}, {31083, EMERALD_ORE},
+        {31084, EMERALD_ORE}, {31085, EMERALD_ORE}, {31086, LAPIS_ORE}, {31087, LAPIS_ORE},
+        {31088, LAPIS_ORE}, {31167, COAL_ORE}, {31168, COAL_ORE}, {31169, COAL_ORE},
+        {31170, LAPIS_ORE}, {31171, LAPIS_ORE}, {31172, LAPIS_ORE}, {31173, EMERALD_ORE},
+        {31174, EMERALD_ORE}, {31175, EMERALD_ORE}, {32426, COAL_ORE}, {32427, COAL_ORE},
+        {32428, COAL_ORE}, {32429, CLAY}, {32430, CLAY}, {32431, CLAY},
+        {32432, GOLD_ORE}, {32433, GOLD_ORE}, {32434, GOLD_ORE}, {32435, EMERALD_ORE},
+        {32436, EMERALD_ORE}, {32437, EMERALD_ORE}, {32438, LAPIS_ORE}, {32439, LAPIS_ORE},
+        {32440, LAPIS_ORE}, {32441, IRON_ORE}, {32442, IRON_ORE}, {32443, IRON_ORE},
+        {32444, IRON_ORE}, {32445, IRON_ORE}, {32446, IRON_ORE}, {32449, COAL_ORE},
+        {32450, COAL_ORE}, {32451, IRON_ORE}, {32452, IRON_ORE}, {33078, DIAMOND_ORE},
+        {33079, DIAMOND_ORE}, {33220, LAPIS_ORE}, {33221, LAPIS_ORE}, {37208, DIAMOND_ORE},
+        {37304, IRON_ORE}, {37305, IRON_ORE}, {37306, IRON_ORE}, {37307, IRON_ORE},
+        {37308, IRON_ORE}, {37309, IRON_ORE}, {37310, GOLD_ORE}, {37311, GOLD_ORE},
+        {37312, GOLD_ORE}, {37465, DIAMOND_ORE}, {37466, DIAMOND_ORE}, {37467, DIAMOND_ORE},
+        {37468, EMERALD_ORE}, {37469, EMERALD_ORE}, {37470, EMERALD_ORE}, {37471, GOLD_ORE},
+        {37472, GOLD_ORE}, {37473, GOLD_ORE}, {37637, COPPER_ORE}, {37638, COPPER_ORE},
+        {37642, COPPER_ORE}, {37643, COPPER_ORE}, {37644, COPPER_ORE}, {37645, COPPER_ORE},
+        {37646, COPPER_ORE}, {37647, COPPER_ORE}, {37670, IRON_ORE}, {37685, COPPER_ORE},
+        {37686, COPPER_ORE}, {37687, COPPER_ORE}, {37688, COPPER_ORE}, {37689, EMERALD_ORE},
+        {37690, EMERALD_ORE}, {37691, EMERALD_ORE}, {37692, LAPIS_ORE}, {37693, LAPIS_ORE},
+        {37694, LAPIS_ORE}, {37695, DIAMOND_ORE}, {37696, DIAMOND_ORE}, {37697, COAL_ORE},
+        {37698, COAL_ORE}, {37699, COAL_ORE}, {42033, GOLD_ORE}, {42034, IRON_ORE},
+        {42035, COAL_ORE}, {42036, LAPIS_ORE}, {42037, EMERALD_ORE},
+    };
+    for ( const auto &resource : resources ) {
+        if ( resource.first == object_id ) return resource.second;
+    }
+    return AIR;
+}
+
 BlockID ore_block( const SceneLoc &loc ) {
+    BlockID exact = resource_block( loc.id );
+    if ( exact == AIR ) exact = resource_block( loc.type_id );
+    if ( exact != AIR ) return exact;
     const std::string n = lower( loc.name );
     static const std::pair<const char *, BlockID> ore_blocks[] = {
         { "coal", COAL_ORE }, { "copper", COPPER_ORE }, { "tin", COPPER_ORE }, { "iron", IRON_ORE },
@@ -1027,7 +1141,6 @@ struct MeshCellPoint {
 
 struct MeshCellOffsets {
     bool valid = false;
-    int tx = 0, ty = 0, tz = 0;
     std::vector<MeshCellPoint> cells;
 };
 
@@ -1048,7 +1161,7 @@ int floor_div_pos( int value, int divisor ) {
     return q;
 }
 
-const MeshCellOffsets *mesh_cell_offsets( int geometry, const std::vector<MeshPoint> &points, const SceneLoc &loc, int scale, double vertical_scale, MeshOffsetCache &cache ) {
+const MeshCellOffsets *mesh_cell_offsets( int geometry, const std::vector<MeshPoint> &points, const SceneLoc &loc, int scale, double vertical_scale, MeshOffsetCache &cache, int &tx, int &ty, int &tz ) {
     const double cell_units_d = 128.0 / scale;
     const double vertical_units_d = 128.0 / vertical_scale;
     const double gx_d = loc.geometry_pos[ 0 ], gy_d = loc.geometry_pos[ 1 ], gz_d = loc.geometry_pos[ 2 ];
@@ -1062,6 +1175,9 @@ const MeshCellOffsets *mesh_cell_offsets( int geometry, const std::vector<MeshPo
     const int ry = gy - qy * vcell;
     const int qz = floor_div_pos( gz, cell );
     const int rz = gz - qz * cell;
+    tx = qx;
+    ty = -qz;
+    tz = qy;
     const MeshOffsetKey key{ geometry, rx, ry, rz };
     auto existing = cache.find( key );
     if ( existing != cache.end() ) return &existing->second;
@@ -1077,9 +1193,6 @@ const MeshCellOffsets *mesh_cell_offsets( int geometry, const std::vector<MeshPo
     };
     MeshCellOffsets out;
     out.valid = true;
-    out.tx = qx;
-    out.ty = -qz;
-    out.tz = qy;
     std::unordered_set<CellKey, CellHash> seen;
     for ( const MeshPoint &point : points ) {
         const int xoff = floor_div_pos( point.x + rx, cell );
@@ -1143,15 +1256,16 @@ void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const st
         tree_max_y = contact + height;
     }
     std::unordered_map<PosKey, std::unordered_map<int, int>, PosHash> styles;
-    const MeshCellOffsets *fast = mesh_cell_offsets( loc.geometry, points, loc, scale, vscale, offset_cache );
+    int fast_tx = 0, fast_ty = 0, fast_tz = 0;
+    const MeshCellOffsets *fast = mesh_cell_offsets( loc.geometry, points, loc, scale, vscale, offset_cache, fast_tx, fast_ty, fast_tz );
     const size_t row_count = fast != nullptr ? fast->cells.size() : points.size();
     for ( size_t row_index = 0; row_index < row_count; row_index++ ) {
         int lx, ly, yy, style;
         if ( fast != nullptr ) {
             const MeshCellPoint &row = fast->cells[ row_index ];
-            lx = row.x + fast->tx;
-            ly = row.y + fast->ty;
-            yy = row.z + fast->tz + base + 1;
+            lx = row.x + fast_tx;
+            ly = row.y + fast_ty;
+            yy = row.z + fast_tz + base + 1;
             style = row.style;
         } else {
             const MeshPoint &point = points[ row_index ];
@@ -1323,25 +1437,15 @@ std::shared_ptr<const VoxelZone> voxelize_zone_cached( const std::shared_ptr<con
         }
     }
 
-    const auto voxel_start = std::chrono::steady_clock::now();
     auto zone = std::make_shared<VoxelZone>();
     voxelize_terrain( *scene, zone->entries );
-    const auto terrain_done = std::chrono::steady_clock::now();
     std::vector<EntryMap> door_maps;
     MeshOffsetCache offset_cache;
-    double heuristic_s = 0.0, mesh_s = 0.0;
-    size_t mesh_locs = 0;
     for ( const SceneLoc &loc : scene->locs ) {
         EntryMap loc_map;
-        const auto heuristic_start = std::chrono::steady_clock::now();
         loc_entries( *scene, loc, loc_map );
-        const auto heuristic_done = std::chrono::steady_clock::now();
         const std::string kind = classify_voxel_loc( loc );
         replace_with_mesh_voxels( *scene, loc, kind, loc_map, offset_cache );
-        const auto mesh_done = std::chrono::steady_clock::now();
-        heuristic_s += std::chrono::duration<double>( heuristic_done - heuristic_start ).count();
-        mesh_s += std::chrono::duration<double>( mesh_done - heuristic_done ).count();
-        if ( loc.geometry >= 0 ) mesh_locs++;
         if ( kind == "door" ) {
             door_maps.push_back( std::move( loc_map ) );
         } else {
@@ -1353,10 +1457,6 @@ std::shared_ptr<const VoxelZone> voxelize_zone_cached( const std::shared_ptr<con
     }
     build_voxel_index( *zone );
     zone->entries.clear();
-    const auto voxel_end = std::chrono::steady_clock::now();
-    const double terrain_s = std::chrono::duration<double>( terrain_done - voxel_start ).count();
-    const double total_s = std::chrono::duration<double>( voxel_end - voxel_start ).count();
-    fprintf( stderr, "2009scape zone %d,%d voxelized: %zu cells in %.2fs (terrain %.2fs heuristic %.2fs mesh %.2fs meshlocs %zu)\n", scene->zone_x, scene->zone_y, zone->dense.size(), total_s, terrain_s, heuristic_s, mesh_s, mesh_locs );
     std::shared_ptr<const VoxelZone> immutable = zone;
     std::lock_guard<std::mutex> lock( c.mutex );
     c.index.erase( key );
@@ -1374,8 +1474,6 @@ std::shared_ptr<const VoxelZone> voxelize_zone_cached( const std::shared_ptr<con
 
 bool load_chunk_from_scenes( Chunk &chunk ) {
     if ( !scene_source_enabled() ) return false;
-    static const bool debug_timing = getenv( "RT4_BRIDGE_DEBUG" ) != nullptr;
-    const auto chunk_start = std::chrono::steady_clock::now();
     const glm::ivec3 chunk_pos = chunk.get_chunk_pos();
     const glm::ivec3 origin = chunk_pos * glm::ivec3( CHUNK_SIZE_X, CHUNK_SIZE_Y, CHUNK_SIZE_Z );
     const int min_x = origin.x - 1, max_x = origin.x + CHUNK_SIZE_X;
@@ -1401,18 +1499,9 @@ bool load_chunk_from_scenes( Chunk &chunk ) {
         }
     }
     if ( scenes.empty() ) return false;
-    const auto scenes_done = std::chrono::steady_clock::now();
-    if ( debug_timing ) {
-        fprintf( stderr, "2009scape chunk %d,%d,%d scenes %zu in %.2fs\n", chunk_pos.x, chunk_pos.y, chunk_pos.z, scenes.size(), std::chrono::duration<double>( scenes_done - chunk_start ).count() );
-    }
-
     bool wrote = false;
     for ( const auto &scene : scenes ) {
-        const auto voxel_start = std::chrono::steady_clock::now();
         const std::shared_ptr<const VoxelZone> zone = voxelize_zone_cached( scene );
-        if ( debug_timing ) {
-            fprintf( stderr, "2009scape chunk %d,%d,%d zone %d,%d ready in %.2fs\n", chunk_pos.x, chunk_pos.y, chunk_pos.z, scene->zone_x, scene->zone_y, std::chrono::duration<double>( std::chrono::steady_clock::now() - voxel_start ).count() );
-        }
         constexpr int grid_cell = 8;
         const int gx0 = floor_div_pos( min_x, grid_cell );
         const int gx1 = floor_div_pos( max_x, grid_cell );
@@ -1432,9 +1521,6 @@ bool load_chunk_from_scenes( Chunk &chunk ) {
                 }
             }
         }
-    }
-    if ( debug_timing ) {
-        fprintf( stderr, "2009scape chunk %d,%d,%d wrote=%d in %.2fs\n", chunk_pos.x, chunk_pos.y, chunk_pos.z, wrote ? 1 : 0, std::chrono::duration<double>( std::chrono::steady_clock::now() - chunk_start ).count() );
     }
     return wrote || !scenes.empty();
 }
