@@ -1,0 +1,274 @@
+#include "common/bridge/scene_client.hpp"
+
+#include "common/utils/env_config.hpp"
+
+#include <chrono>
+#include <cstring>
+#include <cmath>
+#include <list>
+#include <mutex>
+#include <unordered_map>
+#include <vector>
+
+#if defined( REPGAME_LINUX )
+#include <errno.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+#endif
+
+namespace bridge2009 {
+
+namespace {
+
+int floor_div( int value, int divisor ) {
+    int q = value / divisor;
+    if ( value % divisor != 0 && ( value < 0 ) != ( divisor < 0 ) ) q--;
+    return q;
+}
+
+} // namespace
+
+int voxel_scale() {
+    static const int scale = env_int( "RT4_VOXEL_SCALE", 2 ) < 1 ? 1 : env_int( "RT4_VOXEL_SCALE", 2 );
+    return scale;
+}
+
+float vertical_scale() {
+    static const float scale = env_float( "RT4_VERTICAL_SCALE", static_cast<float>( voxel_scale() ) );
+    return scale;
+}
+
+int base_y() {
+    static const int y = env_int( "RT4_BASE_Y", 64 );
+    return y;
+}
+
+bool scene_source_enabled() {
+    const char *value = scene_source_address();
+    return value != nullptr && value[ 0 ] != '\0';
+}
+
+const char *scene_source_address() {
+    return env_get( "REPGAME_2009SCAPE" );
+}
+
+int zone_index_for_tile_x( int tile_x ) {
+    const int patch = floor_div( tile_x - BAKE_ANCHOR_X, SCENE_SIZE );
+    return BAKE_ANCHOR_X / 8 + 6 + patch * 13;
+}
+
+int zone_index_for_tile_y( int tile_y ) {
+    const int patch = floor_div( tile_y - BAKE_ANCHOR_Y, SCENE_SIZE );
+    return BAKE_ANCHOR_Y / 8 + 6 + patch * 13;
+}
+
+double rs_tile_x_from_world_x( double x ) {
+    return x / voxel_scale() + BAKE_ANCHOR_X + SCENE_HALF;
+}
+
+double rs_tile_y_from_world_z( double z ) {
+    return BAKE_ANCHOR_Y + SCENE_HALF - z / voxel_scale();
+}
+
+double world_x_from_rs_subtile( int scene_origin_x, double subtile_x ) {
+    return ( scene_origin_x - BAKE_ANCHOR_X ) * voxel_scale() + subtile_x - SCENE_HALF * voxel_scale();
+}
+
+double world_z_from_rs_subtile( int scene_origin_y, double subtile_y ) {
+    return ( BAKE_ANCHOR_Y - scene_origin_y ) * voxel_scale() + SCENE_HALF * voxel_scale() - subtile_y;
+}
+
+#if defined( REPGAME_LINUX )
+
+namespace {
+
+class SceneSocket {
+  public:
+    ~SceneSocket() { disconnect(); }
+
+    bool connect( const char *address ) {
+        disconnect();
+        if ( address == nullptr || strncmp( address, "unix:", 5 ) != 0 ) return false;
+        fd_ = socket( AF_UNIX, SOCK_STREAM, 0 );
+        if ( fd_ < 0 ) return false;
+        sockaddr_un addr{};
+        addr.sun_family = AF_UNIX;
+        const char *path = address + 5;
+        if ( strlen( path ) >= sizeof( addr.sun_path ) ) {
+            disconnect();
+            return false;
+        }
+        strcpy( addr.sun_path, path );
+        if ( ::connect( fd_, reinterpret_cast<sockaddr *>( &addr ), sizeof( addr ) ) != 0 ) {
+            disconnect();
+            return false;
+        }
+        return true;
+    }
+
+    void disconnect() {
+        if ( fd_ >= 0 ) close( fd_ );
+        fd_ = -1;
+    }
+
+    bool read_exact( void *out, size_t n ) {
+        uint8_t *p = static_cast<uint8_t *>( out );
+        while ( n > 0 ) {
+            const ssize_t got = recv( fd_, p, n, 0 );
+            if ( got <= 0 ) return false;
+            p += got;
+            n -= static_cast<size_t>( got );
+        }
+        return true;
+    }
+
+    bool write_exact( const void *data, size_t n ) {
+        const uint8_t *p = static_cast<const uint8_t *>( data );
+        while ( n > 0 ) {
+            const ssize_t sent = send( fd_, p, n, MSG_NOSIGNAL );
+            if ( sent <= 0 ) return false;
+            p += sent;
+            n -= static_cast<size_t>( sent );
+        }
+        return true;
+    }
+
+    bool request_zone( int zx, int zy, std::vector<uint8_t> &payload, uint8_t &status ) {
+        uint8_t request[ 13 ] = {};
+        auto put_i32 = [&]( size_t offset, int32_t value ) {
+            const uint32_t u = static_cast<uint32_t>( value );
+            request[ offset ] = uint8_t( u );
+            request[ offset + 1 ] = uint8_t( u >> 8 );
+            request[ offset + 2 ] = uint8_t( u >> 16 );
+            request[ offset + 3 ] = uint8_t( u >> 24 );
+        };
+        put_i32( 0, 9 );
+        request[ 4 ] = 1;
+        put_i32( 5, zx );
+        put_i32( 9, zy );
+        if ( !write_exact( request, sizeof( request ) ) ) return false;
+        uint8_t len_bytes[ 4 ];
+        if ( !read_exact( len_bytes, 4 ) ) return false;
+        const uint32_t response_len = uint32_t( len_bytes[ 0 ] ) | uint32_t( len_bytes[ 1 ] ) << 8 | uint32_t( len_bytes[ 2 ] ) << 16 | uint32_t( len_bytes[ 3 ] ) << 24;
+        if ( response_len < 1 || response_len > 384u * 1024u * 1024u ) return false;
+        payload.resize( response_len - 1 );
+        return read_exact( &status, 1 ) && ( payload.empty() || read_exact( payload.data(), payload.size() ) );
+    }
+
+  private:
+    int fd_ = -1;
+};
+
+struct ZoneCache {
+    std::mutex mutex;
+    std::list<std::pair<int64_t, std::shared_ptr<const Scene>>> lru;
+    std::unordered_map<int64_t, std::list<std::pair<int64_t, std::shared_ptr<const Scene>>>::iterator> index;
+    std::unordered_map<int64_t, std::shared_ptr<std::mutex>> zone_mutexes;
+};
+
+ZoneCache &cache() {
+    static ZoneCache c;
+    return c;
+}
+
+int64_t zone_key( int zx, int zy ) {
+    return ( int64_t( uint32_t( zx ) ) << 32 ) | uint32_t( zy );
+}
+
+void remember_zone( ZoneCache &c, int64_t key, const std::shared_ptr<const Scene> &scene ) {
+    c.index.erase( key );
+    c.lru.emplace_front( key, scene );
+    c.index[ key ] = c.lru.begin();
+    constexpr size_t max_zones = 16;
+    while ( c.lru.size() > max_zones ) {
+        c.index.erase( c.lru.back().first );
+        c.lru.pop_back();
+    }
+}
+
+} // namespace
+
+std::shared_ptr<const Scene> load_zone( int zx, int zy ) {
+    if ( !scene_source_enabled() ) return nullptr;
+    ZoneCache &c = cache();
+    const int64_t key = zone_key( zx, zy );
+    std::shared_ptr<std::mutex> zone_mutex;
+    {
+        std::lock_guard<std::mutex> lock( c.mutex );
+        auto existing = c.index.find( key );
+        if ( existing != c.index.end() ) {
+            auto it = existing->second;
+            c.lru.splice( c.lru.begin(), c.lru, it );
+            return it->second;
+        }
+        zone_mutex = c.zone_mutexes[ key ];
+        if ( zone_mutex == nullptr ) {
+            zone_mutex = std::make_shared<std::mutex>();
+            c.zone_mutexes[ key ] = zone_mutex;
+        }
+    }
+
+    // Decode distinct zones concurrently on the terrain workers. The per-zone
+    // mutex deduplicates the many chunk requests covering the same zone while
+    // each worker keeps its own socket, so a large export does not serialize
+    // the whole pool behind one connection.
+    std::lock_guard<std::mutex> zone_lock( *zone_mutex );
+    {
+        std::lock_guard<std::mutex> lock( c.mutex );
+        auto existing = c.index.find( key );
+        if ( existing != c.index.end() ) {
+            auto it = existing->second;
+            c.lru.splice( c.lru.begin(), c.lru, it );
+            return it->second;
+        }
+    }
+
+    thread_local SceneSocket socket;
+    thread_local bool connected = false;
+    thread_local std::chrono::steady_clock::time_point next_retry{};
+    const auto now = std::chrono::steady_clock::now();
+    if ( !connected ) {
+        if ( now < next_retry ) return nullptr;
+        if ( !socket.connect( scene_source_address() ) ) {
+            next_retry = now + std::chrono::seconds( 2 );
+            return nullptr;
+        }
+        connected = true;
+    }
+
+    std::vector<uint8_t> payload;
+    uint8_t status = 1;
+    if ( !socket.request_zone( zx, zy, payload, status ) ) {
+        socket.disconnect();
+        connected = false;
+        next_retry = std::chrono::steady_clock::now() + std::chrono::seconds( 1 );
+        return nullptr;
+    }
+    std::shared_ptr<const Scene> immutable;
+    if ( status == 0 ) {
+        auto scene = std::make_shared<Scene>();
+        std::string error;
+        if ( parse_scene_record( payload.data(), payload.size(), *scene, &error ) ) {
+            immutable = scene;
+        }
+    }
+
+    std::lock_guard<std::mutex> lock( c.mutex );
+    remember_zone( c, key, immutable );
+    return immutable;
+}
+
+#else
+
+std::shared_ptr<const Scene> load_zone( int, int ) {
+    return nullptr;
+}
+
+#endif
+
+std::shared_ptr<const Scene> zone_for_rs_tile( int tile_x, int tile_y ) {
+    return load_zone( zone_index_for_tile_x( tile_x ), zone_index_for_tile_y( tile_y ) );
+}
+
+} // namespace bridge2009

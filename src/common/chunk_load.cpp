@@ -11,6 +11,8 @@
 #include <vector>
 
 #include "common/chunk.hpp"
+#include "common/bridge/scene_client.hpp"
+#include "common/bridge/voxelize.hpp"
 #include "common/chunk_render.hpp"
 #include "common/constants_world.hpp"
 #include "common/dimension_profile.hpp"
@@ -307,6 +309,10 @@ void Chunk::load_terrain( MapStorage &map_storage ) {
             this->light.shade_mask = nullptr;
             this->is_empty_chunk = true;
         }
+        this->dirty = 0;
+        goto apply_edits;
+    }
+    if ( bridge2009::scene_source_enabled() && bridge2009::load_chunk_from_scenes( *this ) ) {
         this->dirty = 0;
         goto apply_edits;
     }
