@@ -98,13 +98,16 @@ u32 run_count
 run: { u32 start, u32 count, BlockState state }   // record_size bytes each
 ```
 
-Every cell not inside a run is natural terrain (MapGen + StructureGen)
-and is regenerated rather than read back: `Chunk::load_terrain` always
-generates the chunk first, then overlays the saved runs and marks the
-touched cells in `chunk.edited` (a bitset in the same
-`CHUNK_BLOCK_SIZE`, halo-inclusive index space). A missing file means
-"no edits", not "no chunk" — `check_if_chunk_exists`/`load_chunk_edits`
-return 0 and the chunk is pure generation.
+Every cell not inside a run is generated terrain and is regenerated
+rather than read back: `Chunk::load_terrain` always fills the chunk
+first, then overlays the saved runs and marks the touched cells in
+`chunk.edited` (a bitset in the same `CHUNK_BLOCK_SIZE`, halo-inclusive
+index space). Generation normally means MapGen + StructureGen; with
+`REPGAME_2009SCAPE` the base layer is the streamed 2009scape scene
+instead (see `docs/CONTROL.md`), but the edit overlay is unchanged. A
+missing file means "no edits", not "no chunk" —
+`check_if_chunk_exists`/`load_chunk_edits` return 0 and the chunk is
+pure generation.
 
 `record_size` is the forward/backward-compat mechanism: readers copy
 only the shared prefix into a `BlockState`, and a file whose record

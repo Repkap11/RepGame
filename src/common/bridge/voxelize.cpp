@@ -1,0 +1,1442 @@
+#include "common/bridge/voxelize.hpp"
+
+#include "common/block.hpp"
+#include "common/bridge/scene_client.hpp"
+#include "common/chunk.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <cctype>
+#include <initializer_list>
+#include <list>
+#include <memory>
+#include <cstdio>
+#include <chrono>
+#include <mutex>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+namespace bridge2009 {
+
+namespace {
+
+constexpr int DEPTH = 2;
+constexpr int MESH_DIRECT_KINDS_MASK = 0;
+
+struct Entry {
+    int x = 0;
+    int y = 0;
+    int z = 0;
+    BlockState state = BLOCK_STATE_AIR;
+};
+
+struct PosKey {
+    int x, y, z;
+    bool operator==( const PosKey &o ) const { return x == o.x && y == o.y && z == o.z; }
+};
+struct PosHash {
+    size_t operator()( const PosKey &p ) const {
+        uint64_t x = uint32_t( p.x ) + 0x8000;
+        uint64_t y = uint32_t( p.y ) + 0x8000;
+        uint64_t z = uint32_t( p.z ) + 0x8000;
+        return size_t( ( x << 42 ) ^ ( y << 21 ) ^ z );
+    }
+};
+
+using EntryMap = std::unordered_map<PosKey, Entry, PosHash>;
+
+BlockState make_state( BlockID id, int rotation = 0, bool waterlogged = false ) {
+    return BlockState{ id, static_cast<unsigned char>( rotation ), 0, id, static_cast<unsigned char>( waterlogged ? 1 : 0 ), 0 };
+}
+
+void put_entry( EntryMap &entries, int x, int y, int z, BlockID id, int rotation = 0, bool waterlogged = false ) {
+    const PosKey key{ x, y, z };
+    entries[ key ] = Entry{ x, y, z, make_state( id, rotation, waterlogged ) };
+}
+
+std::string lower( std::string s ) {
+    for ( char &c : s ) c = static_cast<char>( tolower( static_cast<unsigned char>( c ) ) );
+    return s;
+}
+
+bool contains( const std::string &s, const std::string &needle ) {
+    return s.find( needle ) != std::string::npos;
+}
+
+bool contains_any( const std::string &s, std::initializer_list<const char *> needles ) {
+    for ( const char *needle : needles ) {
+        if ( contains( s, needle ) ) return true;
+    }
+    return false;
+}
+
+bool has_token( const std::string &s, const std::string &needle ) {
+    size_t pos = 0;
+    while ( ( pos = s.find( needle, pos ) ) != std::string::npos ) {
+        const bool left = pos == 0 || !isalpha( static_cast<unsigned char>( s[ pos - 1 ] ) );
+        const size_t end = pos + needle.size();
+        const bool right = end >= s.size() || !isalpha( static_cast<unsigned char>( s[ end ] ) );
+        if ( left && right ) return true;
+        pos++;
+    }
+    return false;
+}
+
+bool has_any_token( const std::string &s, std::initializer_list<const char *> needles ) {
+    for ( const char *needle : needles ) {
+        if ( has_token( s, needle ) ) return true;
+    }
+    return false;
+}
+
+std::vector<std::string> lower_options( const SceneLoc &loc ) {
+    std::vector<std::string> out;
+    for ( const std::string &option : loc.options() ) out.push_back( lower( option ) );
+    return out;
+}
+
+bool any_option_prefix( const std::vector<std::string> &ops, const char *prefix ) {
+    const size_t n = strlen( prefix );
+    return std::any_of( ops.begin(), ops.end(), [prefix, n]( const std::string &op ) { return op.compare( 0, n, prefix ) == 0; } );
+}
+
+bool any_option_contains( const std::vector<std::string> &ops, const char *text ) {
+    return std::any_of( ops.begin(), ops.end(), [text]( const std::string &op ) { return contains( op, text ); } );
+}
+
+bool option_in( const std::vector<std::string> &ops, std::initializer_list<const char *> values ) {
+    for ( const std::string &op : ops ) {
+        for ( const char *value : values ) {
+            if ( op == value ) return true;
+        }
+    }
+    return false;
+}
+
+// This is a direct C++ port of the semantic name/options/shape classifier in
+// tools/repgame_bridge.py. Substring order is significant: specific evidence is
+// checked before the broad shape fallbacks.
+std::string classify_loc_base( const std::string &name, int shape, const std::vector<std::string> &ops ) {
+    const std::string n = lower( name );
+    if ( any_option_prefix( ops, "chop" ) ) return "tree";
+    if ( option_in( ops, { "mine" } ) ) return "rock";
+    if ( any_option_prefix( ops, "climb" ) ) return "stairs";
+    if ( any_option_contains( ops, "pray" ) ) return "altar";
+    if ( option_in( ops, { "bank", "deposit", "use bank" } ) ) return "chest";
+    const bool pick = std::any_of( ops.begin(), ops.end(), []( const std::string &op ) { return ( op == "pick" || op.compare( 0, 5, "pick " ) == 0 ) && op.compare( 0, 9, "pick-lock" ) != 0; } );
+    if ( pick || any_option_contains( ops, "harvest" ) ) return "crop";
+    if ( option_in( ops, { "enter", "crawl-in", "climb-into" } ) || ( ( option_in( ops, { "open" } ) || option_in( ops, { "close" } ) ) && contains_any( n, { "door", "gate", "exit" } ) ) ) return "door";
+    if ( ( option_in( ops, { "open", "close" } ) ) && !contains( n, "door" ) && !contains( n, "gate" ) ) return "chest";
+    if ( option_in( ops, { "fill", "draw water" } ) || ( option_in( ops, { "drink" } ) && contains( n, "fountain" ) ) ) return "water_feature";
+    if ( contains_any( n, { "tree", "oak", "willow", "maple", "yew", "magic", "teak", "mahogany", "pine", "evergreen", "spruce", "acacia", "dead", "hollow", "jungle", "palm", "blossom", "apple", "banana", "orange", "curry", "pineapple", "papaya" } ) ) return "tree";
+    if ( has_any_token( n, { "rock", "rocks", "rockslide", "ore", "clay", "essence", "blurite", "silver", "elemental", "sandstone", "granite", "limestone", "marble", "boulder", "stones" } ) ) return "rock";
+    if ( contains_any( n, { "fountain", "well", "sink", "pool", "pond", "water pump", "moat", "waterfall" } ) ) return "water_feature";
+    if ( contains_any( n, { "torch", "lantern", "candle", "brazier", "candelabra", "candelabrum", "lamp", "light" } ) ) return "light";
+    if ( contains( n, "archery range" ) ) return "furniture";
+    if ( contains( n, "lava" ) || contains( n, "magma" ) ) return "lava";
+    if ( has_any_token( n, { "furnace", "range", "stove", "campfire", "camp fire", "fire", "fireplace", "firebox", "cauldron", "spit roast", "embers", "forging" } ) ) return "fire";
+    if ( contains_any( n, { "root", "bullrush", "dais", "fungus", "mushroom", "grass", "heather" } ) ) return "plant";
+    if ( contains( n, "bubble" ) ) return "water_feature";
+    if ( contains_any( n, { "cabinet", "vat", "cupboard", "dresser" } ) ) return "storage";
+    if ( contains_any( n, { "cooker", "oven", "stove" } ) ) return "fire";
+    if ( contains_any( n, { "signpost", "sign", "standard", "banner", "flag" } ) ) return "post";
+    if ( contains_any( n, { "organ", "divan", "clock", "mangle", "spinning wheel", "easle", "easel", "piano", "mirror" } ) ) return "furniture";
+    if ( contains( n, "shantay pass" ) ) return "wall";
+    if ( contains( n, "mysterious ruins" ) ) return "rock";
+    if ( n == "gold" || contains_any( n, { "coins", "jewellery", "jewelry" } ) ) return "treasure";
+    if ( contains( n, "market" ) ) return "furniture";
+    if ( contains( n, "display case" ) ) return "chest";
+    if ( contains( n, "net" ) ) return "net";
+    if ( contains( n, "suit of armour" ) || contains( n, "armor" ) ) return "armour";
+    if ( contains_any( n, { "cannonball", "bell" } ) ) return "metalwork";
+    if ( contains_any( n, { "dairy cow", "cow", "sheep", "goat", "chicken", "pig" } ) ) return "animal";
+    if ( has_any_token( n, { "rat-hole", "rathole", "hole" } ) ) return "hole";
+    if ( contains_any( n, { "windsock", "weather vane", "advertisement" } ) ) return "post";
+    if ( contains_any( n, { "caved-in mine", "collapsed mine" } ) ) return "rock";
+    if ( shape >= 0 && shape <= 9 ) return "wall";
+    if ( contains( n, "portal machine" ) ) return "furniture";
+    if ( n == "coal" ) return "rock";
+    if ( contains( n, "argento" ) ) return "tree";
+    if ( contains( n, "mysterious glow" ) ) return "light";
+    if ( contains_any( n, { "coal truck", "cogs", "fishing weights", "rat trap", "pickaxe", "metal press", "scuttle", "orrery" } ) ) return "metalwork";
+    if ( contains( n, "fly trap" ) ) return "plant";
+    if ( contains_any( n, { "closed booth", "ogre drums", "lectern", "caravan", "noticeboard", "gnome goal" } ) ) return "furniture";
+    if ( contains_any( n, { "safe", "flour bin" } ) ) return "storage";
+    if ( has_token( n, "rift" ) || contains( n, "gap" ) ) return "hole";
+    if ( contains( n, "spit-roast" ) ) return "fire";
+    if ( contains_any( n, { "washbasin", "fish tank", "river", "panning point", "fishing spot", "aquarium" } ) ) return "water_feature";
+    if ( contains_any( n, { "chimney", "steeple" } ) ) return "pillar";
+    if ( contains_any( n, { "perch", "crow nest", "weathervane" } ) ) return "post";
+    if ( contains( n, "carcass" ) ) return "bones";
+    if ( contains( n, "spiders' nest" ) || contains( n, "spider's nest" ) ) return "net";
+    if ( contains( n, "flax" ) ) return "plant";
+    if ( contains( n, "geyser" ) || contains( n, "water source" ) ) return "water_feature";
+    if ( contains( n, "support" ) ) return "pillar";
+    if ( has_token( n, "arch" ) ) return "wall";
+    if ( contains_any( n, { "harp", "trolley", "parasol", "battering ram" } ) ) return "furniture";
+    if ( contains( n, "bags for sale" ) ) return "storage";
+    if ( contains( n, "shield display" ) ) return "armour";
+    if ( contains( n, "tunnel" ) ) return "hole";
+    if ( contains( n, "rocky outcrop" ) ) return "rock";
+    if ( n == "washing" || n == "fish" || has_any_token( n, { "sulphur", "ice chunks", "ice cube", "twigs", "sticks", "branch", "driftwood", "log raft", "floats", "beehive", "books", "bottle", "ball", "ornament", "coffee mug", "waste paper bin", "cleaning supplies", "camping equipment", "toy corner", "hogs legs", "hogs head", "turkey platter", "lazy khazard guard", "sithik ints", "big fish", "shark head", "slope", "hill", "giant crystal", "sandpit", "sinclair family crest", "life buoy", "wreck", "fish bits", "hanging pirate", "stone mechanism", "woodcutting stump", "shot", "boards", "handle", "wasp nest" } ) ) return "decor";
+    if ( has_any_token( n, { "rotting", "rubble", "brick", "bricks", "stone pile", "wood", "plank", "planks", "junk", "dishes", "sand", "spade", "mould", "feathers", "earth mound", "painting", "crystal ball", "chess", "pillow", "egg", "eggs", "unlit beacon", "creature", "bust", "portal", "orb", "crypt", "canary", "sword in stone", "rupert", "arrow", "hammer", "arm", "old axe", "nesting bird", "customs sergeant", "varrock census" } ) ) return "decor";
+    if ( contains_any( n, { "cannon", "multicannon", "obstacle pipe", "pipe", "whetstone", "spikes", "scale", "lever" } ) ) return "metalwork";
+    if ( contains_any( n, { "pew", "dummy", "mannequin", "washing line", "scoreboard", "specimen tray", "crashed glider", "glider", "scaffold", "still", "gallows", "cage", "lathe", "drill", "hearth", "swings", "larder", "information booth", "gramophone", "catapult", "crossbow", "birdcage", "incubator", "pet shop", "blackboard", "display board", "sword case", "bow case" } ) ) return "furniture";
+    if ( contains_any( n, { "locker", "trunk" } ) ) return "storage";
+    if ( has_any_token( n, { "post", "pole" } ) ) return "post";
+    if ( contains( n, "chandelier" ) ) return "light";
+    if ( contains_any( n, { "font", "waterpump", "pump and drain" } ) ) return "water_feature";
+    if ( contains( n, "web" ) ) return "net";
+    if ( contains( n, "windbreak" ) ) return "wall";
+    if ( contains_any( n, { "thorns", "tulip", "fungi" } ) ) return "plant";
+    if ( contains_any( n, { "massive ribs", "dragon's head" } ) ) return "bones";
+    if ( contains_any( n, { "cave", "burrow", "jail entrance" } ) ) return "hole";
+    if ( contains( n, "haystack" ) ) return "crop";
+    if ( contains( n, "window" ) ) return "wall";
+    if ( contains( n, "druid's circle stone" ) || contains( n, "mysterious stone" ) ) return "pillar";
+    if ( contains( n, "armour" ) ) return "armour";
+    if ( contains_any( n, { "wall", "fence", "gate", "railing", "hedge", "barrier", "palisade" } ) || ( shape >= 0 && shape <= 9 ) ) return "wall";
+    if ( ( shape >= 12 && shape <= 21 ) || contains( n, "roof" ) ) return "roof";
+    if ( shape == 22 ) return "ground_decor";
+    if ( contains( n, "door" ) ) return "door";
+    if ( contains_any( n, { "bank", "chest", "coffin", "sarcophagus" } ) ) return "chest";
+    if ( contains( n, "anvil" ) ) return "anvil";
+    if ( contains_any( n, { "bookcase", "bookshelf", "shelves", "shelf" } ) ) return "bookcase";
+    if ( contains_any( n, { "barrel", "sack", "box", "keg", "vase", "urn", "basket", "tools", "bucket", "milk", "cannonballs", "log pile", "logs" } ) || has_any_token( n, { "crate", "crates", "pot", "pots" } ) ) return "storage";
+    if ( contains_any( n, { "statue", "pillar", "column", "obelisk", "monument", "totem" } ) ) return "pillar";
+    if ( contains_any( n, { "bed", "table", "counter", "bench", "chair", "stool", "throne", "desk", "wardrobe", "drawers", "cupboard", "loom", "spinning", "wheel", "dresser", "mirror", "piano", "bath", "screen", "curtain", "tapestry", "rug", "carpet", "cloth", "stand", "stall", "rack", "cart", "plough", "winch", "target", "telescope", "globe", "hammock", "tent", "sail", "boat", "anchor", "gangplank", "bridge", "organ", "machine", "hopper", "churn", "stocks", "rope", "chain", "tanning line", "trough", "coop", "broom", "crane", "gnomecopter", "gnome glider", "mill", "bar" } ) ) return "furniture";
+    if ( has_any_token( n, { "hay", "straw", "pumpkin", "cabbage", "potato", "crop", "allotment", "compost", "wheat", "grain", "corn", "barley", "carrot", "onion", "lettuce", "scarecrow", "hop", "hops", "asgarnian", "jute", "yam", "soil", "weed", "goutweed", "patch" } ) ) return "crop";
+    if ( contains_any( n, { "bush", "plant", "flower", "fern", "rose", "sunflower", "lily", "reed", "cane", "vine", "nettle", "thistle", "cactus", "heather", "grass" } ) ) return "plant";
+    if ( contains( n, "furnace" ) ) return "fire";
+    if ( contains( n, "altar" ) || contains( n, "shrine" ) ) return "altar";
+    if ( contains_any( n, { "ladder", "stair", "steps", "manhole", "tunnel entrance" } ) ) return "stairs";
+    if ( contains_any( n, { "bone", "skeleton", "grave", "tomb", "skull", "corpse" } ) ) return "bones";
+    return "generic";
+}
+
+int round_half_even( double value ) {
+    return int( std::nearbyint( value ) );
+}
+
+std::array<int, 3> rgb_parts( int rgb ) {
+    return { ( rgb >> 16 ) & 0xff, ( rgb >> 8 ) & 0xff, rgb & 0xff };
+}
+
+std::array<int, 3> hsl16_to_rgb( int hsl ) {
+    const double h = ( ( hsl >> 10 ) & 0x3f ) / 64.0;
+    const double s = ( ( hsl >> 7 ) & 0x7 ) / 8.0;
+    const double l = ( hsl & 0x7f ) / 127.0;
+    if ( s == 0.0 ) {
+        const int v = round_half_even( l * 255.0 );
+        return { v, v, v };
+    }
+    const double q = l < 0.5 ? l * ( 1.0 + s ) : l + s - l * s;
+    const double p = 2.0 * l - q;
+    auto chan = [p, q]( double t ) {
+        t = t - floor( t );
+        double c;
+        if ( t < 1.0 / 6.0 ) c = p + ( q - p ) * 6.0 * t;
+        else if ( t < 0.5 ) c = q;
+        else if ( t < 2.0 / 3.0 ) c = p + ( q - p ) * ( 2.0 / 3.0 - t ) * 6.0;
+        else c = p;
+        return round_half_even( c * 255.0 );
+    };
+    return { chan( h + 1.0 / 3.0 ), chan( h ), chan( h - 1.0 / 3.0 ) };
+}
+
+BlockID surface_block( int r, int g, int b, bool overlay = false ) {
+    const int mx = std::max( { r, g, b } ), mn = std::min( { r, g, b } );
+    const int sat = mx - mn;
+    if ( b > r + 10 && b >= g - 2 ) return WATER;
+    if ( overlay ) {
+        if ( r > 250 && g > 250 && b > 250 ) return WATER;
+        if ( sat < 24 ) return mx > 105 ? COBBLESTONE : DIRT;
+        if ( g >= r * 0.85 && g > b ) return GRASS_PATH;
+        return DIRT;
+    }
+    if ( mx > 205 && sat < 35 ) return SNOW;
+    if ( r > 105 && g > 75 && r - b > 45 && r >= g * 0.98 ) return SAND;
+    if ( sat < 24 ) return mx > 105 ? GRAVEL : STONE;
+    if ( g >= r * 0.95 && g >= b * 1.15 ) return GRASS;
+    return mx > 85 ? DIRT : MUD;
+}
+
+BlockID floor_block( int r, int g, int b ) {
+    const int mx = std::max( { r, g, b } ), mn = std::min( { r, g, b } );
+    const int sat = mx - mn;
+    if ( b > r + 10 && b >= g - 2 ) return WATER;
+    if ( sat < 24 ) return mx > 105 ? COBBLESTONE : STONE;
+    if ( g >= r * 0.95 && g >= b * 1.15 ) return GRASS;
+    return OAK_PLANKS;
+}
+
+BlockID terrain_block( const Scene &scene, int x, int y, int level ) {
+    const ScenePlane &plane = scene.planes[ std::min( level, SCENE_PLANES - 1 ) ];
+    const bool floor_level = level > 0;
+    const int overlay_index = int( plane.overlays[ x * SCENE_SIZE + y ] ) - 1;
+    if ( overlay_index >= 0 && overlay_index < int( scene.overlay_types.size() ) ) {
+        const FloorType &overlay = scene.overlay_types[ overlay_index ];
+        if ( overlay.water ) return WATER;
+        if ( overlay.water_color != 1190717 ) return WATER;
+        const int color = overlay.color;
+        if ( color <= 0 ) return floor_level ? OAK_PLANKS : GRASS_PATH;
+        const auto rgb = hsl16_to_rgb( color );
+        return floor_level ? floor_block( rgb[ 0 ], rgb[ 1 ], rgb[ 2 ] ) : surface_block( rgb[ 0 ], rgb[ 1 ], rgb[ 2 ], true );
+    }
+    const int underlay_index = int( plane.underlays[ x * SCENE_SIZE + y ] ) - 1;
+    if ( underlay_index >= 0 && underlay_index < int( scene.underlay_types.size() ) ) {
+        const auto rgb = rgb_parts( scene.underlay_types[ underlay_index ].color );
+        return floor_level ? floor_block( rgb[ 0 ], rgb[ 1 ], rgb[ 2 ] ) : surface_block( rgb[ 0 ], rgb[ 1 ], rgb[ 2 ] );
+    }
+    return floor_level ? OAK_PLANKS : DIRT;
+}
+
+double corner_height( const ScenePlane &plane, int x, int y ) {
+    return ( plane.height_at( x, y ) + plane.height_at( x + 1, y ) + plane.height_at( x, y + 1 ) + plane.height_at( x + 1, y + 1 ) ) / 4.0;
+}
+
+double subtile_height( const ScenePlane &plane, int u, int v, int scale ) {
+    const double x = ( u + 0.5 ) / scale;
+    const double y = ( v + 0.5 ) / scale;
+    const int tx = std::min( int( x ), SCENE_SIZE - 1 );
+    const int ty = std::min( int( y ), SCENE_SIZE - 1 );
+    const double fx = std::min( x - tx, 1.0 );
+    const double fy = std::min( y - ty, 1.0 );
+    return plane.height_at( tx, ty ) * ( 1 - fx ) * ( 1 - fy ) + plane.height_at( tx + 1, ty ) * fx * ( 1 - fy ) +
+           plane.height_at( tx, ty + 1 ) * ( 1 - fx ) * fy + plane.height_at( tx + 1, ty + 1 ) * fx * fy;
+}
+
+int warmth( int color ) {
+    return color >= 0 ? ( ( color >> 16 ) & 0xff ) - ( color & 0xff ) : 0;
+}
+
+int brightness( int color ) {
+    return color >= 0 ? ( ( ( color >> 16 ) & 0xff ) + ( ( color >> 8 ) & 0xff ) + ( color & 0xff ) ) / 3 : 0;
+}
+
+BlockID material_by_color( int color, int tex_color, BlockID wood, BlockID stone, BlockID sand, BlockID pale ) {
+    if ( color < 0 ) return MAGENTA_WOOL;
+    const int w = warmth( color ), mean = brightness( color );
+    if ( w >= 36 && mean > 90 ) return sand;
+    if ( w < 14 ) return stone;
+    if ( tex_color >= 0 && brightness( tex_color ) >= 195 ) return pale;
+    return wood;
+}
+
+BlockID wall_block( const std::string &name, int color, int tex_color ) {
+    const std::string n = lower( name );
+    if ( contains( n, "web" ) ) return WHITE_WOOL;
+    if ( contains( n, "hedge" ) ) return OAK_LEAVES_PERSISTENT;
+    if ( contains_any( n, { "railing", "iron", "metal", "cage" } ) ) return IRON_BARS;
+    if ( contains( n, "fence" ) || contains( n, "palisade" ) ) return OAK_FENCE;
+    if ( contains( n, "gate" ) ) return FENCE_GATE;
+    if ( contains( n, "window" ) || contains( n, "stained glass" ) ) return GLASS_PANE;
+    if ( contains( n, "sandstone" ) ) return SANDSTONE_WALL;
+    if ( contains_any( n, { "cobble", "rubble", "ruin" } ) ) return contains( n, "mossy" ) ? MOSSY_COBBLESTONE_WALL : COBBLESTONE_WALL;
+    if ( contains( n, "shelf" ) ) return OAK_SHELF;
+    if ( contains_any( n, { "stone", "brick", "castle", "fort", "rock", "marble" } ) ) return STONE_BRICK_WALL;
+    if ( contains_any( n, { "wood", "timber", "plank", "beam", "board", "rack", "stand", "head", "wheel" } ) ) return OAK_PLANKS;
+    return material_by_color( color, tex_color, OAK_PLANKS, STONE_BRICK_WALL, SANDSTONE_WALL, BIRCH_PLANKS );
+}
+
+BlockID plant_block( const std::string &name ) {
+    const std::string n = lower( name );
+    if ( contains( n, "waterlily" ) || n == "water lily" ) return WATERLILY;
+    if ( contains( n, "flax" ) ) return CORNFLOWER;
+    if ( contains( n, "fern" ) ) return FERN;
+    if ( contains( n, "rose" ) ) return ROSE_BUSH;
+    if ( contains( n, "sunflower" ) ) return SUNFLOWER;
+    if ( contains( n, "flower" ) || contains( n, "lily" ) ) return GOLDEN_DANDELION;
+    if ( contains( n, "cactus" ) ) return CACTUS;
+    if ( contains_any( n, { "cane", "reed", "rush" } ) ) return BAMBOO;
+    if ( contains_any( n, { "nettle", "thistle", "vine" } ) ) return FERN;
+    if ( contains( n, "bush" ) ) return BUSH;
+    return SHORT_GRASS;
+}
+
+bool greenish( int color ) {
+    if ( color < 0 ) return false;
+    const auto rgb = rgb_parts( color );
+    return rgb[ 1 ] >= rgb[ 0 ] * 0.93 && rgb[ 1 ] >= rgb[ 2 ] * 1.18 && rgb[ 1 ] - rgb[ 2 ] >= 10;
+}
+
+bool bluish( int color ) {
+    if ( color < 0 ) return false;
+    const auto rgb = rgb_parts( color );
+    const int high = std::max( { rgb[ 0 ], rgb[ 1 ], rgb[ 2 ] } ), low = std::min( { rgb[ 0 ], rgb[ 1 ], rgb[ 2 ] } );
+    return high - low >= 18 && rgb[ 2 ] >= rgb[ 0 ] * 1.08 && rgb[ 2 ] >= rgb[ 1 ] * 0.95;
+}
+
+std::array<double, 3> loc_tile_dims( const SceneLoc &loc ) {
+    return { ( loc.max_bounds[ 0 ] - loc.min_bounds[ 0 ] ) / 128.0, ( loc.max_bounds[ 1 ] - loc.min_bounds[ 1 ] ) / 128.0, ( loc.max_bounds[ 2 ] - loc.min_bounds[ 2 ] ) / 128.0 };
+}
+
+std::string classify_voxel_loc( const SceneLoc &loc ) {
+    static const std::unordered_map<int, const char *> overrides = {
+        { 21785, "furniture" }, { 34796, "rock" }, { 38665, "decor" }, { 2634, "decor" }, { 12564, "decor" },
+        { 16940, "wall" }, { 16943, "wall" }, { 3111, "post" }, { 3112, "post" }, { 3113, "post" }, { 3114, "post" },
+        { 38815, "hole" }, { 30073, "pillar" }, { 35402, "rock" }, { 35403, "rock" }, { 35404, "rock" },
+        { 35405, "rock" }, { 35406, "rock" }, { 35407, "rock" },
+    };
+    auto override_it = overrides.find( loc.type_id );
+    if ( override_it == overrides.end() ) override_it = overrides.find( loc.id );
+    if ( override_it != overrides.end() ) return override_it->second;
+
+    const std::vector<std::string> ops = lower_options( loc );
+    const std::string kind = classify_loc_base( loc.name, loc.shape, ops );
+    const bool anonymous = lower( loc.name ) == "null" || loc.name.empty();
+    if ( !anonymous || ( loc.shape != 10 && loc.shape != 11 ) || kind != "generic" ) return kind;
+    const auto dims = loc_tile_dims( loc );
+    const double horizontal = std::max( dims[ 0 ], dims[ 2 ] );
+    const double narrow = std::min( dims[ 0 ], dims[ 2 ] );
+    if ( greenish( loc.color ) ) return dims[ 1 ] >= 1.35 ? "tree" : "plant";
+    if ( bluish( loc.color ) || bluish( loc.tex_color ) ) return "water_feature";
+    if ( dims[ 1 ] <= 0.12 ) return "ground_decor";
+    if ( dims[ 1 ] >= 1.15 ) {
+        if ( narrow <= 0.48 || horizontal / std::max( narrow, 0.01 ) >= 2.4 ) return "wall";
+        return "pillar";
+    }
+    if ( narrow <= 0.06 && horizontal >= 2.0 ) return "wall";
+    if ( dims[ 1 ] <= 1.3 && horizontal <= 3.2 ) return "decor";
+    return kind;
+}
+
+std::pair<BlockID, BlockID> tree_blocks( const std::string &name ) {
+    const std::string n = lower( name );
+    if ( contains( n, "argento" ) ) return { STRIPPED_SPRUCE_LOG, AIR };
+    if ( contains_any( n, { "dead", "burnt", "hollow" } ) ) return { STRIPPED_SPRUCE_LOG, AIR };
+    if ( contains_any( n, { "pine", "evergreen", "spruce", "arctic", "polar" } ) ) return { SPRUCE_LOG, SPRUCE_LEAVES_PERSISTENT };
+    if ( contains( n, "maple" ) ) return { BIRCH_LOG, BIRCH_LEAVES_PERSISTENT };
+    if ( contains( n, "willow" ) ) return { JUNGLE_LOG, JUNGLE_LEAVES_PERSISTENT };
+    if ( contains( n, "yew" ) || contains( n, "magic" ) ) return { DARK_OAK_LOG, DARK_OAK_LEAVES_PERSISTENT };
+    if ( contains_any( n, { "teak", "mahogany", "jungle" } ) ) return { JUNGLE_LOG, JUNGLE_LEAVES_PERSISTENT };
+    if ( contains( n, "acacia" ) ) return { ACACIA_LOG, ACACIA_LEAVES_PERSISTENT };
+    return { OAK_LOG, OAK_LEAVES_PERSISTENT };
+}
+
+BlockID ore_block( const SceneLoc &loc ) {
+    const std::string n = lower( loc.name );
+    static const std::pair<const char *, BlockID> ore_blocks[] = {
+        { "coal", COAL_ORE }, { "copper", COPPER_ORE }, { "tin", COPPER_ORE }, { "iron", IRON_ORE },
+        { "silver", IRON_ORE }, { "gold", GOLD_ORE }, { "mithril", LAPIS_ORE }, { "adamant", EMERALD_ORE },
+        { "runite", DIAMOND_ORE }, { "clay", CLAY }, { "sandstone", SANDSTONE }, { "granite", GRANITE },
+        { "limestone", CALCITE }, { "marble", CALCITE }, { "essence", PRISMARINE }, { "blurite", LAPIS_ORE },
+        { "elemental", REDSTONE_ORE },
+    };
+    for ( const auto &ore : ore_blocks ) {
+        if ( has_token( n, ore.first ) ) return ore.second;
+    }
+    const std::vector<std::string> ops = lower_options( loc );
+    const bool assume_natural = n == "null" || n.empty() || !option_in( ops, { "mine" } );
+    if ( assume_natural || contains_any( n, { "boulder", "rockslide", "stone", "stones" } ) || n == "rock" || n == "rocks" ) return COBBLESTONE;
+    return MAGENTA_WOOL;
+}
+
+BlockID decor_block( const SceneLoc &loc ) {
+    const std::string n = lower( loc.name );
+    if ( contains( n, "sulphur" ) ) return YELLOW_WOOL;
+    if ( contains( n, "ice chunks" ) || contains( n, "ice cube" ) ) return ICE;
+    if ( contains( n, "crystal" ) ) return GLASS;
+    if ( contains_any( n, { "twigs", "sticks", "branch", "driftwood", "log raft", "wreck", "beehive" } ) ) return OAK_PLANKS;
+    if ( contains( n, "brick" ) ) return BRICK_BLOCK;
+    if ( contains( n, "earth mound" ) || contains( n, "sand pit" ) ) return contains( n, "earth" ) ? DIRT : SAND;
+    if ( contains_any( n, { "rotting", "plank", "wood", "log", "unlit beacon" } ) ) return contains( n, "rotting" ) || contains( n, "beacon" ) ? DARK_OAK_PLANKS : OAK_PLANKS;
+    if ( contains( n, "portal" ) ) return PURPLE_WOOL;
+    if ( contains( n, "orb" ) || contains( n, "crystal ball" ) ) return GLASS;
+    return material_by_color( loc.color, loc.tex_color, OAK_PLANKS, COBBLESTONE, SANDSTONE, OAK_PLANKS );
+}
+
+BlockID slab_variant( BlockID block ) {
+    switch ( block ) {
+    case OAK_PLANKS: return OAK_SLAB;
+    case BIRCH_PLANKS: return BIRCH_SLAB;
+    case DARK_OAK_PLANKS: return DARK_OAK_SLAB;
+    case STONE_BRICKS: return STONE_BRICK_SLAB;
+    case SANDSTONE: return SANDSTONE_SLAB;
+    case COBBLESTONE: return COBBLESTONE_SLAB;
+    case BRICK_BLOCK: return BRICK_SLAB;
+    case STONE: return STONE_SLAB;
+    case RED_WOOL: return RED_WOOL_SLAB;
+    case WHITE_WOOL: return WHITE_WOOL_SLAB;
+    default: return block;
+    }
+}
+
+int rs_object_yaw( const SceneLoc &loc, int base_yaw = 1 ) {
+    return ( base_yaw - loc.rotation ) & 3;
+}
+
+int entry_rotation( const SceneLoc &loc, BlockID block ) {
+    if ( block == FENCE_GATE || block == WOODEN_DOOR || block == WOODEN_DOOR_UPPER || block == STANDING_SIGN ) return rs_object_yaw( loc );
+    if ( block == OAK_STAIRS || block == STONE_STAIRS || block == SANDSTONE_STAIRS || block == BIRCH_STAIRS ) return rs_object_yaw( loc, 2 );
+    if ( block == LADDER || block == CHEST || block == FURNACE || block == LIT_FURNACE ) return rs_object_yaw( loc );
+    return 0;
+}
+
+std::array<int, 4> bbox_scene_tiles( const SceneLoc &loc, int scale ) {
+    const int min_x = int( floor( loc.min_bounds[ 0 ] / 128.0 * scale ) );
+    const int max_x = int( floor( loc.max_bounds[ 0 ] / 128.0 * scale ) );
+    const int min_y = int( floor( ( -loc.max_bounds[ 2 ] ) / 128.0 * scale ) );
+    const int max_y = int( floor( ( -loc.min_bounds[ 2 ] ) / 128.0 * scale ) );
+    return { min_x, min_y, max_x, max_y };
+}
+
+bool zero_height_centrepiece( const SceneLoc &loc ) {
+    if ( contains( lower( loc.name ), "waterlily" ) ) return false;
+    return ( loc.shape == 10 || loc.shape == 11 ) && loc.max_bounds[ 1 ] - loc.min_bounds[ 1 ] <= 8;
+}
+
+std::vector<std::array<int, 3>> voxel_branch_cells( int x0, int z0, int y0, int x1, int z1, int y1, bool x_first ) {
+    const int mid_x = x0 + round_half_even( ( x1 - x0 ) * 0.55 );
+    const int mid_z = z0 + round_half_even( ( z1 - z0 ) * 0.55 );
+    const int mid_y = y0 + int( ceil( ( y1 - y0 ) * 0.45 ) );
+    std::vector<std::array<int, 3>> path{ { x0, z0, y0 } };
+    auto add = [&path]( int x, int z, int y ) {
+        if ( path.back() != std::array<int, 3>{ x, z, y } ) path.push_back( { x, z, y } );
+    };
+    auto horizontal = [&]( int target_x, int target_z, int y, bool x_then_z ) {
+        int x = path.back()[ 0 ], z = path.back()[ 1 ];
+        for ( int axis_pass = 0; axis_pass < 2; axis_pass++ ) {
+            const bool do_x = ( axis_pass == 0 ) == x_then_z;
+            if ( do_x ) {
+                while ( x != target_x ) {
+                    x += target_x > x ? 1 : -1;
+                    add( x, z, y );
+                }
+            } else {
+                while ( z != target_z ) {
+                    z += target_z > z ? 1 : -1;
+                    add( x, z, y );
+                }
+            }
+        }
+    };
+    auto vertical = [&]( int target_y ) {
+        int x = path.back()[ 0 ], z = path.back()[ 1 ], y = path.back()[ 2 ];
+        while ( y != target_y ) {
+            y += target_y > y ? 1 : -1;
+            add( x, z, y );
+        }
+    };
+    horizontal( mid_x, mid_z, y0, x_first );
+    vertical( mid_y );
+    horizontal( x1, z1, mid_y, !x_first );
+    vertical( y1 );
+    return path;
+}
+
+struct LocVoxelizer {
+    const Scene &scene;
+    const SceneLoc &loc;
+    const ScenePlane *heights_plane;
+    std::string kind;
+    int scale;
+    double vscale;
+    int base;
+    int ground_y;
+    double ground_units;
+    bool elevated;
+    int elevated_bottom_y;
+    EntryMap &entries;
+
+    int repx( int lx ) const { return int( round( world_x_from_rs_subtile( scene.origin_x, lx ) ) ); }
+    int repz( int ly ) const { return int( round( world_z_from_rs_subtile( scene.origin_y, ly ) ) ); }
+
+    int contact_y( int lx, int ly ) const {
+        if ( heights_plane == nullptr ) return ground_y;
+        const int tx = std::clamp( lx / scale, 0, SCENE_SIZE - 1 );
+        const int ty = std::clamp( ly / scale, 0, SCENE_SIZE - 1 );
+        const double units = ( -corner_height( *heights_plane, tx, ty ) / 128.0 ) * vscale;
+        return base + round_half_even( units );
+    }
+
+    int terrain_contact_y( int lx, int ly ) const {
+        if ( heights_plane == nullptr ) return ground_y;
+        const int u = std::clamp( lx, 0, SCENE_SIZE * scale - 1 );
+        const int v = std::clamp( ly, 0, SCENE_SIZE * scale - 1 );
+        const double units = ( -subtile_height( *heights_plane, u, v, scale ) / 128.0 ) * vscale;
+        return base + round_half_even( units );
+    }
+
+    int floor_above_y( int lx, int ly ) const {
+        if ( loc.level + 1 >= SCENE_PLANES ) return INT32_MIN;
+        const ScenePlane &upper = scene.planes[ loc.level + 1 ];
+        const int tx = std::clamp( lx / scale, 0, SCENE_SIZE - 1 );
+        const int ty = std::clamp( ly / scale, 0, SCENE_SIZE - 1 );
+        const int idx = tx * SCENE_SIZE + ty;
+        if ( upper.underlays[ idx ] == 0 && upper.overlays[ idx ] == 0 ) return INT32_MIN;
+        const int overlay_index = int( upper.overlays[ idx ] ) - 1;
+        if ( overlay_index >= 0 && overlay_index < int( scene.overlay_types.size() ) && scene.overlay_types[ overlay_index ].color == -1 ) return INT32_MIN;
+        const int u = std::clamp( lx, 0, SCENE_SIZE * scale - 1 );
+        const int v = std::clamp( ly, 0, SCENE_SIZE * scale - 1 );
+        const double units = ( -subtile_height( upper, u, v, scale ) / 128.0 ) * vscale;
+        return base + round_half_even( units );
+    }
+
+    bool spans_planes() const { return kind == "stairs" || kind == "roof"; }
+
+    void cell( int lx, int ly, int yoff, BlockID block, int rotation_override = -1, bool waterlogged = false, int fixed_contact_y = INT32_MIN ) {
+        const int x = repx( lx );
+        const int z = repz( ly );
+        const int contact = fixed_contact_y != INT32_MIN ? fixed_contact_y : contact_y( lx, ly );
+        const int y = ( elevated ? elevated_bottom_y : contact + 1 ) + yoff;
+        const int ceiling = floor_above_y( lx, ly );
+        if ( ceiling != INT32_MIN && y >= ceiling && !spans_planes() ) return;
+        int rotation = rotation_override >= 0 ? rotation_override : entry_rotation( loc, block );
+        put_entry( entries, x, y, z, block, rotation, waterlogged );
+    }
+};
+
+void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
+    const std::string kind = classify_voxel_loc( loc );
+    if ( zero_height_centrepiece( loc ) ) return;
+    const int scale = voxel_scale();
+    const double vscale = vertical_scale();
+    const int base = base_y();
+    const auto bbox = bbox_scene_tiles( loc, scale );
+    const int sx0 = bbox[ 0 ], sy0 = bbox[ 1 ], sx1 = bbox[ 2 ], sy1 = bbox[ 3 ];
+    const int width = std::max( 1, sx1 - sx0 + 1 );
+    const int depth = std::max( 1, sy1 - sy0 + 1 );
+    const double height_units = std::max( 1.0, ( loc.max_bounds[ 1 ] - loc.min_bounds[ 1 ] ) / 128.0 * vscale );
+    int height = std::max( 1, std::min( 8 * scale, int( ceil( height_units ) ) ) );
+    const int level = std::clamp( int( loc.level ), 0, SCENE_PLANES - 1 );
+    const ScenePlane &plane = scene.planes[ level ];
+    const int tx = std::clamp( int( loc.tile_x ), 0, SCENE_SIZE - 1 );
+    const int ty = std::clamp( int( loc.tile_y ), 0, SCENE_SIZE - 1 );
+    const double ground_units = ( -corner_height( plane, tx, ty ) / 128.0 ) * vscale;
+    const int ground_y = base + round_half_even( ground_units );
+    const double model_units = ( loc.min_bounds[ 1 ] / 128.0 ) * vscale;
+    const bool elevated = model_units - ground_units > 0.65;
+    const int elevated_bottom_y = base + round_half_even( model_units ) + 1;
+    LocVoxelizer lv{ scene, loc, &plane, kind, scale, vscale, base, ground_y, ground_units, elevated, elevated_bottom_y, entries };
+
+    const int cx = round_half_even( ( sx0 + sx1 + 1 ) / 2.0 );
+    const int cy = round_half_even( ( sy0 + sy1 + 1 ) / 2.0 );
+    bool leafless_dead = false;
+    int tree_max_y = INT32_MAX;
+    int trunk = 0;
+
+    if ( kind == "tree" ) {
+        const auto blocks = tree_blocks( loc.name );
+        const BlockID trunk_block = blocks.first;
+        const BlockID leaf_block = blocks.second;
+        const std::string n = lower( loc.name );
+        leafless_dead = leaf_block == AIR && ( contains( n, "dead" ) || contains( n, "burnt" ) );
+        const int tree_contact_y = leafless_dead ? lv.terrain_contact_y( cx, cy ) : lv.contact_y( cx, cy );
+        auto tree_cell = [&]( int lx, int ly, int yoff, BlockID block ) {
+            lv.cell( lx, ly, yoff, block, -1, false, leafless_dead ? tree_contact_y : INT32_MIN );
+        };
+        if ( leafless_dead ) {
+            const int short_tree_height = 3 * scale;
+            if ( height > short_tree_height ) height = short_tree_height + int( ceil( ( height - short_tree_height ) * 0.5 ) );
+            tree_max_y = tree_contact_y + height;
+            const auto dims = loc_tile_dims( loc );
+            const double spread_tiles = std::max( dims[ 0 ], dims[ 2 ] );
+            const double trunk_ratio = spread_tiles >= 1.5 ? 0.55 : 0.62;
+            trunk = std::max( 2, std::min( height - 1, int( ceil( height * trunk_ratio ) ) ) );
+        } else {
+            trunk = std::max( 2, std::min( 6 * scale, height - 1 ) );
+        }
+        const int trunk_w = scale < 3 ? 1 : 2;
+        std::unordered_set<int64_t> written;
+        for ( int txo = 0; txo < trunk_w; txo++ ) {
+            for ( int tzo = 0; tzo < trunk_w; tzo++ ) {
+                for ( int yo = 0; yo < trunk; yo++ ) {
+                    const int lx = cx - trunk_w / 2 + txo, ly = cy - trunk_w / 2 + tzo;
+                    written.insert( ( int64_t( lx + 1024 ) << 32 ) | ( int64_t( ly + 1024 ) << 16 ) | ( yo + 1024 ) );
+                    tree_cell( lx, ly, yo, trunk_block );
+                }
+            }
+        }
+        if ( leafless_dead ) {
+            const auto dims = loc_tile_dims( loc );
+            const double spread_tiles = std::max( dims[ 0 ], dims[ 2 ] );
+            const int branch_base = std::max( 1, trunk - 1 );
+            const int branch_top = std::max( branch_base, height - 1 );
+            const double spread_cells = spread_tiles * scale;
+            const int branch_count = spread_tiles >= 2.5 ? 5 : spread_tiles >= 1.5 ? 4 : spread_cells < 2.5 ? 1 : 2;
+            constexpr int angles[] = { 20, 152, 244, 91, 305 };
+            constexpr double lengths[] = { 0.9, 0.68, 0.8, 0.55, 0.75 };
+            constexpr double top_fracs[] = { 1.0, 0.76, 0.9, 0.66, 0.84 };
+            const int model_seed = loc.id;
+            const int angle_offset = ( ( model_seed * 37 ) % 23 ) - 11;
+            for ( int branch = 0; branch < branch_count; branch++ ) {
+                const double angle = ( angles[ branch ] + loc.rotation * 90 + angle_offset ) * M_PI / 180.0;
+                const double cos_a = cos( angle ), sin_a = sin( angle );
+                const int edge_lx = cos_a > 0.15 ? sx1 : cos_a < -0.15 ? sx0 : cx;
+                const int edge_ly = sin_a > 0.15 ? sy1 : sin_a < -0.15 ? sy0 : cy;
+                int end_lx = int( floor( cx + ( edge_lx - cx ) * lengths[ branch ] + 0.5 ) );
+                int end_ly = int( floor( cy + ( edge_ly - cy ) * lengths[ branch ] + 0.5 ) );
+                if ( end_lx == cx && end_ly == cy ) {
+                    if ( fabs( cos_a ) >= fabs( sin_a ) ) {
+                        const int step = cos_a >= 0 ? 1 : -1;
+                        end_lx = cx + step;
+                        if ( !( sx0 <= end_lx && end_lx <= sx1 ) && sx0 <= cx - step && cx - step <= sx1 ) end_lx = cx - step;
+                    } else {
+                        const int step = sin_a >= 0 ? 1 : -1;
+                        end_ly = cy + step;
+                        if ( !( sy0 <= end_ly && end_ly <= sy1 ) && sy0 <= cy - step && cy - step <= sy1 ) end_ly = cy - step;
+                    }
+                }
+                const int end_y = branch_base + int( ceil( ( branch_top - branch_base ) * top_fracs[ branch ] ) );
+                for ( const auto &p : voxel_branch_cells( cx, cy, branch_base, end_lx, end_ly, end_y, branch % 2 == 0 ) ) {
+                    const int64_t key = ( int64_t( p[ 0 ] + 1024 ) << 32 ) | ( int64_t( p[ 1 ] + 1024 ) << 16 ) | ( p[ 2 ] + 1024 );
+                    if ( written.insert( key ).second ) tree_cell( p[ 0 ], p[ 1 ], p[ 2 ], trunk_block );
+                }
+            }
+        } else if ( leaf_block != AIR ) {
+            const int leaf_y = std::max( 1, trunk - 1 );
+            for ( int dx = -scale; dx <= scale; dx++ ) {
+                for ( int dy = -scale; dy <= scale; dy++ ) {
+                    for ( int yo = leaf_y; yo < leaf_y + scale + 1; yo++ ) {
+                        if ( abs( dx ) + abs( dy ) <= 2 * scale ) tree_cell( cx + dx, cy + dy, yo, leaf_block );
+                    }
+                }
+            }
+        }
+    } else if ( kind == "rock" ) {
+        const BlockID block = ore_block( loc );
+        for ( int lx = sx0; lx <= std::min( sx1, sx0 + scale ); lx++ )
+            for ( int ly = sy0; ly <= std::min( sy1, sy0 + scale ); ly++ )
+                for ( int yo = 0; yo < std::min( 2 * scale, height ); yo++ ) lv.cell( lx, ly, yo, block );
+    } else if ( kind == "wall" ) {
+        BlockID material = wall_block( loc.name, loc.color, loc.tex_color );
+        int wall_h = material == OAK_FENCE || material == FENCE_GATE || material == IRON_BARS ? 1 : std::min( 2 * scale, height );
+        const int model_h = loc.max_bounds[ 1 ] - loc.min_bounds[ 1 ];
+        const bool sparse = loc.fill >= 0 && loc.fill < 70;
+        if ( ( sparse || ( model_h > 0 && model_h < 120 ) ) && material != OAK_LEAVES_PERSISTENT ) {
+            if ( material == OAK_PLANKS ) material = OAK_FENCE;
+            else if ( material == BIRCH_PLANKS ) material = BIRCH_FENCE;
+            else if ( material == STONE_BRICK_WALL ) material = COBBLESTONE_WALL;
+            wall_h = 1;
+        }
+        for ( int lx = sx0; lx <= sx1; lx++ )
+            for ( int ly = sy0; ly <= sy1; ly++ )
+                for ( int yo = 0; yo < wall_h; yo++ ) lv.cell( lx, ly, yo, material );
+    } else if ( kind == "roof" ) {
+        const int cap_x = std::min( width, 8 * scale );
+        const int cap_y = std::min( depth, 8 * scale );
+        const BlockID material = slab_variant( material_by_color( loc.color, -1, OAK_PLANKS, STONE_BRICKS, SANDSTONE, BIRCH_PLANKS ) );
+        for ( int lx = sx0; lx < sx0 + cap_x; lx++ )
+            for ( int ly = sy0; ly < sy0 + cap_y; ly++ ) lv.cell( lx, ly, 0, material, 0 );
+    } else if ( kind == "door" ) {
+        const std::string n = lower( loc.name );
+        if ( contains( n, "trapdoor" ) ) lv.cell( cx, cy, 0, TRAPDOOR );
+        else if ( contains( n, "gate" ) ) lv.cell( cx, cy, 0, FENCE_GATE );
+        else {
+            lv.cell( cx, cy, 0, WOODEN_DOOR );
+            lv.cell( cx, cy, 1, WOODEN_DOOR_UPPER );
+        }
+    } else if ( kind == "chest" ) {
+        lv.cell( cx, cy, 0, CHEST );
+    } else if ( kind == "water_feature" ) {
+        const std::string n = lower( loc.name );
+        if ( contains( n, "sink" ) || contains( n, "waterpump" ) || contains( n, "water pump" ) ) {
+            lv.cell( cx, cy, 0, WATER_CAULDRON );
+        } else if ( contains( n, "waterfall" ) ) {
+            for ( int lx = sx0; lx <= sx1; lx++ )
+                for ( int ly = sy0; ly <= sy1; ly++ )
+                    for ( int yo = 0; yo < std::min( 4 * scale, height ); yo++ ) lv.cell( lx, ly, yo, WATER, 1 );
+        } else if ( width >= 2 * scale && depth >= 2 * scale ) {
+            const BlockID rim = contains( n, "well" ) ? COBBLESTONE_WALL : STONE_BRICK_WALL;
+            const bool natural_pool = contains_any( n, { "pool", "pond", "whirlpool", "moat" } );
+            for ( int lx = sx0; lx <= sx1; lx++ ) {
+                for ( int ly = sy0; ly <= sy1; ly++ ) {
+                    const bool edge = lx == sx0 || lx == sx1 || ly == sy0 || ly == sy1;
+                    lv.cell( lx, ly, 0, natural_pool || !edge ? WATER : rim );
+                }
+            }
+            if ( contains( n, "fountain" ) && height > scale ) {
+                for ( int yo = 1; yo < std::min( 2 * scale, height ); yo++ ) lv.cell( cx, cy, yo, WATER, 1 );
+            }
+        } else {
+            for ( int lx = sx0; lx <= sx1; lx++ )
+                for ( int ly = sy0; ly <= sy1; ly++ ) lv.cell( lx, ly, 0, WATER );
+        }
+    } else if ( kind == "lava" ) {
+        for ( int lx = sx0; lx <= sx1; lx++ )
+            for ( int ly = sy0; ly <= sy1; ly++ ) lv.cell( lx, ly, 0, LAVA );
+    } else if ( kind == "light" ) {
+        const std::string n = lower( loc.name );
+        const bool tall = height > scale;
+        int support_y = 0;
+        if ( tall && !contains_any( n, { "candle", "chandelier", "mysterious glow" } ) ) {
+            lv.cell( cx, cy, 0, OAK_LOG );
+            support_y = 1;
+        }
+        if ( contains( n, "candle" ) ) lv.cell( cx, cy, support_y, CANDLE );
+        else if ( contains( n, "torch" ) ) lv.cell( cx, cy, support_y, TORCH );
+        else if ( contains( n, "mysterious glow" ) || n == "light" || contains( n, "landing light" ) ) lv.cell( cx, cy, support_y, GLOWSTONE );
+        else lv.cell( cx, cy, support_y, LANTERN );
+    } else if ( kind == "anvil" ) {
+        lv.cell( cx, cy, 0, ANVIL );
+    } else if ( kind == "bookcase" ) {
+        for ( int yo = 0; yo < std::min( 2 * scale, height ); yo++ ) lv.cell( cx, cy, yo, BOOKSHELF );
+    } else if ( kind == "storage" ) {
+        const std::string n = lower( loc.name );
+        BlockID block = BARREL;
+        if ( contains_any( n, { "safe", "trunk", "locker" } ) ) block = CHEST;
+        else if ( contains_any( n, { "crate", "box", "pack" } ) ) block = OAK_PLANKS;
+        lv.cell( cx, cy, 0, block );
+    } else if ( kind == "pillar" ) {
+        const std::string n = lower( loc.name );
+        BlockID material;
+        if ( contains_any( n, { "post", "beam", "support", "mast", "pole" } ) ) material = OAK_LOG;
+        else if ( contains_any( n, { "pillar", "column", "obelisk" } ) ) material = QUARTZ_PILLAR;
+        else material = material_by_color( loc.color, loc.tex_color, OAK_LOG, STONE_BRICKS, SANDSTONE, QUARTZ_PILLAR );
+        for ( int yo = 0; yo < std::min( 4 * scale, height ); yo++ ) lv.cell( cx, cy, yo, material );
+    } else if ( kind == "net" ) {
+        lv.cell( cx, cy, 0, WHITE_WOOL );
+    } else if ( kind == "armour" || kind == "metalwork" ) {
+        lv.cell( cx, cy, 0, IRON_BLOCK );
+    } else if ( kind == "animal" ) {
+        lv.cell( cx, cy, 0, WHITE_WOOL );
+    } else if ( kind == "hole" ) {
+        lv.cell( cx, cy, 0, BLACK_WOOL );
+    } else if ( kind == "post" ) {
+        const auto ops = lower_options( loc );
+        if ( contains( lower( loc.name ), "signpost" ) || option_in( ops, { "read" } ) ) {
+            lv.cell( cx, cy, 0, STANDING_SIGN );
+        } else {
+            const int pole = std::min( 2, height );
+            for ( int yo = 0; yo < pole; yo++ ) lv.cell( cx, cy, yo, OAK_LOG );
+            if ( contains_any( lower( loc.name ), { "standard", "banner", "flag", "entrance", "windsock", "weather vane", "advertisement" } ) ) lv.cell( cx, cy, pole, WHITE_WOOL );
+        }
+    } else if ( kind == "plant" ) {
+        const std::string n = lower( loc.name );
+        const bool aquatic = terrain_block( scene, tx, ty, level ) == WATER;
+        if ( ( contains( n, "bullrush" ) || contains( n, "reed" ) ) && aquatic ) {
+            lv.cell( cx, cy, -1, TALL_SEAGRASS, -1, true );
+            lv.cell( cx, cy, 0, TALL_SEAGRASS_UPPER );
+        } else {
+            lv.cell( cx, cy, 0, plant_block( loc.name ) );
+        }
+    } else if ( kind == "crop" ) {
+        const std::string n = lower( loc.name );
+        BlockID block;
+        if ( contains( n, "pumpkin" ) ) block = PUMPKIN;
+        else if ( contains_any( n, { "hay", "straw", "scarecrow" } ) ) block = HAY_BLOCK;
+        else if ( contains( n, "compost" ) ) block = DIRT;
+        else if ( contains( n, "potato" ) ) block = POTATOES;
+        else if ( contains( n, "carrot" ) ) block = CARROT_4;
+        else if ( contains_any( n, { "cabbage", "onion", "lettuce" } ) ) block = BEETROOTS;
+        else block = BlockID( WHEAT_3 + ( ( cx * 31 + cy * 17 ) % 5 ) );
+        for ( int lx = sx0; lx <= sx1; lx++ )
+            for ( int ly = sy0; ly <= sy1; ly++ ) {
+                lv.cell( lx, ly, -1, FARMLAND );
+                lv.cell( lx, ly, 0, block );
+            }
+    } else if ( kind == "ground_decor" ) {
+        lv.cell( cx, cy, 0, plant_block( loc.name ) );
+    } else if ( kind == "decor" ) {
+        const BlockID material = decor_block( loc );
+        for ( int lx = sx0; lx <= sx1; lx++ )
+            for ( int ly = sy0; ly <= sy1; ly++ )
+                for ( int yo = 0; yo < std::min( 2 * scale, height ); yo++ ) lv.cell( lx, ly, yo, material );
+    } else if ( kind == "treasure" ) {
+        lv.cell( cx, cy, 0, GOLD_BLOCK );
+    } else if ( kind == "furniture" ) {
+        const std::string n = lower( loc.name );
+        int slab_rotation = 0;
+        const double height_tiles = ( loc.max_bounds[ 1 ] - loc.min_bounds[ 1 ] ) / 128.0;
+        const bool low = height_tiles <= 1.05;
+        const bool anonymous = n == "null" || n.empty();
+        const BlockID full_material = anonymous ? material_by_color( loc.color, loc.tex_color, OAK_PLANKS, STONE_BRICKS, SANDSTONE, BIRCH_PLANKS ) : OAK_PLANKS;
+        BlockID block;
+        if ( low && ( contains( n, "table" ) || contains( n, "counter" ) || contains( n, "desk" ) ) ) {
+            block = OAK_SLAB;
+            slab_rotation = 4;
+        } else if ( contains( n, "bed" ) ) block = low ? RED_WOOL_SLAB : RED_WOOL;
+        else if ( contains( n, "throne" ) ) block = GOLD_BLOCK;
+        else if ( anonymous ) block = low ? slab_variant( full_material ) : full_material;
+        else if ( low ) block = OAK_SLAB;
+        else block = full_material;
+        for ( int lx = sx0; lx <= sx1; lx++ ) {
+            for ( int ly = sy0; ly <= sy1; ly++ ) {
+                if ( low || block == OAK_SLAB || block == RED_WOOL_SLAB || block == slab_variant( full_material ) ) lv.cell( lx, ly, 0, block, slab_rotation );
+                else for ( int yo = 0; yo < std::min( 2 * scale, height ); yo++ ) lv.cell( lx, ly, yo, block );
+            }
+        }
+    } else if ( kind == "fire" ) {
+        const std::string n = lower( loc.name );
+        if ( contains( n, "remains" ) || contains( n, "embers" ) ) lv.cell( cx, cy, 0, BLACK_CARPET );
+        else if ( contains( n, "cauldron" ) ) {
+            lv.cell( cx, cy, 0, CAMPFIRE );
+            lv.cell( cx, cy, 1, CAULDRON );
+        } else if ( contains_any( n, { "furnace", "range", "stove", "oven", "cooker", "firebox", "forging" } ) ) lv.cell( cx, cy, 0, LIT_FURNACE );
+        else lv.cell( cx, cy, 0, CAMPFIRE );
+    } else if ( kind == "altar" ) {
+        const int top = std::min( 2 * scale, height );
+        for ( int yo = 0; yo < top; yo++ ) lv.cell( cx, cy, yo, STONE_BRICKS );
+        lv.cell( cx, cy, top, CANDLE );
+    } else if ( kind == "bones" ) {
+        for ( int lx = sx0; lx <= sx1; lx++ )
+            for ( int ly = sy0; ly <= sy1; ly++ ) lv.cell( lx, ly, 0, BONE_BLOCK );
+    } else if ( kind == "stairs" ) {
+        const std::string n = lower( loc.name );
+        BlockID block;
+        if ( contains( n, "ladder" ) ) block = LADDER;
+        else if ( contains( n, "staircase" ) ) block = OAK_STAIRS;
+        else block = material_by_color( loc.color, loc.tex_color, OAK_STAIRS, STONE_STAIRS, SANDSTONE_STAIRS, BIRCH_STAIRS );
+        const int yaw = rs_object_yaw( loc, 2 );
+        const int dx = yaw == 1 ? 1 : yaw == 3 ? -1 : 0;
+        const int dy = yaw == 0 ? 1 : yaw == 2 ? -1 : 0;
+        const int axis_len = dx != 0 ? width : depth;
+        if ( block != LADDER && axis_len >= 2 * scale && height > scale ) {
+            const int axis0 = dx > 0 ? sx0 : dx < 0 ? sx1 : dy > 0 ? sy0 : sy1;
+            const int cross0 = dx != 0 ? sy0 : sx0;
+            const int cross1 = dx != 0 ? sy1 : sx1;
+            const int run = std::min( { axis_len, height, 4 * scale } );
+            for ( int step = 0; step < run; step++ ) {
+                const int axis = axis0 + step * ( dx != 0 ? dx : dy );
+                for ( int cross = cross0; cross <= cross1; cross++ ) {
+                    const int lx = dx != 0 ? axis : cross;
+                    const int ly = dx != 0 ? cross : axis;
+                    lv.cell( lx, ly, step, block );
+                }
+            }
+        } else {
+            for ( int step = 0; step < std::min( 4 * scale, height ); step++ ) lv.cell( cx, cy, step, block );
+        }
+    } else {
+        const int cap_x = std::min( width, 3 * scale );
+        const int cap_y = std::min( depth, 3 * scale );
+        for ( int lx = cx - cap_x / 2; lx < cx - cap_x / 2 + cap_x; lx++ )
+            for ( int ly = cy - cap_y / 2; ly < cy - cap_y / 2 + cap_y; ly++ )
+                for ( int yo = 0; yo < std::min( 3 * scale, height ); yo++ ) lv.cell( lx, ly, yo, MAGENTA_WOOL );
+    }
+    (void)tree_max_y;
+}
+
+struct MeshPoint {
+    int x, y, z, style;
+};
+
+struct MeshKey {
+    int x, y, z, style;
+    bool operator==( const MeshKey &o ) const { return x == o.x && y == o.y && z == o.z && style == o.style; }
+};
+struct MeshHash {
+    size_t operator()( const MeshKey &p ) const {
+        return size_t( uint32_t( p.x ) * 73856093u ^ uint32_t( p.y ) * 19349663u ^ uint32_t( p.z ) * 83492791u ^ uint32_t( p.style ) * 2654435761u );
+    }
+};
+
+// Scalar port of sample_mesh_model(): dense barycentric triangle samples, then
+// xyz+style deduplication. Positions stay in cache units; the caller applies
+// the model placement transform and voxel quantization.
+std::vector<MeshPoint> sample_mesh_model( const GeometryModel &model, int scale, double vertical_scale ) {
+    std::vector<MeshPoint> out;
+    if ( model.vertices.size() < 3 || model.triangles.size() < 3 ) return out;
+    const int tri_count = int( model.triangles.size() / 3 );
+    out.reserve( size_t( tri_count ) * 32 );
+    const double resolution = std::min( 128.0 / scale, 128.0 / vertical_scale ) * 0.75;
+    for ( int ti = 0; ti < tri_count; ti++ ) {
+        double v[ 3 ][ 3 ];
+        double max_edge = 0.0;
+        for ( int corner = 0; corner < 3; corner++ ) {
+            const int index = model.triangles[ ti * 3 + corner ];
+            if ( index < 0 || index * 3 + 2 >= int( model.vertices.size() ) ) goto next_triangle;
+            for ( int axis = 0; axis < 3; axis++ ) v[ corner ][ axis ] = model.vertices[ index * 3 + axis ];
+        }
+        for ( int edge = 0; edge < 3; edge++ ) {
+            const int a = edge, b = ( edge + 1 ) % 3;
+            const double dx = v[ b ][ 0 ] - v[ a ][ 0 ], dy = v[ b ][ 1 ] - v[ a ][ 1 ], dz = v[ b ][ 2 ] - v[ a ][ 2 ];
+            max_edge = std::max( max_edge, sqrt( dx * dx + dy * dy + dz * dz ) );
+        }
+        {
+            const int steps = std::clamp( int( ceil( max_edge / resolution ) ), 2, 12 );
+            const int color = ti < int( model.colors.size() ) ? model.colors[ ti ] & 0xffff : 0;
+            const int texture = ti < int( model.textures.size() ) ? model.textures[ ti ] : -1;
+            const int alpha = ti < int( model.alpha.size() ) ? model.alpha[ ti ] : 0;
+            const int style = color | ( texture >= 0 ? 0x10000 : 0 ) | ( alpha != 0 ? 0x20000 : 0 );
+            for ( int su = 0; su <= steps; su++ ) {
+                for ( int sv = 0; sv + su <= steps; sv++ ) {
+                    const double uu = double( su ) / steps;
+                    const double vv = double( sv ) / steps;
+                    const double ww = 1.0 - uu - vv;
+                    const double px = v[ 0 ][ 0 ] * ww + v[ 1 ][ 0 ] * uu + v[ 2 ][ 0 ] * vv;
+                    const double py = v[ 0 ][ 1 ] * ww + v[ 1 ][ 1 ] * uu + v[ 2 ][ 1 ] * vv;
+                    const double pz = v[ 0 ][ 2 ] * ww + v[ 1 ][ 2 ] * uu + v[ 2 ][ 2 ] * vv;
+                    out.push_back( MeshPoint{ int( std::nearbyint( px ) ), int( std::nearbyint( py ) ), int( std::nearbyint( pz ) ), style } );
+                }
+            }
+        }
+    next_triangle:;
+    }
+    std::sort( out.begin(), out.end(), []( const MeshPoint &a, const MeshPoint &b ) {
+        if ( a.x != b.x ) return a.x < b.x;
+        if ( a.y != b.y ) return a.y < b.y;
+        if ( a.z != b.z ) return a.z < b.z;
+        return a.style < b.style;
+    } );
+    out.erase( std::unique( out.begin(), out.end(), []( const MeshPoint &a, const MeshPoint &b ) {
+        return a.x == b.x && a.y == b.y && a.z == b.z && a.style == b.style;
+    } ), out.end() );
+    return out;
+}
+
+
+uint64_t fnv1a_update( uint64_t h, const void *data, size_t size ) {
+    const uint8_t *p = static_cast<const uint8_t *>( data );
+    for ( size_t i = 0; i < size; i++ ) {
+        h ^= p[ i ];
+        h *= 1099511628211ull;
+    }
+    return h;
+}
+
+template <typename T>
+uint64_t fnv1a_vec( uint64_t h, const std::vector<T> &v ) {
+    const uint64_t n = v.size();
+    h = fnv1a_update( h, &n, sizeof( n ) );
+    if ( !v.empty() ) h = fnv1a_update( h, v.data(), v.size() * sizeof( T ) );
+    return h;
+}
+
+std::shared_ptr<const std::vector<MeshPoint>> sample_mesh_model_cached( const GeometryModel &model, int scale, double vertical_scale ) {
+    uint64_t h = 14695981039346656037ull;
+    h = fnv1a_vec( h, model.vertices );
+    h = fnv1a_vec( h, model.triangles );
+    h = fnv1a_vec( h, model.colors );
+    h = fnv1a_vec( h, model.textures );
+    h = fnv1a_vec( h, model.alpha );
+    h = fnv1a_update( h, &scale, sizeof( scale ) );
+    h = fnv1a_update( h, &vertical_scale, sizeof( vertical_scale ) );
+    static std::mutex cache_mutex;
+    static std::unordered_map<uint64_t, std::shared_ptr<const std::vector<MeshPoint>>> cache;
+    {
+        std::lock_guard<std::mutex> lock( cache_mutex );
+        auto it = cache.find( h );
+        if ( it != cache.end() ) return it->second;
+    }
+    auto computed = std::make_shared<const std::vector<MeshPoint>>( sample_mesh_model( model, scale, vertical_scale ) );
+    std::lock_guard<std::mutex> lock( cache_mutex );
+    return cache.emplace( h, std::move( computed ) ).first->second;
+}
+
+struct MeshCellPoint {
+    int x = 0, y = 0, z = 0, style = 0;
+};
+
+struct MeshCellOffsets {
+    bool valid = false;
+    int tx = 0, ty = 0, tz = 0;
+    std::vector<MeshCellPoint> cells;
+};
+
+struct MeshOffsetKey {
+    int geometry = 0, rx = 0, ry = 0, rz = 0;
+    bool operator==( const MeshOffsetKey &o ) const { return geometry == o.geometry && rx == o.rx && ry == o.ry && rz == o.rz; }
+};
+struct MeshOffsetHash {
+    size_t operator()( const MeshOffsetKey &k ) const {
+        return size_t( uint32_t( k.geometry ) * 0x9e3779b1u ) ^ ( size_t( uint32_t( k.rx ) ) << 20 ) ^ ( size_t( uint32_t( k.ry ) ) << 10 ) ^ uint32_t( k.rz );
+    }
+};
+using MeshOffsetCache = std::unordered_map<MeshOffsetKey, MeshCellOffsets, MeshOffsetHash>;
+
+int floor_div_pos( int value, int divisor ) {
+    int q = value / divisor;
+    if ( value % divisor != 0 && value < 0 ) q--;
+    return q;
+}
+
+const MeshCellOffsets *mesh_cell_offsets( int geometry, const std::vector<MeshPoint> &points, const SceneLoc &loc, int scale, double vertical_scale, MeshOffsetCache &cache ) {
+    const double cell_units_d = 128.0 / scale;
+    const double vertical_units_d = 128.0 / vertical_scale;
+    const double gx_d = loc.geometry_pos[ 0 ], gy_d = loc.geometry_pos[ 1 ], gz_d = loc.geometry_pos[ 2 ];
+    if ( cell_units_d != floor( cell_units_d ) || vertical_units_d != floor( vertical_units_d ) || gx_d != floor( gx_d ) || gy_d != floor( gy_d ) || gz_d != floor( gz_d ) ) return nullptr;
+    const int cell = int( cell_units_d );
+    const int vcell = int( vertical_units_d );
+    const int gx = int( gx_d ), gy = int( gy_d ), gz = int( gz_d );
+    const int qx = floor_div_pos( gx, cell );
+    const int rx = gx - qx * cell;
+    const int qy = floor_div_pos( gy, vcell );
+    const int ry = gy - qy * vcell;
+    const int qz = floor_div_pos( gz, cell );
+    const int rz = gz - qz * cell;
+    const MeshOffsetKey key{ geometry, rx, ry, rz };
+    auto existing = cache.find( key );
+    if ( existing != cache.end() ) return &existing->second;
+
+    struct CellKey {
+        int x, y, z, style;
+        bool operator==( const CellKey &o ) const { return x == o.x && y == o.y && z == o.z && style == o.style; }
+    };
+    struct CellHash {
+        size_t operator()( const CellKey &k ) const {
+            return ( size_t( uint32_t( k.x ) ) << 42 ) ^ ( size_t( uint32_t( k.y ) ) << 21 ) ^ size_t( uint32_t( k.z ) ) ^ ( size_t( uint32_t( k.style ) ) << 48 );
+        }
+    };
+    MeshCellOffsets out;
+    out.valid = true;
+    out.tx = qx;
+    out.ty = -qz;
+    out.tz = qy;
+    std::unordered_set<CellKey, CellHash> seen;
+    for ( const MeshPoint &point : points ) {
+        const int xoff = floor_div_pos( point.x + rx, cell );
+        const int yoff = floor_div_pos( point.y + ry - 1, vcell );
+        const int zoff = floor_div_pos( -point.z - rz, cell );
+        const CellKey ck{ xoff, zoff, yoff, point.style };
+        if ( seen.insert( ck ).second ) out.cells.push_back( MeshCellPoint{ ck.x, ck.y, ck.z, ck.style } );
+    }
+    return &cache.emplace( key, std::move( out ) ).first->second;
+}
+
+bool mesh_direct_kind( const std::string &kind ) {
+    return kind == "wall" || kind == "roof" || kind == "rock" || kind == "decor" || kind == "furniture" || kind == "pillar" || kind == "ground_decor" || kind == "generic" || kind == "tree";
+}
+
+void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const std::string &kind, EntryMap &heuristic, MeshOffsetCache &offset_cache ) {
+    if ( loc.geometry < 0 || loc.geometry >= int( scene.geometry_models.size() ) || heuristic.empty() || !mesh_direct_kind( kind ) ) return;
+    const std::shared_ptr<const std::vector<MeshPoint>> points_owner = sample_mesh_model_cached( scene.geometry_models[ loc.geometry ], voxel_scale(), vertical_scale() );
+    const std::vector<MeshPoint> &points = *points_owner;
+    if ( points.empty() ) return;
+
+    std::unordered_map<uint32_t, int> style_counts;
+    std::unordered_map<uint32_t, BlockState> styles_by_key;
+    std::unordered_map<PosKey, Entry, PosHash> exact;
+    for ( const auto &pair : heuristic ) {
+        const uint32_t style_key = uint32_t( pair.second.state.id ) | uint32_t( pair.second.state.rotation ) << 16;
+        style_counts[ style_key ]++;
+        styles_by_key[ style_key ] = pair.second.state;
+        exact[ pair.first ] = pair.second;
+    }
+    BlockState donor_state = make_state( MAGENTA_WOOL );
+    int best = -1;
+    for ( const auto &pair : style_counts ) {
+        if ( pair.second > best ) {
+            best = pair.second;
+            donor_state = styles_by_key[ pair.first ];
+        }
+    }
+    const BlockID donor = donor_state.id;
+
+    const int base = base_y();
+    const double vscale = vertical_scale();
+    const int scale = voxel_scale();
+    const auto bbox = bbox_scene_tiles( loc, scale );
+    const int sx0 = bbox[ 0 ], sy0 = bbox[ 1 ], sx1 = bbox[ 2 ], sy1 = bbox[ 3 ];
+    const int cx = round_half_even( ( sx0 + sx1 + 1 ) / 2.0 );
+    const int cy = round_half_even( ( sy0 + sy1 + 1 ) / 2.0 );
+    const std::string tree_name = lower( loc.name );
+    const auto tree_species = kind == "tree" ? tree_blocks( loc.name ) : std::pair<BlockID, BlockID>{ AIR, AIR };
+    const bool leafless_dead = kind == "tree" && tree_species.second == AIR && ( contains( tree_name, "dead" ) || contains( tree_name, "burnt" ) );
+    int tree_max_y = INT32_MAX;
+    if ( leafless_dead ) {
+        int height = std::max( 1, std::min( 8 * scale, int( ceil( std::max( 1.0, ( loc.max_bounds[ 1 ] - loc.min_bounds[ 1 ] ) / 128.0 * vscale ) ) ) ) );
+        const int short_tree_height = 3 * scale;
+        if ( height > short_tree_height ) height = short_tree_height + int( ceil( ( height - short_tree_height ) * 0.5 ) );
+        const ScenePlane &plane = scene.planes[ std::clamp( int( loc.level ), 0, SCENE_PLANES - 1 ) ];
+        const int u = std::clamp( cx, 0, SCENE_SIZE * scale - 1 );
+        const int v = std::clamp( cy, 0, SCENE_SIZE * scale - 1 );
+        const double units = ( -subtile_height( plane, u, v, scale ) / 128.0 ) * vscale;
+        const int contact = base + round_half_even( units );
+        tree_max_y = contact + height;
+    }
+    std::unordered_map<PosKey, std::unordered_map<int, int>, PosHash> styles;
+    const MeshCellOffsets *fast = mesh_cell_offsets( loc.geometry, points, loc, scale, vscale, offset_cache );
+    const size_t row_count = fast != nullptr ? fast->cells.size() : points.size();
+    for ( size_t row_index = 0; row_index < row_count; row_index++ ) {
+        int lx, ly, yy, style;
+        if ( fast != nullptr ) {
+            const MeshCellPoint &row = fast->cells[ row_index ];
+            lx = row.x + fast->tx;
+            ly = row.y + fast->ty;
+            yy = row.z + fast->tz + base + 1;
+            style = row.style;
+        } else {
+            const MeshPoint &point = points[ row_index ];
+            const double ax = point.x + loc.geometry_pos[ 0 ];
+            const double ay = point.y + loc.geometry_pos[ 1 ];
+            const double az = point.z + loc.geometry_pos[ 2 ];
+            lx = int( floor( ax / 128.0 * scale ) );
+            ly = int( floor( -az / 128.0 * scale ) );
+            const double wy = base + ay / 128.0 * vscale + 1.0;
+            yy = int( floor( wy - 1e-4 ) );
+            style = point.style;
+        }
+        const ScenePlane &plane = scene.planes[ std::clamp( int( loc.level ), 0, SCENE_PLANES - 1 ) ];
+        const int tx = std::clamp( lx / scale, 0, SCENE_SIZE - 1 );
+        const int ty = std::clamp( ly / scale, 0, SCENE_SIZE - 1 );
+        double ground_units;
+        if ( leafless_dead ) {
+            const int uu = std::clamp( lx, 0, SCENE_SIZE * scale - 1 );
+            const int vv = std::clamp( ly, 0, SCENE_SIZE * scale - 1 );
+            ground_units = ( -subtile_height( plane, uu, vv, scale ) / 128.0 ) * vscale;
+        } else {
+            ground_units = ( -corner_height( plane, tx, ty ) / 128.0 ) * vscale;
+        }
+        const int contact = base + round_half_even( ground_units );
+        if ( yy < contact + 1 || yy > tree_max_y ) continue;
+        if ( loc.level + 1 < SCENE_PLANES && kind != "stairs" && kind != "roof" ) {
+            const ScenePlane &upper = scene.planes[ loc.level + 1 ];
+            const int tidx = tx * SCENE_SIZE + ty;
+            const int overlay_index = int( upper.overlays[ tidx ] ) - 1;
+            const bool colourless = overlay_index >= 0 && overlay_index < int( scene.overlay_types.size() ) && scene.overlay_types[ overlay_index ].color == -1;
+            if ( ( upper.underlays[ tidx ] != 0 || upper.overlays[ tidx ] != 0 ) && !colourless ) {
+                const int u = std::clamp( lx, 0, SCENE_SIZE * scale - 1 );
+                const int v = std::clamp( ly, 0, SCENE_SIZE * scale - 1 );
+                const double upper_units = ( -subtile_height( upper, u, v, scale ) / 128.0 ) * vscale;
+                const int ceiling = base + round_half_even( upper_units );
+                if ( yy >= ceiling ) continue;
+            }
+        }
+        const int x = int( round( world_x_from_rs_subtile( scene.origin_x, lx ) ) );
+        const int z = int( round( world_z_from_rs_subtile( scene.origin_y, ly ) ) );
+        styles[ PosKey{ x, yy, z } ][ style ]++;
+    }
+    if ( styles.empty() ) return;
+
+    EntryMap mesh_entries;
+    for ( const auto &cell : styles ) {
+        int style = 0, count = -1;
+        for ( const auto &sc : cell.second ) {
+            if ( sc.second > count ) {
+                count = sc.second;
+                style = sc.first;
+            }
+        }
+        Entry entry{ cell.first.x, cell.first.y, cell.first.z, donor_state };
+        auto exact_it = exact.find( cell.first );
+        if ( exact_it != exact.end() ) {
+            entry.state = exact_it->second.state;
+        } else if ( kind == "tree" ) {
+            const int hsl = style & 0xffff;
+            BlockID block = donor;
+            if ( hsl > 0 ) {
+                const auto blocks = tree_blocks( loc.name );
+                const auto rgb = hsl16_to_rgb( hsl );
+                if ( blocks.second != AIR && rgb[ 1 ] > rgb[ 0 ] * 1.20 && rgb[ 1 ] > rgb[ 2 ] * 1.10 ) block = blocks.second;
+                else block = blocks.first;
+            }
+            entry.state = make_state( block, donor_state.rotation, donor_state.waterlogged != 0 );
+        }
+        mesh_entries[ cell.first ] = entry;
+    }
+    if ( !mesh_entries.empty() ) heuristic = std::move( mesh_entries );
+}
+
+void voxelize_terrain( const Scene &scene, EntryMap &entries ) {
+    const int scale = voxel_scale();
+    const double vscale = vertical_scale();
+    const int base = base_y();
+    for ( int level = 0; level < SCENE_PLANES; level++ ) {
+        const ScenePlane &plane = scene.planes[ level ];
+        for ( int u = 0; u < SCENE_SIZE * scale; u++ ) {
+            for ( int v = 0; v < SCENE_SIZE * scale; v++ ) {
+                const int x = u / scale, y = v / scale;
+                const int idx = x * SCENE_SIZE + y;
+                if ( level > 0 && plane.underlays[ idx ] == 0 && plane.overlays[ idx ] == 0 ) continue;
+                const int overlay_index = int( plane.overlays[ idx ] ) - 1;
+                if ( overlay_index >= 0 && overlay_index < int( scene.overlay_types.size() ) && scene.overlay_types[ overlay_index ].color == -1 ) continue;
+                const double units = ( -subtile_height( plane, u, v, scale ) / 128.0 ) * vscale;
+                const int top_y = base + round_half_even( units );
+                const BlockID surface = terrain_block( scene, x, y, level );
+                const int vx = int( round( world_x_from_rs_subtile( scene.origin_x, u ) ) );
+                const int vz = int( round( world_z_from_rs_subtile( scene.origin_y, v ) ) );
+                if ( level == 0 ) {
+                    for ( int d = DEPTH - 1; d > 0; d-- ) put_entry( entries, vx, top_y - d, vz, surface == WATER ? SAND : DIRT );
+                }
+                put_entry( entries, vx, top_y, vz, surface );
+            }
+        }
+    }
+}
+
+struct VoxelZone {
+    EntryMap entries;
+    std::vector<Entry> dense;
+    std::unordered_map<int64_t, std::vector<uint32_t>> grid;
+};
+
+
+int64_t voxel_grid_key( int x, int z ) {
+    constexpr int cell = 8;
+    const int gx = floor_div_pos( x, cell );
+    const int gz = floor_div_pos( z, cell );
+    return ( int64_t( uint32_t( gx ) ) << 32 ) | uint32_t( gz );
+}
+
+void build_voxel_index( VoxelZone &zone ) {
+    zone.dense.reserve( zone.entries.size() );
+    for ( const auto &pair : zone.entries ) zone.dense.push_back( pair.second );
+    for ( uint32_t i = 0; i < zone.dense.size(); i++ ) {
+        zone.grid[ voxel_grid_key( zone.dense[ i ].x, zone.dense[ i ].z ) ].push_back( i );
+    }
+}
+
+struct VoxelCache {
+    std::mutex mutex;
+    std::list<std::pair<int64_t, std::shared_ptr<const VoxelZone>>> lru;
+    std::unordered_map<int64_t, std::list<std::pair<int64_t, std::shared_ptr<const VoxelZone>>>::iterator> index;
+    std::unordered_map<int64_t, std::shared_ptr<std::mutex>> zone_mutexes;
+};
+
+VoxelCache &voxel_cache() {
+    static VoxelCache c;
+    return c;
+}
+
+int64_t scene_key( const Scene &scene ) {
+    return ( int64_t( uint32_t( scene.zone_x ) ) << 32 ) | uint32_t( scene.zone_y );
+}
+
+std::shared_ptr<const VoxelZone> voxelize_zone_cached( const std::shared_ptr<const Scene> &scene ) {
+    VoxelCache &c = voxel_cache();
+    const int64_t key = scene_key( *scene );
+    std::shared_ptr<std::mutex> zone_mutex;
+    {
+        std::lock_guard<std::mutex> lock( c.mutex );
+        auto existing = c.index.find( key );
+        if ( existing != c.index.end() ) {
+            auto it = existing->second;
+            c.lru.splice( c.lru.begin(), c.lru, it );
+            return it->second;
+        }
+        zone_mutex = c.zone_mutexes[ key ];
+        if ( zone_mutex == nullptr ) {
+            zone_mutex = std::make_shared<std::mutex>();
+            c.zone_mutexes[ key ] = zone_mutex;
+        }
+    }
+
+    // Terrain workers voxelize distinct scene zones concurrently. The per-zone
+    // mutex only deduplicates simultaneous requests for the same zone; holding
+    // the global cache mutex across sampling would serialize the worker pool.
+    std::lock_guard<std::mutex> zone_lock( *zone_mutex );
+    {
+        std::lock_guard<std::mutex> lock( c.mutex );
+        auto existing = c.index.find( key );
+        if ( existing != c.index.end() ) {
+            auto it = existing->second;
+            c.lru.splice( c.lru.begin(), c.lru, it );
+            return it->second;
+        }
+    }
+
+    const auto voxel_start = std::chrono::steady_clock::now();
+    auto zone = std::make_shared<VoxelZone>();
+    voxelize_terrain( *scene, zone->entries );
+    const auto terrain_done = std::chrono::steady_clock::now();
+    std::vector<EntryMap> door_maps;
+    MeshOffsetCache offset_cache;
+    double heuristic_s = 0.0, mesh_s = 0.0;
+    size_t mesh_locs = 0;
+    for ( const SceneLoc &loc : scene->locs ) {
+        EntryMap loc_map;
+        const auto heuristic_start = std::chrono::steady_clock::now();
+        loc_entries( *scene, loc, loc_map );
+        const auto heuristic_done = std::chrono::steady_clock::now();
+        const std::string kind = classify_voxel_loc( loc );
+        replace_with_mesh_voxels( *scene, loc, kind, loc_map, offset_cache );
+        const auto mesh_done = std::chrono::steady_clock::now();
+        heuristic_s += std::chrono::duration<double>( heuristic_done - heuristic_start ).count();
+        mesh_s += std::chrono::duration<double>( mesh_done - heuristic_done ).count();
+        if ( loc.geometry >= 0 ) mesh_locs++;
+        if ( kind == "door" ) {
+            door_maps.push_back( std::move( loc_map ) );
+        } else {
+            for ( const auto &pair : loc_map ) zone->entries[ pair.first ] = pair.second;
+        }
+    }
+    for ( const EntryMap &doors : door_maps ) {
+        for ( const auto &pair : doors ) zone->entries[ pair.first ] = pair.second;
+    }
+    build_voxel_index( *zone );
+    zone->entries.clear();
+    const auto voxel_end = std::chrono::steady_clock::now();
+    const double terrain_s = std::chrono::duration<double>( terrain_done - voxel_start ).count();
+    const double total_s = std::chrono::duration<double>( voxel_end - voxel_start ).count();
+    fprintf( stderr, "2009scape zone %d,%d voxelized: %zu cells in %.2fs (terrain %.2fs heuristic %.2fs mesh %.2fs meshlocs %zu)\n", scene->zone_x, scene->zone_y, zone->dense.size(), total_s, terrain_s, heuristic_s, mesh_s, mesh_locs );
+    std::shared_ptr<const VoxelZone> immutable = zone;
+    std::lock_guard<std::mutex> lock( c.mutex );
+    c.index.erase( key );
+    c.lru.emplace_front( key, immutable );
+    c.index[ key ] = c.lru.begin();
+    constexpr size_t max_zones = 10;
+    while ( c.lru.size() > max_zones ) {
+        c.index.erase( c.lru.back().first );
+        c.lru.pop_back();
+    }
+    return immutable;
+}
+
+} // namespace
+
+bool load_chunk_from_scenes( Chunk &chunk ) {
+    if ( !scene_source_enabled() ) return false;
+    static const bool debug_timing = getenv( "RT4_BRIDGE_DEBUG" ) != nullptr;
+    const auto chunk_start = std::chrono::steady_clock::now();
+    const glm::ivec3 chunk_pos = chunk.get_chunk_pos();
+    const glm::ivec3 origin = chunk_pos * glm::ivec3( CHUNK_SIZE_X, CHUNK_SIZE_Y, CHUNK_SIZE_Z );
+    const int min_x = origin.x - 1, max_x = origin.x + CHUNK_SIZE_X;
+    const int min_z = origin.z - 1, max_z = origin.z + CHUNK_SIZE_Z;
+
+    // A 64-cell chunk span covers at most 32 RS tiles at scale 2, so endpoints
+    // identify the one or two zone lattice cells crossed on each axis.
+    const int tx0 = int( floor( rs_tile_x_from_world_x( min_x ) ) );
+    const int tx1 = int( floor( rs_tile_x_from_world_x( max_x ) ) );
+    const int ty_far = int( floor( rs_tile_y_from_world_z( min_z ) ) );
+    const int ty_near = int( floor( rs_tile_y_from_world_z( max_z ) ) );
+    const int zx0 = zone_index_for_tile_x( std::min( tx0, tx1 ) );
+    const int zx1 = zone_index_for_tile_x( std::max( tx0, tx1 ) );
+    const int zy0 = zone_index_for_tile_y( std::min( ty_near, ty_far ) );
+    const int zy1 = zone_index_for_tile_y( std::max( ty_near, ty_far ) );
+
+    std::vector<std::shared_ptr<const Scene>> scenes;
+    for ( int zx = zx0; zx <= zx1; zx += 13 ) {
+        for ( int zy = zy0; zy <= zy1; zy += 13 ) {
+            std::shared_ptr<const Scene> scene = load_zone( zx, zy );
+            if ( scene == nullptr ) return false;
+            scenes.push_back( scene );
+        }
+    }
+    if ( scenes.empty() ) return false;
+    const auto scenes_done = std::chrono::steady_clock::now();
+    if ( debug_timing ) {
+        fprintf( stderr, "2009scape chunk %d,%d,%d scenes %zu in %.2fs\n", chunk_pos.x, chunk_pos.y, chunk_pos.z, scenes.size(), std::chrono::duration<double>( scenes_done - chunk_start ).count() );
+    }
+
+    bool wrote = false;
+    for ( const auto &scene : scenes ) {
+        const auto voxel_start = std::chrono::steady_clock::now();
+        const std::shared_ptr<const VoxelZone> zone = voxelize_zone_cached( scene );
+        if ( debug_timing ) {
+            fprintf( stderr, "2009scape chunk %d,%d,%d zone %d,%d ready in %.2fs\n", chunk_pos.x, chunk_pos.y, chunk_pos.z, scene->zone_x, scene->zone_y, std::chrono::duration<double>( std::chrono::steady_clock::now() - voxel_start ).count() );
+        }
+        constexpr int grid_cell = 8;
+        const int gx0 = floor_div_pos( min_x, grid_cell );
+        const int gx1 = floor_div_pos( max_x, grid_cell );
+        const int gz0 = floor_div_pos( min_z, grid_cell );
+        const int gz1 = floor_div_pos( max_z, grid_cell );
+        for ( int gx = gx0; gx <= gx1; gx++ ) {
+            for ( int gz = gz0; gz <= gz1; gz++ ) {
+                const int64_t key = ( int64_t( uint32_t( gx ) ) << 32 ) | uint32_t( gz );
+                const auto bucket = zone->grid.find( key );
+                if ( bucket == zone->grid.end() ) continue;
+                for ( const uint32_t index : bucket->second ) {
+                    const Entry &entry = zone->dense[ index ];
+                    const glm::ivec3 local( entry.x - origin.x, entry.y - origin.y, entry.z - origin.z );
+                    if ( local.x < -1 || local.x > CHUNK_SIZE_X || local.y < -1 || local.y > CHUNK_SIZE_Y || local.z < -1 || local.z > CHUNK_SIZE_Z ) continue;
+                    chunk.set_block( local, entry.state );
+                    wrote = true;
+                }
+            }
+        }
+    }
+    if ( debug_timing ) {
+        fprintf( stderr, "2009scape chunk %d,%d,%d wrote=%d in %.2fs\n", chunk_pos.x, chunk_pos.y, chunk_pos.z, wrote ? 1 : 0, std::chrono::duration<double>( std::chrono::steady_clock::now() - chunk_start ).count() );
+    }
+    return wrote || !scenes.empty();
+}
+
+} // namespace bridge2009
