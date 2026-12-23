@@ -82,6 +82,15 @@ results.query(name="fly", status="ok")
   dwarf stack 8 KB (`--stack`).
 - A/B metrics carry a `verdict`: `noisy` / `within_noise` / `clear` —
   don't read small deltas on `noisy`/`within_noise` rows as regressions.
+- `rep-dbg --window` can fail with `wayland,x11 not available` even when
+  `DISPLAY=:0` works for other apps: the isolated `$HOME` hides the
+  user's default `~/.Xauthority`. Pass `--env XAUTHORITY=$HOME/.Xauthority`
+  (or the session user's equivalent) for visible windowed runs.
+- In `rep-dbg script`, don't put `wait_idle` before the first scripted
+  `camera` jump when spawn is far from the test area; it can spend
+  thousands of ticks loading the wrong area. Pin the camera first, then
+  wait. For recording, fixed waits or capture `--view-ticks` are often
+  easier to pace than repeated full `wait_idle` calls.
 - `capture_0` flat captures are bistable — rerun a view-0 diff once
   (`rep-dbg diff --rerun`) before calling it a regression.
 - Sanitizer known findings as of commit ab63d8c (verify before
