@@ -675,12 +675,12 @@ BlockID stair_variant( BlockID block ) {
 // cell open — from the side you can see under the whole ceiling, and the
 // half-block band under every higher neighbor's slab is open too (stepped
 // roofs stay see-through wherever a lower cell keeps only a bottom slab).
-// Cells get reshaped so every band is filled: a cell against a higher
-// neighbor becomes a stair facing it when the cell also has an open side
-// (slope/eave edges — the riser seals the step while the stair descends
-// over the edge) or a top-half slab when it is surrounded (flat sealed
-// tread, so flat areas keep their flat look). Pure edge cells descend over
-// the open side; interior cells stay slabs. Corner shapes derive live.
+// Cells get reshaped so every band is filled: edge cells become upside-down
+// stairs descending over the open side — the tread's top half seals the
+// edge face and keeps the surface flush to the eave while the notch under
+// it reads as a soffit — and cells surrounded by a higher neighbor become
+// top-half slabs, sealing the step band without a stair's bumpy profile.
+// Interior cells stay slabs. Corner shapes derive live.
 void roof_stair_edges( EntryMap &entries ) {
     std::unordered_map<int64_t, std::vector<int>> columns;
     columns.reserve( entries.size() );
@@ -696,35 +696,89 @@ void roof_stair_edges( EntryMap &entries ) {
         const BlockID stair = stair_variant( pair.second.state.id );
         if ( stair == pair.second.state.id || !block_definition_get_definition( stair )->is_stairs ) continue;
         const PosKey &p = pair.first;
-        int uphill = -1, uphill_rise = 0, edge = -1, edge_drop = 1 << 30;
+        int uphill = -1, uphill_rise = 0, edge = -1, edge_drop = 1 << 30, void_edge = -1;
         for ( int d = 0; d < 4; d++ ) {
             const int64_t key = ( int64_t( uint32_t( p.x + dxs[ d ] ) ) << 32 ) | uint32_t( p.z + dzs[ d ] );
             const auto column = columns.find( key );
-            int max_ny = -( 1 << 30 );
-            if ( column != columns.end() ) {
-                for ( const int ny : column->second ) max_ny = std::max( max_ny, ny );
+            if ( column == columns.end() ) {
+                // Eave overhang: no roof cells at all on this side.
+                void_edge = d;
+                continue;
             }
+            int max_ny = -( 1 << 30 );
+            for ( const int ny : column->second ) max_ny = std::max( max_ny, ny );
             if ( max_ny > p.y && max_ny - p.y > uphill_rise ) {
                 uphill_rise = max_ny - p.y;
                 uphill = d;
             }
-            if ( max_ny < p.y ) {
-                const int drop = column == columns.end() ? ( 1 << 30 ) : p.y - max_ny;
-                if ( drop < edge_drop ) {
-                    edge_drop = drop;
-                    edge = d;
-                }
+            if ( max_ny < p.y && p.y - max_ny < edge_drop ) {
+                edge_drop = p.y - max_ny;
+                edge = d;
             }
         }
-        if ( uphill >= 0 ) {
-            // Edge cell: descend over the open side, riser toward the higher
-            // neighbor sealing its under-slab band. Interior cell: a top-half
-            // slab seals the same band while keeping the flat surface.
-            pair.second.state = edge >= 0 ? make_state( stair, uphill )
-                                        : make_state( pair.second.state.id, BLOCK_ROTATE_SLAB_TOP );
-        } else if ( edge >= 0 ) {
-            pair.second.state = make_state( stair, ( edge + 2 ) & 3 );
+        if ( edge < 0 ) edge = void_edge;
+        if ( edge >= 0 ) {
+            // Edge cell: an upside-down stair descending over the open side.
+            // Its full top half seals the open band inside the roof's slab
+            // layer (and any under-slab band of a higher neighbor) so the
+            // surface stays flush to the eave; the notch under the tread
+            // reads as a soffit shadow.
+            pair.second.state = make_state( stair, ( ( edge + 2 ) & 3 ) | BLOCK_ROTATE_STAIRS_TOP );
+        } else if ( uphill >= 0 ) {
+            // Interior cell against a higher neighbor: a top-half slab seals
+            // its under-slab band while keeping the flat surface.
+            pair.second.state = make_state( pair.second.state.id, BLOCK_ROTATE_SLAB_TOP );
         }
+    }
+}
+
+BlockID roof_fill_block( BlockID block ) {
+    switch ( block ) {
+    case OAK_SLAB: case OAK_STAIRS: return OAK_PLANKS;
+    case BIRCH_SLAB: case BIRCH_STAIRS: return BIRCH_PLANKS;
+    case DARK_OAK_SLAB: case DARK_OAK_STAIRS: return DARK_OAK_PLANKS;
+    case STONE_BRICK_SLAB: case STONE_BRICK_STAIRS: return STONE_BRICKS;
+    case SANDSTONE_SLAB: case SANDSTONE_STAIRS: return SANDSTONE;
+    case COBBLESTONE_SLAB: case STONE_SLAB: case STONE_STAIRS: return COBBLESTONE;
+    case BRICK_SLAB: case BRICK_STAIRS: return BRICK_BLOCK;
+    case RED_WOOL_SLAB: case RED_WOOL_STAIRS: return RED_WOOL;
+    case WHITE_WOOL_SLAB: case WHITE_WOOL_STAIRS: return WHITE_WOOL;
+    case MAGENTA_WOOL_SLAB: case MAGENTA_WOOL_STAIRS: return MAGENTA_WOOL;
+    default: return block;
+    }
+}
+
+// An eave often overhangs a recessed upper wall or parapet, leaving an open
+// band between the wall top and the roof's underside through which you can
+// see sky — the source data only fills it with scattered decor pieces.
+// Complete the band: under each column's lowest roof cell, fill down to the
+// column's own structure with the roof's solid material — a fascia that
+// reads as a jettied upper wall. Capped at a few cells so canopies on posts
+// and free-floating overhangs stay open.
+void eave_soffit_fill( EntryMap &entries, const EntryMap &roof_entries, const EntryMap &dyn_entries ) {
+    std::unordered_map<int64_t, std::vector<int>> columns;
+    for ( const auto &pair : entries )
+        columns[ ( int64_t( uint32_t( pair.first.x ) ) << 32 ) | uint32_t( pair.first.z ) ].push_back( pair.first.y );
+    std::unordered_map<int64_t, std::pair<int, BlockID>> roof_lo;
+    for ( const auto &pair : roof_entries ) {
+        const int64_t ck = ( int64_t( uint32_t( pair.first.x ) ) << 32 ) | uint32_t( pair.first.z );
+        auto it = roof_lo.find( ck );
+        if ( it == roof_lo.end() || pair.first.y < it->second.first ) roof_lo[ ck ] = { pair.first.y, pair.second.state.id };
+    }
+    for ( const auto &col : roof_lo ) {
+        const int lo_y = col.second.first;
+        int below = INT32_MIN;
+        const auto cit = columns.find( col.first );
+        if ( cit != columns.end() )
+            for ( const int y : cit->second )
+                if ( y < lo_y ) below = std::max( below, y );
+        const int gap = lo_y - below - 1;
+        if ( below == INT32_MIN || gap < 1 || gap > 5 ) continue;
+        const int x = int( int32_t( uint32_t( col.first >> 32 ) ) );
+        const int z = int( int32_t( uint32_t( col.first ) ) );
+        const BlockID fill = roof_fill_block( col.second.second );
+        for ( int y = below + 1; y < lo_y; y++ )
+            if ( dyn_entries.find( PosKey{ x, y, z } ) == dyn_entries.end() ) put_entry( entries, x, y, z, fill );
     }
 }
 
@@ -1748,7 +1802,9 @@ void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const st
     };
     auto mesh_cell_visible = [&]( int lx, int ly, int yy, bool exact_contact ) {
         const int contact = contact_for( lx, ly, exact_contact );
-        if ( yy < contact + 1 ) return false;
+        // Level-0 cells at the surface row are buried under terrain; on upper
+        // levels the same row is the floor surface the loc stands on.
+        if ( yy < contact + ( loc.level > 0 ? 0 : 1 ) ) return false;
         const int ceiling = ceiling_for( lx, ly );
         return ceiling == INT32_MIN || yy < ceiling || kind == "stairs" || kind == "roof";
     };
@@ -1980,6 +2036,7 @@ std::shared_ptr<const VoxelZone> voxelize_zone_cached( const std::shared_ptr<con
     if ( !roof_entries.empty() ) {
         roof_stair_edges( roof_entries );
         for ( const auto &pair : roof_entries ) static_entries[ pair.first ] = pair.second;
+        eave_soffit_fill( static_entries, roof_entries, dyn_entries );
     }
     for ( const EntryMap &doors : static_door_maps ) {
         for ( const auto &pair : doors ) static_entries[ pair.first ] = pair.second;
