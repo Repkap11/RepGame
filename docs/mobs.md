@@ -1,6 +1,6 @@
 # Mobs
 
-Client-local mobs — passive pig, cow, chicken, sheep, bee and cat plus
+Client-local mobs — passive pig, cow, chicken, sheep, bee, cat and dog plus
 hostile zombie, creeper and skeleton in the overworld, zombified piglin,
 wither skeleton, blaze and ghast in the nether, and the enderman in both —
 and network-driven remote players (`MOB_PLAYER`),
@@ -155,10 +155,11 @@ range the mob falls normally. A dying hoverer drops while tipping.
 `standing` stays false in flight, so `MOB_ANIM_WING_FLAP` holds the fast
 airborne rate. The bee hovers at `hover_h = 1`.
 
-Breeding (pigs, cows, sheep, chickens, bees, cats — `MobTypeDef::breed_items`
+Breeding (pigs, cows, sheep, chickens, bees, cats, dogs — `MobTypeDef::breed_items`
 lists
 each type's foods: pigs eat carrots/potatoes/beetroots, cows and sheep
-wheat, chickens wheat or beetroot seeds, cats raw `COD`/`SALMON`; the bee
+wheat, chickens wheat or beetroot seeds, cats raw `COD`/`SALMON`, dogs raw
+`BEEF`/`PORKCHOP`/`CHICKEN`/`MUTTON`; the bee
 instead sets
 `breeds_with_flowers`, which counts every `is_flower` block — members of
 the `"flowers"` item tag in `data/item_tags.json` — as food, keeping a
@@ -201,6 +202,12 @@ render frame; capture mode skips it to stay deterministic. Mobs
 also trample: landing on `FARMLAND` after >0.5 blocks of real fall pushes
 the cell to `MobTickOutput::tramples` and `RepGame::tick` converts it to
 dirt — same model as the player trample (`docs/player.md`).
+
+Dogs are passive tamed-wolf-style mobs: nine collar-and-coat skin variants
+(`MobTypeDef::skins`/`variant`), packs of 2–4 in the deterministic grass
+roll, meat breeding, no item drops, bark/hurt/death/step sound pools, and a
+raised tail rest pose. There is no taming, sitting, or owner AI — feeding is
+the breeding interaction shared with the other passive types.
 
 Shearing (sheep — `MobTypeDef::shear_drop` is the per-type opt-in):
 right-clicking an unshorn adult with `SHEARS` calls `MobManager::shear`,
@@ -317,7 +324,7 @@ always fit, and the live count can exceed the cap.
   The mob can still be hit (hurt flash + tip-over death) but never moves.
 - `n` — debug spawn key: drops a mob three blocks in front of the
   player, cycling pig → cow → chicken → sheep → zombie → creeper → bee →
-  cat → skeleton → zombified_piglin → wither_skeleton → blaze → ghast →
+  cat → dog → skeleton → zombified_piglin → wither_skeleton → blaze → ghast →
   enderman on successive presses (`MobManager::spawn_in_front`; edge-triggered
   through `Input`, handled in `RepGame::tick`, persistent, uncapped).
   The ImGui overlay shows `Mobs: <n> (players <m>)` — remote players

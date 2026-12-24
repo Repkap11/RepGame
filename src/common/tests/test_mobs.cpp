@@ -1356,9 +1356,9 @@ int test_mobs( ) {
     // --- 13: every new non-remote type spawns and settles at floor+1 -------
     // (hoverers settle at floor+1+hover_h and never report standing) --------
     {
-        const MobType new_types[] = { MOB_COW,       MOB_CHICKEN,          MOB_SHEEP,     MOB_ZOMBIE,
-                                    MOB_CREEPER,   MOB_BEE,              MOB_CAT,       MOB_ZOMBIFIED_PIGLIN,
-                                    MOB_WITHER_SKELETON, MOB_ENDERMAN };
+        const MobType new_types[] = { MOB_COW,     MOB_CHICKEN, MOB_SHEEP,           MOB_ZOMBIE,
+                                      MOB_CREEPER, MOB_BEE,     MOB_CAT,             MOB_DOG,
+                                      MOB_ZOMBIFIED_PIGLIN, MOB_WITHER_SKELETON, MOB_ENDERMAN };
         for ( MobType t : new_types ) {
             const MobTypeDef &tdef = mob_types[ t ];
             MobManager mobs;
@@ -1673,6 +1673,10 @@ int test_mobs( ) {
         check_bool( "breed: cat takes raw fish",
                     mob_def_is_breed_item( mob_types[ MOB_CAT ], COD ) && mob_def_is_breed_item( mob_types[ MOB_CAT ], SALMON ) );
         check_bool( "breed: cat refuses wheat", !mob_def_is_breed_item( mob_types[ MOB_CAT ], WHEAT ) );
+        check_bool( "breed: dog takes raw meat",
+                    mob_def_is_breed_item( mob_types[ MOB_DOG ], BEEF ) && mob_def_is_breed_item( mob_types[ MOB_DOG ], PORKCHOP ) &&
+                        mob_def_is_breed_item( mob_types[ MOB_DOG ], CHICKEN ) && mob_def_is_breed_item( mob_types[ MOB_DOG ], MUTTON ) );
+        check_bool( "breed: dog refuses wheat", !mob_def_is_breed_item( mob_types[ MOB_DOG ], WHEAT ) );
 
         MobManager mobs;
         mobs.spawner_enabled = false;

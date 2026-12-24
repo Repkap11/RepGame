@@ -1091,6 +1091,7 @@
     "spawn_egg_chicken",
     "spawn_egg_cow",
     "spawn_egg_creeper",
+    "spawn_egg_dog",
     "spawn_egg_enderman",
     "spawn_egg_ghast",
     "spawn_egg_pig",

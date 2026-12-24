@@ -40,6 +40,12 @@ skeleton|models/entity/skeleton.geo.json|geometry.skeleton.v1.8|textures/entity/
 creeper|models/entity/creeper.geo.json|geometry.creeper.v1.8|textures/entity/creeper/creeper.png
 bee|models/entity/bee.geo.json|geometry.bee|textures/entity/bee/bee.png
 cat|models/entity/cat.geo.json|geometry.cat|textures/entity/cat/tabby.png,textures/entity/cat/tuxedo.png,textures/entity/cat/red.png,textures/entity/cat/siamesecat.png|body.cubes=-90,0,0;tail1=-51.57,0,0;tail2.move=0,-3,-16;tail2=-90,0,0;frontLegL.move=-0.3,-0.4,0;frontLegR.move=0.3,-0.4,0;backLegL.move=-0.3,0,0;backLegR.move=0.3,0,0
+# Dogs use the wolf geometry with the nine tamed-wolf coats (the collar reads
+# as a domestic dog). Bedrock keeps the body/upperBody rest rotations in
+# animation.wolf.setup rather than the geo; the same setup puts upperBody's
+# pivot at z=-3 (a -5 move from the geo), and tail=-135 lifts the authored
+# downward tail column into the dog's raised tail.
+dog|models/entity/wolf.geo.json|geometry.wolf|textures/entity/wolf/wolf_tame.tga,textures/entity/wolf/wolf_ashen_tame.tga,textures/entity/wolf/wolf_black_tame.tga,textures/entity/wolf/wolf_chestnut_tame.tga,textures/entity/wolf/wolf_rusty_tame.tga,textures/entity/wolf/wolf_snowy_tame.tga,textures/entity/wolf/wolf_spotted_tame.tga,textures/entity/wolf/wolf_striped_tame.tga,textures/entity/wolf/wolf_woods_tame.tga|body=-90,0,0;upperBody.move=0,0,-5;upperBody=-90,0,0;tail=-135,0,0
 minecart|models/entity/minecart.geo.json|geometry.minecart.v1.8|textures/entity/minecart.png|cube_rot
 # Boats share one model with a skin per wood variant, in VehicleType order.
 boat|repo:data/models/boat.geo.json|geometry.boat|textures/entity/boat/boat_oak.png,textures/entity/boat/boat_spruce.png,textures/entity/boat/boat_birch.png,textures/entity/boat/boat_jungle.png,textures/entity/boat/boat_acacia.png,textures/entity/boat/boat_darkoak.png,textures/entity/boat/mangrove_boat.png,textures/entity/boat/cherry_boat.png,textures/entity/boat/pale_oak_boat.png,textures/entity/boat/poplar_boat.png|cube_rot

@@ -127,14 +127,15 @@ typedef enum {
     NETHERITE_SHOVEL = 2170,
     NETHERITE_HOE = 2171,
     NETHERITE_SWORD = 2172,
+    DOG_SPAWN_EGG = 2173,
 
     ITEM_ID_BASE = 2048,
-    ITEM_ID_END = 2173,
+    ITEM_ID_END = 2174,
 } ItemEnum;
 
 #define ITEM_DEFINED_BITS_LEN 16
 static const unsigned char ITEM_DEFINED_BITS[ITEM_DEFINED_BITS_LEN] = {
-0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0x1f,
+0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0x3f,
 };
 static inline int item_id_defined( unsigned int id ) {
     return id >= (unsigned int)ITEM_ID_BASE && id < (unsigned int)ITEM_ID_END && ( ITEM_DEFINED_BITS[ ( id - ITEM_ID_BASE ) >> 3 ] & ( 1u << ( ( id - ITEM_ID_BASE ) & 7 ) ) ) != 0;
