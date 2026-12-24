@@ -642,6 +642,81 @@ BlockID slab_variant( BlockID block ) {
     }
 }
 
+BlockID stair_variant( BlockID block ) {
+    switch ( block ) {
+    case OAK_PLANKS:
+    case OAK_SLAB: return OAK_STAIRS;
+    case BIRCH_PLANKS:
+    case BIRCH_SLAB: return BIRCH_STAIRS;
+    case DARK_OAK_PLANKS:
+    case DARK_OAK_SLAB: return DARK_OAK_STAIRS;
+    case STONE_BRICKS:
+    case STONE_BRICK_SLAB: return STONE_BRICK_STAIRS;
+    case SANDSTONE:
+    case SANDSTONE_SLAB: return SANDSTONE_STAIRS;
+    // No plain cobblestone stairs exist; plain stone is the closest look.
+    case COBBLESTONE:
+    case COBBLESTONE_SLAB:
+    case STONE:
+    case STONE_SLAB: return STONE_STAIRS;
+    case BRICK_BLOCK:
+    case BRICK_SLAB: return BRICK_STAIRS;
+    case RED_WOOL:
+    case RED_WOOL_SLAB: return RED_WOOL_STAIRS;
+    case WHITE_WOOL:
+    case WHITE_WOOL_SLAB: return WHITE_WOOL_STAIRS;
+    case MAGENTA_WOOL:
+    case MAGENTA_WOOL_SLAB: return MAGENTA_WOOL_STAIRS;
+    default: return block;
+    }
+}
+
+// A roof cap of bottom-half slabs leaves the top half of every perimeter
+// cell open — from the side you can see under the whole ceiling. Cells on
+// the surface's edge become stairs instead: each faces uphill when a higher
+// neighbor exists (mesh roofs turn into staircases) or inward over the eave
+// on a flat cap, closing the see-through strip and reading as the roof's
+// lower edge. Corner shapes derive from the neighbor stairs automatically.
+void roof_stair_edges( EntryMap &entries ) {
+    std::unordered_map<int64_t, std::vector<int>> columns;
+    columns.reserve( entries.size() );
+    for ( const auto &pair : entries ) {
+        columns[ ( int64_t( uint32_t( pair.first.x ) ) << 32 ) | uint32_t( pair.first.z ) ].push_back( pair.first.y );
+    }
+    // Direction index order matches the stair rotation bits: 0=-z, 1=+x, 2=+z, 3=-x.
+    const int dxs[] = { 0, 1, 0, -1 };
+    const int dzs[] = { -1, 0, 1, 0 };
+    for ( auto &pair : entries ) {
+        const Block *def = block_definition_get_definition( pair.second.state.id );
+        if ( def == nullptr || ( !def->is_slab && !def->is_stairs ) ) continue;
+        const BlockID stair = stair_variant( pair.second.state.id );
+        if ( stair == pair.second.state.id || !block_definition_get_definition( stair )->is_stairs ) continue;
+        const PosKey &p = pair.first;
+        int uphill = -1, uphill_rise = 0, edge = -1;
+        for ( int d = 0; d < 4; d++ ) {
+            const int64_t key = ( int64_t( uint32_t( p.x + dxs[ d ] ) ) << 32 ) | uint32_t( p.z + dzs[ d ] );
+            const auto column = columns.find( key );
+            bool flat = false;
+            int rise = 0;
+            if ( column != columns.end() ) {
+                for ( const int ny : column->second ) {
+                    if ( ny > p.y ) rise = std::max( rise, ny - p.y );
+                    else if ( ny == p.y ) flat = true;
+                }
+            }
+            if ( rise > uphill_rise ) {
+                uphill_rise = rise;
+                uphill = d;
+            } else if ( rise == 0 && !flat && edge < 0 ) {
+                edge = d;
+            }
+        }
+        const int facing = uphill >= 0 ? uphill : edge >= 0 ? ( edge + 2 ) & 3 : -1;
+        if ( facing < 0 ) continue;
+        pair.second.state = make_state( stair, facing );
+    }
+}
+
 int rs_object_yaw( const SceneLoc &loc, int base_yaw = 1 ) {
     return ( base_yaw - loc.rotation ) & 3;
 }
@@ -899,6 +974,7 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
         const BlockID material = slab_variant( material_by_color( loc.color, -1, OAK_PLANKS, STONE_BRICKS, SANDSTONE, BIRCH_PLANKS ) );
         for ( int lx = sx0; lx < sx0 + cap_x; lx++ )
             for ( int ly = sy0; ly < sy0 + cap_y; ly++ ) lv.cell( lx, ly, 0, material, 0 );
+        roof_stair_edges( entries );
     } else if ( kind == "door" ) {
         const std::string n = lower( loc.name );
         if ( contains( n, "trapdoor" ) ) lv.cell( cx, cy, 0, TRAPDOOR );
@@ -1735,6 +1811,7 @@ void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const st
         }
         mesh_entries[ cell.first ] = entry;
     }
+    if ( kind == "roof" ) roof_stair_edges( mesh_entries );
     if ( !mesh_entries.empty() ) heuristic = std::move( mesh_entries );
 }
 
