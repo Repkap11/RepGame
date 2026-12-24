@@ -27,7 +27,16 @@ namespace bridge2009 {
 
 namespace {
 
-constexpr int DEPTH = 2;
+// Sub-surface "soil" band: dirt under grass-family tiles, sand under water,
+// the surface block otherwise — repeats of the surface look better on hills
+// than an early switch to stone.
+constexpr int SOIL_DEPTH = 4;
+// Solid fill runs this far below the lowest surface of the column's 3x3
+// neighborhood, sealing the void under the terrain shell — without it every
+// slope step and culled tile is a skylight shaft into one connected void
+// under the whole region, and light floods churn it on every relight.
+constexpr int FILL_MARGIN = 4;
+constexpr BlockID DEEP_BLOCK = STONE;
 constexpr int MESH_DIRECT_KINDS_MASK = 0;
 
 struct Entry {
@@ -296,6 +305,23 @@ BlockID terrain_block( const Scene &scene, int x, int y, int level ) {
         return floor_level ? floor_block( rgb[ 0 ], rgb[ 1 ], rgb[ 2 ] ) : surface_block( rgb[ 0 ], rgb[ 1 ], rgb[ 2 ] );
     }
     return floor_level ? OAK_PLANKS : DIRT;
+}
+
+// The block just under a surface tile — grass buries into dirt, beaches and
+// seabeds stay sandy, everything else repeats its own surface block.
+BlockID soil_block( BlockID surface ) {
+    switch ( surface ) {
+    case WATER:
+    case SAND:
+        return SAND;
+    case GRASS:
+    case GRASS_PATH:
+    case SNOW:
+    case MUD:
+        return DIRT;
+    default:
+        return surface;
+    }
 }
 
 double corner_height( const ScenePlane &plane, int x, int y ) {
@@ -1684,6 +1710,19 @@ void voxelize_terrain( const Scene &scene, EntryMap &entries ) {
     const int scale = voxel_scale();
     const double vscale = vertical_scale();
     const int base = base_y();
+    const int W = SCENE_SIZE * scale;
+    // Ground-plane surface heights per voxel column drive the solid fill:
+    // every column is filled down to just below the lowest surface in its 3x3
+    // neighborhood, so the void under the terrain shell is sealed shut.
+    std::vector<int> tops( W * W );
+    int min_top = INT32_MAX;
+    for ( int u = 0; u < SCENE_SIZE * scale; u++ ) {
+        for ( int v = 0; v < SCENE_SIZE * scale; v++ ) {
+            const int t = base + round_half_even( ( -subtile_height( scene.planes[ 0 ], u, v, scale ) / 128.0 ) * vscale );
+            tops[ u * W + v ] = t;
+            min_top = std::min( min_top, t );
+        }
+    }
     for ( int level = 0; level < SCENE_PLANES; level++ ) {
         const ScenePlane &plane = scene.planes[ level ];
         for ( int u = 0; u < SCENE_SIZE * scale; u++ ) {
@@ -1692,16 +1731,37 @@ void voxelize_terrain( const Scene &scene, EntryMap &entries ) {
                 const int idx = x * SCENE_SIZE + y;
                 if ( level > 0 && plane.underlays[ idx ] == 0 && plane.overlays[ idx ] == 0 ) continue;
                 const int overlay_index = int( plane.overlays[ idx ] ) - 1;
-                if ( overlay_index >= 0 && overlay_index < int( scene.overlay_types.size() ) && scene.overlay_types[ overlay_index ].color == -1 ) continue;
+                const bool culled =
+                    overlay_index >= 0 && overlay_index < int( scene.overlay_types.size() ) && scene.overlay_types[ overlay_index ].color == -1;
+                if ( culled && level > 0 ) continue;
                 const double units = ( -subtile_height( plane, u, v, scale ) / 128.0 ) * vscale;
                 const int top_y = base + round_half_even( units );
-                const BlockID surface = terrain_block( scene, x, y, level );
                 const int vx = int( round( world_x_from_rs_subtile( scene.origin_x, u ) ) );
                 const int vz = int( round( world_z_from_rs_subtile( scene.origin_y, v ) ) );
-                if ( level == 0 ) {
-                    for ( int d = DEPTH - 1; d > 0; d-- ) put_entry( entries, vx, top_y - d, vz, surface == WATER ? SAND : DIRT );
+                BlockID surface = AIR;
+                if ( !culled ) {
+                    surface = terrain_block( scene, x, y, level );
+                    put_entry( entries, vx, top_y, vz, surface );
                 }
-                put_entry( entries, vx, top_y, vz, surface );
+                if ( level != 0 ) continue;
+                // Edge columns could border a lower surface in the next scene
+                // over, which this pass can't see — drape them to the scene
+                // minimum instead of the local 3x3 minimum.
+                int local_min = min_top;
+                if ( u > 0 && u < SCENE_SIZE * scale - 1 && v > 0 && v < SCENE_SIZE * scale - 1 ) {
+                    local_min = INT32_MAX;
+                    for ( int du = -1; du <= 1; du++ ) {
+                        for ( int dv = -1; dv <= 1; dv++ ) {
+                            local_min = std::min( local_min, tops[ ( u + du ) * W + ( v + dv ) ] );
+                        }
+                    }
+                }
+                const int floor_y = local_min - FILL_MARGIN;
+                const BlockID soil = culled ? DIRT : soil_block( surface );
+                for ( int fy = top_y - 1; fy >= floor_y; fy-- ) {
+                    const BlockID fill = fy >= top_y - SOIL_DEPTH ? soil : ( fy == floor_y ? BEDROCK : DEEP_BLOCK );
+                    put_entry( entries, vx, fy, vz, fill );
+                }
             }
         }
     }
@@ -1797,7 +1857,12 @@ std::shared_ptr<const VoxelZone> voxelize_zone_cached( const std::shared_ptr<con
         for ( const auto &pair : doors ) zone->entries[ pair.first ] = pair.second;
     }
     build_voxel_index( *zone );
-    zone->entries.clear();
+    {
+        // clear() keeps the bucket array alive inside the cached zone —
+        // swap so the terrain-fill entry map's memory is actually freed.
+        EntryMap empty;
+        zone->entries.swap( empty );
+    }
     std::shared_ptr<const VoxelZone> immutable = zone;
     std::lock_guard<std::mutex> lock( c.mutex );
     c.index.erase( key );
