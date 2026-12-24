@@ -1,0 +1,101 @@
+#include "test_util.hpp"
+
+#include "common/bridge/scene_format.hpp"
+
+#include <cstring>
+#include <vector>
+
+namespace {
+
+void push_u32( std::vector<uint8_t> &out, uint32_t value ) {
+    out.push_back( value & 0xff );
+    out.push_back( ( value >> 8 ) & 0xff );
+    out.push_back( ( value >> 16 ) & 0xff );
+    out.push_back( ( value >> 24 ) & 0xff );
+}
+
+void push_i32( std::vector<uint8_t> &out, int32_t value ) {
+    push_u32( out, static_cast<uint32_t>( value ) );
+}
+
+void push_u64( std::vector<uint8_t> &out, uint64_t value ) {
+    for ( int i = 0; i < 8; i++ ) out.push_back( ( value >> ( i * 8 ) ) & 0xff );
+}
+
+void push_section( std::vector<uint8_t> &out, const char tag[ 4 ], const std::vector<uint8_t> &payload ) {
+    out.insert( out.end(), tag, tag + 4 );
+    push_u64( out, payload.size() );
+    out.insert( out.end(), payload.begin(), payload.end() );
+}
+
+std::vector<uint8_t> minimal_scene_record( bool with_edge ) {
+    using namespace bridge2009;
+    std::vector<uint8_t> out;
+    out.insert( out.end(), { 'R', '4', 'S', 'C' } );
+    push_u32( out, SCENE_FORMAT_VERSION );
+    push_i32( out, 1 );
+    push_i32( out, 2 );
+    push_i32( out, 3 );
+    push_i32( out, 4 );
+    push_u32( out, with_edge ? 6 : 5 );
+
+    std::vector<uint8_t> terr;
+    for ( int plane = 0; plane < SCENE_PLANES; plane++ ) {
+        for ( int i = 0; i < SCENE_SIZE * SCENE_SIZE; i++ ) push_i32( terr, 0 );
+        for ( int i = 0; i < SCENE_SIZE * SCENE_SIZE * 4; i++ ) terr.push_back( 0 );
+    }
+    push_section( out, "TERR", terr );
+
+    if ( with_edge ) {
+        std::vector<uint8_t> edge;
+        for ( int plane = 0; plane < SCENE_PLANES; plane++ ) {
+            for ( int y = 0; y <= SCENE_SIZE; y++ ) push_i32( edge, SCENE_SIZE + y );
+            for ( int x = 0; x <= SCENE_SIZE; x++ ) push_i32( edge, x + SCENE_SIZE );
+        }
+        push_section( out, "EDGE", edge );
+    }
+
+    std::vector<uint8_t> flor;
+    push_u32( flor, 0 );
+    push_u32( flor, 0 );
+    push_section( out, "FLOR", flor );
+
+    std::vector<uint8_t> locs;
+    push_u32( locs, 0 );
+    push_section( out, "LOCS", locs );
+
+    std::vector<uint8_t> geom;
+    push_u32( geom, 0 );
+    push_section( out, "GEOM", geom );
+
+    push_section( out, "STRS", {} );
+    return out;
+}
+
+} // namespace
+
+int test_bridge_scene( ) {
+    using namespace bridge2009;
+    int failures = 0;
+    auto check = [ & ]( const char *name, int actual, int expected ) {
+        const bool ok = actual == expected;
+        pr_test( "  %-55s value=%-9d expected=%-9d  %s", name, actual, expected, ok ? "PASS" : "FAIL" );
+        if ( !ok ) failures++;
+    };
+
+    const std::vector<uint8_t> record = minimal_scene_record( true );
+    Scene scene;
+    std::string error;
+    const bool parsed = parse_scene_record( record.data(), record.size(), scene, &error );
+    check( "EDGE scene parses", parsed ? 1 : 0, 1 );
+    check( "EDGE east corner row", scene.planes[ 0 ].height_at( SCENE_SIZE, 7 ), SCENE_SIZE + 7 );
+    check( "EDGE north corner column", scene.planes[ 0 ].height_at( 9, SCENE_SIZE ), 9 + SCENE_SIZE );
+    check( "EDGE shared corner", scene.planes[ 0 ].height_at( SCENE_SIZE, SCENE_SIZE ), SCENE_SIZE * 2 );
+
+    const std::vector<uint8_t> legacy_record = minimal_scene_record( false );
+    Scene legacy;
+    const bool legacy_parsed = parse_scene_record( legacy_record.data(), legacy_record.size(), legacy, &error );
+    check( "legacy scene without EDGE parses", legacy_parsed ? 1 : 0, 1 );
+    check( "legacy edge extrapolates flat heights", legacy.planes[ 0 ].height_at( SCENE_SIZE, 7 ), 0 );
+    return failures;
+}

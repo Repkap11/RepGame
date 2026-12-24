@@ -13,8 +13,12 @@ constexpr uint32_t SCENE_FORMAT_VERSION = 1;
 
 struct ScenePlane {
     // Heights are the tile-sized prefix of the cache's corner-height grid.
-    // height_at() extrapolates the missing 105th corner row/column.
+    // Newer scene records carry the 105th corner row/column in EDGE; without
+    // that optional section height_at() extrapolates it as before.
     std::array<int32_t, SCENE_SIZE * SCENE_SIZE> heights{};
+    std::array<int32_t, SCENE_SIZE + 1> edge_east{};
+    std::array<int32_t, SCENE_SIZE + 1> edge_north{};
+    bool edge_valid = false;
     std::array<uint8_t, SCENE_SIZE * SCENE_SIZE> underlays{};
     std::array<uint8_t, SCENE_SIZE * SCENE_SIZE> overlays{};
     std::array<uint8_t, SCENE_SIZE * SCENE_SIZE> shapes{};
