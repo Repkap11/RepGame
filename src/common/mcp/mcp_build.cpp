@@ -885,11 +885,11 @@ static bool direct_write_cell( RepGameState &state, const glm::ivec3 &pos, const
 // is written, so gaps need explicit air entries. Journaled for undo.
 static bool tool_set_blocks( RepGameState &state, const json &args, std::string &result_json, std::string &err ) {
     if ( edits_refused( state, err ) ) {
-        return false;
+        return true;
     }
     if ( state.game_mode != GameMode_Creative ) {
         err = "set_blocks is creative only";
-        return false;
+        return true;
     }
     const bool relative = args.value( "relative", false );
     const glm::ivec3 a = agent_block_pos( state, { { "x", args.value( "x1", 0.0 ) }, { "y", args.value( "y1", 0.0 ) }, { "z", args.value( "z1", 0.0 ) } },
@@ -901,36 +901,36 @@ static bool tool_set_blocks( RepGameState &state, const json &args, std::string 
     const long long cells_total = static_cast<long long>( size.x ) * size.y * size.z;
     if ( cells_total <= 0 ) {
         err = "empty box";
-        return false;
+        return true;
     }
     if ( cells_total > CHUNK_SIZE_X * CHUNK_SIZE_Y * CHUNK_SIZE_Z ) {
         err = "set_blocks box exceeds one chunk of cells";
-        return false;
+        return true;
     }
     if ( !args.contains( "palette" ) || !args[ "palette" ].is_array( ) ) {
         err = "palette must be an array of block names";
-        return false;
+        return true;
     }
     std::vector<BlockID> palette;
     for ( const json &p : args[ "palette" ] ) {
         if ( !p.is_string( ) ) {
             err = "palette entries must be block names";
-            return false;
+            return true;
         }
         const BlockID id = mcp_block_from_name( p.get<std::string>( ), err );
         if ( id == LAST_BLOCK_ID ) {
-            return false;
+            return true;
         }
         palette.push_back( id );
     }
     if ( !args.contains( "cells" ) || !args[ "cells" ].is_array( ) ) {
         err = "cells must be a flat [palette_idx,rotation] array";
-        return false;
+        return true;
     }
     const json &cells = args[ "cells" ];
     if ( cells.size( ) != static_cast<size_t>( cells_total ) * 2 ) {
         err = "cells must hold a palette_idx,rotation pair for every box cell";
-        return false;
+        return true;
     }
     McpUndoGroup *grp = mcp::group_for_writes( state );
     long long written = 0, skipped = 0, unloaded = 0;
@@ -943,7 +943,7 @@ static bool tool_set_blocks( RepGameState &state, const json &args, std::string 
                     // Cells already written still need their chunk flags.
                     state.world.finish_bulk_writes( );
                     err = "cells palette index out of range";
-                    return false;
+                    return true;
                 }
                 const BlockID id = palette[ pi ];
                 const BlockState bs{ id, static_cast<unsigned char>( cells[ ci + 1 ].get<int>( ) & 0xff ), 0, id, 0 };
@@ -973,6 +973,84 @@ static bool tool_set_blocks( RepGameState &state, const json &args, std::string 
     }
     state.world.finish_bulk_writes( );
     result_json = json{ { "written", written }, { "skipped", skipped }, { "unloaded", unloaded } }.dump( );
+    return true;
+}
+
+// Sparse sibling of set_blocks: the same direct storage mutation, but for
+// scattered cells listed individually instead of a dense box. Where
+// place_blocks would queue one block-update event (and one light recheck)
+// per entry, a whole call lands here as immediate writes plus a single
+// finish_bulk_writes — one relight per touched chunk. Entries keep the
+// place_blocks shape and last-write-wins ordering; occupants are replaced
+// outright, so no air-clear entries are needed. Failed cells report like
+// place_blocks so callers can retry them selectively.
+static bool tool_set_sparse( RepGameState &state, const json &args, std::string &result_json, std::string &err ) {
+    if ( edits_refused( state, err ) ) {
+        return true;
+    }
+    if ( state.game_mode != GameMode_Creative ) {
+        err = "set_sparse is creative only";
+        return true;
+    }
+    if ( !args.contains( "blocks" ) || !args[ "blocks" ].is_array( ) ) {
+        err = "blocks must be an array";
+        return true;
+    }
+    if ( args[ "blocks" ].size( ) > 8192 ) {
+        err = "set_sparse exceeds 8192 entries";
+        return true;
+    }
+    const bool relative = args.value( "relative", false );
+    McpUndoGroup *grp = mcp::group_for_writes( state );
+    long long written = 0, skipped = 0, unloaded = 0, more = 0;
+    json cells = json::array( );
+    const auto note_unloaded = [ & ]( const glm::ivec3 &pos ) {
+        unloaded++;
+        if ( cells.size( ) < 50 ) {
+            cells.push_back( json{ { "pos", { pos.x, dim_display_block_y( pos.y ), pos.z } }, { "status", "unloaded" } } );
+        } else {
+            more++;
+        }
+    };
+    for ( const json &cell : args[ "blocks" ] ) {
+        const glm::ivec3 pos = agent_block_pos( state, cell, relative );
+        const BlockID id = mcp_block_from_name( cell.value( "block", "" ), err );
+        if ( id == LAST_BLOCK_ID ) {
+            state.world.finish_bulk_writes( );
+            return true;
+        }
+        unsigned char rotation;
+        if ( !entry_rotation( state, block_definition_get_definition( id ), cell, rotation, err ) ) {
+            state.world.finish_bulk_writes( );
+            return true;
+        }
+        const BlockState bs{ id, rotation, 0, id, 0 };
+        const BlockState prev = state.world.get_loaded_block( pos );
+        if ( cell_unloaded( prev ) ) {
+            note_unloaded( pos );
+            continue;
+        }
+        if ( state_equal( prev, bs ) ) {
+            skipped++;
+            continue;
+        }
+        if ( grp != nullptr ) {
+            grp->cells.push_back( McpJournalCell{ pos, prev, bs, true, LAST_BLOCK_ID } );
+        }
+        if ( !direct_write_cell( state, pos, bs ) ) {
+            if ( grp != nullptr ) {
+                grp->cells.pop_back( );
+            }
+            note_unloaded( pos );
+            continue;
+        }
+        if ( grp != nullptr ) {
+            grp->cells.back( ).wrote = state.world.get_loaded_block( pos );
+        }
+        written++;
+    }
+    state.world.finish_bulk_writes( );
+    result_json = json{ { "written", written }, { "skipped", skipped }, { "unloaded", unloaded }, { "cells", cells }, { "more", more } }.dump( );
     return true;
 }
 
@@ -1687,6 +1765,9 @@ bool mcp::call_tool( RepGameState &state, const std::string &tool, const std::st
     }
     if ( tool == "set_blocks" ) {
         return tool_set_blocks( state, args, result_json, err );
+    }
+    if ( tool == "set_sparse" ) {
+        return tool_set_sparse( state, args, result_json, err );
     }
     // Deferred replies: the call completes after the drain verifies cells.
     if ( tool == "place_blocks" ) {

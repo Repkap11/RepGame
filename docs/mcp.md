@@ -52,9 +52,9 @@ RepGame client: listener thread -> inbox (mutex) -> mcp::tick() in the
   `dbgcmd::setblock` makes — pair blocks, survive rules and multiplayer
   intent semantics included), and the pending call verifies each cell's
   live state on the next `mcp::tick` once the schedule tick has passed.
-  `set_blocks` and `undo` write chunk storage directly and reply
-  immediately — the per-cell bookkeeping `World::set_loaded_block` pays
-  (dirty/save flags, remesh queue, lighting) is batched per touched
+  `set_blocks`, `set_sparse` and `undo` write chunk storage directly and
+  reply immediately — the per-cell bookkeeping `World::set_loaded_block`
+  pays (dirty/save flags, remesh queue, lighting) is batched per touched
   chunk, with a whole-chunk relight in place of per-cell rechecks.
 
 ## Turning it on
@@ -108,6 +108,7 @@ Unloaded cells report `unloaded`.
 | `place_blocks` | ≤4096 ordered cells; per-cell status `placed\|rejected\|unloaded\|missing_material\|skipped`, rejections carry `reason` (`occupied` + `by` name, or `no_support`). Same-cell entries are spaced a tick apart — an earlier `air` entry clears a cell for a later write in the same call |
 | `fill` | inclusive box ≤65536 cells, `hollow:true` shells only; same statuses/reasons (no same-cell trick — clear with a separate `air` fill) |
 | `set_blocks` | dense box ≤238328 cells (one chunk) written straight into chunk storage — bypasses the event queue and its ~100k-events-per-drain abort, so it's the bulk-import path. `palette` = array of exact block names; `cells` = flat `[palette_idx,rotation]` pair for every box cell in `get_blocks` order (x outer, y, z inner); every cell is written — gaps need explicit `air`. Creative only; no occupied/support/pair checks (door uppers etc. are the caller's cells). Immediate `{written,skipped,unloaded}` reply; journaled for undo |
+| `set_sparse` | sparse sibling of `set_blocks`: ≤8192 `place_blocks`-shaped entries written straight into chunk storage in order (last same-position entry wins; occupants are replaced, no air-clear needed). Same immediate semantics — no occupied/support/pair checks, one relight per touched chunk. Creative only. Immediate `{written,skipped,unloaded,cells,more}` reply; journaled for undo |
 | `undo` | restores a journal group; `request_id` picks a request group, else the newest |
 | `teleport` | moves the player's feet (display y); creative only |
 | `sync_mobs` | mirrors ephemeral external entities as remote mobs. Each entry is `{key,type,pos:[x,y,z],yaw?,pitch?,name?,collides?,held?,armor?,swinging?,interactable?}`; `key` is caller-stable, `type` is an exact game mob type (`player`, `cow`, `chicken`, …), `pos` is feet position in display-y coordinates, and `name` draws an overhead nametag. `held` is an exact RepGame item name/null for the avatar hand, `armor` is `[head,chest,legs,feet]` exact armor names or null entries, and `swinging` holds the arm-swing pose; omitted cosmetic fields stay unchanged. `interactable:true` includes the mirror in crosshair raycasts, reports it as `target_mob`, and consumes clicks without applying local damage/use so the agent can forward them. Keys absent from the next call are removed unless `remove_missing:false`. Entries that fail validation are listed in `failed` without blocking valid entries. Session-only: never persisted and removed when the shim disconnects |

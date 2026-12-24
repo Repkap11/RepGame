@@ -309,6 +309,30 @@ int test_mcp( ) {
                                   "{\"blocks\":[{\"x\":999999,\"y\":10,\"z\":999999,\"block\":\"stone\"}]}" );
         check_bool( "place: unloaded cell reported", un[ "unloaded" ] == 1 && un[ "placed" ] == 0 );
 
+        // set_sparse: same sparse addressing as place_blocks but straight into
+        // chunk storage — occupants are replaced outright (no air-clear
+        // needed), state-equal cells count skipped, and the reply is immediate.
+        const json sp = mcp_call( gs, "set_sparse",
+                                 "{\"blocks\":[{\"x\":4,\"y\":10,\"z\":4,\"block\":\"dirt\"},"
+                                 "{\"x\":4,\"y\":10,\"z\":4,\"block\":\"glowstone\"},"
+                                 "{\"x\":4,\"y\":11,\"z\":4,\"block\":\"stone\"},"
+                                 "{\"x\":5,\"y\":10,\"z\":5,\"block\":\"stone\",\"rotation\":1},"
+                                 "{\"x\":4,\"y\":12,\"z\":4,\"block\":\"air\"},"
+                                 "{\"x\":999999,\"y\":10,\"z\":999999,\"block\":\"stone\"}]}" );
+        check_bool( "set_sparse: writes/skips/reports",
+                    sp[ "written" ] == 4 && sp[ "skipped" ] == 1 && sp[ "unloaded" ] == 1 &&
+                        sp[ "cells" ][ 0 ][ "status" ] == "unloaded" );
+        check_bool( "set_sparse: cells applied in order",
+                    world.get_loaded_block( glm::ivec3( 4, 10, 4 ) ).id == GLOWSTONE &&
+                        world.get_loaded_block( glm::ivec3( 5, 10, 5 ) ).id == STONE &&
+                        world.get_loaded_block( glm::ivec3( 4, 12, 4 ) ).id == AIR );
+        check_bool( "set_sparse: raw rotation lands",
+                    world.get_loaded_block( glm::ivec3( 5, 10, 5 ) ).rotation == 1 );
+        gs.game_mode = GameMode_Survival;
+        const json sp_denied = mcp_call( gs, "set_sparse", "{\"blocks\":[{\"x\":4,\"y\":10,\"z\":4,\"block\":\"dirt\"}]}" );
+        check_bool( "set_sparse: creative only", sp_denied.contains( "error" ) );
+        gs.game_mode = GameMode_Creative;
+
         // get_blocks: palette carries the names, y arrives in display frame.
         const json gb = mcp_call( gs, "get_blocks", "{\"x1\":4,\"y1\":10,\"z1\":4,\"x2\":8,\"y2\":11,\"z2\":8}" );
         bool saw_stone = false, saw_door = false;

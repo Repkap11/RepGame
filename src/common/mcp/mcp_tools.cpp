@@ -163,6 +163,24 @@ const McpTool TOOLS[] = {
       "\"cells\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},"
       "\"relative\":{\"type\":\"boolean\",\"default\":false}},"
       "\"required\":[\"x1\",\"y1\",\"z1\",\"x2\",\"y2\",\"z2\",\"palette\",\"cells\"]}" },
+    { "set_sparse",
+      "Write scattered cells (<=8192 entries, applied in order) straight into chunk storage like set_blocks — "
+      "bypasses the event queue and placement rules and relights once per touched chunk instead of once per "
+      "cell, so it's the bulk path for sparse writes (imports, scene mirrors) where place_blocks would queue "
+      "one block-update event per entry. Each entry is the place_blocks shape "
+      "{x,y,z,block,facing?,half?,attach?,rotation?}; block:'air' removes. Writes replace occupants directly — "
+      "no air-clear needed — and there are no occupied/support/pair checks, so door uppers, bed heads and "
+      "waterlogged halves are the caller's cells. Same-position entries: the last wins immediately. Creative "
+      "only. Replies immediately with {written,skipped,unloaded,cells,more} (cells lists failed positions like "
+      "place_blocks). Journaled for undo.",
+      "{\"type\":\"object\",\"properties\":{\"blocks\":{\"type\":\"array\",\"maxItems\":8192,\"items\":{\"type\":\"object\","
+      "\"properties\":{\"x\":{\"type\":\"integer\"},\"y\":{\"type\":\"integer\"},\"z\":{\"type\":\"integer\"},"
+      "\"block\":{\"type\":\"string\",\"description\":\"exact block name from list_blocks; 'air' removes\"},"
+      "\"facing\":{\"enum\":[\"north\",\"east\",\"south\",\"west\",\"up\",\"down\"]},"
+      "\"half\":{\"enum\":[\"bottom\",\"top\"]},"
+      "\"attach\":{\"enum\":[\"north\",\"east\",\"south\",\"west\",\"top\",\"bottom\"]},"
+      "\"rotation\":{\"type\":\"integer\",\"description\":\"raw rotation value; overrides facing/half/attach\"}},"
+      "\"required\":[\"x\",\"y\",\"z\",\"block\"]}},\"relative\":{\"type\":\"boolean\",\"default\":false}},\"required\":[\"blocks\"]}" },
     { "undo",
       "Restore the cells an undo group wrote, skipping cells changed since. With no request_id undoes the "
       "most recent group.",
