@@ -41,9 +41,10 @@ always present and carries the decoded i16/i8 mesh arrays without base64.
 `src/common/bridge/voxelize.cpp` implements the terrain material mapping,
 loc classification heuristics and barycentric mesh sampling originally
 prototyped by the Python bridge. Ground decoration becomes foliage only for
-plant names or strongly green sparse geometry; flat non-plant decor keeps its
-color as carpet (earth tones brown), while raised architectural decor uses the
-wood/stone material heuristic.
+plant names, known cache vegetation object ids (including dry-grass recolors
+whose average color is brown), or strongly green sparse geometry; flat
+non-plant decor keeps its color as carpet (earth tones brown), while raised
+architectural decor uses the wood/stone material heuristic.
 Roof surfaces voxelize as slabs reshaped by `roof_stair_edges` so ceilings
 aren't see-through from the side: a cell with an open side — including an
 eave overhanging empty air — becomes an upside-down stair descending over
