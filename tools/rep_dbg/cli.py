@@ -833,7 +833,7 @@ def _script_headers(path):
                     hdr["keep_world"] = parts[1]
                 elif parts and parts[0] == "terrain":
                     hdr["terrain"] = True
-                elif len(parts) >= 3 and parts[0] == "env":
+                elif len(parts) >= 2 and parts[0] == "env":
                     hdr["env"].append("=".join(parts[1:]))
                 elif len(parts) >= 2 and parts[0] == "timeout":
                     hdr["timeout"] = float(parts[1])
