@@ -1,8 +1,19 @@
 #include "test_util.hpp"
 #include "common/chunk_dimensions.hpp"
 #include "common/constants_inventory.hpp"
+#include "common/light_internal.hpp"
 
 void test_setup_world( World &world ) {
+    // A fresh test world means a fresh lighting slate: the column
+    // lock/incident tables and the BFS pending counter are process-global
+    // (shared by every ChunkLoader), and no light thread runs in tests to
+    // drain seeds an earlier test world queued — leftover counts veto
+    // light_settled_at (and so the mob spawner) forever after.
+    for ( int i = 0; i < LIGHT_COL_LOCK_COUNT; i++ ) {
+        light_col_locks[ i ].store( 0, std::memory_order_relaxed );
+        light_col_incident[ i ].store( 0, std::memory_order_relaxed );
+    }
+    light_bfs_pending = 0;
     ChunkLoader &cl = world.chunkLoader;
     cl.chunkArray = new Chunk[ MAX_LOADED_CHUNKS ]( );
     cl.slot_tickers = static_cast<uint8_t *>( calloc( MAX_LOADED_CHUNKS, sizeof( uint8_t ) ) );
