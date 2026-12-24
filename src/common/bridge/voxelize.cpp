@@ -673,10 +673,11 @@ BlockID stair_variant( BlockID block ) {
 
 // A roof cap of bottom-half slabs leaves the top half of every perimeter
 // cell open — from the side you can see under the whole ceiling. Cells on
-// the surface's edge become stairs instead: each faces uphill when a higher
-// neighbor exists (mesh roofs turn into staircases) or inward over the eave
-// on a flat cap, closing the see-through strip and reading as the roof's
-// lower edge. Corner shapes derive from the neighbor stairs automatically.
+// the surface's open edge become stairs instead, descending over the edge
+// (tall half against the roof mass): flat caps get an eave trim and sloped
+// mesh roofs read as stair-steps where the surface drops. Interior cells
+// stay slabs so flat tops stay flat; corner shapes derive from the
+// neighbor stairs automatically.
 void roof_stair_edges( EntryMap &entries ) {
     std::unordered_map<int64_t, std::vector<int>> columns;
     columns.reserve( entries.size() );
@@ -688,32 +689,30 @@ void roof_stair_edges( EntryMap &entries ) {
     const int dzs[] = { -1, 0, 1, 0 };
     for ( auto &pair : entries ) {
         const Block *def = block_definition_get_definition( pair.second.state.id );
-        if ( def == nullptr || ( !def->is_slab && !def->is_stairs ) ) continue;
+        if ( def == nullptr || !def->is_slab ) continue;
         const BlockID stair = stair_variant( pair.second.state.id );
         if ( stair == pair.second.state.id || !block_definition_get_definition( stair )->is_stairs ) continue;
         const PosKey &p = pair.first;
-        int uphill = -1, uphill_rise = 0, edge = -1;
+        // Open side = no neighbor at this height or above. Prefer the side
+        // with the shallowest drop so the stair continues the surface's
+        // descent (a slope's downhill edge beats an empty side).
+        int edge = -1, edge_drop = 1 << 30;
         for ( int d = 0; d < 4; d++ ) {
             const int64_t key = ( int64_t( uint32_t( p.x + dxs[ d ] ) ) << 32 ) | uint32_t( p.z + dzs[ d ] );
             const auto column = columns.find( key );
-            bool flat = false;
-            int rise = 0;
+            int max_ny = -( 1 << 30 );
             if ( column != columns.end() ) {
-                for ( const int ny : column->second ) {
-                    if ( ny > p.y ) rise = std::max( rise, ny - p.y );
-                    else if ( ny == p.y ) flat = true;
-                }
+                for ( const int ny : column->second ) max_ny = std::max( max_ny, ny );
             }
-            if ( rise > uphill_rise ) {
-                uphill_rise = rise;
-                uphill = d;
-            } else if ( rise == 0 && !flat && edge < 0 ) {
+            if ( max_ny >= p.y ) continue;
+            const int drop = column == columns.end() ? ( 1 << 30 ) : p.y - max_ny;
+            if ( drop < edge_drop ) {
+                edge_drop = drop;
                 edge = d;
             }
         }
-        const int facing = uphill >= 0 ? uphill : edge >= 0 ? ( edge + 2 ) & 3 : -1;
-        if ( facing < 0 ) continue;
-        pair.second.state = make_state( stair, facing );
+        if ( edge < 0 ) continue;
+        pair.second.state = make_state( stair, ( edge + 2 ) & 3 );
     }
 }
 
