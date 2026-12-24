@@ -27,7 +27,7 @@ static inline bool same_fluid( const BlockState &state, const BlockID fluid ) {
 // block that isn't waterloggable. Waterlogged/waterloggable cells, the
 // other fluid, and unloaded cells are walls.
 static bool fluid_accepts( const BlockID fluid, const BlockState &state, const int level ) {
-    if ( state.id == LAST_BLOCK_ID ) {
+    if ( state.id == LAST_BLOCK_ID || fluid_is_static_water( state ) ) {
         return false;
     }
     const BlockID in_cell = fluid_in_cell( state );
@@ -100,7 +100,7 @@ void fluid_schedule_update( RepGameState &state, const glm::ivec3 &pos ) {
     }
     const BlockState cell = state.world.get_loaded_block( pos );
     const BlockID fluid = cell.id == LAST_BLOCK_ID ? LAST_BLOCK_ID : fluid_in_cell( cell );
-    if ( fluid == LAST_BLOCK_ID || !state.pending_fluid_updates.insert( pos ).second ) {
+    if ( fluid == LAST_BLOCK_ID || fluid_is_static_water( cell ) || !state.pending_fluid_updates.insert( pos ).second ) {
         return;
     }
     const Block *def = block_definition_get_definition( fluid );
@@ -171,7 +171,7 @@ void FluidUpdateEvent::performAction( RepGameState &repGameState ) {
         return;
     }
     const BlockID fluid = fluid_in_cell( cell );
-    if ( fluid == LAST_BLOCK_ID ) {
+    if ( fluid == LAST_BLOCK_ID || fluid_is_static_water( cell ) ) {
         return;
     }
     const Block *def = block_definition_get_definition( fluid );

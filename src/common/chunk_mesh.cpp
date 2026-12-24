@@ -84,12 +84,13 @@ static inline BlockID fluid_in_block_cell( const BlockCell cell ) {
 }
 
 // The cell's level against `fluid` (-1 when it holds no/other fluid, 0 for
-// a waterlogged or source cell, 1..FLUID_MAX_LEVEL flowing).
+// a waterlogged host or source cell, 1..FLUID_MAX_LEVEL flowing). Static
+// WATER keeps its authored rotation so imported waterfalls retain their shape.
 static inline int fluid_cell_level( const BlockCell cell, const BlockID fluid ) {
     if ( fluid_in_block_cell( cell ) != fluid ) {
         return -1;
     }
-    if ( block_cell_waterlogged( cell ) ) {
+    if ( block_cell_waterlogged( cell ) && block_cell_id( cell ) != WATER ) {
         return 0;
     }
     const int rot = block_cell_rotation( cell );

@@ -111,6 +111,36 @@ int test_fluids( ) {
         check_bool( "corner: air pockets pull the surface down", fluid_corner_height( 21, c_air2 ) == 10 );
     }
 
+    // --- Static bridge water: WATER+waterlogged is the 2009scape importer's
+    // authored-scenery marker. Neighbor writes must not schedule it, rewrite
+    // its authored level, or let it spread into the terrain. ---------------
+    {
+        RepGameState &gs = new_fluid_state( );
+        World &world = gs.world;
+        fill_floor( world, 10, 28, 48, 28, 48, fluid_stone );
+        const glm::ivec3 pos( 38, 11, 38 );
+        world.set_loaded_block( pos, { WATER, 1, 0, WATER, 1, 0 } );
+        place( gs, pos + glm::ivec3( 1, 0, 0 ), fluid_stone );
+        settle( gs, 500 );
+        const BlockState after = world.get_loaded_block( pos );
+        check_bool( "static water: authored cell survives", after.id == WATER && after.waterlogged == 1 );
+        check_bool( "static water: authored rotation survives", fluid_level( after ) == 1 );
+        failures += check_id( world, "static water: west stays dry", pos + glm::ivec3( -1, 0, 0 ), AIR );
+        failures += check_id( world, "static water: north stays dry", pos + glm::ivec3( 0, 0, -1 ), AIR );
+        failures += check_id( world, "static water: south stays dry", pos + glm::ivec3( 0, 0, 1 ), AIR );
+        check_bool( "static water: no fluid update pending", gs.pending_fluid_updates.empty( ) );
+    }
+    {
+        RepGameState &gs = new_fluid_state( );
+        World &world = gs.world;
+        fill_floor( world, 10, 28, 48, 28, 48, fluid_stone );
+        const glm::ivec3 pos( 38, 11, 38 );
+        world.set_loaded_block( pos, { WATER, 7, 0, WATER, 1, 0 } );
+        place( gs, pos + glm::ivec3( -1, 0, 0 ), { WATER, 0, 0, WATER, 0, 0 } );
+        settle( gs, 500 );
+        const BlockState after = world.get_loaded_block( pos );
+        check_bool( "static water: normal flow can't overwrite it", after.id == WATER && after.waterlogged == 1 && after.rotation == 7 );
+    }
 
     // --- Spread range: a source on a flat floor levels by manhattan
     // distance up to flow_range (7), and never writes level 8. -----------

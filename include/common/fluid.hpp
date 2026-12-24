@@ -19,9 +19,16 @@ static inline bool block_is_fluid( const Block *b ) {
     return b->flows != 0;
 }
 
+// WATER never normally needs the waterlogged bit (the cell already is water).
+// External terrain importers use that redundant bit as a static-water marker:
+// the cell still counts/renders as water, but the flow sim must not spread or
+// rewrite it.
+static inline bool fluid_is_static_water( const BlockState &s ) {
+    return s.id == WATER && s.waterlogged != 0;
+}
+
 // The fluid id present in a cell: the block id itself, or WATER for a
-// waterlogged cell (waterlogged water always counts as a source).
-// LAST_BLOCK_ID when there is none.
+// waterlogged cell. LAST_BLOCK_ID when there is none.
 static inline BlockID fluid_in_cell( const BlockState &s ) {
     if ( s.waterlogged ) {
         return WATER;
@@ -32,9 +39,10 @@ static inline BlockID fluid_in_cell( const BlockState &s ) {
     return LAST_BLOCK_ID;
 }
 
-// 0 source (incl. waterlogged), 1..FLUID_MAX_LEVEL flowing, -1 no fluid.
+// 0 source (incl. a waterlogged host), 1..FLUID_MAX_LEVEL flowing, -1 no
+// fluid. Static WATER keeps its authored rotation for rendering and physics.
 static inline int fluid_level( const BlockState &s ) {
-    if ( s.waterlogged ) {
+    if ( s.waterlogged && s.id != WATER ) {
         return 0;
     }
     if ( fluid_in_cell( s ) == LAST_BLOCK_ID ) {

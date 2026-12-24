@@ -16,12 +16,20 @@ The flow level lives in `BlockState::rotation` — 3 bits, so
 `FLUID_MAX_LEVEL` = 7 caps every `flow_range`. Level 0 is a source,
 1..`flow_range` is flowing (one level per horizontal block from the
 feed); `fluid_level()`/`fluid_state()`/`fluid_in_cell()` are the
-canonical accessors. A waterlogged cell always reads as level-0 water —
+canonical accessors. A waterlogged host cell reads as level-0 water —
 `fluid_in_cell` reports WATER for it even though its id is the host
 block. Sources are rotation 0, so every fluid cell saved before levels
 existed loads as a source: old flooded water becomes permanent rather
 than draining. The chunk `BlockCell` already carried those rotation
 bits (and `waterlogged`), so save and wire formats are unchanged.
+
+A `WATER` cell can also carry the otherwise redundant `waterlogged` bit as
+a static-water marker (`fluid_is_static_water`). External terrain importers
+use it for authoritative scenery water: it still renders and behaves as
+water and keeps its authored rotation for waterfalls, but
+`fluid_schedule_update` never schedules it and `fluid_accepts` rejects flow
+writes into it. Ordinary placed or flowing water has the bit clear and uses
+the normal simulation.
 
 ## Update model
 
@@ -85,8 +93,8 @@ shape settles.
   or `breaks_in_liquid && !waterloggable && !waterlogged` — the
   break-in-liquid write carries `BreakDrops::Survival` for water
   (plants pop with drops) and `BreakDrops::None` for lava (drops burn).
-  Waterlogged and waterloggable cells, the other fluid and unloaded
-  cells are walls, so flow never waterlogs anything — only an
+  Static water, waterlogged and waterloggable cells, the other fluid and
+  unloaded cells are walls, so flow never waterlogs anything — only an
   explicit source-level water write waterlogs a cell, in
   `block_state_normalize` (`Chunk::set_block`).
 - **Infinite sources** (`forms_sources`): a fed cell whose best feed

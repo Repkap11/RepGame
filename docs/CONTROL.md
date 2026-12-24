@@ -38,7 +38,9 @@ always present and carries the decoded i16/i8 mesh arrays without base64.
 loc classification heuristics and barycentric mesh sampling originally
 prototyped by the Python bridge. Earth-toned ground decoration voxelizes as
 brown carpet instead of foliage so flat dirt patches remain low ground detail.
-It uses the same fixed scene-origin reference as the live Python bridge
+Imported water carries RepGame's static-water marker, so river, pool and
+waterfall voxels keep their authored shape instead of flowing when nearby
+blocks change. It uses the same fixed scene-origin reference as the live Python bridge
 (2808,3224) and the same default scale of two RepGame blocks per RuneScape
 tile, so coordinates line up with the live mirror and legacy baked worlds.
 `RT4_VOXEL_SCALE`, `RT4_VERTICAL_SCALE` and `RT4_BASE_Y` must match the Python
