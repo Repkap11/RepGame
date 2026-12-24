@@ -300,7 +300,16 @@ bool World::write_bulk_cell( const glm::ivec3 &block_pos, const BlockState &bloc
     }
     const glm::ivec3 diff = block_pos - chunk_pos * CHUNK_SIZE_I;
     chunk->set_block( diff, blockState );
-    this->bulk_touched.insert( chunk );
+    if ( this->bulk_touched.insert( chunk ).second ) {
+        // set_block recorded the cell for a per-cell light recheck; a bulk
+        // pass relights the chunk wholesale instead (finish_bulk_writes),
+        // so drop the diff and reseed — the same full re-derive a fresh
+        // terrain chunk gets in light_finalize_chunk. Cells written after
+        // a mid-batch drain consumed the flag still queue rechecks, which
+        // is the right size for a small tail.
+        chunk->light.pending_count = 0;
+        chunk->light.reseed = 1;
+    }
     // The same apron propagation as set_loaded_block (border cells also
     // live in neighbours' apron storage), but a missing neighbour skips
     // its copy — it derives the apron when it loads — rather than
@@ -326,7 +335,10 @@ bool World::write_bulk_cell( const glm::ivec3 &block_pos, const BlockState &bloc
                     continue;
                 }
                 neighbour->set_block( diff - CHUNK_SIZE_I * offset, blockState );
-                this->bulk_touched.insert( neighbour );
+                if ( this->bulk_touched.insert( neighbour ).second ) {
+                    neighbour->light.pending_count = 0;
+                    neighbour->light.reseed = 1;
+                }
             }
         }
     }
@@ -346,7 +358,11 @@ void World::finish_bulk_writes( ) {
         // has instances (Chunk::draw guards on num_instances).
         chunk.set_should_render( 1 );
         // Whole-chunk relight replaces the per-cell rechecks the
-        // single-cell path submits.
+        // single-cell path submits. Re-arm in case a mid-batch drain
+        // already consumed the flag and tail cells queued diffs — the
+        // fill covers them either way.
+        chunk.light.pending_count = 0;
+        chunk.light.reseed = 1;
         this->chunkLoader.light_submit_finalize( chunk );
     }
     this->bulk_touched.clear( );
