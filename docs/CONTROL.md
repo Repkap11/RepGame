@@ -77,19 +77,20 @@ is `{u32 msg_len, u8 msg_type=2, u64 known_rev}`, the reply
 record, 2 means the revision is unchanged. Locs in the live record carry the
 shown varp/multi-loc state and server loc changes the static bake can't have.
 
-`bridge2009::live_tick` (called from the game tick) diffs each record's
+Chunk generation always bakes the cache's dynamic locs into the static scene.
+`bridge2009::live_tick` (called from the game tick) then diffs each record's
 dynamic locs — the Python bridge's `dynamic_bridge_loc` set: interactive
 locs, trees/stumps/doors/gates/rocks/fires and anything with chop/mine/
-open/close options — against a world-cell overlay. Changes inside the stable
-interior (12-subtile margin from the scene edge, where streaming doesn't
-oscillate) are written through `World::write_bulk_cell` as ordinary world
-edits (ephemeral like everything else under the bridge); a removed loc
-restores whatever the static zone's non-dynamic content generates there.
-Chunk generation reads the same overlay on top of the static zone index, so
-late-loading chunks start in the current state. Unlike the Python mirror's
-sparse-diff stream, the native overlay receives the full dynamic-object state
-on every scene revision, so even the initial scene or a scene-frame shift is
-applied rather than treated as an oversized diff.
+open/close options — against that baked baseline. Only deviations inside the
+stable interior (12-subtile margin from the scene edge, where streaming
+doesn't oscillate) become overlay cells and are written through
+`World::write_bulk_cell` as ordinary world edits (ephemeral like everything
+else under the bridge). A removed baked loc leaves a tombstone that restores
+whatever the static zone's non-dynamic content generates there; a deviation
+that returns to the cache state is dropped from the overlay. Chunk generation
+reads the same overlay on top of the fully baked scene, so late-loading chunks
+start in the current state and cache-identical live scenes do not rewrite the
+world.
 
 The overlay is in-memory and re-derived from the live scene each session;
 single-player creative only, same as the MCP write path.
