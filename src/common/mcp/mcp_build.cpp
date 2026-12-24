@@ -257,7 +257,7 @@ static void schedule_cell_write( RepGameState &state, McpUndoGroup *grp, McpPend
          net_container_kind_of_block( prev.id ) != nullptr ) {
         state.pending_container_loot.insert( pos );
     }
-    const BreakDrops drops = ( bs.id == AIR && state.game_mode == GameMode_Survival ) ? BreakDrops::Survival : BreakDrops::None;
+    const BreakDrops drops = ( bs.id == AIR && state.game_mode == GameMode_Survival && !state.bridge_mode ) ? BreakDrops::Survival : BreakDrops::None;
     grp->cells.push_back( McpJournalCell{ pos, prev, bs, true, LAST_BLOCK_ID } );
     const size_t journal_idx = grp->cells.size( ) - 1;
     journal_partner( state, grp, pos, block_definition_get_definition( bs.id ), bs );
@@ -634,7 +634,10 @@ std::string mcp::say_send( RepGameState &state, const std::string &text ) {
 static bool schedule_batch( RepGameState &state, int gen, long long sock_id, bool chat_report, const std::vector<glm::ivec3> &positions,
                             const std::vector<BlockState> &wanted, const std::vector<int> &pre_status, std::unordered_map<int, int> &missing,
                             std::string &err ) {
-    const bool survival = state.game_mode == GameMode_Survival;
+    // Bridge MCP writes are world-mirror maintenance, not player crafting:
+    // they must not consume the mirrored authoritative inventory even though
+    // the visible game mode is survival.
+    const bool survival = state.game_mode == GameMode_Survival && !state.bridge_mode;
     std::unordered_map<int, int> used, scheduled;
     McpUndoGroup *grp = mcp::group_for_writes( state );
     McpPendingCall call;
@@ -1775,11 +1778,32 @@ static bool tool_sync_player_inventory( RepGameState &state, const json &args, s
     return true;
 }
 
+static bool tool_sync_player_health( RepGameState &state, const json &args, std::string &result_json, std::string &err ) {
+    if ( !args.contains( "current" ) || !args[ "current" ].is_number( ) || !args.contains( "max" ) || !args[ "max" ].is_number( ) ) {
+        err = "sync_player_health requires numeric current and max";
+        return false;
+    }
+    const double current = args[ "current" ].get<double>( );
+    const double maximum = args[ "max" ].get<double>( );
+    if ( current < 0.0 || maximum <= 0.0 ) {
+        err = "sync_player_health requires current >= 0 and max > 0";
+        return false;
+    }
+    const double fraction = glm::clamp( current / maximum, 0.0, 1.0 );
+    float health = static_cast<float>( floor( fraction * PLAYER_MAX_HEALTH + 0.5 ) );
+    if ( current > 0.0 && health < 1.0f ) {
+        health = 1.0f;
+    }
+    state.vitals.health = glm::clamp( health, 0.0f, PLAYER_MAX_HEALTH );
+    result_json = json{ { "ok", true }, { "health", state.vitals.health }, { "max_health", PLAYER_MAX_HEALTH } }.dump( );
+    return true;
+}
+
 static bool tool_teleport( RepGameState &state, const json &args, std::string &result_json, std::string &err ) {
     if ( edits_refused( state, err ) ) {
         return false;
     }
-    if ( state.game_mode != GameMode_Creative ) {
+    if ( state.game_mode != GameMode_Creative && !state.bridge_mode ) {
         err = "teleport is creative only";
         return false;
     }
@@ -1867,6 +1891,9 @@ bool mcp::call_tool( RepGameState &state, const std::string &tool, const std::st
     }
     if ( tool == "sync_player_inventory" ) {
         return tool_sync_player_inventory( state, args, result_json, err );
+    }
+    if ( tool == "sync_player_health" ) {
+        return tool_sync_player_health( state, args, result_json, err );
     }
     if ( tool == "set_blocks" ) {
         return tool_set_blocks( state, args, result_json, err );

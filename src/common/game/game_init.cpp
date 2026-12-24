@@ -178,9 +178,12 @@ void RepGame::initializeGameState( const char *world_name ) {
         globalGameState.ui.crafting.slots[ i ].quantity = 0;
     }
 
+    globalGameState.bridge_mode = bridge2009::scene_source_enabled( );
     globalGameState.map_storage.init( world_name );
     PlayerData saved_data;
-    globalGameState.spawn_pending = !globalGameState.map_storage.read_player_data( saved_data );
+    // A bridge world is session-only: even player.dat (position, inventory,
+    // mode and settings) is neither read nor written.
+    globalGameState.spawn_pending = globalGameState.bridge_mode || !globalGameState.map_storage.read_player_data( saved_data );
     if ( repgame_block_world( ) ) {
         // Block world: spawn on the sandstone floor at the grid start,
         // looking into +x/+z, creative, walking (not flying).
@@ -284,6 +287,15 @@ void RepGame::initializeGameState( const char *world_name ) {
                 globalGameState.spawn_pending = true;
             }
         }
+    }
+    if ( globalGameState.bridge_mode ) {
+        // Survival makes the authoritative 2009scape hitpoints visible as
+        // hearts, but the mode is locked and local vitals start clean every
+        // session. The bridge mirror owns health from here on.
+        globalGameState.game_mode = GameMode_Survival;
+        globalGameState.input.player_flying = false;
+        globalGameState.input.no_clip = false;
+        globalGameState.vitals = PlayerVitals( );
     }
     // Spawn Marks: REPGAME_SPAWN_OVERLAY forces the overlay on (captures);
     // otherwise the saved flag from the block above decides. Push before
@@ -421,7 +433,7 @@ RepGameState *RepGame::init( const char *world_name, const bool connect_multi, c
     // The 2009scape bridge is the same shape: its terrain is regenerated
     // from the scene cache on every load, so no per-chunk state (block
     // edits, containers, timers, entity sidecars) persists at all.
-    const bool bridge_world = bridge2009::scene_source_enabled( );
+    const bool bridge_world = globalGameState.bridge_mode;
     globalGameState.map_storage.set_chunk_io_enabled( !globalGameState.multiplayer.multiplayer_mode( ) && !bridge_world );
     // The bridge owns the mob population: no natural roll, no local
     // spawning — its mobs arrive only as sync_mobs remotes from the agent.
@@ -530,8 +542,8 @@ void RepGame::cleanup( ) {
         repgame_vehicle_dismount( globalGameState );
     }
     // Capture/fly/script mode never writes player.dat — it would store the
-    // teleported view over the user's save.
-    if ( !run_policy().capture.enabled && !run_policy().fly.enabled && !run_policy().script.enabled ) {
+    // teleported view over the user's save. Bridge worlds are session-only.
+    if ( !globalGameState.bridge_mode && !run_policy().capture.enabled && !run_policy().fly.enabled && !run_policy().script.enabled ) {
         save_player_data( );
     }
 

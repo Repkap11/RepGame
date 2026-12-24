@@ -422,6 +422,15 @@ int test_chat( ) {
         chat_submit( gs, "/gamemode c" );
         check_bool( "chat cmd: /gamemode c -> creative", gs.game_mode == GameMode_Creative );
 
+        gs.bridge_mode = true;
+        gs.game_mode = GameMode_Survival;
+        gs.vitals.health = 7.0f;
+        chat_submit( gs, "/gamemode c" );
+        check_bool( "chat cmd: bridge /gamemode c locked", gs.game_mode == GameMode_Survival && gs.chat.entries( ).back( ).kind == CHAT_KIND_ERROR );
+        chat_submit( gs, "/kill" );
+        check_bool( "chat cmd: bridge /kill leaves authoritative vitals", gs.vitals.health == 7.0f && gs.chat.entries( ).back( ).kind == CHAT_KIND_ERROR );
+        gs.bridge_mode = false;
+
         gs.world_time = 5 * DAY_LENGTH_TICKS + DAY_LENGTH_TICKS / 4;
         chat_submit( gs, "/time set night" );
         check_bool( "chat cmd: /time set night keeps the day index",

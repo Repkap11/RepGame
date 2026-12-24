@@ -483,6 +483,10 @@ bool dbgcmd::mode( RepGameState &state, const char *name, bool *force_survival, 
         return false;
     }
     const bool survival = strcasecmp( name, "survival" ) == 0;
+    if ( state.bridge_mode && !survival ) {
+        *err = "mode: game mode is locked to survival in the 2009scape bridge";
+        return false;
+    }
     if ( force_survival != nullptr ) {
         *force_survival = survival;
     }

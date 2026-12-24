@@ -94,9 +94,9 @@ can never cross dimensions (`dim_display_block_y`/`dim_encode_block_y`,
 | `/end` | Travel to the End's fixed arrival pad beside the exit fountain (same as entering any end portal); leaving returns to the respawn point |
 | `/repheim` | Travel to repheim (the new-terrain overworld band) — portal-less landing path (`docs/dimensions.md`) |
 | `/spawn` | Teleport to the world-spawn column (0,0): waits for the column then stands on the topmost colliding block, same as a fresh spawn — bed respawn point kept |
-| `/kill` (alias `/respawn`) | Die and return to the respawn point (bed, else world spawn) — same path as the death-screen Respawn button; inventory kept |
+| `/kill` (alias `/respawn`) | Die and return to the respawn point (bed, else world spawn) — same path as the death-screen Respawn button; inventory kept. Disabled in the 2009scape bridge, where hitpoints are externally authoritative |
 | `/give <item> [count]` | Add items to the hotbar like a pickup |
-| `/gamemode <survival\|creative>` (alias `/gm`, `s`/`c`/`0`/`1`) | Switch game mode |
+| `/gamemode <survival\|creative>` (alias `/gm`, `s`/`c`/`0`/`1`) | Switch game mode; creative is refused in the 2009scape bridge |
 | `/time set <ticks\|day\|noon\|night\|midnight>`, `/time add <ticks\|day>` | World clock; `set` names keep the current day (`day` = the bed wake time, `SLEEP_WAKE_OFFSET` past dawn); `add day` advances a full day; bare `/time`/`query` reports it |
 | `/weather <clear\|overcast\|cloudy> [seconds]` | Weather (docs/weather.md); no seconds = the profile default duration; bare `/weather`/`query` reports kind + time left |
 | `/fly [on\|off]` | Toggle flight |

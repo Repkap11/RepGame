@@ -182,17 +182,19 @@ void RepGame::process_inventory_events( ) {
     }
     if ( globalGameState.input.toggle_game_mode ) {
         globalGameState.input.toggle_game_mode = false;
-        if ( globalGameState.game_mode == GameMode_Creative ) {
-            globalGameState.game_mode = GameMode_Survival;
-        } else {
-            globalGameState.game_mode = GameMode_Creative;
-            // Creative hides the 2x2 grid; return its contents. The 3x3
-            // stays visible while a table is open.
-            if ( !globalGameState.ui.crafting.table_open ) {
-                repgame_crafting_return_grid( globalGameState );
+        if ( !globalGameState.bridge_mode ) {
+            if ( globalGameState.game_mode == GameMode_Creative ) {
+                globalGameState.game_mode = GameMode_Survival;
+            } else {
+                globalGameState.game_mode = GameMode_Creative;
+                // Creative hides the 2x2 grid; return its contents. The 3x3
+                // stays visible while a table is open.
+                if ( !globalGameState.ui.crafting.table_open ) {
+                    repgame_crafting_return_grid( globalGameState );
+                }
             }
+            pr_debug( "Game mode toggled to: %s", globalGameState.game_mode == GameMode_Creative ? "Creative" : "Survival" );
         }
-        pr_debug( "Game mode toggled to: %s", globalGameState.game_mode == GameMode_Creative ? "Creative" : "Survival" );
     }
     if ( globalGameState.input.spawn_mob ) {
         globalGameState.input.spawn_mob = false;

@@ -339,6 +339,9 @@ static std::string describe_call( const std::string &tool, const json &args ) {
     if ( tool == "sync_player_inventory" ) {
         return "syncing your inventory";
     }
+    if ( tool == "sync_player_health" ) {
+        return "syncing your health";
+    }
     if ( tool == "say" ) {
         return "talking";
     }

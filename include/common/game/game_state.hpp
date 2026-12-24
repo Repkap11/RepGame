@@ -57,6 +57,10 @@ struct RepGameState {
     // ticks (redstone_tick_now), not physics ticks.
     BlockUpdateQueue redstoneQueue;
     GameMode game_mode;
+    // True while REPGAME_2009SCAPE terrain streaming owns this world: the
+    // game is locked to survival hearts as a display layer for the bridge,
+    // player.dat persistence is off, and RepGame-local damage is disabled.
+    bool bridge_mode = false;
     // Peaceful (default) = hostile mobs never target the local player;
     // hostile = they do. Game mode no longer factors in (see
     // RepGame::player_targetable). Persisted in player.dat.

@@ -460,6 +460,18 @@ int test_mcp( ) {
         const json tp = mcp_call( gs, "teleport", "{\"x\":1.5,\"y\":24,\"z\":1.5}" );
         check_bool( "teleport: moved to display y", tp[ "ok" ] == true && dim_display_block_y( gs.camera.pos.y - gs.camera.eye_height ) >= 23 );
 
+        // sync_player_health maps an authoritative hitpoints ratio onto the
+        // 10-heart row: nearest half heart, never zero while the source lives.
+        const json hp_half = mcp_call( gs, "sync_player_health", "{\"current\":5,\"max\":10}" );
+        check_bool( "sync_player_health: half ratio", hp_half[ "ok" ] == true && hp_half[ "health" ] == 10.0f && gs.vitals.health == 10.0f );
+        const json hp_low = mcp_call( gs, "sync_player_health", "{\"current\":1,\"max\":99}" );
+        check_bool( "sync_player_health: positive minimum", hp_low[ "health" ] == 1.0f && gs.vitals.health == 1.0f );
+        const json hp_zero = mcp_call( gs, "sync_player_health", "{\"current\":0,\"max\":99}" );
+        check_bool( "sync_player_health: zero without death", hp_zero[ "health" ] == 0.0f && gs.vitals.health == 0.0f && !gs.vitals.dead );
+        const json hp_bad = mcp_call( gs, "sync_player_health", "{\"current\":1,\"max\":0}" );
+        check_bool( "sync_player_health: invalid max rejected", hp_bad.contains( "error" ) );
+        gs.vitals.health = PLAYER_MAX_HEALTH;
+
         // sync_mobs mirrors a caller-keyed complete set into ephemeral remote
         // mobs, keeps stable keys across updates, and removes missing keys.
         const json sm = mcp_call( gs, "sync_mobs",
@@ -1066,9 +1078,23 @@ int test_mcp( ) {
                                   "{\"blocks\":[{\"x\":4,\"y\":10,\"z\":4,\"block\":\"air\"}]}" );
         check_bool( "surv: removal placed", rm[ "placed" ] == 1 && world.get_loaded_block( glm::ivec3( 4, 10, 4 ) ).id == AIR );
 
-        // teleport stays creative-only.
+        // teleport stays creative-only outside the bridge; bridge mode needs
+        // it for authoritative position corrections even though the visible
+        // game mode is survival. Bridge MCP writes are maintenance writes and
+        // don't consume the mirrored inventory.
         check_bool( "surv: teleport refused",
                     mcp_call( gs, "teleport", "{\"x\":0,\"y\":0,\"z\":0}" ).value( "error", "" ) == "teleport is creative only" );
+        gs.bridge_mode = true;
+        const json bridge_tp = mcp_call( gs, "teleport", "{\"x\":5.5,\"y\":12,\"z\":5.5}" );
+        check_bool( "surv bridge: teleport allowed", bridge_tp[ "ok" ] == true );
+        for ( int i = 0; i < HOTBAR_WIDTH * HOTBAR_HEIGHT; i++ ) {
+            gs.hotbar.setSlotContents( i, InventorySlot{ LAST_BLOCK_ID, 0 } );
+        }
+        const json bridge_place = mcp_call( gs, "place_blocks", "{\"blocks\":[{\"x\":6,\"y\":11,\"z\":4,\"block\":\"chest\"}]}" );
+        check_bool( "surv bridge: mirror write is free",
+                    bridge_place[ "placed" ] == 1 && bridge_place[ "missing_material" ] == 0 &&
+                        world.get_loaded_block( glm::ivec3( 6, 11, 4 ) ).id == CHEST );
+        gs.bridge_mode = false;
 
         // Two batches scheduled before the first verifies share one
         // stock: batch 1 reserves its spend so batch 2 clips entirely —

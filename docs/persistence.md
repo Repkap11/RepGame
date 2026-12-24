@@ -64,7 +64,7 @@ sections below. `MapStorage` has two backends for storing blobs:
   so a multiplayer client or `REPGAME_2009SCAPE` bridge launch
   (`chunk_io_enabled` off; never touches chunk storage) or a session
   that persists nothing leaves no `world.db` behind. `player.dat` is
-  unaffected.
+  independent of that backend (and bridge launches skip it entirely).
 - **Loose files** — the legacy format: one `<kind>_<x>_<y>_<z>` file
   per record under the world dir. Nothing writes this format anymore;
   it survives only as a read source — the one-shot import into
@@ -490,7 +490,7 @@ pre-2047 saves and is permanently reserved — never reuse it. On load:
   `chunk_io_enabled` gate held off from init: the streamed scene is the
   whole world, so every per-chunk kind is session-only and nothing
   accumulates in the save between launches (docs/CONTROL.md).
-  `player.dat` still saves.
+  `player.dat` is neither read nor written either.
 - **WASM + Android** touch no per-chunk storage at all —
   `world_storage_off` early-outs every chunk-kind load/persist (they
   always run connected); `player.dat` still persists.

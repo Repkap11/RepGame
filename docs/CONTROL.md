@@ -85,11 +85,22 @@ A bridge launch keeps **no local world state at all**: `chunk_io_enabled`
 stays off (the same gate multiplayer clients use), so no per-chunk record is
 read or written — block edits, containers, timers and the mob/item/vehicle
 sidecars are all session-only and anything the player or the sim changes
-heals on the next load. Local mob spawning is likewise suppressed
-(`MobManager::bridge_mode` — set at init, never from the MCP attach): the
-night spawner, the natural roll and `MobManager::spawn` are gated off so
-mobs only arrive as `sync_mobs` remotes from the agent. `player.dat` still
-saves position, inventory and settings.
+heals on the next load. `player.dat` is likewise neither read nor written:
+position, inventory, game mode and settings start fresh every session.
+Local mob spawning is suppressed (`MobManager::bridge_mode` — set at init,
+never from the MCP attach): the night spawner, the natural roll and
+`MobManager::spawn` are gated off so mobs only arrive as `sync_mobs` remotes
+from the agent.
+
+Bridge mode is locked to survival so the authoritative 2009scape hitpoints
+can display on RepGame's heart row. The creative/survival toggle is inert
+and `/gamemode creative` is refused, RepGame-side damage (fall, lava/fire,
+drowning, mob hits and explosions) is disabled, `/kill` is disabled,
+food/peaceful regeneration does not mutate health, and the Python
+mirror owns the value through the `sync_player_health` MCP tool. MCP writes
+used for bridge maintenance do not consume the mirrored inventory, and the
+MCP `teleport` needed for authoritative position corrections remains
+available despite the visible survival mode.
 
 In `2009scape-client-rs`, `tools/repgame_bridge.py` is now only the live
 control/state mirror: movement and clicks, entities/items/effects, containers,
