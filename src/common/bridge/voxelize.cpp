@@ -393,6 +393,17 @@ bool greenish( int color ) {
     return rgb[ 1 ] >= rgb[ 0 ] * 0.93 && rgb[ 1 ] >= rgb[ 2 ] * 1.18 && rgb[ 1 ] - rgb[ 2 ] >= 10;
 }
 
+bool earth_tone( int color ) {
+    if ( color < 0 ) return false;
+    const auto rgb = rgb_parts( color );
+    return rgb[ 0 ] >= 45 && rgb[ 0 ] >= rgb[ 1 ] * 1.05 && rgb[ 0 ] > rgb[ 2 ] + 12 && rgb[ 1 ] > rgb[ 2 ] + 8;
+}
+
+BlockID ground_decor_block( const SceneLoc &loc ) {
+    if ( earth_tone( loc.color ) ) return BROWN_CARPET;
+    return plant_block( loc.name );
+}
+
 bool bluish( int color ) {
     if ( color < 0 ) return false;
     const auto rgb = rgb_parts( color );
@@ -975,7 +986,7 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
                 lv.cell( lx, ly, 0, block );
             }
     } else if ( kind == "ground_decor" ) {
-        lv.cell( cx, cy, 0, plant_block( loc.name ) );
+        lv.cell( cx, cy, 0, ground_decor_block( loc ) );
     } else if ( kind == "decor" ) {
         const BlockID material = decor_block( loc );
         for ( int lx = sx0; lx <= sx1; lx++ )
