@@ -420,9 +420,68 @@ bool earth_tone( int color ) {
     return rgb[ 0 ] >= 45 && rgb[ 0 ] >= rgb[ 1 ] * 1.05 && rgb[ 0 ] > rgb[ 2 ] + 12 && rgb[ 1 ] > rgb[ 2 ] + 8;
 }
 
+bool vegetation_name( const std::string &name ) {
+    const std::string n = lower( name );
+    return contains_any( n, { "grass", "bush", "plant", "flower", "fern", "rose", "sunflower", "lily", "waterlily", "reed", "cane", "rush",
+                             "vine", "nettle", "thistle", "cactus", "heather", "flax" } );
+}
+
+// Ground decor needs a much stricter green test than anonymous scenery: the
+// cache's shaded stone and wood averages often lean slightly green, while the
+// real grass tufts are strongly saturated green.
+bool vegetation_green( int color ) {
+    if ( color < 0 ) return false;
+    const auto rgb = rgb_parts( color );
+    return rgb[ 1 ] >= 40 && rgb[ 1 ] >= rgb[ 0 ] * 1.12 && rgb[ 1 ] >= rgb[ 2 ] * 1.35 && rgb[ 1 ] - rgb[ 2 ] >= 18;
+}
+
+double rgb_hue( int r, int g, int b ) {
+    const int mx = std::max( { r, g, b } ), mn = std::min( { r, g, b } );
+    const int delta = mx - mn;
+    if ( delta == 0 ) return 0.0;
+    double hue;
+    if ( mx == r ) hue = 60.0 * ( g - b ) / delta;
+    else if ( mx == g ) hue = 120.0 + 60.0 * ( b - r ) / delta;
+    else hue = 240.0 + 60.0 * ( r - g ) / delta;
+    return hue < 0.0 ? hue + 360.0 : hue;
+}
+
+BlockID carpet_by_color( int color ) {
+    if ( color < 0 ) return LIGHT_GRAY_CARPET;
+    const auto rgb = rgb_parts( color );
+    const int r = rgb[ 0 ], g = rgb[ 1 ], b = rgb[ 2 ];
+    const int mx = std::max( { r, g, b } ), mn = std::min( { r, g, b } );
+    const int mean = ( r + g + b ) / 3;
+    if ( mx < 35 ) return BLACK_CARPET;
+    if ( ( mx - mn ) * 8 < mx ) {
+        if ( mx > 175 ) return WHITE_CARPET;
+        if ( mx > 95 ) return LIGHT_GRAY_CARPET;
+        return mx > 45 ? GRAY_CARPET : BLACK_CARPET;
+    }
+    const double hue = rgb_hue( r, g, b );
+    if ( hue < 15.0 || hue >= 335.0 ) return RED_CARPET;
+    if ( hue < 42.0 ) return mean < 135 ? BROWN_CARPET : ORANGE_CARPET;
+    if ( hue < 64.0 ) return mean < 135 ? BROWN_CARPET : YELLOW_CARPET;
+    if ( hue < 84.0 ) return LIME_CARPET;
+    if ( hue < 160.0 ) return GREEN_CARPET;
+    if ( hue < 195.0 ) return CYAN_CARPET;
+    if ( hue < 245.0 ) return mean > 150 ? LIGHT_BLUE_CARPET : BLUE_CARPET;
+    if ( hue < 285.0 ) return PURPLE_CARPET;
+    if ( hue < 325.0 ) return MAGENTA_CARPET;
+    return mean > 135 ? PINK_CARPET : RED_CARPET;
+}
+
 BlockID ground_decor_block( const SceneLoc &loc ) {
-    if ( earth_tone( loc.color ) ) return BROWN_CARPET;
-    return plant_block( loc.name );
+    const double height_tiles = ( loc.max_bounds[ 1 ] - loc.min_bounds[ 1 ] ) / 128.0;
+    const bool flat = height_tiles <= 0.25;
+    const bool sparse = loc.fill < 0 || loc.fill < 50;
+    if ( vegetation_name( loc.name ) || ( vegetation_green( loc.color ) && ( !flat || sparse ) ) ) return plant_block( loc.name );
+    if ( flat ) {
+        if ( earth_tone( loc.color ) ) return BROWN_CARPET;
+        return carpet_by_color( loc.color );
+    }
+    if ( loc.color < 0 ) return COBBLESTONE;
+    return material_by_color( loc.color, loc.tex_color, OAK_PLANKS, COBBLESTONE, SANDSTONE, BIRCH_PLANKS );
 }
 
 bool bluish( int color ) {
