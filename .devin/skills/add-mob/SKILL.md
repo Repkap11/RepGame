@@ -27,7 +27,9 @@ Full behaviour/rendering reference: `docs/mobs.md`.
    and reparents it to the root — for Java ports whose bind layout
    relies on runtime pivot glue (the cat's `tail2`, authored detached
    behind `tail1`) or to tuck a part inside the body (the cat's
-   `frontLeg*` tops, authored 0.2 above the back). `gait_scale` on the
+   `frontLeg*` tops, authored 0.2 above the back), or to reproduce a
+   pivot translation Bedrock applies in the setup animation (the dog's
+   wolf-derived `upperBody.move=0,0,-5`). `gait_scale` on the
    def multiplies the quadruped leg swing (0 = full 80°; the cat uses
    0.3 — its 10-px legs at full swing read as extra tails).
 2. `make mobs-import` runs `tools/mob_import.py` →
@@ -72,5 +74,6 @@ as an undercoat marker) — a=0 stays cutout.
 - Combine with `REPGAME_CAPTURE` (see the `capture` skill) to screenshot
   the spawn — capture mode freezes AI/physics so poses are as authored.
 - In-game: `n` drops a mob three blocks ahead, cycling pig → cow →
-  chicken → sheep → zombie → creeper → bee → cat → skeleton →
-  zombified_piglin → wither_skeleton → blaze → enderman on successive presses.
+  chicken → sheep → zombie → creeper → bee → cat → dog → skeleton →
+  zombified_piglin → wither_skeleton → blaze → ghast → enderman on
+  successive presses.

@@ -5441,6 +5441,9 @@
   "spawn_egg_creeper": {
     "source": "textures/items/spawn_eggs/spawn_egg_creeper"
   },
+  "spawn_egg_dog": {
+    "source": "textures/items/spawn_eggs/spawn_egg_wolf"
+  },
   "spawn_egg_enderman": {
     "source": "textures/items/spawn_eggs/spawn_egg_enderman"
   },

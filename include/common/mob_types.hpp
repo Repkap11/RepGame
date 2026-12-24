@@ -28,6 +28,7 @@ enum MobType {
     MOB_BLAZE,
     MOB_GHAST,
     MOB_ENDERMAN,
+    MOB_DOG,
     MOB_TYPE_COUNT
 };
 
@@ -58,7 +59,7 @@ enum MobAnim {
 typedef struct {
     const char *name; // REPGAME_MOB_TEST type name
     MobModel model;
-    MobSkin skins[ 4 ];
+    MobSkin skins[ 9 ];
     int skin_count;
     // Collision AABB: full width/height in blocks; eye_h is the feet-to-eye
     // height used for look-at and light sampling.
