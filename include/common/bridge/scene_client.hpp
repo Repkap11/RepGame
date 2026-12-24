@@ -15,6 +15,12 @@ int voxel_scale();
 float vertical_scale();
 int base_y();
 
+// Top solid cell of the fallback floor (RT4_FLAT_Y, default RT4_BASE_Y):
+// columns no fetched zone covers generate as flat sandstone down to the
+// chunk bottom instead of procedural terrain — no holes or peaks past the
+// streamed map's edge.
+int flat_y();
+
 bool scene_source_enabled();
 const char *scene_source_address();
 

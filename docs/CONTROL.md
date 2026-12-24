@@ -21,8 +21,12 @@ Requests and responses are length-prefixed little-endian records. The client
 sends `{u32 msg_len, u8 msg_type=1, i32 zone_x, i32 zone_y}` for one cache
 zone. The server replies `{u32 msg_len, u8 status, payload}`; status 0 is a
 scene record and status 1 means the zone is unavailable. A connect failure
-or unavailable zone makes the affected RepGame chunks use normal procedural
-mapgen instead, so the world still loads.
+or unavailable zone leaves the affected columns to the flat fallback instead
+of normal mapgen: every column no fetched zone's ground grid covers is filled
+with solid sandstone down to the chunk bottom, with the floor's top cell at
+`RT4_FLAT_Y` (default `RT4_BASE_Y`). The streamed map's edge and a down or
+partial scene server therefore produce a superflat-style slab rather than
+procedural peaks poking through the scene or holes in chunk sides.
 
 The payload is the version-1 binary scene record implemented by
 `crates/rt4-app/src/bin/rt4-export-scene.rs` and parsed by
@@ -58,7 +62,8 @@ blocks change. It uses the same fixed scene-origin reference as the live Python 
 tile, so coordinates line up with the live mirror and legacy baked worlds.
 `RT4_VOXEL_SCALE`, `RT4_VERTICAL_SCALE` and `RT4_BASE_Y` must match the Python
 mirror's `--scale`, `--vertical-scale` and `--base-y` values and are read once
-at startup by `src/common/bridge/scene_client.cpp`.
+at startup by `src/common/bridge/scene_client.cpp`. `RT4_FLAT_Y` (same file)
+sets the fallback floor's top cell and defaults to `RT4_BASE_Y`.
 
 Scene zones are decoded once and kept in a small worker-side LRU because many
 62-block chunks overlap one 104-tile source zone. Generation writes the

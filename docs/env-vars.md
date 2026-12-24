@@ -16,7 +16,7 @@ the index, not the reference.
 
 | Variable | Default | Platforms | Effect | Details |
 |---|---|---|---|---|
-| `REPGAME_2009SCAPE` | unset | linux | `unix:/path.sock` streams 2009scape scene zones from `rt4-export-scene --serve` instead of procedural terrain; unavailable zones/connections fall back to normal mapgen. Also disables all per-chunk persistence (`chunk_io_enabled` off — edits are ephemeral) and local mob spawning (`MobManager::bridge_mode`) | docs/CONTROL.md |
+| `REPGAME_2009SCAPE` | unset | linux | `unix:/path.sock` streams 2009scape scene zones from `rt4-export-scene --serve` instead of procedural terrain; columns no fetched zone covers get a flat sandstone floor (top cell at `RT4_FLAT_Y`, default `RT4_BASE_Y`) instead of normal mapgen. Also disables all per-chunk persistence (`chunk_io_enabled` off — edits are ephemeral) and local mob spawning (`MobManager::bridge_mode`) | docs/CONTROL.md |
 | `REPGAME_2009SCAPE_LIVE` | unset | linux | `unix:/path.sock` polls the live scene from `rt4-drive --scene-live` and mirrors dynamic loc changes (doors, trees, rocks…) into the world as edits; static locs come from `REPGAME_2009SCAPE` | docs/CONTROL.md |
 | `REPGAME_ASYNC_REMESH` | 1 | client | server chunk-diff remeshing on terrain workers (all-or-nothing per component); `0` = synchronous render-thread remesh. Forced off with no worker threads (WASM without pthreads) | docs/chunks.md |
 | `REPGAME_AUDIO` | on (when built with audio) | all | `0` disables all audio; also a build-time switch (`REPGAME_AUDIO=0` compiles the stub; default 0 when `sounds/` is absent) | docs/audio.md |

@@ -2134,14 +2134,23 @@ bool states_equal( const BlockState &a, const BlockState &b ) {
     return a.id == b.id && a.rotation == b.rotation && a.display_id == b.display_id;
 }
 
-// What the static zone's non-dynamic content puts at this cell — the restore
-// target when a live loc disappears. False when the covering zone record
-// isn't fetched yet; the caller leaves the cell for a later poll.
+// The fallback fill generation writes for cells no fetched zone covers.
+BlockState flat_fallback_state( int y ) {
+    return make_state( y <= flat_y() ? SANDSTONE : AIR );
+}
+
+// What chunk generation puts at this cell without the live overlay — the
+// restore target when a live loc disappears: the covering zone's non-dynamic
+// content, or the flat fallback when the cell is outside every fetched zone.
+
 bool static_state_at( int x, int y, int z, BlockState &out ) {
     const int tx = int( std::floor( rs_tile_x_from_world_x( x ) ) );
     const int ty = int( std::floor( rs_tile_y_from_world_z( z ) ) );
     const std::shared_ptr<const Scene> scene = load_zone( zone_index_for_tile_x( tx ), zone_index_for_tile_y( ty ) );
-    if ( scene == nullptr ) return false;
+    if ( scene == nullptr ) {
+        out = flat_fallback_state( y );
+        return true;
+    }
     const std::shared_ptr<const VoxelZone> zone = voxelize_zone_cached( scene );
     const auto bucket = zone->grid_static.find( voxel_grid_key( x, z ) );
     if ( bucket != zone->grid_static.end() ) {
@@ -2166,7 +2175,7 @@ bool static_state_at( int x, int y, int z, BlockState &out ) {
             return true;
         }
     }
-    out = make_state( AIR );
+    out = flat_fallback_state( y );
     return true;
 }
 
@@ -2193,7 +2202,9 @@ bool baked_dynamic_entries( int x1, int z1, int x2, int z2, EntryMap &baked ) {
     for ( int zx = std::min( zx0, zx1 ); zx <= std::max( zx0, zx1 ); zx += 13 ) {
         for ( int zy = std::min( zy0, zy1 ); zy <= std::max( zy0, zy1 ); zy += 13 ) {
             const std::shared_ptr<const Scene> zone_scene = load_zone( zx, zy );
-            if ( zone_scene == nullptr ) return false;
+            // A zone that won't fetch contributes no baked entries; its cells
+            // diff against the flat fallback via static_state_at instead.
+            if ( zone_scene == nullptr ) continue;
             any = true;
             const std::shared_ptr<const VoxelZone> zone = voxelize_zone_cached( zone_scene );
             for ( const Entry &entry : zone->dense_dyn ) {
@@ -2378,6 +2389,10 @@ void live_tick( RepGameState &state ) {
 
 bool load_chunk_from_scenes( Chunk &chunk ) {
     if ( !scene_source_enabled() ) return false;
+    // The bridge fully determines this chunk's contents (zone data plus the
+    // flat fallback fill): a recycled slot's stale cells must not leak into
+    // cells no pass writes, e.g. above flat_y() in an uncovered column.
+    chunk.free_block_storage();
     const glm::ivec3 chunk_pos = chunk.get_chunk_pos();
     const glm::ivec3 origin = chunk_pos * glm::ivec3( CHUNK_SIZE_X, CHUNK_SIZE_Y, CHUNK_SIZE_Z );
     const int min_x = origin.x - 1, max_x = origin.x + CHUNK_SIZE_X;
@@ -2394,25 +2409,61 @@ bool load_chunk_from_scenes( Chunk &chunk ) {
     const int zy0 = zone_index_for_tile_y( std::min( ty_near, ty_far ) );
     const int zy1 = zone_index_for_tile_y( std::max( ty_near, ty_far ) );
 
-    std::vector<std::shared_ptr<const Scene>> scenes;
+    // Zones that fail to fetch leave their columns to the flat fallback below
+    // rather than failing the whole chunk into procedural terrain.
+    std::vector<std::pair<std::shared_ptr<const Scene>, std::shared_ptr<const VoxelZone>>> zones;
     for ( int zx = zx0; zx <= zx1; zx += 13 ) {
         for ( int zy = zy0; zy <= zy1; zy += 13 ) {
             std::shared_ptr<const Scene> scene = load_zone( zx, zy );
-            if ( scene == nullptr ) return false;
-            scenes.push_back( scene );
+            if ( scene != nullptr ) zones.push_back( { scene, voxelize_zone_cached( scene ) } );
         }
     }
-    if ( scenes.empty() ) return false;
-    bool wrote = false;
-    for ( const auto &scene : scenes ) {
-        const std::shared_ptr<const VoxelZone> zone = voxelize_zone_cached( scene );
+    const int scale = voxel_scale();
+    const int W = SCENE_SIZE * scale;
+    // World-space rects each fetched zone's ground grid covers.
+    struct GroundCover {
+        int x0, x1, z0, z1;
+    };
+    std::vector<GroundCover> cover;
+    for ( const auto &zone : zones ) {
+        if ( zone.second->ground.empty() ) continue;
+        const int off_x = ( zone.first->origin_x - BAKE_ANCHOR_X - SCENE_HALF ) * scale;
+        const int off_z = ( BAKE_ANCHOR_Y - zone.first->origin_y + SCENE_HALF ) * scale;
+        cover.push_back( { off_x, off_x + W - 1, off_z - W + 1, off_z } );
+    }
+    // Flat fallback: columns no fetched zone covers get a sandstone floor
+    // (top cell at flat_y) down to the bottom of this chunk, like a superflat
+    // world — so the streamed map's edge and unfetchable zones make a plain
+    // slab instead of procedural mountains poking through the scene or holes
+    // in the chunk sides.
+    const int wy_flat = std::min( flat_y(), origin.y + CHUNK_SIZE_Y );
+    if ( wy_flat >= origin.y - 1 ) {
+        for ( int wx = min_x; wx <= max_x; wx++ ) {
+            const int lx = wx - origin.x;
+            for ( int wz = min_z; wz <= max_z; wz++ ) {
+                bool covered = false;
+                for ( const GroundCover &c : cover ) {
+                    if ( wx >= c.x0 && wx <= c.x1 && wz >= c.z0 && wz <= c.z1 ) {
+                        covered = true;
+                        break;
+                    }
+                }
+                if ( covered ) continue;
+                const int lz = wz - origin.z;
+                for ( int wy = wy_flat; wy >= origin.y - 1; wy-- ) {
+                    chunk.set_block( glm::ivec3( lx, wy - origin.y, lz ), make_state( SANDSTONE ) );
+                }
+            }
+        }
+    }
+    for ( const auto &pair : zones ) {
+        const std::shared_ptr<const Scene> &scene = pair.first;
+        const std::shared_ptr<const VoxelZone> &zone = pair.second;
         if ( !zone->ground.empty() ) {
             // Solid fill under every level-0 terrain column, down to the
             // bottom of this chunk — "lower than reasonable" chunks are pure
             // bedrock. Written before the entry pass so loc/mesh entries
             // (which can carve interiors) still win over the fill.
-            const int scale = voxel_scale();
-            const int W = SCENE_SIZE * scale;
             const int off_x = ( scene->origin_x - BAKE_ANCHOR_X - SCENE_HALF ) * scale;
             const int off_z = ( BAKE_ANCHOR_Y - scene->origin_y + SCENE_HALF ) * scale;
             for ( int wx = min_x; wx <= max_x; wx++ ) {
@@ -2428,7 +2479,6 @@ bool load_chunk_from_scenes( Chunk &chunk ) {
                     const int lz = wz - origin.z;
                     for ( int wy = wy_max; wy >= origin.y - 1; wy-- ) {
                         chunk.set_block( glm::ivec3( lx, wy - origin.y, lz ), make_state( fill_block( col, wy ) ) );
-                        wrote = true;
                     }
                 }
             }
@@ -2456,7 +2506,6 @@ bool load_chunk_from_scenes( Chunk &chunk ) {
                         const glm::ivec3 local( entry.x - origin.x, entry.y - origin.y, entry.z - origin.z );
                         if ( local.x < -1 || local.x > CHUNK_SIZE_X || local.y < -1 || local.y > CHUNK_SIZE_Y || local.z < -1 || local.z > CHUNK_SIZE_Z ) continue;
                         chunk.set_block( local, entry.state );
-                        wrote = true;
                     }
                 }
             }
@@ -2481,12 +2530,14 @@ bool load_chunk_from_scenes( Chunk &chunk ) {
                     const auto cell = ov.cells.find( pos );
                     if ( cell == ov.cells.end() ) continue;
                     chunk.set_block( local, cell->second );
-                    wrote = true;
                 }
             }
         }
     }
-    return wrote || !scenes.empty();
+    // The bridge is authoritative for every chunk once enabled: the fallback
+    // fill above covers whatever the fetched zones don't, so this path never
+    // falls through to procedural mapgen.
+    return true;
 }
 
 } // namespace bridge2009

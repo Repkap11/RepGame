@@ -46,6 +46,11 @@ int base_y() {
     return y;
 }
 
+int flat_y() {
+    static const int y = env_int( "RT4_FLAT_Y", base_y() );
+    return y;
+}
+
 bool scene_source_enabled() {
     const char *value = scene_source_address();
     return value != nullptr && value[ 0 ] != '\0';

@@ -313,6 +313,16 @@ void Chunk::load_terrain( MapStorage &map_storage ) {
         goto apply_edits;
     }
     if ( bridge2009::scene_source_enabled() && bridge2009::load_chunk_from_scenes( *this ) ) {
+        if ( this->cells == nullptr ) {
+            // The bridge wrote nothing: all-air chunk (e.g. entirely above
+            // the fallback floor and outside every fetched zone). Mirror the
+            // mapgen fast path's empty-chunk bookkeeping.
+            chunk_free_air_mask( this->light.air_mask );
+            this->light.air_mask = nullptr;
+            chunk_free_air_mask( this->light.shade_mask );
+            this->light.shade_mask = nullptr;
+            this->is_empty_chunk = true;
+        }
         this->dirty = 0;
         goto apply_edits;
     }
