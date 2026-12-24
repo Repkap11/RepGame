@@ -34,15 +34,16 @@ always present and carries the decoded i16/i8 mesh arrays without base64.
 
 ## Voxel mapping
 
-`src/common/bridge/voxelize.cpp` ports the bake voxelizer's terrain material
-mapping, loc classification heuristics and barycentric mesh sampling.
-Earth-toned ground decoration voxelizes as brown carpet instead of foliage so
-flat dirt patches remain low ground detail. It uses the same fixed bake anchor
-as `tools/repgame_bridge.py` (scene origin 2808,3224) and the same default
-scale of two RepGame blocks per RuneScape tile, so coordinates line up with
-existing baked worlds. `RT4_VOXEL_SCALE`, `RT4_VERTICAL_SCALE` and
-`RT4_BASE_Y` have the same meanings as the bake script and are read once at
-startup by `src/common/bridge/scene_client.cpp`.
+`src/common/bridge/voxelize.cpp` implements the terrain material mapping,
+loc classification heuristics and barycentric mesh sampling originally
+prototyped by the Python bridge. Earth-toned ground decoration voxelizes as
+brown carpet instead of foliage so flat dirt patches remain low ground detail.
+It uses the same fixed scene-origin reference as the live Python bridge
+(2808,3224) and the same default scale of two RepGame blocks per RuneScape
+tile, so coordinates line up with the live mirror and legacy baked worlds.
+`RT4_VOXEL_SCALE`, `RT4_VERTICAL_SCALE` and `RT4_BASE_Y` must match the Python
+mirror's `--scale`, `--vertical-scale` and `--base-y` values and are read once
+at startup by `src/common/bridge/scene_client.cpp`.
 
 Scene zones are decoded once and kept in a small worker-side LRU because many
 62-block chunks overlap one 104-tile source zone. Generation writes the
@@ -50,6 +51,7 @@ normal halo-inclusive chunk cells, then `Chunk::load_terrain` proceeds to the
 ordinary saved-edit overlay. Player edits therefore persist in `world.db`
 exactly as they do over procedural terrain.
 
-The Python bake path (`tools/repgame_bridge.py` and
-`generate_repgame_bridge_map.sh` in `2009scape-client-rs`) is unchanged and
-remains the fallback/reference implementation.
+In `2009scape-client-rs`, `tools/repgame_bridge.py` is now only the live
+control/state mirror: movement and clicks, entities/items/effects, containers,
+chat and sparse dynamic-object diffs. It does not bake or write static terrain;
+this streaming importer is the static-terrain implementation.
