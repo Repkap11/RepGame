@@ -426,6 +426,28 @@ bool vegetation_name( const std::string &name ) {
                              "vine", "nettle", "thistle", "cactus", "heather", "flax" } );
 }
 
+bool vegetation_object_id_one( int id ) {
+    static constexpr int ranges[][ 2 ] = {
+        {1219, 1221}, {1238, 1265}, {1272, 1275}, {2989, 2989},
+        {2993, 2994}, {3698, 3701}, {4330, 4332}, {4337, 4338},
+        {5079, 5081}, {5226, 5227}, {14522, 14522}, {14572, 14572},
+        {14601, 14601}, {14643, 14643}, {14672, 14672}, {14702, 14702},
+        {15785, 15787}, {23911, 23913}, {35355, 35355}, {39310, 39311},
+    };
+    for ( const auto &range : ranges ) {
+        if ( id >= range[ 0 ] && id <= range[ 1 ] ) return true;
+    }
+    return false;
+}
+
+// The cache's upright grass/plant/vine models are reused under these
+// region-specific recolored locs, usually with a null name. This is needed
+// because dry grass often averages brown rather than green; the flatter leaf
+// and soil-patch models are deliberately not included here.
+bool vegetation_object_id( const SceneLoc &loc ) {
+    return vegetation_object_id_one( loc.type_id ) || vegetation_object_id_one( loc.id );
+}
+
 // Ground decor needs a much stricter green test than anonymous scenery: the
 // cache's shaded stone and wood averages often lean slightly green, while the
 // real grass tufts are strongly saturated green.
@@ -475,7 +497,7 @@ BlockID ground_decor_block( const SceneLoc &loc ) {
     const double height_tiles = ( loc.max_bounds[ 1 ] - loc.min_bounds[ 1 ] ) / 128.0;
     const bool flat = height_tiles <= 0.25;
     const bool sparse = loc.fill < 0 || loc.fill < 50;
-    if ( vegetation_name( loc.name ) || ( vegetation_green( loc.color ) && ( !flat || sparse ) ) ) return plant_block( loc.name );
+    if ( vegetation_name( loc.name ) || vegetation_object_id( loc ) || ( vegetation_green( loc.color ) && ( !flat || sparse ) ) ) return plant_block( loc.name );
     if ( flat ) {
         if ( earth_tone( loc.color ) ) return BROWN_CARPET;
         return carpet_by_color( loc.color );
