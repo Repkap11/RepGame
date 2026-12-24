@@ -77,14 +77,19 @@ std::string pool_string( const std::vector<uint8_t> &pool, uint32_t offset, uint
 } // namespace
 
 int ScenePlane::height_at( int x, int y ) const {
-    // The binary tile grid intentionally omits the cache's 105th corner. Repeat
-    // the edge gradient so interpolation at the outer tile remains continuous.
+    // The binary tile grid omits the cache's 105th corner. Use the optional
+    // EDGE lattice when present; older records repeat the edge gradient so
+    // interpolation at the outer tile remains continuous.
     auto raw = [this]( int xx, int yy ) -> int32_t {
         xx = xx < 0 ? 0 : xx >= SCENE_SIZE ? SCENE_SIZE - 1 : xx;
         yy = yy < 0 ? 0 : yy >= SCENE_SIZE ? SCENE_SIZE - 1 : yy;
         return heights[ xx * SCENE_SIZE + yy ];
     };
     if ( x < SCENE_SIZE && y < SCENE_SIZE ) return raw( x, y );
+    if ( edge_valid ) {
+        if ( x == SCENE_SIZE && y <= SCENE_SIZE ) return edge_east[ y ];
+        if ( y == SCENE_SIZE && x <= SCENE_SIZE ) return edge_north[ x ];
+    }
     if ( x >= SCENE_SIZE && y >= SCENE_SIZE ) {
         return raw( SCENE_SIZE - 1, SCENE_SIZE - 2 ) + raw( SCENE_SIZE - 2, SCENE_SIZE - 1 ) - raw( SCENE_SIZE - 2, SCENE_SIZE - 2 );
     }
@@ -128,6 +133,7 @@ bool parse_scene_record( const uint8_t *data, size_t size, Scene &out, std::stri
     }
 
     auto terr_it = sections.find( tag( "TERR" ) );
+    auto edge_it = sections.find( tag( "EDGE" ) );
     auto flor_it = sections.find( tag( "FLOR" ) );
     auto locs_it = sections.find( tag( "LOCS" ) );
     auto geom_it = sections.find( tag( "GEOM" ) );
@@ -147,6 +153,21 @@ bool parse_scene_record( const uint8_t *data, size_t size, Scene &out, std::stri
             for ( uint8_t &v : *grid ) {
                 if ( !terr.u8( v ) ) return fail( error, "truncated terrain grid" );
             }
+        }
+    }
+
+    if ( edge_it != sections.end() ) {
+        Reader edge{ edge_it->second.data(), edge_it->second.size(), 0 };
+        constexpr size_t edge_bytes = SCENE_PLANES * 2 * ( SCENE_SIZE + 1 ) * 4;
+        if ( edge.size != edge_bytes ) return fail( error, "bad EDGE length" );
+        for ( ScenePlane &plane : out.planes ) {
+            for ( int32_t &v : plane.edge_east ) {
+                if ( !edge.i32( v ) ) return fail( error, "truncated EDGE" );
+            }
+            for ( int32_t &v : plane.edge_north ) {
+                if ( !edge.i32( v ) ) return fail( error, "truncated EDGE" );
+            }
+            plane.edge_valid = true;
         }
     }
 

@@ -31,10 +31,13 @@ procedural peaks poking through the scene or holes in chunk sides.
 The payload is the version-1 binary scene record implemented by
 `crates/rt4-app/src/bin/rt4-export-scene.rs` and parsed by
 `src/common/bridge/scene_format.cpp`: an `R4SC` header followed by
-length-prefixed `TERR`, `FLOR`, `LOCS`, `GEOM` and `STRS` sections. Unknown
-sections are skippable. `TERR` carries the 104x104 tile grids for four
-planes; the importer extrapolates the final interpolation corner. `GEOM` is
-always present and carries the decoded i16/i8 mesh arrays without base64.
+length-prefixed `TERR`, `EDGE`, `FLOR`, `LOCS`, `GEOM` and `STRS` sections.
+Unknown sections are skippable. `TERR` carries the 104x104 tile grids for four
+planes; `EDGE` carries the cache height lattice's final interpolation corner
+row/column as little-endian i32 per plane: `heights[104][0..=104]` followed by
+`heights[0..=104][104]` (older records omit it, in which case the importer
+extrapolates). `GEOM` is always present and carries the decoded i16/i8 mesh
+arrays without base64.
 
 ## Voxel mapping
 

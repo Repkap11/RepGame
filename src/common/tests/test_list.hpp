@@ -10,6 +10,7 @@ int test_brightness_step( );
 int test_world_draw_quality_step( );
 int test_angle_wrap( );
 int test_teleport_parse( );
+int test_bridge_scene( );
 int test_redstone( );
 int test_repeaters( );
 int test_observer( );
