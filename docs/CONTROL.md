@@ -84,10 +84,12 @@ open/close options — against a world-cell overlay. Changes inside the stable
 interior (12-subtile margin from the scene edge, where streaming doesn't
 oscillate) are written through `World::write_bulk_cell` as ordinary world
 edits (ephemeral like everything else under the bridge); a removed loc
-restores whatever the static zone's non-dynamic content generates there. Chunk generation reads the same overlay
-on top of the static zone index, so late-loading chunks start in the current
-state. Diffs past 4096 cells rebase instead of writing, matching the Python
-mirror's behaviour on scene-frame shifts.
+restores whatever the static zone's non-dynamic content generates there.
+Chunk generation reads the same overlay on top of the static zone index, so
+late-loading chunks start in the current state. Unlike the Python mirror's
+sparse-diff stream, the native overlay receives the full dynamic-object state
+on every scene revision, so even the initial scene or a scene-frame shift is
+applied rather than treated as an oversized diff.
 
 The overlay is in-memory and re-derived from the live scene each session;
 single-player creative only, same as the MCP write path.

@@ -2068,21 +2068,9 @@ void live_apply_scene( World &world, const Scene &scene ) {
         for ( const auto &pair : *doors ) desired[ pair.first ] = pair.second;
     }
 
-    // The Python mirror rebased instead of writing past a threshold: an
-    // origin-shifted poll can expose thousands of edge cells at once, and
-    // writing them is neither useful nor safe. Adopt the new baseline and let
-    // chunk generation converge on it.
-    int writes_needed = 0;
-    for ( const auto &pair : ov.cells ) {
-        if ( !in_region( pair.first ) ) continue;
-        const auto cur = desired.find( pair.first );
-        if ( cur == desired.end() || !states_equal( cur->second.state, pair.second ) ) writes_needed++;
-    }
-    for ( const auto &pair : desired ) {
-        if ( in_region( pair.first ) && ov.cells.find( pair.first ) == ov.cells.end() ) writes_needed++;
-    }
-    const bool rebase = writes_needed > 4096;
-
+    // Each live record is full-state, not a sparse diff: the initial scene is
+    // large by construction, and already-loaded chunks never regenerate to
+    // pick it up. Apply every in-region delta rather than rebasing it away.
     bool wrote = false;
     {
         std::lock_guard<std::mutex> lock( ov.mutex );
@@ -2135,26 +2123,15 @@ void live_apply_scene( World &world, const Scene &scene ) {
             }
         }
 
-        if ( rebase ) {
-            std::vector<PosKey> stale;
-            for ( const auto &pair : ov.cells ) {
-                if ( in_region( pair.first ) ) stale.push_back( pair.first );
-            }
-            for ( const PosKey &pos : stale ) drop( pos );
-            for ( auto it = ov.pending.begin(); it != ov.pending.end(); ) {
-                it = in_region( *it ) ? ov.pending.erase( it ) : std::next( it );
-            }
-        } else {
-            std::vector<PosKey> removals;
-            for ( const auto &pair : ov.cells ) {
-                if ( in_region( pair.first ) && desired.find( pair.first ) == desired.end() ) removals.push_back( pair.first );
-            }
-            for ( const PosKey &pos : removals ) {
-                BlockState restore;
-                if ( !static_state_at( pos.x, pos.y, pos.z, restore ) ) continue; // zone not fetched — retry next poll
-                apply( pos, restore );
-                drop( pos );
-            }
+        std::vector<PosKey> removals;
+        for ( const auto &pair : ov.cells ) {
+            if ( in_region( pair.first ) && desired.find( pair.first ) == desired.end() ) removals.push_back( pair.first );
+        }
+        for ( const PosKey &pos : removals ) {
+            BlockState restore;
+            if ( !static_state_at( pos.x, pos.y, pos.z, restore ) ) continue; // zone not fetched — retry next poll
+            apply( pos, restore );
+            drop( pos );
         }
 
         for ( const auto &pair : desired ) {
@@ -2163,7 +2140,7 @@ void live_apply_scene( World &world, const Scene &scene ) {
             const auto existing = ov.cells.find( pos );
             if ( existing != ov.cells.end() ) {
                 if ( states_equal( existing->second, state ) ) continue;
-                if ( !rebase && in_region( pos ) ) apply( pos, state );
+                if ( in_region( pos ) ) apply( pos, state );
                 record( pos, state );
                 continue;
             }
@@ -2171,7 +2148,7 @@ void live_apply_scene( World &world, const Scene &scene ) {
             // generates this state — identical locs never become world edits.
             // Zone not fetched yet: leave the cell unrecorded so next poll
             // retries it.
-            if ( in_region( pos ) && !rebase ) {
+            if ( in_region( pos ) ) {
                 BlockState stat;
                 if ( !static_state_at( pos.x, pos.y, pos.z, stat ) ) continue;
                 if ( !states_equal( stat, state ) ) apply( pos, state );
