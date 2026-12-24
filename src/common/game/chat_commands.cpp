@@ -300,6 +300,10 @@ static void cmd_kill( RepGameState &state, const std::vector<std::string> &args 
         chat_err( state, "Usage: /kill" );
         return;
     }
+    if ( state.bridge_mode ) {
+        chat_err( state, "Kill is disabled in the 2009scape bridge" );
+        return;
+    }
     repgame_respawn( state );
     chat_info( state, "Killed - returned to the respawn point" );
 }

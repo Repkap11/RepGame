@@ -40,12 +40,13 @@
 // Hotbar first (stacking onto matching slots), survival inventory for the
 // overflow — shared by block-break pickups and mob drops.
 // Applies `hp` damage (half-hearts) to the local player — survival only
-// (creative is invulnerable), gated by the shared post-hit i-frame window
-// that also paces the periodic sources (lava, fire, drowning) to ~2/s.
-// Equipped armor reduces the hit unless bypass_armor (fall damage,
-// drowning). Reaching 0 raises the death screen via dead + menu_open.
+// (creative is invulnerable, and bridge-mode hitpoints are externally
+// authoritative), gated by the shared post-hit i-frame window that also
+// paces the periodic sources (lava, fire, drowning) to ~2/s. Equipped armor
+// reduces the hit unless bypass_armor (fall damage, drowning). Reaching 0
+// raises the death screen via dead + menu_open.
 bool RepGame::player_damage( RepGameState &state, const float hp, const bool bypass_armor ) {
-    if ( hp <= 0.0f || state.game_mode != GameMode_Survival || state.vitals.dead || state.vitals.hurt_cooldown > 0 ) {
+    if ( hp <= 0.0f || state.bridge_mode || state.game_mode != GameMode_Survival || state.vitals.dead || state.vitals.hurt_cooldown > 0 ) {
         return false;
     }
     state.vitals.health -= bypass_armor ? hp : armor_reduce_damage( hp, armor_total_points( state.armor ) );
@@ -105,6 +106,9 @@ void repgame_explosion_affect_player( RepGameState &state, const glm::dvec3 &cen
 // Right-click eat: heals instantly like beta MC — one item from the held
 // stack per call, only while hurt (a full-health click wastes nothing).
 bool repgame_eat_food( RepGameState &state ) {
+    if ( state.bridge_mode ) {
+        return false;
+    }
     const ItemID held = state.hotbar.getSelectedItem( );
     const int heal = item_food_heal( held );
     if ( heal <= 0 || state.vitals.health >= PLAYER_MAX_HEALTH ) {
@@ -302,7 +306,7 @@ void repgame_tick_vitals( RepGameState &state ) {
             }
         }
     }
-    if ( state.peaceful && state.game_mode == GameMode_Survival && v.health < PLAYER_MAX_HEALTH ) {
+    if ( !state.bridge_mode && state.peaceful && state.game_mode == GameMode_Survival && v.health < PLAYER_MAX_HEALTH ) {
         if ( ++v.regen_accum >= PLAYER_PEACEFUL_REGEN_TICKS ) {
             v.regen_accum = 0;
             RepGame::player_heal( state, 1.0f );

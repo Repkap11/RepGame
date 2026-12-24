@@ -110,12 +110,13 @@ Unloaded cells report `unloaded`.
 | `set_blocks` | dense box ≤238328 cells (one chunk) written straight into chunk storage — bypasses the event queue and its ~100k-events-per-drain abort, so it's the bulk-import path. `palette` = array of exact block names; `cells` = flat `[palette_idx,rotation]` pair for every box cell in `get_blocks` order (x outer, y, z inner); every cell is written — gaps need explicit `air`. Creative only; no occupied/support/pair checks (door uppers etc. are the caller's cells). Immediate `{written,skipped,unloaded}` reply; journaled for undo |
 | `set_sparse` | sparse sibling of `set_blocks`: ≤8192 `place_blocks`-shaped entries written straight into chunk storage in order (last same-position entry wins; occupants are replaced, no air-clear needed). Same immediate semantics — no occupied/support/pair checks, one relight per touched chunk. Creative only. Immediate `{written,skipped,unloaded,cells,more}` reply; journaled for undo |
 | `undo` | restores a journal group; `request_id` picks a request group, else the newest |
-| `teleport` | moves the player's feet (display y); creative only |
+| `teleport` | moves the player's feet (display y); creative only, except in the 2009scape bridge where authoritative position corrections need it |
 | `sync_mobs` | mirrors ephemeral external entities as remote mobs. Each entry is `{key,type,pos:[x,y,z],yaw?,pitch?,name?,collides?,held?,armor?,swinging?,interactable?}`; `key` is caller-stable, `type` is an exact game mob type (`player`, `cow`, `chicken`, …), `pos` is feet position in display-y coordinates, and `name` draws an overhead nametag. `held` is an exact RepGame item name/null for the avatar hand, `armor` is `[head,chest,legs,feet]` exact armor names or null entries, and `swinging` holds the arm-swing pose; omitted cosmetic fields stay unchanged. `interactable:true` includes the mirror in crosshair raycasts, reports it as `target_mob`, and consumes clicks without applying local damage/use so the agent can forward them. Keys absent from the next call are removed unless `remove_missing:false`. Entries that fail validation are listed in `failed` without blocking valid entries. Session-only: never persisted and removed when the shim disconnects |
 | `sync_items` | mirrors ephemeral external ground items as dropped-item entities. Each entry is `{key,item,pos:[x,y,z],count}`; `item` is an exact RepGame item or block-item name and `pos` is bottom-center in display-y coordinates. They render at double scale (suited to the 2009scape bridge's two-blocks-per-tile frame), crosshair hits are reported as `target_item`, and clicks are consumed without local pickup so the agent can forward take actions. Same complete-set/removal/session-only semantics as `sync_mobs` |
 | `sync_arrows` | mirrors ephemeral external projectiles as non-colliding arrow/fireball/ender-pearl visuals. Each entry is `{key,pos:[x,y,z],vel?,kind?}`; `pos` is the projectile center in display-y coordinates, `vel` is blocks/tick and drives orientation/dead-reckoning, and `kind` is `arrow`, `fireball`, or `ender_pearl` (default `arrow`). Same complete-set/removal/session-only semantics as `sync_mobs` |
 | `sync_container` | overwrites a single chest's 27 slots from `{slot,item,count}` entries for read-only-style external container mirrors. `pos` is the chest cell in display-y coordinates; unspecified slots clear, and contents clear again when the shim disconnects. Use a dedicated ephemeral chest: prior contents are overwritten and the normal chest UI can still mutate them between syncs |
 | `sync_player_inventory` | overwrites the player's own hotbar + survival grid + armor slots for external inventory mirrors (the 2009scape bridge). `items` is `{slot,item,count}` over the flattened space 0..9 = hotbar, 10..36 = survival grid; `armor` is `{slot,item}` over the 4 worn slots (0 head, 1 chest, 2 legs, 3 feet — the piece must be armor for that slot). Unspecified slots clear; omit an array to leave it alone. The player's prior contents are restored when the shim disconnects, and a `player.dat` save while mirrored writes the stash rather than the mirror |
+| `sync_player_health` | sets the player's health from an authoritative external `{current,max}` hitpoints pair (the 2009scape bridge). The ratio maps onto the 10-heart row rounded to the nearest half heart, with positive current hitpoints keeping at least a half heart; it never applies damage feedback or opens the death screen |
 | `next_request` | parks ≤`timeout_s` (≤55, default 25) for the next `/ai` prompt → `{request_id,prompt,player}` or `{request:null}` |
 | `finish_request` | `{request_id,summary}` seals the undo group and says the summary |
 | `status` | `{text}` — the agent's own progress line on HUD badge line 2 (wraps in the HUD, capped at 200 chars); cleared when the request finishes |
@@ -164,7 +165,11 @@ then the survival inventory (same order as `player_projectiles.cpp`) and
 refresh `ui.overlay.set_holding_item`; removals drop like a player break
 (`BreakDrops::Survival`). `undo` refunds items for cells it actually
 reverted — hotbar, then survival, overflow spawns a dropped item at the
-player. `teleport` and `set_blocks` stay creative-only.
+player. In the 2009scape bridge these MCP writes are mirror maintenance:
+they do not consume the mirrored inventory or drop break loot even though
+the visible game mode is survival. `teleport` and `set_blocks` stay
+creative-only outside the bridge; bridge mode still permits `teleport`
+for authoritative position corrections.
 
 ## HUD badge
 

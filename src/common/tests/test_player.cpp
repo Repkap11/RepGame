@@ -944,6 +944,10 @@ int test_vitals( ) {
     gs.vitals.hurt_cooldown = 0;
     check_bool( "creative is invulnerable", !RepGame::player_damage( gs, 5.0f ) && gs.vitals.health == 12.0f );
     gs.game_mode = GameMode_Survival;
+    gs.bridge_mode = true;
+    gs.vitals.hurt_cooldown = 0;
+    check_bool( "bridge ignores RepGame-side damage", !RepGame::player_damage( gs, 5.0f, true ) && gs.vitals.health == 12.0f && !gs.vitals.dead );
+    gs.bridge_mode = false;
 
     // Armor: equipped points absorb 4% each off a normal hit; bypassed
     // sources (fall, drowning) ignore it.

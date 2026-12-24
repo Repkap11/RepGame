@@ -250,6 +250,14 @@ const McpTool TOOLS[] = {
       "\"armor\":{\"type\":\"array\",\"maxItems\":4,\"items\":{\"type\":\"object\",\"properties\":{"
       "\"slot\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":3},\"item\":{\"type\":\"string\"}},"
       "\"required\":[\"slot\",\"item\"]}}}}" },
+    { "sync_player_health",
+      "Set the local player's health from an authoritative external current/max hitpoints pair (the 2009scape bridge). "
+      "The current/max ratio is mapped onto RepGame's 10-heart row and rounded to the nearest half heart; any positive "
+      "current hitpoints keeps at least a half heart. This is a display/state synchronization tool: it does not apply "
+      "damage, trigger the death screen, or play hurt feedback.",
+      "{\"type\":\"object\",\"properties\":{"
+      "\"current\":{\"type\":\"number\",\"minimum\":0},\"max\":{\"type\":\"number\",\"exclusiveMinimum\":0}},"
+      "\"required\":[\"current\",\"max\"]}" },
 };
 
 const int TOOL_COUNT = static_cast<int>( sizeof( TOOLS ) / sizeof( TOOLS[ 0 ] ) );
