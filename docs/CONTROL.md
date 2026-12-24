@@ -38,12 +38,14 @@ always present and carries the decoded i16/i8 mesh arrays without base64.
 loc classification heuristics and barycentric mesh sampling originally
 prototyped by the Python bridge. Earth-toned ground decoration voxelizes as
 brown carpet instead of foliage so flat dirt patches remain low ground detail.
-Roof surfaces voxelize as slabs with the open-edge cells promoted to stairs
-(`roof_stair_edges`) — each edge stair descends over its open side (tall
-half against the roof mass, preferring the shallowest drop) so ceilings
-aren't see-through from the side and sloped roofs read as stair-steps;
-interior cells stay slabs and stair corner shapes derive live from the
-neighbor stairs.
+Roof surfaces voxelize as slabs reshaped by `roof_stair_edges` so ceilings
+aren't see-through from the side: a cell against a higher neighbor becomes
+a stair facing it when the cell has an open side (slope/eave edges — the
+riser seals the step's under-slab band while the stair descends over the
+edge) or a top-half slab when surrounded (flat sealed tread); pure edge
+cells descend over the open side and interiors stay slabs. The pass runs
+per loc for the live overlay and again on the zone-merged union of all roof
+locs so steps between locs seal too; stair corner shapes derive live.
 Imported water carries RepGame's static-water marker, so river, pool and
 waterfall voxels keep their authored shape instead of flowing when nearby
 blocks change. It uses the same fixed scene-origin reference as the live Python bridge

@@ -672,12 +672,15 @@ BlockID stair_variant( BlockID block ) {
 }
 
 // A roof cap of bottom-half slabs leaves the top half of every perimeter
-// cell open — from the side you can see under the whole ceiling. Cells on
-// the surface's open edge become stairs instead, descending over the edge
-// (tall half against the roof mass): flat caps get an eave trim and sloped
-// mesh roofs read as stair-steps where the surface drops. Interior cells
-// stay slabs so flat tops stay flat; corner shapes derive from the
-// neighbor stairs automatically.
+// cell open — from the side you can see under the whole ceiling, and the
+// half-block band under every higher neighbor's slab is open too (stepped
+// roofs stay see-through wherever a lower cell keeps only a bottom slab).
+// Cells get reshaped so every band is filled: a cell against a higher
+// neighbor becomes a stair facing it when the cell also has an open side
+// (slope/eave edges — the riser seals the step while the stair descends
+// over the edge) or a top-half slab when it is surrounded (flat sealed
+// tread, so flat areas keep their flat look). Pure edge cells descend over
+// the open side; interior cells stay slabs. Corner shapes derive live.
 void roof_stair_edges( EntryMap &entries ) {
     std::unordered_map<int64_t, std::vector<int>> columns;
     columns.reserve( entries.size() );
@@ -693,10 +696,7 @@ void roof_stair_edges( EntryMap &entries ) {
         const BlockID stair = stair_variant( pair.second.state.id );
         if ( stair == pair.second.state.id || !block_definition_get_definition( stair )->is_stairs ) continue;
         const PosKey &p = pair.first;
-        // Open side = no neighbor at this height or above. Prefer the side
-        // with the shallowest drop so the stair continues the surface's
-        // descent (a slope's downhill edge beats an empty side).
-        int edge = -1, edge_drop = 1 << 30;
+        int uphill = -1, uphill_rise = 0, edge = -1, edge_drop = 1 << 30;
         for ( int d = 0; d < 4; d++ ) {
             const int64_t key = ( int64_t( uint32_t( p.x + dxs[ d ] ) ) << 32 ) | uint32_t( p.z + dzs[ d ] );
             const auto column = columns.find( key );
@@ -704,15 +704,27 @@ void roof_stair_edges( EntryMap &entries ) {
             if ( column != columns.end() ) {
                 for ( const int ny : column->second ) max_ny = std::max( max_ny, ny );
             }
-            if ( max_ny >= p.y ) continue;
-            const int drop = column == columns.end() ? ( 1 << 30 ) : p.y - max_ny;
-            if ( drop < edge_drop ) {
-                edge_drop = drop;
-                edge = d;
+            if ( max_ny > p.y && max_ny - p.y > uphill_rise ) {
+                uphill_rise = max_ny - p.y;
+                uphill = d;
+            }
+            if ( max_ny < p.y ) {
+                const int drop = column == columns.end() ? ( 1 << 30 ) : p.y - max_ny;
+                if ( drop < edge_drop ) {
+                    edge_drop = drop;
+                    edge = d;
+                }
             }
         }
-        if ( edge < 0 ) continue;
-        pair.second.state = make_state( stair, ( edge + 2 ) & 3 );
+        if ( uphill >= 0 ) {
+            // Edge cell: descend over the open side, riser toward the higher
+            // neighbor sealing its under-slab band. Interior cell: a top-half
+            // slab seals the same band while keeping the flat surface.
+            pair.second.state = edge >= 0 ? make_state( stair, uphill )
+                                        : make_state( pair.second.state.id, BLOCK_ROTATE_SLAB_TOP );
+        } else if ( edge >= 0 ) {
+            pair.second.state = make_state( stair, ( edge + 2 ) & 3 );
+        }
     }
 }
 
@@ -1943,6 +1955,7 @@ std::shared_ptr<const VoxelZone> voxelize_zone_cached( const std::shared_ptr<con
 
     auto zone = std::make_shared<VoxelZone>();
     EntryMap static_entries, dyn_entries;
+    EntryMap roof_entries;
     voxelize_terrain( *scene, static_entries, zone->ground );
     std::vector<EntryMap> static_door_maps, dyn_door_maps;
     MeshOffsetCache offset_cache;
@@ -1957,7 +1970,16 @@ std::shared_ptr<const VoxelZone> voxelize_zone_cached( const std::shared_ptr<con
             ( dyn ? dyn_door_maps : static_door_maps ).push_back( std::move( loc_map ) );
         } else {
             for ( const auto &pair : loc_map ) target[ pair.first ] = pair.second;
+            if ( kind == "roof" && !dyn ) {
+                for ( const auto &pair : loc_map ) roof_entries[ pair.first ] = pair.second;
+            }
         }
+    }
+    // Roof tiers of one building are separate locs: re-run the edge pass on
+    // their union so steps between locs get sealed too.
+    if ( !roof_entries.empty() ) {
+        roof_stair_edges( roof_entries );
+        for ( const auto &pair : roof_entries ) static_entries[ pair.first ] = pair.second;
     }
     for ( const EntryMap &doors : static_door_maps ) {
         for ( const auto &pair : doors ) static_entries[ pair.first ] = pair.second;
