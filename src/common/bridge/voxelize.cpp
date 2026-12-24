@@ -1787,14 +1787,14 @@ void voxelize_terrain( const Scene &scene, EntryMap &entries, std::vector<Ground
 }
 
 struct VoxelZone {
-    // Static half: terrain + locs the server can't mutate. Chunk generation
-    // writes this when the live channel is on (dynamic locs come from the
-    // live overlay instead); it's also the restore target when a live loc
-    // disappears — the role the Python bridge's SceneUnderlay played.
+    // Static half: terrain + locs the server can't mutate. This is also the
+    // restore target when a live dynamic loc disappears — the role the Python
+    // bridge's SceneUnderlay played.
     std::vector<Entry> dense_static;
     std::unordered_map<int64_t, std::vector<uint32_t>> grid_static;
-    // Dynamic half: mutable locs (trees, doors, rocks, …). Written by chunk
-    // generation only when the live channel is off.
+    // Dynamic half: mutable locs (trees, doors, rocks, …) at their cached
+    // state. Chunk generation writes it as the baseline; the live overlay only
+    // stores deviations from it.
     std::vector<Entry> dense_dyn;
     std::unordered_map<int64_t, std::vector<uint32_t>> grid_dyn;
     std::vector<GroundColumn> ground;
@@ -1908,11 +1908,10 @@ std::shared_ptr<const VoxelZone> voxelize_zone_cached( const std::shared_ptr<con
 // The live scene (REPGAME_2009SCAPE_LIVE) carries the server's current loc
 // state — varp/multi-loc swaps and zone-packet adds/removals. Each new record
 // is voxelized here with the same loc_entries/mesh path the static zones use
-// and kept as a world-cell overlay: the region-diff writes deltas into loaded
-// chunks (same persisted-edit semantics the MCP set_sparse path used), and
-// load_chunk_from_scenes applies the overlay so a chunk generated late still
-// starts in the current state. Removed locs restore the static zone's
-// non-dynamic content — the role the Python bridge's SceneUnderlay played.
+// and diffed against the baked dynamic state. Only deviations become a
+// world-cell overlay: unchanged cache scenery costs no writes, changed or
+// server-added locs override the bake, and removed locs leave overlay
+// tombstones restoring the static zone's non-dynamic content.
 
 struct LiveLocEntries {
     EntryMap entries;
@@ -1921,9 +1920,9 @@ struct LiveLocEntries {
 
 struct LiveOverlay {
     std::mutex mutex;
-    // Desired live state per world cell — what chunk generation writes on top
-    // of the static zone, and the baseline the next poll diffs against.
-    // Guarded by mutex (terrain workers read it during chunk generation).
+    // Live deviations from the baked dynamic state per world cell — what chunk
+    // generation writes on top of the full baked scene. Guarded by mutex
+    // (terrain workers read it during chunk generation).
     std::unordered_map<PosKey, BlockState, PosHash> cells;
     // cells bucketed by grid cell so chunk generation only scans its footprint.
     std::unordered_map<int64_t, std::vector<PosKey>> buckets;
@@ -2016,6 +2015,41 @@ bool static_state_at( int x, int y, int z, BlockState &out ) {
     return true;
 }
 
+// Collect the baked dynamic-loc state covering the live scene's stable
+// interior. The scan starts from zones outside that interior by the live
+// margin so edge-spanning models are part of the same baseline chunk writes.
+bool baked_dynamic_entries( int x1, int z1, int x2, int z2, EntryMap &baked ) {
+    const int scale = voxel_scale();
+    const int pad = 12 * scale;
+    const double tx_a = rs_tile_x_from_world_x( x1 - pad );
+    const double tx_b = rs_tile_x_from_world_x( x2 + pad );
+    const double ty_a = rs_tile_y_from_world_z( z1 - pad );
+    const double ty_b = rs_tile_y_from_world_z( z2 + pad );
+    const int tx_lo = int( std::floor( std::min( tx_a, tx_b ) ) );
+    const int tx_hi = int( std::floor( std::max( tx_a, tx_b ) ) );
+    const int ty_lo = int( std::floor( std::min( ty_a, ty_b ) ) );
+    const int ty_hi = int( std::floor( std::max( ty_a, ty_b ) ) );
+    const int zx0 = zone_index_for_tile_x( tx_lo );
+    const int zx1 = zone_index_for_tile_x( tx_hi );
+    const int zy0 = zone_index_for_tile_y( ty_lo );
+    const int zy1 = zone_index_for_tile_y( ty_hi );
+
+    bool any = false;
+    for ( int zx = std::min( zx0, zx1 ); zx <= std::max( zx0, zx1 ); zx += 13 ) {
+        for ( int zy = std::min( zy0, zy1 ); zy <= std::max( zy0, zy1 ); zy += 13 ) {
+            const std::shared_ptr<const Scene> zone_scene = load_zone( zx, zy );
+            if ( zone_scene == nullptr ) return false;
+            any = true;
+            const std::shared_ptr<const VoxelZone> zone = voxelize_zone_cached( zone_scene );
+            for ( const Entry &entry : zone->dense_dyn ) {
+                const PosKey pos{ entry.x, entry.y, entry.z };
+                if ( pos.x >= x1 && pos.x <= x2 && pos.z >= z1 && pos.z <= z2 ) baked[ pos ] = entry;
+            }
+        }
+    }
+    return any;
+}
+
 void live_apply_scene( World &world, const Scene &scene ) {
     LiveOverlay &ov = live_overlay();
     const auto now = std::chrono::steady_clock::now();
@@ -2068,9 +2102,24 @@ void live_apply_scene( World &world, const Scene &scene ) {
         for ( const auto &pair : *doors ) desired[ pair.first ] = pair.second;
     }
 
-    // Each live record is full-state, not a sparse diff: the initial scene is
-    // large by construction, and already-loaded chunks never regenerate to
-    // pick it up. Apply every in-region delta rather than rebasing it away.
+    EntryMap baked;
+    if ( !baked_dynamic_entries( x1, z1, x2, z2, baked ) ) return;
+
+    std::unordered_set<PosKey, PosHash> positions;
+    for ( const auto &pair : desired ) {
+        if ( in_region( pair.first ) ) positions.insert( pair.first );
+    }
+    for ( const auto &pair : baked ) positions.insert( pair.first );
+    {
+        std::lock_guard<std::mutex> lock( ov.mutex );
+        for ( const auto &pair : ov.cells ) {
+            if ( in_region( pair.first ) ) positions.insert( pair.first );
+        }
+        for ( const PosKey &pos : ov.pending ) {
+            if ( in_region( pos ) ) positions.insert( pos );
+        }
+    }
+
     bool wrote = false;
     {
         std::lock_guard<std::mutex> lock( ov.mutex );
@@ -2093,7 +2142,7 @@ void live_apply_scene( World &world, const Scene &scene ) {
         };
         // Mirror a target state into a loaded chunk; failures queue for retry.
         // Unloaded chunks skip the write — chunk generation applies the
-        // overlay (or the static zone, for removals) when they arrive.
+        // overlay (or the baked/static baseline, for removals) when they arrive.
         const auto apply = [&]( const PosKey &pos, const BlockState &state ) {
             const glm::ivec3 gpos( pos.x, pos.y, pos.z );
             const BlockState prev = world.get_loaded_block( gpos );
@@ -2109,51 +2158,51 @@ void live_apply_scene( World &world, const Scene &scene ) {
             }
         };
 
-        if ( !ov.pending.empty() ) {
-            const std::unordered_set<PosKey, PosHash> retry = ov.pending;
-            for ( const PosKey &pos : retry ) {
-                const auto cur = desired.find( pos );
-                BlockState target;
-                if ( cur != desired.end() ) {
-                    target = cur->second.state;
-                } else if ( !static_state_at( pos.x, pos.y, pos.z, target ) ) {
-                    continue;
-                }
-                apply( pos, target );
+        std::unordered_map<PosKey, BlockState, PosHash> static_states;
+        const auto static_cached = [&]( const PosKey &pos, BlockState &out ) {
+            const auto existing = static_states.find( pos );
+            if ( existing != static_states.end() ) {
+                out = existing->second;
+                return true;
             }
-        }
+            if ( !static_state_at( pos.x, pos.y, pos.z, out ) ) return false;
+            static_states[ pos ] = out;
+            return true;
+        };
 
-        std::vector<PosKey> removals;
-        for ( const auto &pair : ov.cells ) {
-            if ( in_region( pair.first ) && desired.find( pair.first ) == desired.end() ) removals.push_back( pair.first );
-        }
-        for ( const PosKey &pos : removals ) {
-            BlockState restore;
-            if ( !static_state_at( pos.x, pos.y, pos.z, restore ) ) continue; // zone not fetched — retry next poll
-            apply( pos, restore );
-            drop( pos );
-        }
-
-        for ( const auto &pair : desired ) {
-            const PosKey &pos = pair.first;
-            const BlockState &state = pair.second.state;
-            const auto existing = ov.cells.find( pos );
-            if ( existing != ov.cells.end() ) {
-                if ( states_equal( existing->second, state ) ) continue;
-                if ( in_region( pos ) ) apply( pos, state );
-                record( pos, state );
+        // Chunk generation starts with the cache's dynamic locs. The overlay
+        // therefore only needs cells where the authoritative live scene
+        // deviates from that bake: a live-only object, a changed object, or a
+        // tombstone restoring non-dynamic content where a baked object was
+        // removed. Cache-identical cells cost no writes at all.
+        for ( const PosKey &pos : positions ) {
+            BlockState final_state;
+            const auto live = desired.find( pos );
+            if ( live != desired.end() ) {
+                final_state = live->second.state;
+            } else if ( !static_cached( pos, final_state ) ) {
                 continue;
             }
-            // First sighting: skip the write when the static zone already
-            // generates this state — identical locs never become world edits.
-            // Zone not fetched yet: leave the cell unrecorded so next poll
-            // retries it.
-            if ( in_region( pos ) ) {
-                BlockState stat;
-                if ( !static_state_at( pos.x, pos.y, pos.z, stat ) ) continue;
-                if ( !states_equal( stat, state ) ) apply( pos, state );
+
+            BlockState baseline;
+            const auto baked_entry = baked.find( pos );
+            if ( baked_entry != baked.end() ) {
+                baseline = baked_entry->second.state;
+            } else if ( !static_cached( pos, baseline ) ) {
+                continue;
             }
-            record( pos, state );
+
+            const auto existing = ov.cells.find( pos );
+            if ( states_equal( final_state, baseline ) ) {
+                if ( existing != ov.cells.end() ) {
+                    apply( pos, final_state );
+                    drop( pos );
+                }
+                continue;
+            }
+            if ( existing != ov.cells.end() && states_equal( existing->second, final_state ) ) continue;
+            apply( pos, final_state );
+            record( pos, final_state );
         }
     }
     if ( wrote ) world.finish_bulk_writes();
@@ -2234,15 +2283,14 @@ bool load_chunk_from_scenes( Chunk &chunk ) {
         const int gx1 = floor_div_pos( max_x, grid_cell );
         const int gz0 = floor_div_pos( min_z, grid_cell );
         const int gz1 = floor_div_pos( max_z, grid_cell );
-        // With the live channel on, dynamic locs come from the live overlay
-        // instead of the static scene — a chunk generated after a server-side
-        // loc change starts in the current state.
+        // The bake always includes the cache's dynamic locs. With the live
+        // channel on, the overlay applied below carries only deviations from
+        // this baseline, so an unchanged scene costs no mirror writes.
         const std::pair<const std::vector<Entry> *, const std::unordered_map<int64_t, std::vector<uint32_t>> *> layers[] = {
             { &zone->dense_static, &zone->grid_static },
             { &zone->dense_dyn, &zone->grid_dyn },
         };
-        const size_t layer_count = live_source_enabled() ? 1 : 2;
-        for ( size_t layer = 0; layer < layer_count; layer++ ) {
+        for ( size_t layer = 0; layer < 2; layer++ ) {
             for ( int gx = gx0; gx <= gx1; gx++ ) {
                 for ( int gz = gz0; gz <= gz1; gz++ ) {
                     const int64_t key = ( int64_t( uint32_t( gx ) ) << 32 ) | uint32_t( gz );
