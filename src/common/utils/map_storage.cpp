@@ -1544,6 +1544,9 @@ void MapStorage::persist_mobs( const glm::ivec3 &chunk_offset, const std::vector
     if ( world_storage_off( ) ) {
         return;
     }
+    if ( !this->chunk_io_enabled.load( std::memory_order_relaxed ) ) {
+        return;
+    }
     if ( mobs.empty( ) && removed.empty( ) ) {
         this->remove_kind( MAP_FILE_MOBS, chunk_offset );
         return;
@@ -1567,6 +1570,9 @@ void MapStorage::persist_mobs( const glm::ivec3 &chunk_offset, const std::vector
 
 int MapStorage::load_mobs( const glm::ivec3 &chunk_offset, std::vector<MobFileRecord> &out, std::vector<uint8_t> *removed ) {
     if ( world_storage_off( ) ) {
+        return 0;
+    }
+    if ( !this->chunk_io_enabled.load( std::memory_order_relaxed ) ) {
         return 0;
     }
     if ( this->index_miss( MAP_FILE_MOBS, chunk_offset ) ) {
@@ -1688,6 +1694,9 @@ void MapStorage::persist_items( const glm::ivec3 &chunk_offset, const std::vecto
     if ( world_storage_off( ) ) {
         return;
     }
+    if ( !this->chunk_io_enabled.load( std::memory_order_relaxed ) ) {
+        return;
+    }
     if ( items.empty( ) ) {
         this->remove_kind( MAP_FILE_ITEMS, chunk_offset );
         return;
@@ -1706,6 +1715,9 @@ void MapStorage::persist_items( const glm::ivec3 &chunk_offset, const std::vecto
 
 int MapStorage::load_items( const glm::ivec3 &chunk_offset, std::vector<ItemFileRecord> &out ) {
     if ( world_storage_off( ) ) {
+        return 0;
+    }
+    if ( !this->chunk_io_enabled.load( std::memory_order_relaxed ) ) {
         return 0;
     }
     if ( this->index_miss( MAP_FILE_ITEMS, chunk_offset ) ) {
@@ -1746,6 +1758,9 @@ void MapStorage::persist_vehicles( const glm::ivec3 &chunk_offset, const std::ve
     if ( world_storage_off( ) ) {
         return;
     }
+    if ( !this->chunk_io_enabled.load( std::memory_order_relaxed ) ) {
+        return;
+    }
     if ( vehicles.empty( ) ) {
         this->remove_kind( MAP_FILE_CARTS, chunk_offset );
         return;
@@ -1764,6 +1779,9 @@ void MapStorage::persist_vehicles( const glm::ivec3 &chunk_offset, const std::ve
 
 int MapStorage::load_vehicles( const glm::ivec3 &chunk_offset, std::vector<VehicleFileRecord> &out ) {
     if ( world_storage_off( ) ) {
+        return 0;
+    }
+    if ( !this->chunk_io_enabled.load( std::memory_order_relaxed ) ) {
         return 0;
     }
     if ( this->index_miss( MAP_FILE_CARTS, chunk_offset ) ) {

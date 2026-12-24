@@ -49,9 +49,17 @@ at startup by `src/common/bridge/scene_client.cpp`.
 
 Scene zones are decoded once and kept in a small worker-side LRU because many
 62-block chunks overlap one 104-tile source zone. Generation writes the
-normal halo-inclusive chunk cells, then `Chunk::load_terrain` proceeds to the
-ordinary saved-edit overlay. Player edits therefore persist in `world.db`
-exactly as they do over procedural terrain.
+normal halo-inclusive chunk cells.
+
+A bridge launch keeps **no local world state at all**: `chunk_io_enabled`
+stays off (the same gate multiplayer clients use), so no per-chunk record is
+read or written — block edits, containers, timers and the mob/item/vehicle
+sidecars are all session-only and anything the player or the sim changes
+heals on the next load. Local mob spawning is likewise suppressed
+(`MobManager::bridge_mode` — set at init, never from the MCP attach): the
+night spawner, the natural roll and `MobManager::spawn` are gated off so
+mobs only arrive as `sync_mobs` remotes from the agent. `player.dat` still
+saves position, inventory and settings.
 
 In `2009scape-client-rs`, `tools/repgame_bridge.py` is now only the live
 control/state mirror: movement and clicks, entities/items/effects, containers,
@@ -75,11 +83,11 @@ locs, trees/stumps/doors/gates/rocks/fires and anything with chop/mine/
 open/close options — against a world-cell overlay. Changes inside the stable
 interior (12-subtile margin from the scene edge, where streaming doesn't
 oscillate) are written through `World::write_bulk_cell` as ordinary world
-edits that persist like any other; a removed loc restores whatever the
-static zone's non-dynamic content generates there. Chunk generation reads
-the same overlay on top of the static zone index, so late-loading chunks
-start in the current state. Diffs past 4096 cells rebase instead of writing,
-matching the Python mirror's behaviour on scene-frame shifts.
+edits (ephemeral like everything else under the bridge); a removed loc
+restores whatever the static zone's non-dynamic content generates there. Chunk generation reads the same overlay
+on top of the static zone index, so late-loading chunks start in the current
+state. Diffs past 4096 cells rebase instead of writing, matching the Python
+mirror's behaviour on scene-frame shifts.
 
 The overlay is in-memory and re-derived from the live scene each session;
 single-player creative only, same as the MCP write path.

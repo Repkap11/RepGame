@@ -72,8 +72,9 @@ class World {
     // BLOCK_UPDATE never loops back from the server).
     Multiplayer *multiplayer = nullptr;
     // Back-pointer to the world's MapStorage (bound in init): render()
-    // flips its chunk_io_enabled gate with multiplayer_mode() so chunk and
-    // container files are only touched in local sessions.
+    // holds its chunk_io_enabled gate to multiplayer_mode() &&
+    // !scene_source_enabled() so chunk and container files are only
+    // touched in local non-bridge sessions.
     MapStorage *map_storage = nullptr;
     // Chunks finalized since the last drain, queued for the redstone
     // load-time convergence scan (redstone_revive_chunk) — pushed by the

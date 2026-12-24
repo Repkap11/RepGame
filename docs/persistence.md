@@ -61,9 +61,10 @@ sections below. `MapStorage` has two backends for storing blobs:
   the server's `enable_file_index` at startup. Reads open an existing
   db but never create one (`ensure_db_read`), and a `batch_begin` with
   the db still unopened defers its `BEGIN` to the first store inside —
-  so a multiplayer client (`chunk_io_enabled` off; never touches chunk
-  storage) or a session that persists nothing leaves no `world.db`
-  behind. `player.dat` is unaffected.
+  so a multiplayer client or `REPGAME_2009SCAPE` bridge launch
+  (`chunk_io_enabled` off; never touches chunk storage) or a session
+  that persists nothing leaves no `world.db` behind. `player.dat` is
+  unaffected.
 - **Loose files** — the legacy format: one `<kind>_<x>_<y>_<z>` file
   per record under the world dir. Nothing writes this format anymore;
   it survives only as a read source — the one-shot import into
@@ -104,7 +105,9 @@ first, then overlays the saved runs and marks the touched cells in
 `chunk.edited` (a bitset in the same `CHUNK_BLOCK_SIZE`, halo-inclusive
 index space). Generation normally means MapGen + StructureGen; with
 `REPGAME_2009SCAPE` the base layer is the streamed 2009scape scene
-instead (see `docs/CONTROL.md`), but the edit overlay is unchanged. A
+instead (see `docs/CONTROL.md`) — and bridge launches run with
+`chunk_io_enabled` off, so no records are read or written at all:
+every edit is ephemeral and heals on the next load. A
 missing file means "no edits", not "no chunk" —
 `check_if_chunk_exists`/`load_chunk_edits` return 0 and the chunk is
 pure generation.
@@ -476,12 +479,18 @@ pre-2047 saves and is permanently reserved — never reuse it. On load:
   multiplayer mode so server entities can't mix into local files.
   The same `multiplayer_mode()` drives `MapStorage::chunk_io_enabled`
   (set in `game_init.cpp` before the first chunk enqueues, refreshed in
-  `World::render`): while off, `load_chunk_edits`/`persist_chunk_edits`
-  and the chest/furnace/sign file paths do no local IO — chunk, container
-  and sign state lives on the server, so no `chunk_*`/`chest_*`/
-  `furnace_*`/`sign_*` files are read or written. Chunks already loaded when a connect fails
+  `World::render`): while off, every per-chunk load/persist path does no
+  local IO — chunk edits, containers, signs, timers and the entity
+  sidecars all live on the server, so no `chunk_*`/`chest_*`/
+  `furnace_*`/`hopper_*`/`sign_*`/`timers_*`/`mobs_*`/`items_*`/
+  `carts_*` records are read or written. Chunks already loaded when a connect fails
   outright are *not* reloaded — their saved edits only appear after
   they leave and re-enter the render window.
+- **2009scape bridge** (`REPGAME_2009SCAPE`) — the same
+  `chunk_io_enabled` gate held off from init: the streamed scene is the
+  whole world, so every per-chunk kind is session-only and nothing
+  accumulates in the save between launches (docs/CONTROL.md).
+  `player.dat` still saves.
 - **WASM + Android** touch no per-chunk storage at all —
   `world_storage_off` early-outs every chunk-kind load/persist (they
   always run connected); `player.dat` still persists.

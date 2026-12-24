@@ -1,5 +1,6 @@
 #include "common/world.hpp"
 #include "common/chunk.hpp"
+#include "common/bridge/scene_client.hpp"
 #include "common/dimension_profile.hpp"
 #include "common/chunk_loader.hpp"
 #include "common/multiplayer.hpp"
@@ -253,9 +254,11 @@ void World::render( Multiplayer &multiplayer, const glm::dvec3 &camera_pos, cons
     // Vehicles: owner-simulated like items; local carts_* IO stays off.
     this->vehicles.set_multiplayer_mode( multiplayer.multiplayer_mode( ), &multiplayer.entities );
     // Chunk + container files too: in multiplayer all of that state lives
-    // on the server, so local chunk_*/chest_*/furnace_* IO stays off.
+    // on the server, so local chunk_*/chest_*/furnace_* IO stays off. The
+    // 2009scape bridge is the same — its terrain is the streamed scene —
+    // so no per-chunk state is stored locally either.
     if ( this->map_storage != nullptr ) {
-        this->map_storage->set_chunk_io_enabled( !multiplayer.multiplayer_mode( ) );
+        this->map_storage->set_chunk_io_enabled( !multiplayer.multiplayer_mode( ) && !bridge2009::scene_source_enabled( ) );
     }
     this->chunkLoader.render_chunks( multiplayer, camera_pos, limit_render );
     // Hand each just-finalized chunk's pending mobs to the manager (loaded

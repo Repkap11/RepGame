@@ -6,6 +6,7 @@
 #include "common/RepGame.hpp"
 #include "common/audio.hpp"
 #include "common/block_definitions.hpp"
+#include "common/bridge/scene_client.hpp"
 #include "common/utils/map_storage.hpp"
 #include "common/renderer/texture.hpp"
 #include "common/world.hpp"
@@ -417,7 +418,14 @@ RepGameState *RepGame::init( const char *world_name, const bool connect_multi, c
 
     // Multiplayer clients never touch local chunk/chest/furnace files —
     // set the gate before world.init enqueues the first chunk loads.
-    globalGameState.map_storage.set_chunk_io_enabled( !globalGameState.multiplayer.multiplayer_mode( ) );
+    // The 2009scape bridge is the same shape: its terrain is regenerated
+    // from the scene cache on every load, so no per-chunk state (block
+    // edits, containers, timers, entity sidecars) persists at all.
+    const bool bridge_world = bridge2009::scene_source_enabled( );
+    globalGameState.map_storage.set_chunk_io_enabled( !globalGameState.multiplayer.multiplayer_mode( ) && !bridge_world );
+    // The bridge owns the mob population: no natural roll, no local
+    // spawning — its mobs arrive only as sync_mobs remotes from the agent.
+    globalGameState.world.mobs.set_bridge_mode( bridge_world );
     globalGameState.world.init( globalGameState.camera.pos, globalGameState.screen.width, globalGameState.screen.height, globalGameState.map_storage, globalGameState.input.render_distance );
     globalGameState.world.multiplayer = &globalGameState.multiplayer;
 

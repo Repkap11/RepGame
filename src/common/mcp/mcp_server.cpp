@@ -224,8 +224,6 @@ static void retire_generation( RepGameState &state, int gen ) {
     state.mcp.client_name.clear( );
     state.mcp.client_version.clear( );
     state.mcp.chat_bridge = false;
-    // A bridge agent's mob-suppression dies with its generation.
-    state.world.mobs.set_bridge_mode( false );
     if ( state.mcp.waiter.sock_id != 0 && state.mcp.waiter.gen != gen ) {
         // The old waiter's reply never reaches the dead shim.
         state.mcp.waiter = McpWaiter{ };
@@ -372,13 +370,11 @@ void mcp::handle_line( RepGameState &state, int gen, const std::string &line ) {
         const json &info = h.contains( "clientInfo" ) ? h[ "clientInfo" ] : h;
         state.mcp.client_name = info.value( "name", "" );
         state.mcp.client_version = info.value( "version", "" );
-        // The 2009scape bridge owns the mob population while attached —
-        // natural spawning stops (and live locals are culled) since its
-        // mobs only arrive through sync_mobs — and it gets the player's
-        // chat lines mirrored as {"event":"chat"} socket lines.
-        const bool bridge = state.mcp.client_name == "2009scape-bridge";
-        state.world.mobs.set_bridge_mode( bridge );
-        state.mcp.chat_bridge = bridge;
+        // The 2009scape bridge gets the player's chat lines mirrored as
+        // {"event":"chat"} socket lines. World behaviour (mob suppression,
+        // persistence) keys off REPGAME_2009SCAPE at launch instead — the
+        // agent's identity must not gate it: attach order is racy.
+        state.mcp.chat_bridge = state.mcp.client_name == "2009scape-bridge";
         return;
     }
     if ( msg.contains( "cancel" ) ) {

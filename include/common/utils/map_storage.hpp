@@ -288,11 +288,14 @@ class MapStorage {
     // CHUNK_BLOCK_SIZE BlockState array, hole sentinels included) so the
     // migration paths can be exercised. Production code never calls this.
     void persist_chunk_legacy( const glm::ivec3 &chunk_offset, const BlockState *blocks );
-    // Multiplayer gate: while false, load_chunk_edits/persist_chunk_edits
-    // and the client chest/furnace file paths do no disk IO — that world
-    // state lives on the server. Set from Multiplayer::multiplayer_mode()
-    // each frame (World::render) and once during init before the first
-    // chunk enqueues. The server never touches it.
+    // Local-world-state gate: while false, every per-chunk load/persist
+    // path (chunk edits, chest/furnace/hopper/sign/timer files and the
+    // mob/item/vehicle sidecars) does no disk IO — that state either lives
+    // on the server (multiplayer) or is fully ephemeral (the 2009scape
+    // bridge regenerates terrain from the scene cache). Set from
+    // multiplayer_mode() && !scene_source_enabled() each frame
+    // (World::render) and once during init before the first chunk
+    // enqueues. The server never touches it.
     std::atomic<bool> chunk_io_enabled{ true };
     void set_chunk_io_enabled( const bool enabled ) {
         this->chunk_io_enabled.store( enabled, std::memory_order_relaxed );
