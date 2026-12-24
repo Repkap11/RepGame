@@ -466,6 +466,8 @@ struct __attribute__( ( packed ) ) BlockState {
     BlockID display_id;
     // This cell also contains water: the block was placed/generated into a
     // water cell and the block type is waterloggable. Set by Chunk::set_block.
+    // WATER itself never needs that meaning; external terrain importers use
+    // the redundant bit there as a static-water marker (common/fluid.hpp).
     unsigned char waterlogged;
     // Piston bases only: the arm/head is physically out. This is MC's
     // `extended` blockstate — independent of current_redstone_power (the

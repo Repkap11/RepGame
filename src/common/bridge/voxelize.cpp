@@ -64,7 +64,10 @@ BlockState make_state( BlockID id, int rotation = 0, bool waterlogged = false ) 
 
 void put_entry( EntryMap &entries, int x, int y, int z, BlockID id, int rotation = 0, bool waterlogged = false ) {
     const PosKey key{ x, y, z };
-    entries[ key ] = Entry{ x, y, z, make_state( id, rotation, waterlogged ) };
+    // The bridge mirrors authoritative scenery, not a fluid simulation initial
+    // condition. WATER+waterlogged is otherwise redundant and marks the cell
+    // static so a neighbor edit can't make an imported river reshape the world.
+    entries[ key ] = Entry{ x, y, z, make_state( id, rotation, waterlogged || id == WATER ) };
 }
 
 std::string lower( std::string s ) {
