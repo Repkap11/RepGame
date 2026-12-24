@@ -50,6 +50,10 @@ meshes whose recolored cache faces are predominantly green. Mesh-face colors
 are used because texture brightening can make green grass average gray or
 brown. Flat non-plant decor keeps its color as carpet (earth tones brown),
 while raised architectural decor uses the wood/stone material heuristic.
+When independently voxelized locs (including locs stitched across zone edges)
+compete for one cell, collision-bearing RepGame blocks win over non-colliding
+vegetation, carpet and water; equal-priority conflicts keep the existing merge
+order, so structural walls are no longer cut off by short grass at their base.
 Roof surfaces voxelize as slabs reshaped by `roof_stair_edges` so ceilings
 aren't see-through from the side: a cell with an open side — including an
 eave overhanging empty air — becomes an upside-down stair descending over

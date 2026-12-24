@@ -2,6 +2,7 @@
 
 #include "common/block.hpp"
 #include "common/bridge/scene_client.hpp"
+#include "common/bridge/voxelize_entries.hpp"
 #include "common/chunk.hpp"
 #include "common/game/game_state.hpp"
 #include "common/player_data.hpp"
@@ -28,6 +29,19 @@
 
 namespace bridge2009 {
 
+int entry_priority( BlockID id ) {
+    return block_definition_get_definition( id )->collides_with_player ? 2 : 1;
+}
+
+// Equal rank keeps the established merge order (notably doors after walls),
+// while a collision-bearing wall wins over a grass tuft or carpet no matter
+// which loc or adjacent zone was voxelized first.
+void merge_entry( EntryMap &entries, const Entry &entry ) {
+    const PosKey key{ entry.x, entry.y, entry.z };
+    const auto existing = entries.find( key );
+    if ( existing == entries.end() || entry.priority >= existing->second.priority ) entries[ key ] = entry;
+}
+
 namespace {
 
 // Sub-surface bands: dirt under grass-family tiles, sand under water, the
@@ -39,38 +53,16 @@ constexpr int STONE_DEPTH = 4;
 constexpr BlockID DEEP_BLOCK = STONE;
 constexpr int MESH_DIRECT_KINDS_MASK = 0;
 
-struct Entry {
-    int x = 0;
-    int y = 0;
-    int z = 0;
-    BlockState state = BLOCK_STATE_AIR;
-};
-
-struct PosKey {
-    int x, y, z;
-    bool operator==( const PosKey &o ) const { return x == o.x && y == o.y && z == o.z; }
-};
-struct PosHash {
-    size_t operator()( const PosKey &p ) const {
-        uint64_t x = uint32_t( p.x ) + 0x8000;
-        uint64_t y = uint32_t( p.y ) + 0x8000;
-        uint64_t z = uint32_t( p.z ) + 0x8000;
-        return size_t( ( x << 42 ) ^ ( y << 21 ) ^ z );
-    }
-};
-
-using EntryMap = std::unordered_map<PosKey, Entry, PosHash>;
-
 BlockState make_state( BlockID id, int rotation = 0, bool waterlogged = false ) {
     return BlockState{ id, static_cast<unsigned char>( rotation ), 0, id, static_cast<unsigned char>( waterlogged ? 1 : 0 ), 0 };
 }
 
-void put_entry( EntryMap &entries, int x, int y, int z, BlockID id, int rotation = 0, bool waterlogged = false ) {
+void put_entry( EntryMap &entries, int x, int y, int z, BlockID id, int rotation = 0, bool waterlogged = false, int priority = -1 ) {
     const PosKey key{ x, y, z };
     // The bridge mirrors authoritative scenery, not a fluid simulation initial
     // condition. WATER+waterlogged is otherwise redundant and marks the cell
     // static so a neighbor edit can't make an imported river reshape the world.
-    entries[ key ] = Entry{ x, y, z, make_state( id, rotation, waterlogged || id == WATER ) };
+    entries[ key ] = Entry{ x, y, z, make_state( id, rotation, waterlogged || id == WATER ), priority >= 0 ? priority : entry_priority( id ) };
 }
 
 std::string lower( std::string s ) {
@@ -1979,6 +1971,7 @@ void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const st
             }
             entry.state = make_state( block, donor_state.rotation, donor_state.waterlogged != 0 );
         }
+        entry.priority = entry_priority( entry.state.id );
         mesh_entries[ cell.first ] = entry;
     }
     if ( kind == "roof" ) roof_stair_edges( mesh_entries );
@@ -2024,7 +2017,7 @@ void voxelize_terrain( const Scene &scene, EntryMap &entries, std::vector<Ground
                 BlockID surface = AIR;
                 if ( !culled ) {
                     surface = terrain_block( scene, x, y, level );
-                    put_entry( entries, vx, top_y, vz, surface );
+                    put_entry( entries, vx, top_y, vz, surface, 0, false, 0 );
                 }
                 if ( level != 0 ) continue;
                 ground[ u * W + v ] = GroundColumn{ top_y, culled ? DIRT : soil_block( surface ) };
@@ -2128,9 +2121,9 @@ std::shared_ptr<const VoxelZone> voxelize_zone_cached( const std::shared_ptr<con
         if ( kind == "door" ) {
             ( dyn ? dyn_door_maps : static_door_maps ).push_back( std::move( loc_map ) );
         } else {
-            for ( const auto &pair : loc_map ) target[ pair.first ] = pair.second;
+            for ( const auto &pair : loc_map ) merge_entry( target, pair.second );
             if ( kind == "roof" && !dyn ) {
-                for ( const auto &pair : loc_map ) roof_entries[ pair.first ] = pair.second;
+                for ( const auto &pair : loc_map ) merge_entry( roof_entries, pair.second );
             }
         }
     }
@@ -2138,14 +2131,14 @@ std::shared_ptr<const VoxelZone> voxelize_zone_cached( const std::shared_ptr<con
     // their union so steps between locs get sealed too.
     if ( !roof_entries.empty() ) {
         roof_stair_edges( roof_entries );
-        for ( const auto &pair : roof_entries ) static_entries[ pair.first ] = pair.second;
+        for ( const auto &pair : roof_entries ) merge_entry( static_entries, pair.second );
         eave_soffit_fill( static_entries, roof_entries, dyn_entries );
     }
     for ( const EntryMap &doors : static_door_maps ) {
-        for ( const auto &pair : doors ) static_entries[ pair.first ] = pair.second;
+        for ( const auto &pair : doors ) merge_entry( static_entries, pair.second );
     }
     for ( const EntryMap &doors : dyn_door_maps ) {
-        for ( const auto &pair : doors ) dyn_entries[ pair.first ] = pair.second;
+        for ( const auto &pair : doors ) merge_entry( dyn_entries, pair.second );
     }
     index_entries( static_entries, zone->dense_static, zone->grid_static );
     index_entries( dyn_entries, zone->dense_dyn, zone->grid_dyn );
@@ -2312,7 +2305,7 @@ bool baked_dynamic_entries( int x1, int z1, int x2, int z2, EntryMap &baked ) {
             const std::shared_ptr<const VoxelZone> zone = voxelize_zone_cached( zone_scene );
             for ( const Entry &entry : zone->dense_dyn ) {
                 const PosKey pos{ entry.x, entry.y, entry.z };
-                if ( pos.x >= x1 && pos.x <= x2 && pos.z >= z1 && pos.z <= z2 ) baked[ pos ] = entry;
+                if ( pos.x >= x1 && pos.x <= x2 && pos.z >= z1 && pos.z <= z2 ) merge_entry( baked, entry );
             }
         }
     }
@@ -2364,11 +2357,11 @@ void live_apply_scene( World &world, const Scene &scene ) {
         if ( cached.door ) {
             door_maps.push_back( &cached.entries );
         } else {
-            for ( const auto &pair : cached.entries ) desired[ pair.first ] = pair.second;
+            for ( const auto &pair : cached.entries ) merge_entry( desired, pair.second );
         }
     }
     for ( const EntryMap *doors : door_maps ) {
-        for ( const auto &pair : *doors ) desired[ pair.first ] = pair.second;
+        for ( const auto &pair : *doors ) merge_entry( desired, pair.second );
     }
 
     EntryMap baked;
@@ -2523,6 +2516,14 @@ bool load_chunk_from_scenes( Chunk &chunk ) {
     }
     const int scale = voxel_scale();
     const int W = SCENE_SIZE * scale;
+    std::unordered_map<PosKey, int, PosHash> written_precedence;
+    const auto write_cell = [&]( int wx, int wy, int wz, const BlockState &state, int precedence ) {
+        const PosKey pos{ wx, wy, wz };
+        const auto existing = written_precedence.find( pos );
+        if ( existing != written_precedence.end() && precedence < existing->second ) return;
+        chunk.set_block( glm::ivec3( wx - origin.x, wy - origin.y, wz - origin.z ), state );
+        written_precedence[ pos ] = precedence;
+    };
     // World-space rects each fetched zone's ground grid covers.
     struct GroundCover {
         int x0, x1, z0, z1;
@@ -2542,7 +2543,6 @@ bool load_chunk_from_scenes( Chunk &chunk ) {
     const int wy_flat = std::min( flat_y(), origin.y + CHUNK_SIZE_Y );
     if ( wy_flat >= origin.y - 1 ) {
         for ( int wx = min_x; wx <= max_x; wx++ ) {
-            const int lx = wx - origin.x;
             for ( int wz = min_z; wz <= max_z; wz++ ) {
                 bool covered = false;
                 for ( const GroundCover &c : cover ) {
@@ -2552,9 +2552,8 @@ bool load_chunk_from_scenes( Chunk &chunk ) {
                     }
                 }
                 if ( covered ) continue;
-                const int lz = wz - origin.z;
                 for ( int wy = wy_flat; wy >= origin.y - 1; wy-- ) {
-                    chunk.set_block( glm::ivec3( lx, wy - origin.y, lz ), make_state( SANDSTONE ) );
+                    write_cell( wx, wy, wz, make_state( SANDSTONE ), 0 );
                 }
             }
         }
@@ -2572,16 +2571,14 @@ bool load_chunk_from_scenes( Chunk &chunk ) {
             for ( int wx = min_x; wx <= max_x; wx++ ) {
                 const int u = wx - off_x;
                 if ( u < 0 || u >= W ) continue;
-                const int lx = wx - origin.x;
                 for ( int wz = min_z; wz <= max_z; wz++ ) {
                     const int v = off_z - wz;
                     if ( v < 0 || v >= W ) continue;
                     const GroundColumn &col = zone->ground[ u * W + v ];
                     const int wy_max = std::min( col.top - 1, origin.y + CHUNK_SIZE_Y );
                     if ( wy_max < origin.y - 1 ) continue;
-                    const int lz = wz - origin.z;
                     for ( int wy = wy_max; wy >= origin.y - 1; wy-- ) {
-                        chunk.set_block( glm::ivec3( lx, wy - origin.y, lz ), make_state( fill_block( col, wy ) ) );
+                        write_cell( wx, wy, wz, make_state( fill_block( col, wy ) ), 0 );
                     }
                 }
             }
@@ -2608,7 +2605,7 @@ bool load_chunk_from_scenes( Chunk &chunk ) {
                         const Entry &entry = ( *layers[ layer ].first )[ index ];
                         const glm::ivec3 local( entry.x - origin.x, entry.y - origin.y, entry.z - origin.z );
                         if ( local.x < -1 || local.x > CHUNK_SIZE_X || local.y < -1 || local.y > CHUNK_SIZE_Y || local.z < -1 || local.z > CHUNK_SIZE_Z ) continue;
-                        chunk.set_block( local, entry.state );
+                        write_cell( entry.x, entry.y, entry.z, entry.state, int( layer + 1 ) * 10 + entry.priority );
                     }
                 }
             }
