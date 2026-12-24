@@ -448,6 +448,25 @@ bool vegetation_object_id( const SceneLoc &loc ) {
     return vegetation_object_id_one( loc.type_id ) || vegetation_object_id_one( loc.id );
 }
 
+// Cache model colors are packed as 6 bits hue, 3 bits saturation, and 7 bits
+// lightness. Ground decoration averages are often distorted by texture
+// brightening, so use the recolored mesh faces directly: pale field grass is
+// low-saturation yellow-green in the mesh even when its exported average is
+// gray or brown. Require a majority so moss or small colored accents do not
+// turn an otherwise non-plant decoration into foliage.
+bool vegetation_geometry_green( const GeometryModel *model ) {
+    if ( model == nullptr || model->colors.empty() ) return false;
+    int green = 0;
+    for ( const int16_t packed_signed : model->colors ) {
+        const uint16_t packed = static_cast<uint16_t>( packed_signed );
+        const int hue = ( packed >> 10 ) & 0x3f;
+        const int saturation = ( packed >> 7 ) & 0x7;
+        const int lightness = packed & 0x7f;
+        if ( saturation >= 2 && lightness >= 8 && hue >= 13 && hue <= 31 ) green++;
+    }
+    return green * 2 >= static_cast<int>( model->colors.size() );
+}
+
 // Ground decor needs a much stricter green test than anonymous scenery: the
 // cache's shaded stone and wood averages often lean slightly green, while the
 // real grass tufts are strongly saturated green.
@@ -493,11 +512,13 @@ BlockID carpet_by_color( int color ) {
     return mean > 135 ? PINK_CARPET : RED_CARPET;
 }
 
-BlockID ground_decor_block( const SceneLoc &loc ) {
+BlockID ground_decor_block( const SceneLoc &loc, const GeometryModel *model ) {
     const double height_tiles = ( loc.max_bounds[ 1 ] - loc.min_bounds[ 1 ] ) / 128.0;
     const bool flat = height_tiles <= 0.25;
     const bool sparse = loc.fill < 0 || loc.fill < 50;
-    if ( vegetation_name( loc.name ) || vegetation_object_id( loc ) || ( vegetation_green( loc.color ) && ( !flat || sparse ) ) ) return plant_block( loc.name );
+    const bool upright_or_sparse = !flat || sparse;
+    if ( vegetation_name( loc.name ) || vegetation_object_id( loc ) ||
+         ( upright_or_sparse && ( vegetation_green( loc.color ) || vegetation_geometry_green( model ) ) ) ) return plant_block( loc.name );
     if ( flat ) {
         if ( earth_tone( loc.color ) ) return BROWN_CARPET;
         return carpet_by_color( loc.color );
@@ -1229,7 +1250,8 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
                 lv.cell( lx, ly, 0, block );
             }
     } else if ( kind == "ground_decor" ) {
-        lv.cell( cx, cy, 0, ground_decor_block( loc ) );
+        const GeometryModel *model = loc.geometry >= 0 && loc.geometry < static_cast<int>( scene.geometry_models.size() ) ? &scene.geometry_models[ loc.geometry ] : nullptr;
+        lv.cell( cx, cy, 0, ground_decor_block( loc, model ) );
     } else if ( kind == "decor" ) {
         const BlockID material = decor_block( loc );
         for ( int lx = sx0; lx <= sx1; lx++ )
