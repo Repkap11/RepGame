@@ -12,6 +12,7 @@
 #include "common/harness/debug_commands.hpp"
 #include "common/harness/script.hpp"
 #include "common/mcp/mcp.hpp"
+#include "common/bridge/voxelize.hpp"
 
 // Shared idle predicate for the harness settle gates lives in
 // dbgcmd::loader_idle (debug_commands.cpp) — the fly-mode settle gate,
@@ -245,4 +246,8 @@ void RepGame::tick_harness_reporting( ) {
     // MCP attach server: drain the socket inbox and verify deferred write
     // calls — all game-state access on this thread (docs/mcp.md).
     mcp::tick( globalGameState );
+
+    // 2009scape live scene: mirror dynamic-loc diffs into loaded chunks
+    // (no-op without REPGAME_2009SCAPE_LIVE; docs/CONTROL.md).
+    bridge2009::live_tick( globalGameState );
 }

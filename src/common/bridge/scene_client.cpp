@@ -3,10 +3,12 @@
 #include "common/utils/env_config.hpp"
 
 #include <chrono>
+#include <cstdint>
 #include <cstring>
 #include <cmath>
 #include <list>
 #include <mutex>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -51,6 +53,15 @@ bool scene_source_enabled() {
 
 const char *scene_source_address() {
     return env_get( "REPGAME_2009SCAPE" );
+}
+
+bool live_source_enabled() {
+    const char *value = live_source_address();
+    return value != nullptr && value[ 0 ] != '\0';
+}
+
+const char *live_source_address() {
+    return env_get( "REPGAME_2009SCAPE_LIVE" );
 }
 
 int zone_index_for_tile_x( int tile_x ) {
@@ -112,6 +123,10 @@ class SceneSocket {
         fd_ = -1;
     }
 
+    bool connected() const {
+        return fd_ >= 0;
+    }
+
     bool read_exact( void *out, size_t n ) {
         uint8_t *p = static_cast<uint8_t *>( out );
         while ( n > 0 ) {
@@ -156,6 +171,32 @@ class SceneSocket {
         return read_exact( &status, 1 ) && ( payload.empty() || read_exact( payload.data(), payload.size() ) );
     }
 
+    // The live-scene socket's rev-gated poll (type 2): send the revision the
+    // caller holds; the reply carries the server's rev, then the record when
+    // status is 0 (1 = no scene yet, 2 = unchanged).
+    bool request_live( uint64_t known_rev, uint64_t &rev, std::vector<uint8_t> &payload, uint8_t &status ) {
+        uint8_t request[ 13 ] = {};
+        request[ 4 ] = 2;
+        for ( int i = 0; i < 8; i++ ) {
+            request[ 5 + i ] = uint8_t( known_rev >> ( 8 * i ) );
+        }
+        request[ 0 ] = 9;
+        if ( !write_exact( request, sizeof( request ) ) ) return false;
+        uint8_t len_bytes[ 4 ];
+        if ( !read_exact( len_bytes, 4 ) ) return false;
+        const uint32_t response_len = uint32_t( len_bytes[ 0 ] ) | uint32_t( len_bytes[ 1 ] ) << 8 | uint32_t( len_bytes[ 2 ] ) << 16 | uint32_t( len_bytes[ 3 ] ) << 24;
+        if ( response_len < 9 || response_len > 384u * 1024u * 1024u ) return false;
+        uint8_t head[ 9 ];
+        if ( !read_exact( head, sizeof( head ) ) ) return false;
+        status = head[ 0 ];
+        rev = 0;
+        for ( int i = 0; i < 8; i++ ) {
+            rev |= uint64_t( head[ 1 + i ] ) << ( 8 * i );
+        }
+        payload.resize( response_len - 9 );
+        return payload.empty() || read_exact( payload.data(), payload.size() );
+    }
+
   private:
     int fd_ = -1;
 };
@@ -184,6 +225,53 @@ void remember_zone( ZoneCache &c, int64_t key, const std::shared_ptr<const Scene
     while ( c.lru.size() > max_zones ) {
         c.index.erase( c.lru.back().first );
         c.lru.pop_back();
+    }
+}
+
+// ---- live scene worker -----------------------------------------------------
+// The newest parsed live scene, handed to the game thread by live_scene_take.
+
+struct LiveChannel {
+    std::mutex mutex;
+    std::shared_ptr<const Scene> scene;
+    bool fresh = false;
+};
+
+LiveChannel &live_channel() {
+    static LiveChannel c;
+    return c;
+}
+
+void live_worker() {
+    SceneSocket socket;
+    uint64_t rev = 0;
+    for ( ;; ) {
+        if ( !socket.connected() ) {
+            if ( !socket.connect( live_source_address() ) ) {
+                std::this_thread::sleep_for( std::chrono::seconds( 1 ) );
+                continue;
+            }
+            rev = 0;
+        }
+        std::vector<uint8_t> payload;
+        uint8_t status = 1;
+        uint64_t server_rev = rev;
+        if ( !socket.request_live( rev, server_rev, payload, status ) ) {
+            socket.disconnect();
+            continue;
+        }
+        rev = server_rev;
+        if ( status == 0 ) {
+            auto scene = std::make_shared<Scene>();
+            std::string error;
+            if ( parse_scene_record( payload.data(), payload.size(), *scene, &error ) ) {
+                LiveChannel &c = live_channel();
+                std::lock_guard<std::mutex> lock( c.mutex );
+                c.scene = scene;
+                c.fresh = true;
+            }
+        }
+        std::this_thread::sleep_for( std::chrono::milliseconds( 300 ) );
     }
 }
 
@@ -259,9 +347,29 @@ std::shared_ptr<const Scene> load_zone( int zx, int zy ) {
     return immutable;
 }
 
+void live_client_start() {
+    static std::once_flag once;
+    std::call_once( once, [] { std::thread( live_worker ).detach(); } );
+}
+
+std::shared_ptr<const Scene> live_scene_take() {
+    LiveChannel &c = live_channel();
+    std::lock_guard<std::mutex> lock( c.mutex );
+    if ( !c.fresh ) return nullptr;
+    c.fresh = false;
+    return c.scene;
+}
+
 #else
 
 std::shared_ptr<const Scene> load_zone( int, int ) {
+    return nullptr;
+}
+
+void live_client_start() {
+}
+
+std::shared_ptr<const Scene> live_scene_take() {
     return nullptr;
 }
 

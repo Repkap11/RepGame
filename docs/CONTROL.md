@@ -57,3 +57,29 @@ In `2009scape-client-rs`, `tools/repgame_bridge.py` is now only the live
 control/state mirror: movement and clicks, entities/items/effects, containers,
 chat and sparse dynamic-object diffs. It does not bake or write static terrain;
 this streaming importer is the static-terrain implementation.
+
+## Live scene
+
+`REPGAME_2009SCAPE_LIVE=unix:/path.sock` adds the live layer on top: it
+connects to `rt4-drive --scene-live unix:/path.sock` (a running headless
+2009scape client, not the cache exporter) and polls the current area's scene
+record. The socket speaks the same framing as the zone protocol; the request
+is `{u32 msg_len, u8 msg_type=2, u64 known_rev}`, the reply
+`{u32 len, u8 status, u64 rev, payload}` — status 0 carries a fresh `R4SC`
+record, 2 means the revision is unchanged. Locs in the live record carry the
+shown varp/multi-loc state and server loc changes the static bake can't have.
+
+`bridge2009::live_tick` (called from the game tick) diffs each record's
+dynamic locs — the Python bridge's `dynamic_bridge_loc` set: interactive
+locs, trees/stumps/doors/gates/rocks/fires and anything with chop/mine/
+open/close options — against a world-cell overlay. Changes inside the stable
+interior (12-subtile margin from the scene edge, where streaming doesn't
+oscillate) are written through `World::write_bulk_cell` as ordinary world
+edits that persist like any other; a removed loc restores whatever the
+static zone's non-dynamic content generates there. Chunk generation reads
+the same overlay on top of the static zone index, so late-loading chunks
+start in the current state. Diffs past 4096 cells rebase instead of writing,
+matching the Python mirror's behaviour on scene-frame shifts.
+
+The overlay is in-memory and re-derived from the live scene each session;
+single-player creative only, same as the MCP write path.

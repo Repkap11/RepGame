@@ -3,9 +3,12 @@
 #include "common/block.hpp"
 #include "common/bridge/scene_client.hpp"
 #include "common/chunk.hpp"
+#include "common/game/game_state.hpp"
+#include "common/player_data.hpp"
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -228,6 +231,24 @@ std::string classify_loc_base( const std::string &name, int shape, const std::ve
     if ( contains_any( n, { "ladder", "stair", "steps", "manhole", "tunnel entrance" } ) ) return "stairs";
     if ( contains_any( n, { "bone", "skeleton", "grave", "tomb", "skull", "corpse" } ) ) return "bones";
     return "generic";
+}
+
+// Port of the Python bridge's dynamic_bridge_loc: the loc kinds the server
+// can mutate (chopped trees, opened doors/gates, depleted rocks, fires), so
+// the live scene is authoritative for them and the static zone is the restore
+// target once they disappear.
+bool dynamic_loc( const SceneLoc &loc ) {
+    if ( loc.interactive ) return true;
+    const std::string n = lower( loc.name );
+    if ( has_any_token( n, { "tree", "stump", "door", "gate", "rock", "rocks", "fire", "evergreen", "oak", "willow", "maple",
+                            "yew", "copper", "tin", "iron", "coal", "gold", "mithril", "adamantite", "runite" } ) ) {
+        return true;
+    }
+    for ( const std::string &option : loc.options() ) {
+        const std::string o = lower( option );
+        if ( contains( o, "chop" ) || contains( o, "mine" ) || contains( o, "open" ) || contains( o, "close" ) ) return true;
+    }
+    return false;
 }
 
 int round_half_even( double value ) {
@@ -1766,9 +1787,16 @@ void voxelize_terrain( const Scene &scene, EntryMap &entries, std::vector<Ground
 }
 
 struct VoxelZone {
-    EntryMap entries;
-    std::vector<Entry> dense;
-    std::unordered_map<int64_t, std::vector<uint32_t>> grid;
+    // Static half: terrain + locs the server can't mutate. Chunk generation
+    // writes this when the live channel is on (dynamic locs come from the
+    // live overlay instead); it's also the restore target when a live loc
+    // disappears — the role the Python bridge's SceneUnderlay played.
+    std::vector<Entry> dense_static;
+    std::unordered_map<int64_t, std::vector<uint32_t>> grid_static;
+    // Dynamic half: mutable locs (trees, doors, rocks, …). Written by chunk
+    // generation only when the live channel is off.
+    std::vector<Entry> dense_dyn;
+    std::unordered_map<int64_t, std::vector<uint32_t>> grid_dyn;
     std::vector<GroundColumn> ground;
 };
 
@@ -1780,11 +1808,11 @@ int64_t voxel_grid_key( int x, int z ) {
     return ( int64_t( uint32_t( gx ) ) << 32 ) | uint32_t( gz );
 }
 
-void build_voxel_index( VoxelZone &zone ) {
-    zone.dense.reserve( zone.entries.size() );
-    for ( const auto &pair : zone.entries ) zone.dense.push_back( pair.second );
-    for ( uint32_t i = 0; i < zone.dense.size(); i++ ) {
-        zone.grid[ voxel_grid_key( zone.dense[ i ].x, zone.dense[ i ].z ) ].push_back( i );
+void index_entries( const EntryMap &entries, std::vector<Entry> &dense, std::unordered_map<int64_t, std::vector<uint32_t>> &grid ) {
+    dense.reserve( entries.size() );
+    for ( const auto &pair : entries ) dense.push_back( pair.second );
+    for ( uint32_t i = 0; i < dense.size(); i++ ) {
+        grid[ voxel_grid_key( dense[ i ].x, dense[ i ].z ) ].push_back( i );
     }
 }
 
@@ -1838,30 +1866,31 @@ std::shared_ptr<const VoxelZone> voxelize_zone_cached( const std::shared_ptr<con
     }
 
     auto zone = std::make_shared<VoxelZone>();
-    voxelize_terrain( *scene, zone->entries, zone->ground );
-    std::vector<EntryMap> door_maps;
+    EntryMap static_entries, dyn_entries;
+    voxelize_terrain( *scene, static_entries, zone->ground );
+    std::vector<EntryMap> static_door_maps, dyn_door_maps;
     MeshOffsetCache offset_cache;
     for ( const SceneLoc &loc : scene->locs ) {
         EntryMap loc_map;
         loc_entries( *scene, loc, loc_map );
         const std::string kind = classify_voxel_loc( loc );
         replace_with_mesh_voxels( *scene, loc, kind, loc_map, offset_cache );
+        const bool dyn = dynamic_loc( loc );
+        EntryMap &target = dyn ? dyn_entries : static_entries;
         if ( kind == "door" ) {
-            door_maps.push_back( std::move( loc_map ) );
+            ( dyn ? dyn_door_maps : static_door_maps ).push_back( std::move( loc_map ) );
         } else {
-            for ( const auto &pair : loc_map ) zone->entries[ pair.first ] = pair.second;
+            for ( const auto &pair : loc_map ) target[ pair.first ] = pair.second;
         }
     }
-    for ( const EntryMap &doors : door_maps ) {
-        for ( const auto &pair : doors ) zone->entries[ pair.first ] = pair.second;
+    for ( const EntryMap &doors : static_door_maps ) {
+        for ( const auto &pair : doors ) static_entries[ pair.first ] = pair.second;
     }
-    build_voxel_index( *zone );
-    {
-        // clear() keeps the bucket array alive inside the cached zone —
-        // swap so the terrain-fill entry map's memory is actually freed.
-        EntryMap empty;
-        zone->entries.swap( empty );
+    for ( const EntryMap &doors : dyn_door_maps ) {
+        for ( const auto &pair : doors ) dyn_entries[ pair.first ] = pair.second;
     }
+    index_entries( static_entries, zone->dense_static, zone->grid_static );
+    index_entries( dyn_entries, zone->dense_dyn, zone->grid_dyn );
     std::shared_ptr<const VoxelZone> immutable = zone;
     std::lock_guard<std::mutex> lock( c.mutex );
     c.index.erase( key );
@@ -1875,7 +1904,296 @@ std::shared_ptr<const VoxelZone> voxelize_zone_cached( const std::shared_ptr<con
     return immutable;
 }
 
+// ---- live loc overlay ------------------------------------------------------
+// The live scene (REPGAME_2009SCAPE_LIVE) carries the server's current loc
+// state — varp/multi-loc swaps and zone-packet adds/removals. Each new record
+// is voxelized here with the same loc_entries/mesh path the static zones use
+// and kept as a world-cell overlay: the region-diff writes deltas into loaded
+// chunks (same persisted-edit semantics the MCP set_sparse path used), and
+// load_chunk_from_scenes applies the overlay so a chunk generated late still
+// starts in the current state. Removed locs restore the static zone's
+// non-dynamic content — the role the Python bridge's SceneUnderlay played.
+
+struct LiveLocEntries {
+    EntryMap entries;
+    bool door = false;
+};
+
+struct LiveOverlay {
+    std::mutex mutex;
+    // Desired live state per world cell — what chunk generation writes on top
+    // of the static zone, and the baseline the next poll diffs against.
+    // Guarded by mutex (terrain workers read it during chunk generation).
+    std::unordered_map<PosKey, BlockState, PosHash> cells;
+    // cells bucketed by grid cell so chunk generation only scans its footprint.
+    std::unordered_map<int64_t, std::vector<PosKey>> buckets;
+    // Cells write_bulk_cell failed on — retried each poll against the current
+    // target (the Python bridge's commit_observed 'failed' set).
+    std::unordered_set<PosKey, PosHash> pending;
+    // Game-thread-only: per-loc-entry cache keyed by the fields that feed
+    // loc_entries + mesh sampling; cleared when the scene origin shifts.
+    std::unordered_map<uint64_t, LiveLocEntries> loc_cache;
+    int32_t cache_origin_x = INT32_MIN;
+    int32_t cache_origin_y = 0;
+    // Scene-origin settling: the Python mirror skipped diffing for a moment
+    // after the scene frame shifted so half-streamed edges aren't mirrored.
+    int32_t settle_origin_x = INT32_MIN;
+    int32_t settle_origin_y = 0;
+    std::chrono::steady_clock::time_point origin_changed_at;
+    bool origin_pending = false;
+};
+
+LiveOverlay &live_overlay() {
+    static LiveOverlay ov;
+    return ov;
+}
+
+uint64_t live_loc_key( const Scene &scene, const SceneLoc &loc ) {
+    uint64_t h = 14695981039346656037ull;
+    const int32_t fields[] = { scene.origin_x,   scene.origin_y,   loc.id,
+        loc.type_id,          loc.level,          loc.tile_x,      loc.tile_y,
+        loc.pos_x,            loc.pos_y,          loc.shape,       loc.rotation,
+        loc.interactive ? 1 : 0, loc.animated ? 1 : 0,
+        loc.min_bounds[ 0 ],  loc.min_bounds[ 1 ], loc.min_bounds[ 2 ],
+        loc.max_bounds[ 0 ],  loc.max_bounds[ 1 ], loc.max_bounds[ 2 ],
+        loc.color,            loc.tex,            loc.tex_color,   loc.fill,
+        loc.geometry,         loc.geometry_pos[ 0 ], loc.geometry_pos[ 1 ], loc.geometry_pos[ 2 ] };
+    h = fnv1a_update( h, fields, sizeof( fields ) );
+    h = fnv1a_update( h, loc.name.data(), loc.name.size() );
+    h = fnv1a_update( h, loc.options_joined.data(), loc.options_joined.size() );
+    return h;
+}
+
+const LiveLocEntries &live_loc_entries( const Scene &scene, const SceneLoc &loc, LiveOverlay &ov, MeshOffsetCache &offset_cache ) {
+    const uint64_t key = live_loc_key( scene, loc );
+    const auto existing = ov.loc_cache.find( key );
+    if ( existing != ov.loc_cache.end() ) return existing->second;
+    LiveLocEntries computed;
+    loc_entries( scene, loc, computed.entries );
+    const std::string kind = classify_voxel_loc( loc );
+    computed.door = kind == "door";
+    replace_with_mesh_voxels( scene, loc, kind, computed.entries, offset_cache );
+    return ov.loc_cache.emplace( key, std::move( computed ) ).first->second;
+}
+
+bool states_equal( const BlockState &a, const BlockState &b ) {
+    return a.id == b.id && a.rotation == b.rotation && a.display_id == b.display_id;
+}
+
+// What the static zone's non-dynamic content puts at this cell — the restore
+// target when a live loc disappears. False when the covering zone record
+// isn't fetched yet; the caller leaves the cell for a later poll.
+bool static_state_at( int x, int y, int z, BlockState &out ) {
+    const int tx = int( std::floor( rs_tile_x_from_world_x( x ) ) );
+    const int ty = int( std::floor( rs_tile_y_from_world_z( z ) ) );
+    const std::shared_ptr<const Scene> scene = load_zone( zone_index_for_tile_x( tx ), zone_index_for_tile_y( ty ) );
+    if ( scene == nullptr ) return false;
+    const std::shared_ptr<const VoxelZone> zone = voxelize_zone_cached( scene );
+    const auto bucket = zone->grid_static.find( voxel_grid_key( x, z ) );
+    if ( bucket != zone->grid_static.end() ) {
+        for ( const uint32_t index : bucket->second ) {
+            const Entry &entry = zone->dense_static[ index ];
+            if ( entry.x == x && entry.y == y && entry.z == z ) {
+                out = entry.state;
+                return true;
+            }
+        }
+    }
+    if ( !zone->ground.empty() ) {
+        const int scale = voxel_scale();
+        const int W = SCENE_SIZE * scale;
+        const int off_x = ( scene->origin_x - BAKE_ANCHOR_X - SCENE_HALF ) * scale;
+        const int off_z = ( BAKE_ANCHOR_Y - scene->origin_y + SCENE_HALF ) * scale;
+        const int u = x - off_x;
+        const int v = off_z - z;
+        if ( u >= 0 && u < W && v >= 0 && v < W ) {
+            const GroundColumn &col = zone->ground[ u * W + v ];
+            out = make_state( y < col.top ? fill_block( col, y ) : AIR );
+            return true;
+        }
+    }
+    out = make_state( AIR );
+    return true;
+}
+
+void live_apply_scene( World &world, const Scene &scene ) {
+    LiveOverlay &ov = live_overlay();
+    const auto now = std::chrono::steady_clock::now();
+    if ( scene.origin_x != ov.settle_origin_x || scene.origin_y != ov.settle_origin_y ) {
+        if ( ov.settle_origin_x != INT32_MIN ) {
+            ov.origin_changed_at = now;
+            ov.origin_pending = true;
+        }
+        ov.settle_origin_x = scene.origin_x;
+        ov.settle_origin_y = scene.origin_y;
+    }
+    if ( ov.origin_pending ) {
+        if ( now - ov.origin_changed_at < std::chrono::milliseconds( 2500 ) ) return;
+        ov.origin_pending = false;
+    }
+
+    const int scale = voxel_scale();
+    // The outer map squares of the live scene oscillate while streaming — only
+    // the stable interior is write-authoritative (Python: 12 * scale margin).
+    const int margin = 12 * scale;
+    const int x_lo = int( std::lround( world_x_from_rs_subtile( scene.origin_x, 0 ) ) );
+    const int x_hi = int( std::lround( world_x_from_rs_subtile( scene.origin_x, SCENE_SIZE * scale - 1 ) ) );
+    const int z_lo = int( std::lround( world_z_from_rs_subtile( scene.origin_y, SCENE_SIZE * scale - 1 ) ) );
+    const int z_hi = int( std::lround( world_z_from_rs_subtile( scene.origin_y, 0 ) ) );
+    const int x1 = std::min( x_lo, x_hi ) + margin, x2 = std::max( x_lo, x_hi ) - margin;
+    const int z1 = std::min( z_lo, z_hi ) + margin, z2 = std::max( z_lo, z_hi ) - margin;
+    const auto in_region = [x1, x2, z1, z2]( const PosKey &p ) { return p.x >= x1 && p.x <= x2 && p.z >= z1 && p.z <= z2; };
+
+    // loc_entries resolves against the scene origin; a frame shift re-keys
+    // every loc.
+    if ( scene.origin_x != ov.cache_origin_x || scene.origin_y != ov.cache_origin_y ) {
+        ov.loc_cache.clear();
+        ov.cache_origin_x = scene.origin_x;
+        ov.cache_origin_y = scene.origin_y;
+    }
+
+    EntryMap desired;
+    std::vector<const EntryMap *> door_maps;
+    MeshOffsetCache offset_cache;
+    for ( const SceneLoc &loc : scene.locs ) {
+        if ( !dynamic_loc( loc ) ) continue;
+        const LiveLocEntries &cached = live_loc_entries( scene, loc, ov, offset_cache );
+        if ( cached.door ) {
+            door_maps.push_back( &cached.entries );
+        } else {
+            for ( const auto &pair : cached.entries ) desired[ pair.first ] = pair.second;
+        }
+    }
+    for ( const EntryMap *doors : door_maps ) {
+        for ( const auto &pair : *doors ) desired[ pair.first ] = pair.second;
+    }
+
+    // The Python mirror rebased instead of writing past a threshold: an
+    // origin-shifted poll can expose thousands of edge cells at once, and
+    // writing them is neither useful nor safe. Adopt the new baseline and let
+    // chunk generation converge on it.
+    int writes_needed = 0;
+    for ( const auto &pair : ov.cells ) {
+        if ( !in_region( pair.first ) ) continue;
+        const auto cur = desired.find( pair.first );
+        if ( cur == desired.end() || !states_equal( cur->second.state, pair.second ) ) writes_needed++;
+    }
+    for ( const auto &pair : desired ) {
+        if ( in_region( pair.first ) && ov.cells.find( pair.first ) == ov.cells.end() ) writes_needed++;
+    }
+    const bool rebase = writes_needed > 4096;
+
+    bool wrote = false;
+    {
+        std::lock_guard<std::mutex> lock( ov.mutex );
+
+        const auto record = [&]( const PosKey &pos, const BlockState &state ) {
+            if ( ov.cells.find( pos ) == ov.cells.end() ) {
+                ov.buckets[ voxel_grid_key( pos.x, pos.z ) ].push_back( pos );
+            }
+            ov.cells[ pos ] = state;
+        };
+        const auto drop = [&]( const PosKey &pos ) {
+            ov.cells.erase( pos );
+            ov.pending.erase( pos );
+            const int64_t key = voxel_grid_key( pos.x, pos.z );
+            const auto bucket = ov.buckets.find( key );
+            if ( bucket == ov.buckets.end() ) return;
+            std::vector<PosKey> &keys = bucket->second;
+            keys.erase( std::remove( keys.begin(), keys.end(), pos ), keys.end() );
+            if ( keys.empty() ) ov.buckets.erase( bucket );
+        };
+        // Mirror a target state into a loaded chunk; failures queue for retry.
+        // Unloaded chunks skip the write — chunk generation applies the
+        // overlay (or the static zone, for removals) when they arrive.
+        const auto apply = [&]( const PosKey &pos, const BlockState &state ) {
+            const glm::ivec3 gpos( pos.x, pos.y, pos.z );
+            const BlockState prev = world.get_loaded_block( gpos );
+            if ( prev.id >= LAST_BLOCK_ID || states_equal( prev, state ) ) {
+                ov.pending.erase( pos );
+                return;
+            }
+            if ( world.write_bulk_cell( gpos, state ) ) {
+                ov.pending.erase( pos );
+                wrote = true;
+            } else {
+                ov.pending.insert( pos );
+            }
+        };
+
+        if ( !ov.pending.empty() ) {
+            const std::unordered_set<PosKey, PosHash> retry = ov.pending;
+            for ( const PosKey &pos : retry ) {
+                const auto cur = desired.find( pos );
+                BlockState target;
+                if ( cur != desired.end() ) {
+                    target = cur->second.state;
+                } else if ( !static_state_at( pos.x, pos.y, pos.z, target ) ) {
+                    continue;
+                }
+                apply( pos, target );
+            }
+        }
+
+        if ( rebase ) {
+            std::vector<PosKey> stale;
+            for ( const auto &pair : ov.cells ) {
+                if ( in_region( pair.first ) ) stale.push_back( pair.first );
+            }
+            for ( const PosKey &pos : stale ) drop( pos );
+            for ( auto it = ov.pending.begin(); it != ov.pending.end(); ) {
+                it = in_region( *it ) ? ov.pending.erase( it ) : std::next( it );
+            }
+        } else {
+            std::vector<PosKey> removals;
+            for ( const auto &pair : ov.cells ) {
+                if ( in_region( pair.first ) && desired.find( pair.first ) == desired.end() ) removals.push_back( pair.first );
+            }
+            for ( const PosKey &pos : removals ) {
+                BlockState restore;
+                if ( !static_state_at( pos.x, pos.y, pos.z, restore ) ) continue; // zone not fetched — retry next poll
+                apply( pos, restore );
+                drop( pos );
+            }
+        }
+
+        for ( const auto &pair : desired ) {
+            const PosKey &pos = pair.first;
+            const BlockState &state = pair.second.state;
+            const auto existing = ov.cells.find( pos );
+            if ( existing != ov.cells.end() ) {
+                if ( states_equal( existing->second, state ) ) continue;
+                if ( !rebase && in_region( pos ) ) apply( pos, state );
+                record( pos, state );
+                continue;
+            }
+            // First sighting: skip the write when the static zone already
+            // generates this state — identical locs never become world edits.
+            // Zone not fetched yet: leave the cell unrecorded so next poll
+            // retries it.
+            if ( in_region( pos ) && !rebase ) {
+                BlockState stat;
+                if ( !static_state_at( pos.x, pos.y, pos.z, stat ) ) continue;
+                if ( !states_equal( stat, state ) ) apply( pos, state );
+            }
+            record( pos, state );
+        }
+    }
+    if ( wrote ) world.finish_bulk_writes();
+}
+
 } // namespace
+
+void live_tick( RepGameState &state ) {
+    if ( !live_source_enabled() ) return;
+    live_client_start();
+    const std::shared_ptr<const Scene> scene = live_scene_take();
+    if ( scene == nullptr ) return;
+    // Mirror semantics preserved from the Python bridge: live locs land as
+    // ordinary world edits — single-player creative only.
+    if ( state.multiplayer.is_active() || state.game_mode != GameMode_Creative ) return;
+    live_apply_scene( state.world, *scene );
+}
 
 bool load_chunk_from_scenes( Chunk &chunk ) {
     if ( !scene_source_enabled() ) return false;
@@ -1939,16 +2257,50 @@ bool load_chunk_from_scenes( Chunk &chunk ) {
         const int gx1 = floor_div_pos( max_x, grid_cell );
         const int gz0 = floor_div_pos( min_z, grid_cell );
         const int gz1 = floor_div_pos( max_z, grid_cell );
+        // With the live channel on, dynamic locs come from the live overlay
+        // instead of the static scene — a chunk generated after a server-side
+        // loc change starts in the current state.
+        const std::pair<const std::vector<Entry> *, const std::unordered_map<int64_t, std::vector<uint32_t>> *> layers[] = {
+            { &zone->dense_static, &zone->grid_static },
+            { &zone->dense_dyn, &zone->grid_dyn },
+        };
+        const size_t layer_count = live_source_enabled() ? 1 : 2;
+        for ( size_t layer = 0; layer < layer_count; layer++ ) {
+            for ( int gx = gx0; gx <= gx1; gx++ ) {
+                for ( int gz = gz0; gz <= gz1; gz++ ) {
+                    const int64_t key = ( int64_t( uint32_t( gx ) ) << 32 ) | uint32_t( gz );
+                    const auto bucket = layers[ layer ].second->find( key );
+                    if ( bucket == layers[ layer ].second->end() ) continue;
+                    for ( const uint32_t index : bucket->second ) {
+                        const Entry &entry = ( *layers[ layer ].first )[ index ];
+                        const glm::ivec3 local( entry.x - origin.x, entry.y - origin.y, entry.z - origin.z );
+                        if ( local.x < -1 || local.x > CHUNK_SIZE_X || local.y < -1 || local.y > CHUNK_SIZE_Y || local.z < -1 || local.z > CHUNK_SIZE_Z ) continue;
+                        chunk.set_block( local, entry.state );
+                        wrote = true;
+                    }
+                }
+            }
+        }
+    }
+    if ( live_source_enabled() ) {
+        LiveOverlay &ov = live_overlay();
+        std::lock_guard<std::mutex> lock( ov.mutex );
+        constexpr int grid_cell = 8;
+        const int gx0 = floor_div_pos( min_x, grid_cell );
+        const int gx1 = floor_div_pos( max_x, grid_cell );
+        const int gz0 = floor_div_pos( min_z, grid_cell );
+        const int gz1 = floor_div_pos( max_z, grid_cell );
         for ( int gx = gx0; gx <= gx1; gx++ ) {
             for ( int gz = gz0; gz <= gz1; gz++ ) {
                 const int64_t key = ( int64_t( uint32_t( gx ) ) << 32 ) | uint32_t( gz );
-                const auto bucket = zone->grid.find( key );
-                if ( bucket == zone->grid.end() ) continue;
-                for ( const uint32_t index : bucket->second ) {
-                    const Entry &entry = zone->dense[ index ];
-                    const glm::ivec3 local( entry.x - origin.x, entry.y - origin.y, entry.z - origin.z );
+                const auto bucket = ov.buckets.find( key );
+                if ( bucket == ov.buckets.end() ) continue;
+                for ( const PosKey &pos : bucket->second ) {
+                    const glm::ivec3 local( pos.x - origin.x, pos.y - origin.y, pos.z - origin.z );
                     if ( local.x < -1 || local.x > CHUNK_SIZE_X || local.y < -1 || local.y > CHUNK_SIZE_Y || local.z < -1 || local.z > CHUNK_SIZE_Z ) continue;
-                    chunk.set_block( local, entry.state );
+                    const auto cell = ov.cells.find( pos );
+                    if ( cell == ov.cells.end() ) continue;
+                    chunk.set_block( local, cell->second );
                     wrote = true;
                 }
             }

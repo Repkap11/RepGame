@@ -18,6 +18,18 @@ int base_y();
 bool scene_source_enabled();
 const char *scene_source_address();
 
+// REPGAME_2009SCAPE_LIVE=unix:/path — rt4-drive's --scene-live socket, serving
+// the current area's R4SC record (locs carry the shown varp/multi-loc state and
+// server loc changes). live_tick diffs each new record into the world.
+bool live_source_enabled();
+const char *live_source_address();
+
+// The live scene worker: started lazily by live_tick, polls the record on a
+// rev-gated request so unchanged polls stay tiny. live_scene_take drains the
+// newest parsed scene once (game thread only).
+void live_client_start();
+std::shared_ptr<const Scene> live_scene_take();
+
 // Zone indices are the 8-tile cache zone coordinates used by rt4-export-scene.
 // The bake lattice is anchored at BAKE_ANCHOR_* and advances 104 tiles (13 zones).
 int zone_index_for_tile_x( int tile_x );
