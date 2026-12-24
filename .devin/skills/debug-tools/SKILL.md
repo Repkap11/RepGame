@@ -86,6 +86,8 @@ results.query(name="fly", status="ok")
   `DISPLAY=:0` works for other apps: the isolated `$HOME` hides the
   user's default `~/.Xauthority`. Pass `--env XAUTHORITY=$HOME/.Xauthority`
   (or the session user's equivalent) for visible windowed runs.
+- When a scenario depends on an env var, verify it in `result.json.env`
+  before trusting the run. `--env K=V` overrides `#! env` headers.
 - In `rep-dbg script`, don't put `wait_idle` before the first scripted
   `camera` jump when spawn is far from the test area; it can spend
   thousands of ticks loading the wrong area. Pin the camera first, then

@@ -437,7 +437,7 @@ headers read by rep-dbg, not the game:
 - `#! world <name>` — world name (default is a generated flat world)
 - `#! keep-world <path>` — reuse an existing world directory
 - `#! terrain` — normal terrain instead of the flat world
-- `#! env K=V` — extra env var (repeatable)
+- `#! env K=V` (or the legacy split form `#! env K V`) — extra env var (repeatable)
 - `#! timeout S` — run timeout
 
 Commands (coordinates are whitespace-separated ints unless noted; every
