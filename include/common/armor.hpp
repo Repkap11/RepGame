@@ -8,7 +8,7 @@
 #include "common/item.hpp" // ItemID, ITEM_DEFINITIONS; InventorySlot via block_types.hpp
 
 enum ArmorSlot { ARMOR_HEAD = 0, ARMOR_CHEST, ARMOR_LEGS, ARMOR_FEET, ARMOR_SLOT_COUNT };
-enum ArmorMaterial { ARMOR_MAT_NONE = 0, ARMOR_MAT_GOLD, ARMOR_MAT_IRON, ARMOR_MAT_DIAMOND };
+enum ArmorMaterial { ARMOR_MAT_NONE = 0, ARMOR_MAT_GOLD, ARMOR_MAT_IRON, ARMOR_MAT_DIAMOND, ARMOR_MAT_CHAINMAIL, ARMOR_MAT_NETHERITE };
 
 // The slot an armor item equips into (-1 = not armor), its protection
 // points and its material tier — ItemGenDef stores the slot as

@@ -172,8 +172,9 @@ def classify_mineable(name):
 
 # Item tool derivation: kind from an optional "tool" key or the
 # *_PICKAXE/_AXE/_SHOVEL/SHEARS name; speed from "mining_speed" or the
-# material prefix (MC tiers: wood 2, stone 4, iron 6, diamond 8, shears 8).
-TOOL_TIER_SPEED = {"WOODEN": 2.0, "STONE": 4.0, "IRON": 6.0, "DIAMOND": 8.0}
+# material prefix (MC tiers: wood 2, stone 4, iron 6, diamond 8,
+# netherite 9, shears 8).
+TOOL_TIER_SPEED = {"WOODEN": 2.0, "STONE": 4.0, "IRON": 6.0, "DIAMOND": 8.0, "NETHERITE": 9.0}
 
 
 def item_tool(it):
@@ -204,14 +205,17 @@ def item_tool(it):
 
 # Item armor derivation (MC): a *_HELMET/_CHESTPLATE/_LEGGINGS/_BOOTS suffix
 # picks the equipment slot (stored as ArmorSlot+1 so 0 = not armor) and the
-# GOLD_/IRON_/DIAMOND_ prefix the tier. Points are the MC protection values —
-# a full set gives 11 (gold) / 15 (iron) / 20 (diamond).
+# GOLD_/IRON_/DIAMOND_/CHAINMAIL_/NETHERITE_ prefix the tier. Points are the
+# MC protection values — a full set gives 11 (gold) / 12 (chainmail) /
+# 15 (iron) / 20 (diamond, netherite).
 ARMOR_SLOTS = {"HELMET": 1, "CHESTPLATE": 2, "LEGGINGS": 3, "BOOTS": 4}
-ARMOR_MATERIALS = {"GOLD": 1, "IRON": 2, "DIAMOND": 3}
+ARMOR_MATERIALS = {"GOLD": 1, "IRON": 2, "DIAMOND": 3, "CHAINMAIL": 4, "NETHERITE": 5}
 ARMOR_POINTS = {
     "GOLD": {"HELMET": 2, "CHESTPLATE": 5, "LEGGINGS": 3, "BOOTS": 1},
     "IRON": {"HELMET": 2, "CHESTPLATE": 6, "LEGGINGS": 5, "BOOTS": 2},
     "DIAMOND": {"HELMET": 3, "CHESTPLATE": 8, "LEGGINGS": 6, "BOOTS": 3},
+    "CHAINMAIL": {"HELMET": 2, "CHESTPLATE": 5, "LEGGINGS": 4, "BOOTS": 1},
+    "NETHERITE": {"HELMET": 3, "CHESTPLATE": 8, "LEGGINGS": 6, "BOOTS": 3},
 }
 
 

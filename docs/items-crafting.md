@@ -116,7 +116,8 @@ JSON keys `"tool"` (`"pickaxe"`/`"axe"`/`"shovel"`/`"shears"`/`"hoe"`) and
 `"mining_speed"` override the importer's name-derived defaults: a
 `*_PICKAXE`/`_AXE`/`_SHOVEL`/`_HOE` suffix gives the class and the material
 prefix the speed (`TOOL_TIER_SPEED` — wooden 2, stone 4, iron 6, diamond
-8; `SHEARS` is shears at 8). Hoes additionally till soil on right-click
+8, netherite 9; `SHEARS` is shears at 8). Hoes additionally till soil on
+right-click
 (`item_is_hoe`; `MINEABLE_HOE` is their mining class, which nothing is
 weak to — see "Farming" in `docs/player.md`).
 `item_mining_speed(item, block)`
@@ -127,8 +128,12 @@ matches the target's `Block::mineable`, else 1 — see "Mining" in
 Mob drops live in `MobTypeDef::drops` (`MobDrop[2]` of
 `{ ItemID item; int min; int max; }`, `LAST_BLOCK_ID` = unused slot).
 
-Armor: `GOLD_/IRON_/DIAMOND_` × `HELMET`/`CHESTPLATE`/`LEGGINGS`/`BOOTS`
-(`max_stack` 1, MC's 5/8/7/4-ingot patterns). `ItemGenDef` carries the
+Armor: `GOLD_/IRON_/DIAMOND_/CHAINMAIL_/NETHERITE_` ×
+`HELMET`/`CHESTPLATE`/`LEGGINGS`/`BOOTS` (`max_stack` 1, MC's
+5/8/7/4-material patterns — chainmail uses the `CHAIN` block, which
+itself crafts from a column of 3 iron ingots; netherite ingots come from
+smelting `ANCIENT_DEBRIS` into `NETHERITE_SCRAP` then crafting 4 scrap +
+4 gold ingots). `ItemGenDef` carries the
 name-derived `armor_slot` (which body slot the piece equips into),
 `armor_points` (protection) and `armor_material` — read through
 `item_armor_slot`/`item_armor_points`/`item_armor_material` in

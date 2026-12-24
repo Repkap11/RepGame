@@ -119,6 +119,9 @@ int test_items( ) {
     check_bool( "tool speed: iron pickaxe on stone = 6", item_mining_speed( IRON_PICKAXE, STONE ) == 6.0f );
     check_bool( "tool speed: wooden pickaxe on stone = 2", item_mining_speed( WOODEN_PICKAXE, STONE ) == 2.0f );
     check_bool( "tool speed: diamond axe on log = 8", item_mining_speed( DIAMOND_AXE, OAK_LOG ) == 8.0f );
+    check_bool( "tool speed: netherite pickaxe on stone = 9", item_mining_speed( NETHERITE_PICKAXE, STONE ) == 9.0f );
+    check_bool( "tool speed: netherite shovel on dirt = 9", item_mining_speed( NETHERITE_SHOVEL, DIRT ) == 9.0f );
+    check_bool( "tool speed: netherite sword = 1", item_mining_speed( NETHERITE_SWORD, STONE ) == 1.0f );
     check_bool( "tool speed: stone shovel on dirt = 4", item_mining_speed( STONE_SHOVEL, DIRT ) == 4.0f );
     check_bool( "tool speed: shears on leaves = 8", item_mining_speed( SHEARS, OAK_LEAVES ) == 8.0f );
     check_bool( "tool speed: wrong tool = 1", item_mining_speed( IRON_PICKAXE, OAK_LOG ) == 1.0f );
@@ -129,21 +132,25 @@ int test_items( ) {
 
     // Armor: slot/material/points are importer-derived from the item name
     // (armor.hpp); non-armor items report no slot. The MC point table gives
-    // a full set 11 gold / 15 iron / 20 diamond.
+    // a full set 11 gold / 12 chainmail / 15 iron / 20 diamond,netherite.
     {
-        const ItemID pieces[ 12 ] = { GOLD_HELMET, GOLD_CHESTPLATE, GOLD_LEGGINGS, GOLD_BOOTS,
+        const ItemID pieces[ 20 ] = { GOLD_HELMET, GOLD_CHESTPLATE, GOLD_LEGGINGS, GOLD_BOOTS,
                                       IRON_HELMET, IRON_CHESTPLATE, IRON_LEGGINGS, IRON_BOOTS,
-                                      DIAMOND_HELMET, DIAMOND_CHESTPLATE, DIAMOND_LEGGINGS, DIAMOND_BOOTS };
-        const int want_points[ 12 ] = { 2, 5, 3, 1, 2, 6, 5, 2, 3, 8, 6, 3 };
-        const ArmorMaterial want_mat[ 12 ] = { ARMOR_MAT_GOLD, ARMOR_MAT_GOLD, ARMOR_MAT_GOLD, ARMOR_MAT_GOLD,
+                                      DIAMOND_HELMET, DIAMOND_CHESTPLATE, DIAMOND_LEGGINGS, DIAMOND_BOOTS,
+                                      CHAINMAIL_HELMET, CHAINMAIL_CHESTPLATE, CHAINMAIL_LEGGINGS, CHAINMAIL_BOOTS,
+                                      NETHERITE_HELMET, NETHERITE_CHESTPLATE, NETHERITE_LEGGINGS, NETHERITE_BOOTS };
+        const int want_points[ 20 ] = { 2, 5, 3, 1, 2, 6, 5, 2, 3, 8, 6, 3, 2, 5, 4, 1, 3, 8, 6, 3 };
+        const ArmorMaterial want_mat[ 20 ] = { ARMOR_MAT_GOLD, ARMOR_MAT_GOLD, ARMOR_MAT_GOLD, ARMOR_MAT_GOLD,
                                                ARMOR_MAT_IRON, ARMOR_MAT_IRON, ARMOR_MAT_IRON, ARMOR_MAT_IRON,
-                                               ARMOR_MAT_DIAMOND, ARMOR_MAT_DIAMOND, ARMOR_MAT_DIAMOND, ARMOR_MAT_DIAMOND };
+                                               ARMOR_MAT_DIAMOND, ARMOR_MAT_DIAMOND, ARMOR_MAT_DIAMOND, ARMOR_MAT_DIAMOND,
+                                               ARMOR_MAT_CHAINMAIL, ARMOR_MAT_CHAINMAIL, ARMOR_MAT_CHAINMAIL, ARMOR_MAT_CHAINMAIL,
+                                               ARMOR_MAT_NETHERITE, ARMOR_MAT_NETHERITE, ARMOR_MAT_NETHERITE, ARMOR_MAT_NETHERITE };
         bool all_ok = true;
-        for ( int i = 0; i < 12; i++ ) {
+        for ( int i = 0; i < 20; i++ ) {
             all_ok = all_ok && item_armor_slot( pieces[ i ] ) == i % ARMOR_SLOT_COUNT && item_armor_material( pieces[ i ] ) == want_mat[ i ] &&
                      item_armor_points( pieces[ i ] ) == want_points[ i ] && item_max_stack( pieces[ i ] ) == 1;
         }
-        check_bool( "armor: all 12 pieces slot/material/points", all_ok );
+        check_bool( "armor: all 20 pieces slot/material/points", all_ok );
         check_bool( "armor: non-armor has no slot",
                     item_armor_slot( STICK ) == -1 && item_armor_slot( STONE ) == -1 && item_armor_slot( IRON_INGOT ) == -1 &&
                         item_armor_slot( LAST_BLOCK_ID ) == -1 );
@@ -1066,16 +1073,30 @@ int test_crafting( ) {
                              LAST_BLOCK_ID, LAST_BLOCK_ID, STICK };
         expect( "diamond hoe, right columns", grid, 3, DIAMOND_HOE, 1 );
     }
-    report( "tools stack to 1", item_max_stack( WOODEN_PICKAXE ) == 1 && item_max_stack( DIAMOND_SWORD ) == 1 );
+    {
+        // Netherite pickaxe ["###"," S "," S "]; the hoe recipe ["##"," S"," S"].
+        ItemID grid[ 9 ] = { NETHERITE_INGOT, NETHERITE_INGOT, NETHERITE_INGOT,
+                             LAST_BLOCK_ID, STICK, LAST_BLOCK_ID,
+                             LAST_BLOCK_ID, STICK, LAST_BLOCK_ID };
+        expect( "netherite pickaxe", grid, 3, NETHERITE_PICKAXE, 1 );
+        ItemID hoe[ 9 ] = { NETHERITE_INGOT, NETHERITE_INGOT, LAST_BLOCK_ID,
+                            LAST_BLOCK_ID, STICK, LAST_BLOCK_ID,
+                            LAST_BLOCK_ID, STICK, LAST_BLOCK_ID };
+        expect( "netherite hoe", hoe, 3, NETHERITE_HOE, 1 );
+    }
+    report( "tools stack to 1", item_max_stack( WOODEN_PICKAXE ) == 1 && item_max_stack( DIAMOND_SWORD ) == 1 && item_max_stack( NETHERITE_SWORD ) == 1 );
 
     // Armor: the MC shapes per piece, one per material — helmet ###/# #,
     // chestplate # #/###/###, leggings ###/# #/# #, boots # #/# #.
+    // Chainmail crafts from the CHAIN block, netherite from its ingot.
     {
-        const ItemID ingots[ 3 ] = { GOLD_INGOT, IRON_INGOT, DIAMOND };
-        const ItemID results[ 3 ][ 4 ] = {
+        const ItemID ingots[ 5 ] = { GOLD_INGOT, IRON_INGOT, DIAMOND, CHAIN, NETHERITE_INGOT };
+        const ItemID results[ 5 ][ 4 ] = {
             { GOLD_HELMET, GOLD_CHESTPLATE, GOLD_LEGGINGS, GOLD_BOOTS },
             { IRON_HELMET, IRON_CHESTPLATE, IRON_LEGGINGS, IRON_BOOTS },
             { DIAMOND_HELMET, DIAMOND_CHESTPLATE, DIAMOND_LEGGINGS, DIAMOND_BOOTS },
+            { CHAINMAIL_HELMET, CHAINMAIL_CHESTPLATE, CHAINMAIL_LEGGINGS, CHAINMAIL_BOOTS },
+            { NETHERITE_HELMET, NETHERITE_CHESTPLATE, NETHERITE_LEGGINGS, NETHERITE_BOOTS },
         };
         const char *piece_names[ 4 ] = { "helmet", "chestplate", "leggings", "boots" };
         const char *shapes[ 4 ][ 3 ] = {
@@ -1084,8 +1105,8 @@ int test_crafting( ) {
             { "###", "# #", "# #" },
             { "# #", "# #", nullptr },
         };
-        const char *mat_names[ 3 ] = { "gold", "iron", "diamond" };
-        for ( int m = 0; m < 3; m++ ) {
+        const char *mat_names[ 5 ] = { "gold", "iron", "diamond", "chainmail", "netherite" };
+        for ( int m = 0; m < 5; m++ ) {
             for ( int p = 0; p < 4; p++ ) {
                 ItemID grid[ 9 ];
                 for ( ItemID &g : grid ) {
@@ -1108,6 +1129,26 @@ int test_crafting( ) {
                               GOLD_INGOT, LAST_BLOCK_ID, IRON_INGOT,
                               LAST_BLOCK_ID, LAST_BLOCK_ID, LAST_BLOCK_ID };
         expect_none( "mixed-material helmet -> no match", mixed, 3 );
+    }
+
+    // Chain: a vertical iron-ingot column gives CHAIN x3.
+    {
+        ItemID grid[ 9 ] = { IRON_INGOT, LAST_BLOCK_ID, LAST_BLOCK_ID,
+                             IRON_INGOT, LAST_BLOCK_ID, LAST_BLOCK_ID,
+                             IRON_INGOT, LAST_BLOCK_ID, LAST_BLOCK_ID };
+        expect( "iron column -> chain x3", grid, 3, CHAIN, 3 );
+    }
+
+    // Netherite ingot: 4 scrap + 4 gold, shapeless.
+    {
+        ItemID grid[ 9 ] = { NETHERITE_SCRAP, NETHERITE_SCRAP, NETHERITE_SCRAP,
+                             NETHERITE_SCRAP, GOLD_INGOT, GOLD_INGOT,
+                             GOLD_INGOT, GOLD_INGOT, LAST_BLOCK_ID };
+        expect( "4 scrap + 4 gold -> netherite ingot", grid, 3, NETHERITE_INGOT, 1 );
+        ItemID short_gold[ 9 ] = { NETHERITE_SCRAP, NETHERITE_SCRAP, NETHERITE_SCRAP,
+                                   NETHERITE_SCRAP, GOLD_INGOT, GOLD_INGOT,
+                                   GOLD_INGOT, LAST_BLOCK_ID, LAST_BLOCK_ID };
+        expect_none( "4 scrap + 3 gold -> no match", short_gold, 3 );
     }
 
     // Drag crafting: distribute a held stack over the dragged slots.

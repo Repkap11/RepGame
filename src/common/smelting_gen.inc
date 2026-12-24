@@ -44,6 +44,7 @@ const SmeltRecipe SMELT_RECIPES[] = {
     { PORKCHOP, COOKED_PORKCHOP },
     { CHICKEN, COOKED_CHICKEN },
     { MUTTON, COOKED_MUTTON },
+    { ANCIENT_DEBRIS, NETHERITE_SCRAP },
 };
 
 const FurnaceFuel FURNACE_FUELS[] = {

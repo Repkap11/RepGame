@@ -332,8 +332,8 @@ void MobManager::bone_worlds( const Mob &mob, const MobTypeDef &def, float alpha
 // Equipped armor: which armor-model bones each piece draws, indexed by
 // ArmorSlot. Cubes ride the same-named bone of the mob's own model (walk
 // swing, the sneak pose and the death tip-over carry them); skin_base +
-// material - 1 picks the gold/iron/diamond layer since the MOB_SKIN_ARMOR*
-// enums are contiguous per material.
+// material - 1 picks the gold/iron/diamond/chain/netherite layer since
+// the MOB_SKIN_ARMOR* enums are contiguous per material.
 struct ArmorPieceDef {
     int model;              // MOB_MODEL_ARMOR1/ARMOR2
     const char *bones[ 4 ]; // armor bones to draw (NULL-terminated)

@@ -8,7 +8,8 @@
     { "input": "BEEF", "output": "COOKED_BEEF" },
     { "input": "PORKCHOP", "output": "COOKED_PORKCHOP" },
     { "input": "CHICKEN", "output": "COOKED_CHICKEN" },
-    { "input": "MUTTON", "output": "COOKED_MUTTON" }
+    { "input": "MUTTON", "output": "COOKED_MUTTON" },
+    { "input": "ANCIENT_DEBRIS", "output": "NETHERITE_SCRAP" }
   ],
   "fuels": [
     { "item": "COAL", "ticks": 11520 },

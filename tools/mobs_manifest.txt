@@ -27,8 +27,8 @@ player|models/mobs.json|geometry.humanoid.custom|textures/entity/steve.png
 # re-inflated by the armor-tier geos). Not MobTypes of their own: the
 # render path attaches their bones to a player's same-named bone worlds
 # per equipped piece (armor.hpp), skins indexed by ArmorMaterial-1.
-armor1|models/entity/player_armor.json|geometry.player.armor1|textures/models/armor/gold_1.png,textures/models/armor/iron_1.png,textures/models/armor/diamond_1.png
-armor2|models/entity/player_armor.json|geometry.player.armor2|textures/models/armor/gold_2.png,textures/models/armor/iron_2.png,textures/models/armor/diamond_2.png
+armor1|models/entity/player_armor.json|geometry.player.armor1|textures/models/armor/gold_1.png,textures/models/armor/iron_1.png,textures/models/armor/diamond_1.png,textures/models/armor/chain_1.png,textures/models/armor/netherite_1.png
+armor2|models/entity/player_armor.json|geometry.player.armor2|textures/models/armor/gold_2.png,textures/models/armor/iron_2.png,textures/models/armor/diamond_2.png,textures/models/armor/chain_2.png,textures/models/armor/netherite_2.png
 cow|models/entity/cow_v1.0.geo.json|geometry.cow|textures/entity/cow/cow.png|body=-90,0,0
 chicken|models/entity/chicken.geo.json|geometry.chicken|textures/entity/chicken.png|body=-90,0,0
 sheep|models/entity/sheep_v1.0.geo.json|geometry.sheep|textures/entity/sheep/sheep.tga|body=-90,0,0

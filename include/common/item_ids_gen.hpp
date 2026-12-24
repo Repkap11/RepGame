@@ -112,14 +112,29 @@ typedef enum {
     DIAMOND_CHESTPLATE = 2155,
     DIAMOND_LEGGINGS = 2156,
     DIAMOND_BOOTS = 2157,
+    CHAINMAIL_HELMET = 2158,
+    CHAINMAIL_CHESTPLATE = 2159,
+    CHAINMAIL_LEGGINGS = 2160,
+    CHAINMAIL_BOOTS = 2161,
+    NETHERITE_HELMET = 2162,
+    NETHERITE_CHESTPLATE = 2163,
+    NETHERITE_LEGGINGS = 2164,
+    NETHERITE_BOOTS = 2165,
+    NETHERITE_SCRAP = 2166,
+    NETHERITE_INGOT = 2167,
+    NETHERITE_PICKAXE = 2168,
+    NETHERITE_AXE = 2169,
+    NETHERITE_SHOVEL = 2170,
+    NETHERITE_HOE = 2171,
+    NETHERITE_SWORD = 2172,
 
     ITEM_ID_BASE = 2048,
-    ITEM_ID_END = 2158,
+    ITEM_ID_END = 2173,
 } ItemEnum;
 
-#define ITEM_DEFINED_BITS_LEN 14
+#define ITEM_DEFINED_BITS_LEN 16
 static const unsigned char ITEM_DEFINED_BITS[ITEM_DEFINED_BITS_LEN] = {
-0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0x3f,
+0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0x1f,
 };
 static inline int item_id_defined( unsigned int id ) {
     return id >= (unsigned int)ITEM_ID_BASE && id < (unsigned int)ITEM_ID_END && ( ITEM_DEFINED_BITS[ ( id - ITEM_ID_BASE ) >> 3 ] & ( 1u << ( ( id - ITEM_ID_BASE ) & 7 ) ) ) != 0;

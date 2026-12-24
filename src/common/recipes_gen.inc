@@ -12,38 +12,41 @@ static const ItemID RECIPE_OPTS_9[] = { BONE };
 static const ItemID RECIPE_OPTS_10[] = { STRING };
 static const ItemID RECIPE_OPTS_11[] = { WHEAT };
 static const ItemID RECIPE_OPTS_12[] = { IRON_INGOT };
-static const ItemID RECIPE_OPTS_13[] = { CHERRY_PLANKS };
-static const ItemID RECIPE_OPTS_14[] = { CHERRY_LOG, STRIPPED_CHERRY_LOG, CHERRY_WOOD, STRIPPED_CHERRY_WOOD };
-static const ItemID RECIPE_OPTS_15[] = { ACACIA_PLANKS, BAMBOO_PLANKS, BIRCH_PLANKS, CHERRY_PLANKS, CRIMSON_PLANKS, DARK_OAK_PLANKS, JUNGLE_PLANKS, MANGROVE_PLANKS, OAK_PLANKS, PALE_OAK_PLANKS, PLANKS, POPLAR_PLANKS, SPRUCE_PLANKS, WARPED_PLANKS };
-static const ItemID RECIPE_OPTS_16[] = { COBBLED_DEEPSLATE };
-static const ItemID RECIPE_OPTS_17[] = { COBBLESTONE };
-static const ItemID RECIPE_OPTS_18[] = { CRIMSON_PLANKS };
-static const ItemID RECIPE_OPTS_19[] = { DARK_OAK_PLANKS };
-static const ItemID RECIPE_OPTS_20[] = { DARK_OAK_LOG, STRIPPED_DARK_OAK_LOG, DARK_OAK_WOOD, STRIPPED_DARK_OAK_WOOD };
-static const ItemID RECIPE_OPTS_21[] = { DIAMOND };
-static const ItemID RECIPE_OPTS_22[] = { ENDER_PEARL };
-static const ItemID RECIPE_OPTS_23[] = { BLAZE_POWDER };
-static const ItemID RECIPE_OPTS_24[] = { COBBLESTONE, COBBLED_DEEPSLATE };
-static const ItemID RECIPE_OPTS_25[] = { GOLD_INGOT };
-static const ItemID RECIPE_OPTS_26[] = { CHEST };
-static const ItemID RECIPE_OPTS_27[] = { JUNGLE_PLANKS };
-static const ItemID RECIPE_OPTS_28[] = { JUNGLE_LOG, STRIPPED_JUNGLE_LOG, JUNGLE_WOOD, STRIPPED_JUNGLE_WOOD };
-static const ItemID RECIPE_OPTS_29[] = { MANGROVE_PLANKS };
-static const ItemID RECIPE_OPTS_30[] = { MANGROVE_LOG, STRIPPED_MANGROVE_LOG, MANGROVE_WOOD, STRIPPED_MANGROVE_WOOD };
-static const ItemID RECIPE_OPTS_31[] = { OAK_PLANKS };
-static const ItemID RECIPE_OPTS_32[] = { OAK_LOG, STRIPPED_OAK_LOG, OAK_WOOD, STRIPPED_OAK_WOOD };
-static const ItemID RECIPE_OPTS_33[] = { PALE_OAK_PLANKS };
-static const ItemID RECIPE_OPTS_34[] = { PALE_OAK_LOG, STRIPPED_PALE_OAK_LOG, PALE_OAK_WOOD, STRIPPED_PALE_OAK_WOOD };
-static const ItemID RECIPE_OPTS_35[] = { POPLAR_PLANKS };
-static const ItemID RECIPE_OPTS_36[] = { POPLAR_LOG, STRIPPED_POPLAR_LOG, POPLAR_WOOD, STRIPPED_POPLAR_WOOD };
-static const ItemID RECIPE_OPTS_37[] = { REDSTONE_WIRE_CROSS_UNPOWERED };
-static const ItemID RECIPE_OPTS_38[] = { REDSTONE_TORCH };
-static const ItemID RECIPE_OPTS_39[] = { STONE };
-static const ItemID RECIPE_OPTS_40[] = { BAMBOO };
-static const ItemID RECIPE_OPTS_41[] = { SPRUCE_PLANKS };
-static const ItemID RECIPE_OPTS_42[] = { SPRUCE_LOG, STRIPPED_SPRUCE_LOG, SPRUCE_WOOD, STRIPPED_SPRUCE_WOOD };
-static const ItemID RECIPE_OPTS_43[] = { COAL };
-static const ItemID RECIPE_OPTS_44[] = { WARPED_PLANKS };
+static const ItemID RECIPE_OPTS_13[] = { CHAIN };
+static const ItemID RECIPE_OPTS_14[] = { CHERRY_PLANKS };
+static const ItemID RECIPE_OPTS_15[] = { CHERRY_LOG, STRIPPED_CHERRY_LOG, CHERRY_WOOD, STRIPPED_CHERRY_WOOD };
+static const ItemID RECIPE_OPTS_16[] = { ACACIA_PLANKS, BAMBOO_PLANKS, BIRCH_PLANKS, CHERRY_PLANKS, CRIMSON_PLANKS, DARK_OAK_PLANKS, JUNGLE_PLANKS, MANGROVE_PLANKS, OAK_PLANKS, PALE_OAK_PLANKS, PLANKS, POPLAR_PLANKS, SPRUCE_PLANKS, WARPED_PLANKS };
+static const ItemID RECIPE_OPTS_17[] = { COBBLED_DEEPSLATE };
+static const ItemID RECIPE_OPTS_18[] = { COBBLESTONE };
+static const ItemID RECIPE_OPTS_19[] = { CRIMSON_PLANKS };
+static const ItemID RECIPE_OPTS_20[] = { DARK_OAK_PLANKS };
+static const ItemID RECIPE_OPTS_21[] = { DARK_OAK_LOG, STRIPPED_DARK_OAK_LOG, DARK_OAK_WOOD, STRIPPED_DARK_OAK_WOOD };
+static const ItemID RECIPE_OPTS_22[] = { DIAMOND };
+static const ItemID RECIPE_OPTS_23[] = { ENDER_PEARL };
+static const ItemID RECIPE_OPTS_24[] = { BLAZE_POWDER };
+static const ItemID RECIPE_OPTS_25[] = { COBBLESTONE, COBBLED_DEEPSLATE };
+static const ItemID RECIPE_OPTS_26[] = { GOLD_INGOT };
+static const ItemID RECIPE_OPTS_27[] = { CHEST };
+static const ItemID RECIPE_OPTS_28[] = { JUNGLE_PLANKS };
+static const ItemID RECIPE_OPTS_29[] = { JUNGLE_LOG, STRIPPED_JUNGLE_LOG, JUNGLE_WOOD, STRIPPED_JUNGLE_WOOD };
+static const ItemID RECIPE_OPTS_30[] = { MANGROVE_PLANKS };
+static const ItemID RECIPE_OPTS_31[] = { MANGROVE_LOG, STRIPPED_MANGROVE_LOG, MANGROVE_WOOD, STRIPPED_MANGROVE_WOOD };
+static const ItemID RECIPE_OPTS_32[] = { NETHERITE_INGOT };
+static const ItemID RECIPE_OPTS_33[] = { NETHERITE_SCRAP };
+static const ItemID RECIPE_OPTS_34[] = { OAK_PLANKS };
+static const ItemID RECIPE_OPTS_35[] = { OAK_LOG, STRIPPED_OAK_LOG, OAK_WOOD, STRIPPED_OAK_WOOD };
+static const ItemID RECIPE_OPTS_36[] = { PALE_OAK_PLANKS };
+static const ItemID RECIPE_OPTS_37[] = { PALE_OAK_LOG, STRIPPED_PALE_OAK_LOG, PALE_OAK_WOOD, STRIPPED_PALE_OAK_WOOD };
+static const ItemID RECIPE_OPTS_38[] = { POPLAR_PLANKS };
+static const ItemID RECIPE_OPTS_39[] = { POPLAR_LOG, STRIPPED_POPLAR_LOG, POPLAR_WOOD, STRIPPED_POPLAR_WOOD };
+static const ItemID RECIPE_OPTS_40[] = { REDSTONE_WIRE_CROSS_UNPOWERED };
+static const ItemID RECIPE_OPTS_41[] = { REDSTONE_TORCH };
+static const ItemID RECIPE_OPTS_42[] = { STONE };
+static const ItemID RECIPE_OPTS_43[] = { BAMBOO };
+static const ItemID RECIPE_OPTS_44[] = { SPRUCE_PLANKS };
+static const ItemID RECIPE_OPTS_45[] = { SPRUCE_LOG, STRIPPED_SPRUCE_LOG, SPRUCE_WOOD, STRIPPED_SPRUCE_WOOD };
+static const ItemID RECIPE_OPTS_46[] = { COAL };
+static const ItemID RECIPE_OPTS_47[] = { WARPED_PLANKS };
 
 const CraftRecipe CRAFT_RECIPES[] = {
     { 1, 3, 2, { { RECIPE_OPTS_0, 1 }, { nullptr, 0 }, { RECIPE_OPTS_0, 1 }, { RECIPE_OPTS_0, 1 }, { RECIPE_OPTS_0, 1 }, { RECIPE_OPTS_0, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, ACACIA_BOAT, 1 },
@@ -63,40 +66,45 @@ const CraftRecipe CRAFT_RECIPES[] = {
     { 1, 3, 1, { { RECIPE_OPTS_11, 1 }, { RECIPE_OPTS_11, 1 }, { RECIPE_OPTS_11, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, BREAD, 1 },
     { 1, 3, 2, { { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, BUCKET, 1 },
     { 1, 3, 3, { { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 } }, CAULDRON, 1 },
-    { 1, 3, 2, { { RECIPE_OPTS_13, 1 }, { nullptr, 0 }, { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, CHERRY_BOAT, 1 },
-    { 0, 0, 0, { { RECIPE_OPTS_14, 4 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, CHERRY_PLANKS, 4 },
-    { 1, 3, 1, { { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, CHERRY_SLAB, 6 },
-    { 1, 3, 3, { { RECIPE_OPTS_13, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { nullptr, 0 }, { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 } }, CHERRY_STAIRS, 4 },
-    { 1, 3, 3, { { RECIPE_OPTS_15, 14 }, { RECIPE_OPTS_15, 14 }, { RECIPE_OPTS_15, 14 }, { RECIPE_OPTS_15, 14 }, { nullptr, 0 }, { RECIPE_OPTS_15, 14 }, { RECIPE_OPTS_15, 14 }, { RECIPE_OPTS_15, 14 }, { RECIPE_OPTS_15, 14 } }, CHEST, 1 },
-    { 1, 3, 1, { { RECIPE_OPTS_16, 1 }, { RECIPE_OPTS_16, 1 }, { RECIPE_OPTS_16, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, COBBLED_DEEPSLATE_SLAB, 6 },
-    { 1, 3, 3, { { RECIPE_OPTS_16, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_16, 1 }, { RECIPE_OPTS_16, 1 }, { nullptr, 0 }, { RECIPE_OPTS_16, 1 }, { RECIPE_OPTS_16, 1 }, { RECIPE_OPTS_16, 1 } }, COBBLED_DEEPSLATE_STAIRS, 4 },
-    { 1, 3, 1, { { RECIPE_OPTS_17, 1 }, { RECIPE_OPTS_17, 1 }, { RECIPE_OPTS_17, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, COBBLESTONE_SLAB, 6 },
-    { 1, 2, 2, { { RECIPE_OPTS_15, 14 }, { RECIPE_OPTS_15, 14 }, { RECIPE_OPTS_15, 14 }, { RECIPE_OPTS_15, 14 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, CRAFTING_TABLE, 1 },
-    { 1, 3, 1, { { RECIPE_OPTS_18, 1 }, { RECIPE_OPTS_18, 1 }, { RECIPE_OPTS_18, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, CRIMSON_SLAB, 6 },
-    { 1, 3, 3, { { RECIPE_OPTS_18, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_18, 1 }, { RECIPE_OPTS_18, 1 }, { nullptr, 0 }, { RECIPE_OPTS_18, 1 }, { RECIPE_OPTS_18, 1 }, { RECIPE_OPTS_18, 1 } }, CRIMSON_STAIRS, 4 },
-    { 1, 3, 2, { { RECIPE_OPTS_19, 1 }, { nullptr, 0 }, { RECIPE_OPTS_19, 1 }, { RECIPE_OPTS_19, 1 }, { RECIPE_OPTS_19, 1 }, { RECIPE_OPTS_19, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, DARK_OAK_BOAT, 1 },
-    { 0, 0, 0, { { RECIPE_OPTS_20, 4 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, DARK_OAK_PLANKS, 4 },
-    { 1, 3, 1, { { RECIPE_OPTS_19, 1 }, { RECIPE_OPTS_19, 1 }, { RECIPE_OPTS_19, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, DARK_OAK_SLAB, 6 },
-    { 1, 3, 3, { { RECIPE_OPTS_19, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_19, 1 }, { RECIPE_OPTS_19, 1 }, { nullptr, 0 }, { RECIPE_OPTS_19, 1 }, { RECIPE_OPTS_19, 1 }, { RECIPE_OPTS_19, 1 } }, DARK_OAK_STAIRS, 4 },
-    { 1, 2, 3, { { RECIPE_OPTS_21, 1 }, { RECIPE_OPTS_21, 1 }, { RECIPE_OPTS_21, 1 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, DIAMOND_AXE, 1 },
-    { 1, 3, 2, { { RECIPE_OPTS_21, 1 }, { nullptr, 0 }, { RECIPE_OPTS_21, 1 }, { RECIPE_OPTS_21, 1 }, { nullptr, 0 }, { RECIPE_OPTS_21, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, DIAMOND_BOOTS, 1 },
-    { 1, 3, 3, { { RECIPE_OPTS_21, 1 }, { nullptr, 0 }, { RECIPE_OPTS_21, 1 }, { RECIPE_OPTS_21, 1 }, { RECIPE_OPTS_21, 1 }, { RECIPE_OPTS_21, 1 }, { RECIPE_OPTS_21, 1 }, { RECIPE_OPTS_21, 1 }, { RECIPE_OPTS_21, 1 } }, DIAMOND_CHESTPLATE, 1 },
-    { 1, 3, 2, { { RECIPE_OPTS_21, 1 }, { RECIPE_OPTS_21, 1 }, { RECIPE_OPTS_21, 1 }, { RECIPE_OPTS_21, 1 }, { nullptr, 0 }, { RECIPE_OPTS_21, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, DIAMOND_HELMET, 1 },
-    { 1, 2, 3, { { RECIPE_OPTS_21, 1 }, { RECIPE_OPTS_21, 1 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, DIAMOND_HOE, 1 },
-    { 1, 3, 3, { { RECIPE_OPTS_21, 1 }, { RECIPE_OPTS_21, 1 }, { RECIPE_OPTS_21, 1 }, { RECIPE_OPTS_21, 1 }, { nullptr, 0 }, { RECIPE_OPTS_21, 1 }, { RECIPE_OPTS_21, 1 }, { nullptr, 0 }, { RECIPE_OPTS_21, 1 } }, DIAMOND_LEGGINGS, 1 },
-    { 1, 3, 3, { { RECIPE_OPTS_21, 1 }, { RECIPE_OPTS_21, 1 }, { RECIPE_OPTS_21, 1 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 } }, DIAMOND_PICKAXE, 1 },
-    { 1, 1, 3, { { RECIPE_OPTS_21, 1 }, { RECIPE_OPTS_3, 1 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, DIAMOND_SHOVEL, 1 },
-    { 1, 1, 3, { { RECIPE_OPTS_21, 1 }, { RECIPE_OPTS_21, 1 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, DIAMOND_SWORD, 1 },
-    { 0, 0, 0, { { RECIPE_OPTS_22, 1 }, { RECIPE_OPTS_23, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, ENDER_EYE, 1 },
+    { 1, 1, 3, { { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, CHAIN, 3 },
+    { 1, 3, 2, { { RECIPE_OPTS_13, 1 }, { nullptr, 0 }, { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { nullptr, 0 }, { RECIPE_OPTS_13, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, CHAINMAIL_BOOTS, 1 },
+    { 1, 3, 3, { { RECIPE_OPTS_13, 1 }, { nullptr, 0 }, { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 } }, CHAINMAIL_CHESTPLATE, 1 },
+    { 1, 3, 2, { { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { nullptr, 0 }, { RECIPE_OPTS_13, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, CHAINMAIL_HELMET, 1 },
+    { 1, 3, 3, { { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { nullptr, 0 }, { RECIPE_OPTS_13, 1 }, { RECIPE_OPTS_13, 1 }, { nullptr, 0 }, { RECIPE_OPTS_13, 1 } }, CHAINMAIL_LEGGINGS, 1 },
+    { 1, 3, 2, { { RECIPE_OPTS_14, 1 }, { nullptr, 0 }, { RECIPE_OPTS_14, 1 }, { RECIPE_OPTS_14, 1 }, { RECIPE_OPTS_14, 1 }, { RECIPE_OPTS_14, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, CHERRY_BOAT, 1 },
+    { 0, 0, 0, { { RECIPE_OPTS_15, 4 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, CHERRY_PLANKS, 4 },
+    { 1, 3, 1, { { RECIPE_OPTS_14, 1 }, { RECIPE_OPTS_14, 1 }, { RECIPE_OPTS_14, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, CHERRY_SLAB, 6 },
+    { 1, 3, 3, { { RECIPE_OPTS_14, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_14, 1 }, { RECIPE_OPTS_14, 1 }, { nullptr, 0 }, { RECIPE_OPTS_14, 1 }, { RECIPE_OPTS_14, 1 }, { RECIPE_OPTS_14, 1 } }, CHERRY_STAIRS, 4 },
+    { 1, 3, 3, { { RECIPE_OPTS_16, 14 }, { RECIPE_OPTS_16, 14 }, { RECIPE_OPTS_16, 14 }, { RECIPE_OPTS_16, 14 }, { nullptr, 0 }, { RECIPE_OPTS_16, 14 }, { RECIPE_OPTS_16, 14 }, { RECIPE_OPTS_16, 14 }, { RECIPE_OPTS_16, 14 } }, CHEST, 1 },
+    { 1, 3, 1, { { RECIPE_OPTS_17, 1 }, { RECIPE_OPTS_17, 1 }, { RECIPE_OPTS_17, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, COBBLED_DEEPSLATE_SLAB, 6 },
+    { 1, 3, 3, { { RECIPE_OPTS_17, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_17, 1 }, { RECIPE_OPTS_17, 1 }, { nullptr, 0 }, { RECIPE_OPTS_17, 1 }, { RECIPE_OPTS_17, 1 }, { RECIPE_OPTS_17, 1 } }, COBBLED_DEEPSLATE_STAIRS, 4 },
+    { 1, 3, 1, { { RECIPE_OPTS_18, 1 }, { RECIPE_OPTS_18, 1 }, { RECIPE_OPTS_18, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, COBBLESTONE_SLAB, 6 },
+    { 1, 2, 2, { { RECIPE_OPTS_16, 14 }, { RECIPE_OPTS_16, 14 }, { RECIPE_OPTS_16, 14 }, { RECIPE_OPTS_16, 14 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, CRAFTING_TABLE, 1 },
+    { 1, 3, 1, { { RECIPE_OPTS_19, 1 }, { RECIPE_OPTS_19, 1 }, { RECIPE_OPTS_19, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, CRIMSON_SLAB, 6 },
+    { 1, 3, 3, { { RECIPE_OPTS_19, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_19, 1 }, { RECIPE_OPTS_19, 1 }, { nullptr, 0 }, { RECIPE_OPTS_19, 1 }, { RECIPE_OPTS_19, 1 }, { RECIPE_OPTS_19, 1 } }, CRIMSON_STAIRS, 4 },
+    { 1, 3, 2, { { RECIPE_OPTS_20, 1 }, { nullptr, 0 }, { RECIPE_OPTS_20, 1 }, { RECIPE_OPTS_20, 1 }, { RECIPE_OPTS_20, 1 }, { RECIPE_OPTS_20, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, DARK_OAK_BOAT, 1 },
+    { 0, 0, 0, { { RECIPE_OPTS_21, 4 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, DARK_OAK_PLANKS, 4 },
+    { 1, 3, 1, { { RECIPE_OPTS_20, 1 }, { RECIPE_OPTS_20, 1 }, { RECIPE_OPTS_20, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, DARK_OAK_SLAB, 6 },
+    { 1, 3, 3, { { RECIPE_OPTS_20, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_20, 1 }, { RECIPE_OPTS_20, 1 }, { nullptr, 0 }, { RECIPE_OPTS_20, 1 }, { RECIPE_OPTS_20, 1 }, { RECIPE_OPTS_20, 1 } }, DARK_OAK_STAIRS, 4 },
+    { 1, 2, 3, { { RECIPE_OPTS_22, 1 }, { RECIPE_OPTS_22, 1 }, { RECIPE_OPTS_22, 1 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, DIAMOND_AXE, 1 },
+    { 1, 3, 2, { { RECIPE_OPTS_22, 1 }, { nullptr, 0 }, { RECIPE_OPTS_22, 1 }, { RECIPE_OPTS_22, 1 }, { nullptr, 0 }, { RECIPE_OPTS_22, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, DIAMOND_BOOTS, 1 },
+    { 1, 3, 3, { { RECIPE_OPTS_22, 1 }, { nullptr, 0 }, { RECIPE_OPTS_22, 1 }, { RECIPE_OPTS_22, 1 }, { RECIPE_OPTS_22, 1 }, { RECIPE_OPTS_22, 1 }, { RECIPE_OPTS_22, 1 }, { RECIPE_OPTS_22, 1 }, { RECIPE_OPTS_22, 1 } }, DIAMOND_CHESTPLATE, 1 },
+    { 1, 3, 2, { { RECIPE_OPTS_22, 1 }, { RECIPE_OPTS_22, 1 }, { RECIPE_OPTS_22, 1 }, { RECIPE_OPTS_22, 1 }, { nullptr, 0 }, { RECIPE_OPTS_22, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, DIAMOND_HELMET, 1 },
+    { 1, 2, 3, { { RECIPE_OPTS_22, 1 }, { RECIPE_OPTS_22, 1 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, DIAMOND_HOE, 1 },
+    { 1, 3, 3, { { RECIPE_OPTS_22, 1 }, { RECIPE_OPTS_22, 1 }, { RECIPE_OPTS_22, 1 }, { RECIPE_OPTS_22, 1 }, { nullptr, 0 }, { RECIPE_OPTS_22, 1 }, { RECIPE_OPTS_22, 1 }, { nullptr, 0 }, { RECIPE_OPTS_22, 1 } }, DIAMOND_LEGGINGS, 1 },
+    { 1, 3, 3, { { RECIPE_OPTS_22, 1 }, { RECIPE_OPTS_22, 1 }, { RECIPE_OPTS_22, 1 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 } }, DIAMOND_PICKAXE, 1 },
+    { 1, 1, 3, { { RECIPE_OPTS_22, 1 }, { RECIPE_OPTS_3, 1 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, DIAMOND_SHOVEL, 1 },
+    { 1, 1, 3, { { RECIPE_OPTS_22, 1 }, { RECIPE_OPTS_22, 1 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, DIAMOND_SWORD, 1 },
+    { 0, 0, 0, { { RECIPE_OPTS_23, 1 }, { RECIPE_OPTS_24, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, ENDER_EYE, 1 },
     { 0, 0, 0, { { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_2, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, FLINT_AND_STEEL, 1 },
-    { 1, 3, 3, { { RECIPE_OPTS_24, 2 }, { RECIPE_OPTS_24, 2 }, { RECIPE_OPTS_24, 2 }, { RECIPE_OPTS_24, 2 }, { nullptr, 0 }, { RECIPE_OPTS_24, 2 }, { RECIPE_OPTS_24, 2 }, { RECIPE_OPTS_24, 2 }, { RECIPE_OPTS_24, 2 } }, FURNACE, 1 },
-    { 1, 3, 2, { { RECIPE_OPTS_25, 1 }, { nullptr, 0 }, { RECIPE_OPTS_25, 1 }, { RECIPE_OPTS_25, 1 }, { nullptr, 0 }, { RECIPE_OPTS_25, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, GOLD_BOOTS, 1 },
-    { 1, 3, 3, { { RECIPE_OPTS_25, 1 }, { nullptr, 0 }, { RECIPE_OPTS_25, 1 }, { RECIPE_OPTS_25, 1 }, { RECIPE_OPTS_25, 1 }, { RECIPE_OPTS_25, 1 }, { RECIPE_OPTS_25, 1 }, { RECIPE_OPTS_25, 1 }, { RECIPE_OPTS_25, 1 } }, GOLD_CHESTPLATE, 1 },
-    { 1, 3, 2, { { RECIPE_OPTS_25, 1 }, { RECIPE_OPTS_25, 1 }, { RECIPE_OPTS_25, 1 }, { RECIPE_OPTS_25, 1 }, { nullptr, 0 }, { RECIPE_OPTS_25, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, GOLD_HELMET, 1 },
-    { 1, 3, 3, { { RECIPE_OPTS_25, 1 }, { RECIPE_OPTS_25, 1 }, { RECIPE_OPTS_25, 1 }, { RECIPE_OPTS_25, 1 }, { nullptr, 0 }, { RECIPE_OPTS_25, 1 }, { RECIPE_OPTS_25, 1 }, { nullptr, 0 }, { RECIPE_OPTS_25, 1 } }, GOLD_LEGGINGS, 1 },
-    { 1, 1, 3, { { RECIPE_OPTS_25, 1 }, { RECIPE_OPTS_25, 1 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, GOLD_SWORD, 1 },
+    { 1, 3, 3, { { RECIPE_OPTS_25, 2 }, { RECIPE_OPTS_25, 2 }, { RECIPE_OPTS_25, 2 }, { RECIPE_OPTS_25, 2 }, { nullptr, 0 }, { RECIPE_OPTS_25, 2 }, { RECIPE_OPTS_25, 2 }, { RECIPE_OPTS_25, 2 }, { RECIPE_OPTS_25, 2 } }, FURNACE, 1 },
+    { 1, 3, 2, { { RECIPE_OPTS_26, 1 }, { nullptr, 0 }, { RECIPE_OPTS_26, 1 }, { RECIPE_OPTS_26, 1 }, { nullptr, 0 }, { RECIPE_OPTS_26, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, GOLD_BOOTS, 1 },
+    { 1, 3, 3, { { RECIPE_OPTS_26, 1 }, { nullptr, 0 }, { RECIPE_OPTS_26, 1 }, { RECIPE_OPTS_26, 1 }, { RECIPE_OPTS_26, 1 }, { RECIPE_OPTS_26, 1 }, { RECIPE_OPTS_26, 1 }, { RECIPE_OPTS_26, 1 }, { RECIPE_OPTS_26, 1 } }, GOLD_CHESTPLATE, 1 },
+    { 1, 3, 2, { { RECIPE_OPTS_26, 1 }, { RECIPE_OPTS_26, 1 }, { RECIPE_OPTS_26, 1 }, { RECIPE_OPTS_26, 1 }, { nullptr, 0 }, { RECIPE_OPTS_26, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, GOLD_HELMET, 1 },
+    { 1, 3, 3, { { RECIPE_OPTS_26, 1 }, { RECIPE_OPTS_26, 1 }, { RECIPE_OPTS_26, 1 }, { RECIPE_OPTS_26, 1 }, { nullptr, 0 }, { RECIPE_OPTS_26, 1 }, { RECIPE_OPTS_26, 1 }, { nullptr, 0 }, { RECIPE_OPTS_26, 1 } }, GOLD_LEGGINGS, 1 },
+    { 1, 1, 3, { { RECIPE_OPTS_26, 1 }, { RECIPE_OPTS_26, 1 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, GOLD_SWORD, 1 },
     { 1, 3, 3, { { RECIPE_OPTS_11, 1 }, { RECIPE_OPTS_11, 1 }, { RECIPE_OPTS_11, 1 }, { RECIPE_OPTS_11, 1 }, { RECIPE_OPTS_11, 1 }, { RECIPE_OPTS_11, 1 }, { RECIPE_OPTS_11, 1 }, { RECIPE_OPTS_11, 1 }, { RECIPE_OPTS_11, 1 } }, HAY_BLOCK, 1 },
-    { 1, 3, 3, { { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_26, 1 }, { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { RECIPE_OPTS_12, 1 }, { nullptr, 0 } }, HOPPER, 1 },
+    { 1, 3, 3, { { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_27, 1 }, { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { RECIPE_OPTS_12, 1 }, { nullptr, 0 } }, HOPPER, 1 },
     { 1, 2, 3, { { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, IRON_AXE, 1 },
     { 1, 3, 2, { { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, IRON_BOOTS, 1 },
     { 1, 3, 3, { { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 } }, IRON_CHESTPLATE, 1 },
@@ -106,50 +114,60 @@ const CraftRecipe CRAFT_RECIPES[] = {
     { 1, 3, 3, { { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 } }, IRON_PICKAXE, 1 },
     { 1, 1, 3, { { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_3, 1 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, IRON_SHOVEL, 1 },
     { 1, 1, 3, { { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, IRON_SWORD, 1 },
-    { 1, 3, 2, { { RECIPE_OPTS_27, 1 }, { nullptr, 0 }, { RECIPE_OPTS_27, 1 }, { RECIPE_OPTS_27, 1 }, { RECIPE_OPTS_27, 1 }, { RECIPE_OPTS_27, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, JUNGLE_BOAT, 1 },
-    { 0, 0, 0, { { RECIPE_OPTS_28, 4 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, JUNGLE_PLANKS, 4 },
-    { 1, 3, 1, { { RECIPE_OPTS_27, 1 }, { RECIPE_OPTS_27, 1 }, { RECIPE_OPTS_27, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, JUNGLE_SLAB, 6 },
-    { 1, 3, 3, { { RECIPE_OPTS_27, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_27, 1 }, { RECIPE_OPTS_27, 1 }, { nullptr, 0 }, { RECIPE_OPTS_27, 1 }, { RECIPE_OPTS_27, 1 }, { RECIPE_OPTS_27, 1 } }, JUNGLE_STAIRS, 4 },
-    { 1, 1, 2, { { RECIPE_OPTS_3, 1 }, { RECIPE_OPTS_17, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, LEVER, 1 },
-    { 1, 3, 2, { { RECIPE_OPTS_29, 1 }, { nullptr, 0 }, { RECIPE_OPTS_29, 1 }, { RECIPE_OPTS_29, 1 }, { RECIPE_OPTS_29, 1 }, { RECIPE_OPTS_29, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, MANGROVE_BOAT, 1 },
-    { 0, 0, 0, { { RECIPE_OPTS_30, 4 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, MANGROVE_PLANKS, 4 },
-    { 1, 3, 1, { { RECIPE_OPTS_29, 1 }, { RECIPE_OPTS_29, 1 }, { RECIPE_OPTS_29, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, MANGROVE_SLAB, 6 },
-    { 1, 3, 3, { { RECIPE_OPTS_29, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_29, 1 }, { RECIPE_OPTS_29, 1 }, { nullptr, 0 }, { RECIPE_OPTS_29, 1 }, { RECIPE_OPTS_29, 1 }, { RECIPE_OPTS_29, 1 } }, MANGROVE_STAIRS, 4 },
+    { 1, 3, 2, { { RECIPE_OPTS_28, 1 }, { nullptr, 0 }, { RECIPE_OPTS_28, 1 }, { RECIPE_OPTS_28, 1 }, { RECIPE_OPTS_28, 1 }, { RECIPE_OPTS_28, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, JUNGLE_BOAT, 1 },
+    { 0, 0, 0, { { RECIPE_OPTS_29, 4 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, JUNGLE_PLANKS, 4 },
+    { 1, 3, 1, { { RECIPE_OPTS_28, 1 }, { RECIPE_OPTS_28, 1 }, { RECIPE_OPTS_28, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, JUNGLE_SLAB, 6 },
+    { 1, 3, 3, { { RECIPE_OPTS_28, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_28, 1 }, { RECIPE_OPTS_28, 1 }, { nullptr, 0 }, { RECIPE_OPTS_28, 1 }, { RECIPE_OPTS_28, 1 }, { RECIPE_OPTS_28, 1 } }, JUNGLE_STAIRS, 4 },
+    { 1, 1, 2, { { RECIPE_OPTS_3, 1 }, { RECIPE_OPTS_18, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, LEVER, 1 },
+    { 1, 3, 2, { { RECIPE_OPTS_30, 1 }, { nullptr, 0 }, { RECIPE_OPTS_30, 1 }, { RECIPE_OPTS_30, 1 }, { RECIPE_OPTS_30, 1 }, { RECIPE_OPTS_30, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, MANGROVE_BOAT, 1 },
+    { 0, 0, 0, { { RECIPE_OPTS_31, 4 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, MANGROVE_PLANKS, 4 },
+    { 1, 3, 1, { { RECIPE_OPTS_30, 1 }, { RECIPE_OPTS_30, 1 }, { RECIPE_OPTS_30, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, MANGROVE_SLAB, 6 },
+    { 1, 3, 3, { { RECIPE_OPTS_30, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_30, 1 }, { RECIPE_OPTS_30, 1 }, { nullptr, 0 }, { RECIPE_OPTS_30, 1 }, { RECIPE_OPTS_30, 1 }, { RECIPE_OPTS_30, 1 } }, MANGROVE_STAIRS, 4 },
     { 1, 3, 2, { { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, MINECART, 1 },
-    { 1, 3, 2, { { RECIPE_OPTS_31, 1 }, { nullptr, 0 }, { RECIPE_OPTS_31, 1 }, { RECIPE_OPTS_31, 1 }, { RECIPE_OPTS_31, 1 }, { RECIPE_OPTS_31, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, OAK_BOAT, 1 },
-    { 0, 0, 0, { { RECIPE_OPTS_32, 4 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, OAK_PLANKS, 4 },
-    { 1, 3, 1, { { RECIPE_OPTS_31, 1 }, { RECIPE_OPTS_31, 1 }, { RECIPE_OPTS_31, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, OAK_SLAB, 6 },
-    { 1, 3, 3, { { RECIPE_OPTS_31, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_31, 1 }, { RECIPE_OPTS_31, 1 }, { nullptr, 0 }, { RECIPE_OPTS_31, 1 }, { RECIPE_OPTS_31, 1 }, { RECIPE_OPTS_31, 1 } }, OAK_STAIRS, 4 },
-    { 1, 3, 2, { { RECIPE_OPTS_33, 1 }, { nullptr, 0 }, { RECIPE_OPTS_33, 1 }, { RECIPE_OPTS_33, 1 }, { RECIPE_OPTS_33, 1 }, { RECIPE_OPTS_33, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, PALE_OAK_BOAT, 1 },
-    { 0, 0, 0, { { RECIPE_OPTS_34, 4 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, PALE_OAK_PLANKS, 4 },
-    { 1, 3, 1, { { RECIPE_OPTS_33, 1 }, { RECIPE_OPTS_33, 1 }, { RECIPE_OPTS_33, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, PALE_OAK_SLAB, 6 },
-    { 1, 3, 3, { { RECIPE_OPTS_33, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_33, 1 }, { RECIPE_OPTS_33, 1 }, { nullptr, 0 }, { RECIPE_OPTS_33, 1 }, { RECIPE_OPTS_33, 1 }, { RECIPE_OPTS_33, 1 } }, PALE_OAK_STAIRS, 4 },
-    { 1, 3, 2, { { RECIPE_OPTS_35, 1 }, { nullptr, 0 }, { RECIPE_OPTS_35, 1 }, { RECIPE_OPTS_35, 1 }, { RECIPE_OPTS_35, 1 }, { RECIPE_OPTS_35, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, POPLAR_BOAT, 1 },
-    { 0, 0, 0, { { RECIPE_OPTS_36, 4 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, POPLAR_PLANKS, 4 },
-    { 1, 3, 1, { { RECIPE_OPTS_35, 1 }, { RECIPE_OPTS_35, 1 }, { RECIPE_OPTS_35, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, POPLAR_SLAB, 6 },
-    { 1, 3, 3, { { RECIPE_OPTS_35, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_35, 1 }, { RECIPE_OPTS_35, 1 }, { nullptr, 0 }, { RECIPE_OPTS_35, 1 }, { RECIPE_OPTS_35, 1 }, { RECIPE_OPTS_35, 1 } }, POPLAR_STAIRS, 4 },
-    { 1, 3, 3, { { RECIPE_OPTS_25, 1 }, { nullptr, 0 }, { RECIPE_OPTS_25, 1 }, { RECIPE_OPTS_25, 1 }, { RECIPE_OPTS_3, 1 }, { RECIPE_OPTS_25, 1 }, { RECIPE_OPTS_25, 1 }, { RECIPE_OPTS_37, 1 }, { RECIPE_OPTS_25, 1 } }, POWERED_RAIL, 6 },
+    { 1, 2, 3, { { RECIPE_OPTS_32, 1 }, { RECIPE_OPTS_32, 1 }, { RECIPE_OPTS_32, 1 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, NETHERITE_AXE, 1 },
+    { 1, 3, 2, { { RECIPE_OPTS_32, 1 }, { nullptr, 0 }, { RECIPE_OPTS_32, 1 }, { RECIPE_OPTS_32, 1 }, { nullptr, 0 }, { RECIPE_OPTS_32, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, NETHERITE_BOOTS, 1 },
+    { 1, 3, 3, { { RECIPE_OPTS_32, 1 }, { nullptr, 0 }, { RECIPE_OPTS_32, 1 }, { RECIPE_OPTS_32, 1 }, { RECIPE_OPTS_32, 1 }, { RECIPE_OPTS_32, 1 }, { RECIPE_OPTS_32, 1 }, { RECIPE_OPTS_32, 1 }, { RECIPE_OPTS_32, 1 } }, NETHERITE_CHESTPLATE, 1 },
+    { 1, 3, 2, { { RECIPE_OPTS_32, 1 }, { RECIPE_OPTS_32, 1 }, { RECIPE_OPTS_32, 1 }, { RECIPE_OPTS_32, 1 }, { nullptr, 0 }, { RECIPE_OPTS_32, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, NETHERITE_HELMET, 1 },
+    { 1, 2, 3, { { RECIPE_OPTS_32, 1 }, { RECIPE_OPTS_32, 1 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, NETHERITE_HOE, 1 },
+    { 0, 0, 0, { { RECIPE_OPTS_33, 1 }, { RECIPE_OPTS_33, 1 }, { RECIPE_OPTS_33, 1 }, { RECIPE_OPTS_33, 1 }, { RECIPE_OPTS_26, 1 }, { RECIPE_OPTS_26, 1 }, { RECIPE_OPTS_26, 1 }, { RECIPE_OPTS_26, 1 }, { nullptr, 0 } }, NETHERITE_INGOT, 1 },
+    { 1, 3, 3, { { RECIPE_OPTS_32, 1 }, { RECIPE_OPTS_32, 1 }, { RECIPE_OPTS_32, 1 }, { RECIPE_OPTS_32, 1 }, { nullptr, 0 }, { RECIPE_OPTS_32, 1 }, { RECIPE_OPTS_32, 1 }, { nullptr, 0 }, { RECIPE_OPTS_32, 1 } }, NETHERITE_LEGGINGS, 1 },
+    { 1, 3, 3, { { RECIPE_OPTS_32, 1 }, { RECIPE_OPTS_32, 1 }, { RECIPE_OPTS_32, 1 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 } }, NETHERITE_PICKAXE, 1 },
+    { 1, 1, 3, { { RECIPE_OPTS_32, 1 }, { RECIPE_OPTS_3, 1 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, NETHERITE_SHOVEL, 1 },
+    { 1, 1, 3, { { RECIPE_OPTS_32, 1 }, { RECIPE_OPTS_32, 1 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, NETHERITE_SWORD, 1 },
+    { 1, 3, 2, { { RECIPE_OPTS_34, 1 }, { nullptr, 0 }, { RECIPE_OPTS_34, 1 }, { RECIPE_OPTS_34, 1 }, { RECIPE_OPTS_34, 1 }, { RECIPE_OPTS_34, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, OAK_BOAT, 1 },
+    { 0, 0, 0, { { RECIPE_OPTS_35, 4 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, OAK_PLANKS, 4 },
+    { 1, 3, 1, { { RECIPE_OPTS_34, 1 }, { RECIPE_OPTS_34, 1 }, { RECIPE_OPTS_34, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, OAK_SLAB, 6 },
+    { 1, 3, 3, { { RECIPE_OPTS_34, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_34, 1 }, { RECIPE_OPTS_34, 1 }, { nullptr, 0 }, { RECIPE_OPTS_34, 1 }, { RECIPE_OPTS_34, 1 }, { RECIPE_OPTS_34, 1 } }, OAK_STAIRS, 4 },
+    { 1, 3, 2, { { RECIPE_OPTS_36, 1 }, { nullptr, 0 }, { RECIPE_OPTS_36, 1 }, { RECIPE_OPTS_36, 1 }, { RECIPE_OPTS_36, 1 }, { RECIPE_OPTS_36, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, PALE_OAK_BOAT, 1 },
+    { 0, 0, 0, { { RECIPE_OPTS_37, 4 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, PALE_OAK_PLANKS, 4 },
+    { 1, 3, 1, { { RECIPE_OPTS_36, 1 }, { RECIPE_OPTS_36, 1 }, { RECIPE_OPTS_36, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, PALE_OAK_SLAB, 6 },
+    { 1, 3, 3, { { RECIPE_OPTS_36, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_36, 1 }, { RECIPE_OPTS_36, 1 }, { nullptr, 0 }, { RECIPE_OPTS_36, 1 }, { RECIPE_OPTS_36, 1 }, { RECIPE_OPTS_36, 1 } }, PALE_OAK_STAIRS, 4 },
+    { 1, 3, 2, { { RECIPE_OPTS_38, 1 }, { nullptr, 0 }, { RECIPE_OPTS_38, 1 }, { RECIPE_OPTS_38, 1 }, { RECIPE_OPTS_38, 1 }, { RECIPE_OPTS_38, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, POPLAR_BOAT, 1 },
+    { 0, 0, 0, { { RECIPE_OPTS_39, 4 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, POPLAR_PLANKS, 4 },
+    { 1, 3, 1, { { RECIPE_OPTS_38, 1 }, { RECIPE_OPTS_38, 1 }, { RECIPE_OPTS_38, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, POPLAR_SLAB, 6 },
+    { 1, 3, 3, { { RECIPE_OPTS_38, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_38, 1 }, { RECIPE_OPTS_38, 1 }, { nullptr, 0 }, { RECIPE_OPTS_38, 1 }, { RECIPE_OPTS_38, 1 }, { RECIPE_OPTS_38, 1 } }, POPLAR_STAIRS, 4 },
+    { 1, 3, 3, { { RECIPE_OPTS_26, 1 }, { nullptr, 0 }, { RECIPE_OPTS_26, 1 }, { RECIPE_OPTS_26, 1 }, { RECIPE_OPTS_3, 1 }, { RECIPE_OPTS_26, 1 }, { RECIPE_OPTS_26, 1 }, { RECIPE_OPTS_40, 1 }, { RECIPE_OPTS_26, 1 } }, POWERED_RAIL, 6 },
     { 1, 3, 3, { { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_3, 1 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { RECIPE_OPTS_12, 1 } }, RAIL, 16 },
-    { 1, 3, 2, { { RECIPE_OPTS_38, 1 }, { RECIPE_OPTS_37, 1 }, { RECIPE_OPTS_38, 1 }, { RECIPE_OPTS_39, 1 }, { RECIPE_OPTS_39, 1 }, { RECIPE_OPTS_39, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, REPEATER, 1 },
-    { 1, 3, 3, { { RECIPE_OPTS_40, 1 }, { RECIPE_OPTS_10, 1 }, { RECIPE_OPTS_40, 1 }, { RECIPE_OPTS_40, 1 }, { nullptr, 0 }, { RECIPE_OPTS_40, 1 }, { RECIPE_OPTS_40, 1 }, { nullptr, 0 }, { RECIPE_OPTS_40, 1 } }, SCAFFOLDING, 6 },
+    { 1, 3, 2, { { RECIPE_OPTS_41, 1 }, { RECIPE_OPTS_40, 1 }, { RECIPE_OPTS_41, 1 }, { RECIPE_OPTS_42, 1 }, { RECIPE_OPTS_42, 1 }, { RECIPE_OPTS_42, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, REPEATER, 1 },
+    { 1, 3, 3, { { RECIPE_OPTS_43, 1 }, { RECIPE_OPTS_10, 1 }, { RECIPE_OPTS_43, 1 }, { RECIPE_OPTS_43, 1 }, { nullptr, 0 }, { RECIPE_OPTS_43, 1 }, { RECIPE_OPTS_43, 1 }, { nullptr, 0 }, { RECIPE_OPTS_43, 1 } }, SCAFFOLDING, 6 },
     { 1, 2, 2, { { nullptr, 0 }, { RECIPE_OPTS_12, 1 }, { RECIPE_OPTS_12, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, SHEARS, 1 },
-    { 1, 3, 2, { { RECIPE_OPTS_41, 1 }, { nullptr, 0 }, { RECIPE_OPTS_41, 1 }, { RECIPE_OPTS_41, 1 }, { RECIPE_OPTS_41, 1 }, { RECIPE_OPTS_41, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, SPRUCE_BOAT, 1 },
-    { 0, 0, 0, { { RECIPE_OPTS_42, 4 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, SPRUCE_PLANKS, 4 },
-    { 1, 3, 1, { { RECIPE_OPTS_41, 1 }, { RECIPE_OPTS_41, 1 }, { RECIPE_OPTS_41, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, SPRUCE_SLAB, 6 },
-    { 1, 3, 3, { { RECIPE_OPTS_41, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_41, 1 }, { RECIPE_OPTS_41, 1 }, { nullptr, 0 }, { RECIPE_OPTS_41, 1 }, { RECIPE_OPTS_41, 1 }, { RECIPE_OPTS_41, 1 } }, SPRUCE_STAIRS, 4 },
-    { 1, 1, 2, { { RECIPE_OPTS_15, 14 }, { RECIPE_OPTS_15, 14 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, STICK, 4 },
-    { 1, 2, 3, { { RECIPE_OPTS_24, 2 }, { RECIPE_OPTS_24, 2 }, { RECIPE_OPTS_24, 2 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, STONE_AXE, 1 },
-    { 1, 2, 3, { { RECIPE_OPTS_24, 2 }, { RECIPE_OPTS_24, 2 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, STONE_HOE, 1 },
-    { 1, 3, 3, { { RECIPE_OPTS_24, 2 }, { RECIPE_OPTS_24, 2 }, { RECIPE_OPTS_24, 2 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 } }, STONE_PICKAXE, 1 },
-    { 1, 1, 3, { { RECIPE_OPTS_24, 2 }, { RECIPE_OPTS_3, 1 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, STONE_SHOVEL, 1 },
-    { 1, 3, 3, { { RECIPE_OPTS_17, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_17, 1 }, { RECIPE_OPTS_17, 1 }, { nullptr, 0 }, { RECIPE_OPTS_17, 1 }, { RECIPE_OPTS_17, 1 }, { RECIPE_OPTS_17, 1 } }, STONE_STAIRS, 4 },
-    { 1, 1, 3, { { RECIPE_OPTS_24, 2 }, { RECIPE_OPTS_24, 2 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, STONE_SWORD, 1 },
-    { 1, 1, 2, { { RECIPE_OPTS_43, 1 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, TORCH, 4 },
-    { 1, 3, 1, { { RECIPE_OPTS_44, 1 }, { RECIPE_OPTS_44, 1 }, { RECIPE_OPTS_44, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, WARPED_SLAB, 6 },
-    { 1, 3, 3, { { RECIPE_OPTS_44, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_44, 1 }, { RECIPE_OPTS_44, 1 }, { nullptr, 0 }, { RECIPE_OPTS_44, 1 }, { RECIPE_OPTS_44, 1 }, { RECIPE_OPTS_44, 1 } }, WARPED_STAIRS, 4 },
-    { 1, 2, 3, { { RECIPE_OPTS_15, 14 }, { RECIPE_OPTS_15, 14 }, { RECIPE_OPTS_15, 14 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, WOODEN_AXE, 1 },
-    { 1, 2, 3, { { RECIPE_OPTS_15, 14 }, { RECIPE_OPTS_15, 14 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, WOODEN_HOE, 1 },
-    { 1, 3, 3, { { RECIPE_OPTS_15, 14 }, { RECIPE_OPTS_15, 14 }, { RECIPE_OPTS_15, 14 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 } }, WOODEN_PICKAXE, 1 },
-    { 1, 1, 3, { { RECIPE_OPTS_15, 14 }, { RECIPE_OPTS_3, 1 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, WOODEN_SHOVEL, 1 },
-    { 1, 1, 3, { { RECIPE_OPTS_15, 14 }, { RECIPE_OPTS_15, 14 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, WOODEN_SWORD, 1 },
+    { 1, 3, 2, { { RECIPE_OPTS_44, 1 }, { nullptr, 0 }, { RECIPE_OPTS_44, 1 }, { RECIPE_OPTS_44, 1 }, { RECIPE_OPTS_44, 1 }, { RECIPE_OPTS_44, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, SPRUCE_BOAT, 1 },
+    { 0, 0, 0, { { RECIPE_OPTS_45, 4 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, SPRUCE_PLANKS, 4 },
+    { 1, 3, 1, { { RECIPE_OPTS_44, 1 }, { RECIPE_OPTS_44, 1 }, { RECIPE_OPTS_44, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, SPRUCE_SLAB, 6 },
+    { 1, 3, 3, { { RECIPE_OPTS_44, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_44, 1 }, { RECIPE_OPTS_44, 1 }, { nullptr, 0 }, { RECIPE_OPTS_44, 1 }, { RECIPE_OPTS_44, 1 }, { RECIPE_OPTS_44, 1 } }, SPRUCE_STAIRS, 4 },
+    { 1, 1, 2, { { RECIPE_OPTS_16, 14 }, { RECIPE_OPTS_16, 14 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, STICK, 4 },
+    { 1, 2, 3, { { RECIPE_OPTS_25, 2 }, { RECIPE_OPTS_25, 2 }, { RECIPE_OPTS_25, 2 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, STONE_AXE, 1 },
+    { 1, 2, 3, { { RECIPE_OPTS_25, 2 }, { RECIPE_OPTS_25, 2 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, STONE_HOE, 1 },
+    { 1, 3, 3, { { RECIPE_OPTS_25, 2 }, { RECIPE_OPTS_25, 2 }, { RECIPE_OPTS_25, 2 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 } }, STONE_PICKAXE, 1 },
+    { 1, 1, 3, { { RECIPE_OPTS_25, 2 }, { RECIPE_OPTS_3, 1 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, STONE_SHOVEL, 1 },
+    { 1, 3, 3, { { RECIPE_OPTS_18, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_18, 1 }, { RECIPE_OPTS_18, 1 }, { nullptr, 0 }, { RECIPE_OPTS_18, 1 }, { RECIPE_OPTS_18, 1 }, { RECIPE_OPTS_18, 1 } }, STONE_STAIRS, 4 },
+    { 1, 1, 3, { { RECIPE_OPTS_25, 2 }, { RECIPE_OPTS_25, 2 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, STONE_SWORD, 1 },
+    { 1, 1, 2, { { RECIPE_OPTS_46, 1 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, TORCH, 4 },
+    { 1, 3, 1, { { RECIPE_OPTS_47, 1 }, { RECIPE_OPTS_47, 1 }, { RECIPE_OPTS_47, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, WARPED_SLAB, 6 },
+    { 1, 3, 3, { { RECIPE_OPTS_47, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_47, 1 }, { RECIPE_OPTS_47, 1 }, { nullptr, 0 }, { RECIPE_OPTS_47, 1 }, { RECIPE_OPTS_47, 1 }, { RECIPE_OPTS_47, 1 } }, WARPED_STAIRS, 4 },
+    { 1, 2, 3, { { RECIPE_OPTS_16, 14 }, { RECIPE_OPTS_16, 14 }, { RECIPE_OPTS_16, 14 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, WOODEN_AXE, 1 },
+    { 1, 2, 3, { { RECIPE_OPTS_16, 14 }, { RECIPE_OPTS_16, 14 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, WOODEN_HOE, 1 },
+    { 1, 3, 3, { { RECIPE_OPTS_16, 14 }, { RECIPE_OPTS_16, 14 }, { RECIPE_OPTS_16, 14 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 } }, WOODEN_PICKAXE, 1 },
+    { 1, 1, 3, { { RECIPE_OPTS_16, 14 }, { RECIPE_OPTS_3, 1 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, WOODEN_SHOVEL, 1 },
+    { 1, 1, 3, { { RECIPE_OPTS_16, 14 }, { RECIPE_OPTS_16, 14 }, { RECIPE_OPTS_3, 1 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 }, { nullptr, 0 } }, WOODEN_SWORD, 1 },
 };
