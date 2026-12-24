@@ -254,6 +254,20 @@ static void retire_generation( RepGameState &state, int gen ) {
         state.world.set_chest_contents( pos, empty );
     }
     state.mcp.synced_containers.clear( );
+    if ( state.mcp.stashed_inventory.present ) {
+        // An external inventory mirror hands the player's real contents
+        // back (they were never the agent's to keep).
+        for ( int i = 0; i < HOTBAR_WIDTH * HOTBAR_HEIGHT; i++ ) {
+            state.hotbar.setSlotContents( i, state.mcp.stashed_inventory.hotbar[ i ] );
+        }
+        InventorySlot *survival = state.survival_inventory.getSlotsMut( );
+        for ( int i = 0; i < SURVIVAL_INVENTORY_WIDTH * SURVIVAL_INVENTORY_HEIGHT; i++ ) {
+            survival[ i ] = state.mcp.stashed_inventory.survival[ i ];
+            state.survival_inventory.inventory_renderer.changeSlotItem( i, survival[ i ] );
+        }
+        memcpy( state.armor, state.mcp.stashed_inventory.armor, sizeof( state.armor ) );
+        state.mcp.stashed_inventory.present = false;
+    }
 }
 
 // The HUD badge's automatic activity line: one phrase per tool so the
@@ -323,6 +337,9 @@ static std::string describe_call( const std::string &tool, const json &args ) {
         const size_t n = args.contains( "mobs" ) && args[ "mobs" ].is_array( ) ? args[ "mobs" ].size( ) : 0;
         snprintf( buf, sizeof( buf ), "syncing %zu entities", n );
         return buf;
+    }
+    if ( tool == "sync_player_inventory" ) {
+        return "syncing your inventory";
     }
     if ( tool == "say" ) {
         return "talking";

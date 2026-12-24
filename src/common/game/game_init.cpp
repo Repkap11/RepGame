@@ -463,12 +463,20 @@ void RepGame::save_player_data( ) {
     saved_data.worldDrawQuality = static_cast<int>( globalGameState.vr.active ? globalGameState.vr.saved_quality : globalGameState.input.worldDrawQuality );
     saved_data.shadow_quality = static_cast<int>( globalGameState.input.shadow_quality );
     saved_data.spawn_overlay = globalGameState.input.spawn_overlay;
-    globalGameState.hotbar.saveInventory( saved_data.hotbar_inventory );
+    if ( globalGameState.mcp.stashed_inventory.present ) {
+        // An external inventory mirror (sync_player_inventory) owns the
+        // live slots right now; the save keeps the player's real contents.
+        memcpy( saved_data.hotbar_inventory, globalGameState.mcp.stashed_inventory.hotbar, sizeof( saved_data.hotbar_inventory ) );
+        memcpy( saved_data.survival_inventory, globalGameState.mcp.stashed_inventory.survival, sizeof( saved_data.survival_inventory ) );
+        memcpy( saved_data.armor, globalGameState.mcp.stashed_inventory.armor, sizeof( saved_data.armor ) );
+    } else {
+        globalGameState.hotbar.saveInventory( saved_data.hotbar_inventory );
+        globalGameState.survival_inventory.saveInventory( saved_data.survival_inventory );
+        memcpy( saved_data.armor, globalGameState.armor, sizeof( saved_data.armor ) );
+    }
     saved_data.selected_hotbar_slot = globalGameState.hotbar.getSelectedSlot( );
     saved_data.game_mode = globalGameState.game_mode;
     saved_data.peaceful = globalGameState.peaceful;
-    globalGameState.survival_inventory.saveInventory( saved_data.survival_inventory );
-    memcpy( saved_data.armor, globalGameState.armor, sizeof( saved_data.armor ) );
     saved_data.world_time = globalGameState.world_time;
     saved_data.weather_kind = static_cast<int>( globalGameState.weather.kind );
     saved_data.weather_prev = static_cast<int>( globalGameState.weather.prev );

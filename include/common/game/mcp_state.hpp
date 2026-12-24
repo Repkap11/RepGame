@@ -12,7 +12,9 @@
 
 #include <glm/glm.hpp>
 
+#include "common/armor.hpp"               // ARMOR_SLOT_COUNT
 #include "common/block_types.hpp"
+#include "common/constants_inventory.hpp" // HOTBAR_*/SURVIVAL_* slot counts
 
 // Sockets, the listener thread and the mutex-guarded line queues. Defined
 // inside src/common/mcp/mcp_transport.cpp; nullptr while /mcp is off.
@@ -117,6 +119,18 @@ struct McpSyncedArrow {
     int kind = 0;
 };
 
+// The player's real hotbar + survival grid + armor contents, stashed when
+// sync_player_inventory first overwrites them so an external inventory
+// mirror never destroys the player's own items. Restored when the owning
+// shim generation retires; while `present` the player.dat save writes this
+// stash instead of the live (mirrored) contents.
+struct McpStashedInventory {
+    bool present = false;
+    InventorySlot hotbar[ HOTBAR_WIDTH * HOTBAR_HEIGHT ];
+    InventorySlot survival[ SURVIVAL_INVENTORY_WIDTH * SURVIVAL_INVENTORY_HEIGHT ];
+    InventorySlot armor[ ARMOR_SLOT_COUNT ];
+};
+
 struct McpState {
     // The /mcp on|off toggle, persisted as mcp_enabled in player.dat.
     // `transport` non-null is the live state; `enabled` is the wanted one
@@ -180,6 +194,8 @@ struct McpState {
     // They are cleared when the owning shim disconnects; the caller is
     // responsible for using dedicated/ephemeral chest blocks.
     std::vector<glm::ivec3> synced_containers;
+    // Pre-mirror player inventory stash — see McpStashedInventory.
+    McpStashedInventory stashed_inventory;
     // Tick the parked next_request was last seen alive (parked or
     // released) — the badge's "listening" grace covers the re-poll gap
     // between next_request timeouts (-1: no waiter has ever parked).

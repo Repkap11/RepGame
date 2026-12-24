@@ -351,6 +351,7 @@ std::string mcp::player_json( RepGameState &state ) {
     out[ "hotbar" ] = inv( [ & ]( int i ) { return state.hotbar.getSlotContents( i ); }, HOTBAR_WIDTH * HOTBAR_HEIGHT );
     out[ "survival_inventory" ] = inv( [ & ]( int i ) { return state.survival_inventory.getSlots( )[ i ]; },
                                        SURVIVAL_INVENTORY_WIDTH * SURVIVAL_INVENTORY_HEIGHT );
+    out[ "armor" ] = inv( [ & ]( int i ) { return state.armor[ i ]; }, ARMOR_SLOT_COUNT );
     return out.dump( );
 }
 
@@ -1648,6 +1649,9 @@ static bool tool_sync_container( RepGameState &state, const json &args, std::str
     int written = 0;
     std::unordered_set<int> used_slots;
     for ( const json &entry : entries ) {
+        if ( !entry.is_object( ) ) {
+            continue;
+        }
         const int slot = entry.value( "slot", -1 );
         const std::string item_name = entry.contains( "item" ) && entry[ "item" ].is_string( ) ? entry[ "item" ].get<std::string>( ) : "";
         const int count = entry.value( "count", 1 );
@@ -1668,6 +1672,104 @@ static bool tool_sync_container( RepGameState &state, const json &args, std::str
     state.world.set_chest_contents( pos, contents );
     if ( std::find( state.mcp.synced_containers.begin( ), state.mcp.synced_containers.end( ), pos ) == state.mcp.synced_containers.end( ) ) {
         state.mcp.synced_containers.push_back( pos );
+    }
+    result_json = json{ { "ok", true }, { "written", written }, { "failed", failed } }.dump( );
+    return true;
+}
+
+// The flattened player-inventory slot space sync_player_inventory
+// addresses: 0..9 is the hotbar, 10..36 the survival grid.
+static const int MCP_PLAYER_INV_SLOTS = HOTBAR_WIDTH * HOTBAR_HEIGHT + SURVIVAL_INVENTORY_WIDTH * SURVIVAL_INVENTORY_HEIGHT;
+
+// Write one flattened player-inventory slot, repainting its renderer.
+static void player_inv_set_slot( RepGameState &state, int index, const InventorySlot &slot ) {
+    if ( index < HOTBAR_WIDTH * HOTBAR_HEIGHT ) {
+        state.hotbar.setSlotContents( index, slot );
+    } else {
+        const int i = index - HOTBAR_WIDTH * HOTBAR_HEIGHT;
+        state.survival_inventory.getSlotsMut( )[ i ] = slot;
+        state.survival_inventory.inventory_renderer.changeSlotItem( i, slot );
+    }
+}
+
+static bool tool_sync_player_inventory( RepGameState &state, const json &args, std::string &result_json, std::string &err ) {
+    if ( !args.contains( "items" ) && !args.contains( "armor" ) ) {
+        err = "sync_player_inventory requires items and/or armor";
+        return true;
+    }
+    if ( args.contains( "items" ) && ( !args[ "items" ].is_array( ) || args[ "items" ].size( ) > static_cast<size_t>( MCP_PLAYER_INV_SLOTS ) ) ) {
+        err = "sync_player_inventory items must be an array of at most 37 entries";
+        return true;
+    }
+    if ( args.contains( "armor" ) && ( !args[ "armor" ].is_array( ) || args[ "armor" ].size( ) > static_cast<size_t>( ARMOR_SLOT_COUNT ) ) ) {
+        err = "sync_player_inventory armor must be an array of at most 4 entries";
+        return true;
+    }
+    // The first overwrite stashes the player's real contents: the stash is
+    // restored when this shim generation retires, and a player.dat save
+    // while mirrored writes the stash instead of the mirrored items.
+    if ( !state.mcp.stashed_inventory.present ) {
+        state.hotbar.saveInventory( state.mcp.stashed_inventory.hotbar );
+        state.survival_inventory.saveInventory( state.mcp.stashed_inventory.survival );
+        memcpy( state.mcp.stashed_inventory.armor, state.armor, sizeof( state.armor ) );
+        state.mcp.stashed_inventory.present = true;
+    }
+    int written = 0;
+    json failed = json::array( );
+    if ( args.contains( "items" ) ) {
+        const InventorySlot empty{ LAST_BLOCK_ID, 0 };
+        for ( int i = 0; i < MCP_PLAYER_INV_SLOTS; i++ ) {
+            player_inv_set_slot( state, i, empty );
+        }
+        std::unordered_set<int> used_slots;
+        for ( const json &entry : args[ "items" ] ) {
+            if ( !entry.is_object( ) ) {
+                continue;
+            }
+            const int slot = entry.value( "slot", -1 );
+            const std::string item_name = entry.contains( "item" ) && entry[ "item" ].is_string( ) ? entry[ "item" ].get<std::string>( ) : "";
+            const int count = entry.value( "count", 1 );
+            if ( slot < 0 || slot >= MCP_PLAYER_INV_SLOTS || used_slots.count( slot ) != 0 ) {
+                failed.push_back( json{ { "slot", slot }, { "reason", "bad_slot" } } );
+                continue;
+            }
+            const ItemID item = item_id_from_name( item_name.c_str( ) );
+            if ( item == LAST_BLOCK_ID || count < 1 || count > 4096 ) {
+                failed.push_back( json{ { "slot", slot }, { "item", item_name }, { "reason", item == LAST_BLOCK_ID ? "unknown_item" : "bad_count" } } );
+                continue;
+            }
+            used_slots.insert( slot );
+            player_inv_set_slot( state, slot, InventorySlot{ static_cast<uint32_t>( item ), count } );
+            written++;
+        }
+    }
+    if ( args.contains( "armor" ) ) {
+        const InventorySlot empty{ LAST_BLOCK_ID, 0 };
+        for ( int i = 0; i < ARMOR_SLOT_COUNT; i++ ) {
+            state.armor[ i ] = empty;
+        }
+        std::unordered_set<int> used_slots;
+        for ( const json &entry : args[ "armor" ] ) {
+            if ( !entry.is_object( ) ) {
+                continue;
+            }
+            const int slot = entry.value( "slot", -1 );
+            const std::string piece = entry.contains( "item" ) && entry[ "item" ].is_string( ) ? entry[ "item" ].get<std::string>( ) : "";
+            if ( slot < 0 || slot >= ARMOR_SLOT_COUNT || used_slots.count( slot ) != 0 ) {
+                failed.push_back( json{ { "slot", slot }, { "reason", "bad_slot" } } );
+                continue;
+            }
+            const ItemID item = item_id_from_name( piece.c_str( ) );
+            if ( item == LAST_BLOCK_ID || item_armor_slot( item ) != slot ) {
+                failed.push_back( json{ { "slot", slot },
+                                        { "item", piece },
+                                        { "reason", item == LAST_BLOCK_ID ? "unknown_item" : "not_slot_armor" } } );
+                continue;
+            }
+            used_slots.insert( slot );
+            state.armor[ slot ] = InventorySlot{ static_cast<uint32_t>( item ), 1 };
+            written++;
+        }
     }
     result_json = json{ { "ok", true }, { "written", written }, { "failed", failed } }.dump( );
     return true;
@@ -1762,6 +1864,9 @@ bool mcp::call_tool( RepGameState &state, const std::string &tool, const std::st
     }
     if ( tool == "sync_container" ) {
         return tool_sync_container( state, args, result_json, err );
+    }
+    if ( tool == "sync_player_inventory" ) {
+        return tool_sync_player_inventory( state, args, result_json, err );
     }
     if ( tool == "set_blocks" ) {
         return tool_set_blocks( state, args, result_json, err );

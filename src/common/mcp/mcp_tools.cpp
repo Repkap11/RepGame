@@ -236,6 +236,20 @@ const McpTool TOOLS[] = {
       "\"slot\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":26},\"item\":{\"type\":\"string\"},"
       "\"count\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":4096}},"
       "\"required\":[\"slot\",\"item\",\"count\"]}}},\"required\":[\"pos\",\"items\"]}" },
+    { "sync_player_inventory",
+      "Overwrite the player's own hotbar + survival grid + armor slots from exact RepGame item names for external inventory mirrors "
+      "(the 2009scape bridge). items are {slot,item,count} over the flattened space 0..9 = hotbar, 10..36 = survival grid; unspecified "
+      "slots are cleared. armor is {slot,item} over the 4 worn slots (0 head, 1 chest, 2 legs, 3 feet) — one piece each, must be an armor "
+      "item for that slot; unspecified slots are cleared. Omit either array to leave it alone. The player's prior contents are restored "
+      "when the agent disconnects and a save while mirrored keeps the pre-mirror contents, not the mirror's.",
+      "{\"type\":\"object\",\"properties\":{"
+      "\"items\":{\"type\":\"array\",\"maxItems\":37,\"items\":{\"type\":\"object\",\"properties\":{"
+      "\"slot\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":36},\"item\":{\"type\":\"string\"},"
+      "\"count\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":4096}},"
+      "\"required\":[\"slot\",\"item\",\"count\"]}},"
+      "\"armor\":{\"type\":\"array\",\"maxItems\":4,\"items\":{\"type\":\"object\",\"properties\":{"
+      "\"slot\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":3},\"item\":{\"type\":\"string\"}},"
+      "\"required\":[\"slot\",\"item\"]}}}}" },
 };
 
 const int TOOL_COUNT = static_cast<int>( sizeof( TOOLS ) / sizeof( TOOLS[ 0 ] ) );

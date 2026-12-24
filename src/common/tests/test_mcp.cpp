@@ -575,6 +575,33 @@ int test_mcp( ) {
         check_bool( "sync_container: empty array clears", sc_clear[ "written" ] == 0 && synced_chest != nullptr && synced_chest->slots[ 0 ].item_id == LAST_BLOCK_ID );
         mcp_call( gs, "place_blocks", "{\"blocks\":[{\"x\":12,\"y\":10,\"z\":12,\"block\":\"air\"}]}" );
 
+        // sync_player_inventory writes the player's own hotbar (flattened
+        // 0..9), survival grid (10..36) and armor slots; the first call
+        // stashes the real contents and a generation retire hands them back.
+        gs.hotbar.setSlotContents( 0, { STONE, 7 } );
+        gs.armor[ ARMOR_FEET ] = InventorySlot{ static_cast<uint32_t>( item_id_from_name( "iron_boots" ) ), 1 };
+        const json spi = mcp_call( gs, "sync_player_inventory",
+                                   "{\"items\":[{\"slot\":0,\"item\":\"iron_sword\",\"count\":1},"
+                                   "{\"slot\":11,\"item\":\"bone\",\"count\":3}],"
+                                   "\"armor\":[{\"slot\":0,\"item\":\"iron_helmet\"}]}" );
+        check_bool( "sync_player_inventory: writes land",
+                    spi[ "written" ] == 3 && spi[ "failed" ].empty( ) &&
+                        gs.hotbar.getSlotContents( 0 ).item_id == item_id_from_name( "iron_sword" ) &&
+                        gs.survival_inventory.getSlots( )[ 1 ].item_id == BONE &&
+                        gs.armor[ ARMOR_HEAD ].item_id == item_id_from_name( "iron_helmet" ) );
+        check_bool( "sync_player_inventory: real contents stashed",
+                    gs.mcp.stashed_inventory.present && gs.mcp.stashed_inventory.hotbar[ 0 ].item_id == STONE &&
+                        gs.mcp.stashed_inventory.hotbar[ 0 ].quantity == 7 );
+        const json spi_bad = mcp_call( gs, "sync_player_inventory", "{\"armor\":[{\"slot\":0,\"item\":\"bone\"}]}" );
+        check_bool( "sync_player_inventory: non-armor piece rejected",
+                    spi_bad[ "failed" ].size( ) == 1 && spi_bad[ "failed" ][ 0 ][ "reason" ] == "not_slot_armor" &&
+                        gs.armor[ ARMOR_HEAD ].item_id == LAST_BLOCK_ID );
+        mcp::handle_line( gs, 0, "{\"closed\":true}" );
+        check_bool( "sync_player_inventory: disconnect restores stash",
+                    !gs.mcp.stashed_inventory.present && gs.hotbar.getSlotContents( 0 ).item_id == STONE &&
+                        gs.hotbar.getSlotContents( 0 ).quantity == 7 &&
+                        gs.armor[ ARMOR_FEET ].item_id == item_id_from_name( "iron_boots" ) );
+
         // Monotonic press counters let slow MCP agents observe clicks that
         // began and ended between their own polls.
         const uint32_t before_presses = gs.input.mouse.buttons.left_press_count;
