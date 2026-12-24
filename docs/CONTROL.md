@@ -35,12 +35,14 @@ always present and carries the decoded i16/i8 mesh arrays without base64.
 ## Voxel mapping
 
 `src/common/bridge/voxelize.cpp` ports the bake voxelizer's terrain material
-mapping, loc classification heuristics and barycentric mesh sampling. It uses
-the same fixed bake anchor as `tools/repgame_bridge.py` (scene origin
-2808,3224) and the same default scale of two RepGame blocks per RuneScape
-tile, so coordinates line up with existing baked worlds. `RT4_VOXEL_SCALE`,
-`RT4_VERTICAL_SCALE` and `RT4_BASE_Y` have the same meanings as the bake
-script and are read once at startup by `src/common/bridge/scene_client.cpp`.
+mapping, loc classification heuristics and barycentric mesh sampling.
+Earth-toned ground decoration voxelizes as brown carpet instead of foliage so
+flat dirt patches remain low ground detail. It uses the same fixed bake anchor
+as `tools/repgame_bridge.py` (scene origin 2808,3224) and the same default
+scale of two RepGame blocks per RuneScape tile, so coordinates line up with
+existing baked worlds. `RT4_VOXEL_SCALE`, `RT4_VERTICAL_SCALE` and
+`RT4_BASE_Y` have the same meanings as the bake script and are read once at
+startup by `src/common/bridge/scene_client.cpp`.
 
 Scene zones are decoded once and kept in a small worker-side LRU because many
 62-block chunks overlap one 104-tile source zone. Generation writes the
