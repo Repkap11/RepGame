@@ -1,6 +1,7 @@
 #include "test_util.hpp"
 
 #include "common/bridge/scene_format.hpp"
+#include "common/bridge/voxelize_entries.hpp"
 
 #include <cstring>
 #include <vector>
@@ -97,5 +98,26 @@ int test_bridge_scene( ) {
     const bool legacy_parsed = parse_scene_record( legacy_record.data(), legacy_record.size(), legacy, &error );
     check( "legacy scene without EDGE parses", legacy_parsed ? 1 : 0, 1 );
     check( "legacy edge extrapolates flat heights", legacy.planes[ 0 ].height_at( SCENE_SIZE, 7 ), 0 );
+
+    if ( block_definitions == nullptr ) block_definitions_initilize_definitions( nullptr );
+    const auto entry = []( BlockID id, int priority ) {
+        Entry out{ 4, 5, 6, BLOCK_STATE_AIR, priority };
+        out.state.id = id;
+        return out;
+    };
+    const auto merged_id = [&]( BlockID first, int first_priority, BlockID second, int second_priority ) {
+        EntryMap entries;
+        merge_entry( entries, entry( first, first_priority ) );
+        merge_entry( entries, entry( second, second_priority ) );
+        return entries.begin()->second.state.id;
+    };
+    const int grass_priority = entry_priority( SHORT_GRASS );
+    const int wall_priority = entry_priority( COBBLESTONE_WALL );
+    check( "short grass is non-colliding merge priority", grass_priority, 1 );
+    check( "cobblestone wall is collision merge priority", wall_priority, 2 );
+    check( "wall replaces earlier short grass", merged_id( SHORT_GRASS, grass_priority, COBBLESTONE_WALL, wall_priority ), COBBLESTONE_WALL );
+    check( "later short grass does not replace wall", merged_id( COBBLESTONE_WALL, wall_priority, SHORT_GRASS, grass_priority ), COBBLESTONE_WALL );
+    check( "non-colliding scenery still covers terrain", merged_id( GRASS, 0, SHORT_GRASS, grass_priority ), SHORT_GRASS );
+    check( "equal collision priority keeps merge order", merged_id( STONE_BRICKS, wall_priority, COBBLESTONE_WALL, wall_priority ), COBBLESTONE_WALL );
     return failures;
 }
