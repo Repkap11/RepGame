@@ -27,15 +27,12 @@ namespace bridge2009 {
 
 namespace {
 
-// Sub-surface "soil" band: dirt under grass-family tiles, sand under water,
-// the surface block otherwise — repeats of the surface look better on hills
-// than an early switch to stone.
+// Sub-surface bands: dirt under grass-family tiles, sand under water, the
+// surface block otherwise — repeats of the surface look better on hills than
+// an early switch to stone. Below the stone band the fill is bedrock all the
+// way down (written procedurally per chunk — see VoxelZone::ground).
 constexpr int SOIL_DEPTH = 4;
-// Solid fill runs this far below the lowest surface of the column's 3x3
-// neighborhood, sealing the void under the terrain shell — without it every
-// slope step and culled tile is a skylight shaft into one connected void
-// under the whole region, and light floods churn it on every relight.
-constexpr int FILL_MARGIN = 4;
+constexpr int STONE_DEPTH = 4;
 constexpr BlockID DEEP_BLOCK = STONE;
 constexpr int MESH_DIRECT_KINDS_MASK = 0;
 
@@ -1717,23 +1714,27 @@ void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const st
     if ( !mesh_entries.empty() ) heuristic = std::move( mesh_entries );
 }
 
-void voxelize_terrain( const Scene &scene, EntryMap &entries ) {
+// One level-0 terrain column: the surface y and the block the "soil" band
+// just under it repeats. load_chunk_from_scenes turns these into solid fill
+// (soil band, thin stone band, then bedrock) down to the bottom of whatever
+// chunk is being written, so no void ever exists under the terrain shell.
+struct GroundColumn {
+    int32_t top;
+    BlockID soil;
+};
+
+BlockID fill_block( const GroundColumn &col, int y ) {
+    if ( y >= col.top - SOIL_DEPTH ) return col.soil;
+    if ( y >= col.top - SOIL_DEPTH - STONE_DEPTH ) return DEEP_BLOCK;
+    return BEDROCK;
+}
+
+void voxelize_terrain( const Scene &scene, EntryMap &entries, std::vector<GroundColumn> &ground ) {
     const int scale = voxel_scale();
     const double vscale = vertical_scale();
     const int base = base_y();
     const int W = SCENE_SIZE * scale;
-    // Ground-plane surface heights per voxel column drive the solid fill:
-    // every column is filled down to just below the lowest surface in its 3x3
-    // neighborhood, so the void under the terrain shell is sealed shut.
-    std::vector<int> tops( W * W );
-    int min_top = INT32_MAX;
-    for ( int u = 0; u < SCENE_SIZE * scale; u++ ) {
-        for ( int v = 0; v < SCENE_SIZE * scale; v++ ) {
-            const int t = base + round_half_even( ( -subtile_height( scene.planes[ 0 ], u, v, scale ) / 128.0 ) * vscale );
-            tops[ u * W + v ] = t;
-            min_top = std::min( min_top, t );
-        }
-    }
+    if ( ground.empty() ) ground.assign( W * W, GroundColumn{ 0, DIRT } );
     for ( int level = 0; level < SCENE_PLANES; level++ ) {
         const ScenePlane &plane = scene.planes[ level ];
         for ( int u = 0; u < SCENE_SIZE * scale; u++ ) {
@@ -1755,24 +1756,7 @@ void voxelize_terrain( const Scene &scene, EntryMap &entries ) {
                     put_entry( entries, vx, top_y, vz, surface );
                 }
                 if ( level != 0 ) continue;
-                // Edge columns could border a lower surface in the next scene
-                // over, which this pass can't see — drape them to the scene
-                // minimum instead of the local 3x3 minimum.
-                int local_min = min_top;
-                if ( u > 0 && u < SCENE_SIZE * scale - 1 && v > 0 && v < SCENE_SIZE * scale - 1 ) {
-                    local_min = INT32_MAX;
-                    for ( int du = -1; du <= 1; du++ ) {
-                        for ( int dv = -1; dv <= 1; dv++ ) {
-                            local_min = std::min( local_min, tops[ ( u + du ) * W + ( v + dv ) ] );
-                        }
-                    }
-                }
-                const int floor_y = local_min - FILL_MARGIN;
-                const BlockID soil = culled ? DIRT : soil_block( surface );
-                for ( int fy = top_y - 1; fy >= floor_y; fy-- ) {
-                    const BlockID fill = fy >= top_y - SOIL_DEPTH ? soil : ( fy == floor_y ? BEDROCK : DEEP_BLOCK );
-                    put_entry( entries, vx, fy, vz, fill );
-                }
+                ground[ u * W + v ] = GroundColumn{ top_y, culled ? DIRT : soil_block( surface ) };
             }
         }
     }
@@ -1782,6 +1766,7 @@ struct VoxelZone {
     EntryMap entries;
     std::vector<Entry> dense;
     std::unordered_map<int64_t, std::vector<uint32_t>> grid;
+    std::vector<GroundColumn> ground;
 };
 
 
@@ -1850,7 +1835,7 @@ std::shared_ptr<const VoxelZone> voxelize_zone_cached( const std::shared_ptr<con
     }
 
     auto zone = std::make_shared<VoxelZone>();
-    voxelize_terrain( *scene, zone->entries );
+    voxelize_terrain( *scene, zone->entries, zone->ground );
     std::vector<EntryMap> door_maps;
     MeshOffsetCache offset_cache;
     for ( const SceneLoc &loc : scene->locs ) {
@@ -1919,6 +1904,33 @@ bool load_chunk_from_scenes( Chunk &chunk ) {
     bool wrote = false;
     for ( const auto &scene : scenes ) {
         const std::shared_ptr<const VoxelZone> zone = voxelize_zone_cached( scene );
+        if ( !zone->ground.empty() ) {
+            // Solid fill under every level-0 terrain column, down to the
+            // bottom of this chunk — "lower than reasonable" chunks are pure
+            // bedrock. Written before the entry pass so loc/mesh entries
+            // (which can carve interiors) still win over the fill.
+            const int scale = voxel_scale();
+            const int W = SCENE_SIZE * scale;
+            const int off_x = ( scene->origin_x - BAKE_ANCHOR_X - SCENE_HALF ) * scale;
+            const int off_z = ( BAKE_ANCHOR_Y - scene->origin_y + SCENE_HALF ) * scale;
+            for ( int wx = min_x; wx <= max_x; wx++ ) {
+                const int u = wx - off_x;
+                if ( u < 0 || u >= W ) continue;
+                const int lx = wx - origin.x;
+                for ( int wz = min_z; wz <= max_z; wz++ ) {
+                    const int v = off_z - wz;
+                    if ( v < 0 || v >= W ) continue;
+                    const GroundColumn &col = zone->ground[ u * W + v ];
+                    const int wy_max = std::min( col.top - 1, origin.y + CHUNK_SIZE_Y );
+                    if ( wy_max < origin.y - 1 ) continue;
+                    const int lz = wz - origin.z;
+                    for ( int wy = wy_max; wy >= origin.y - 1; wy-- ) {
+                        chunk.set_block( glm::ivec3( lx, wy - origin.y, lz ), make_state( fill_block( col, wy ) ) );
+                        wrote = true;
+                    }
+                }
+            }
+        }
         constexpr int grid_cell = 8;
         const int gx0 = floor_div_pos( min_x, grid_cell );
         const int gx1 = floor_div_pos( max_x, grid_cell );
