@@ -19,20 +19,20 @@
   },
   "no_light": 0,
   "offset": [
-    5,
+    1,
     0,
-    5
+    1
   ],
   "render_order": "Flowers",
   "scale": [
-    6,
-    11,
-    6
+    14,
+    16,
+    14
   ],
   "tex_offset": [
-    -5,
+    -1,
     0,
-    -5
+    -1
   ],
   "textures": {
     "bottom": "air",

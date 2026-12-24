@@ -16990,10 +16990,10 @@ block_definitions[ 1110 ].is_seethrough = true;
 block_definitions[ 1110 ].mineable = MINEABLE_SHOVEL;
 block_definitions[ 1110 ].needs_place_on_any_solid[ FACE_TOP ] = true;
 block_definitions[ 1110 ].no_light = 0;
-block_definitions[ 1110 ].offset = { 5, 0, 5 };
+block_definitions[ 1110 ].offset = { 2, 0, 2 };
 block_definitions[ 1110 ].renderOrder = RenderOrder_Flowers;
-block_definitions[ 1110 ].scale = { 6, 11, 6 };
-block_definitions[ 1110 ].tex_offset = { -5, 0, -5 };
+block_definitions[ 1110 ].scale = { 12, 10, 12 };
+block_definitions[ 1110 ].tex_offset = { -2, 0, -2 };
 
 // SHROOMLIGHT (1111)
 block_definitions[ 1111 ].textures[ FACE_TOP ] = TEX_SHROOMLIGHT;
@@ -18399,10 +18399,10 @@ block_definitions[ 1215 ].is_seethrough = true;
 block_definitions[ 1215 ].mineable = MINEABLE_SHOVEL;
 block_definitions[ 1215 ].needs_place_on_any_solid[ FACE_TOP ] = true;
 block_definitions[ 1215 ].no_light = 0;
-block_definitions[ 1215 ].offset = { 5, 0, 5 };
+block_definitions[ 1215 ].offset = { 1, 0, 1 };
 block_definitions[ 1215 ].renderOrder = RenderOrder_Flowers;
-block_definitions[ 1215 ].scale = { 6, 11, 6 };
-block_definitions[ 1215 ].tex_offset = { -5, 0, -5 };
+block_definitions[ 1215 ].scale = { 14, 16, 14 };
+block_definitions[ 1215 ].tex_offset = { -1, 0, -1 };
 
 // TALL_GRASS (1216)
 block_definitions[ 1216 ].textures[ FACE_TOP ] = TEX_AIR;
