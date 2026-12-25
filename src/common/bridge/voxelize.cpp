@@ -2268,12 +2268,25 @@ std::shared_ptr<const VoxelZone> voxelize_zone_cached( const std::shared_ptr<con
     c.index.erase( key );
     c.lru.emplace_front( key, immutable );
     c.index[ key ] = c.lru.begin();
-    constexpr size_t max_zones = 10;
+    constexpr size_t max_zones = 48;
     while ( c.lru.size() > max_zones ) {
         c.index.erase( c.lru.back().first );
         c.lru.pop_back();
     }
     return immutable;
+}
+
+// Non-blocking probe for the decoded VoxelZone — never voxelizes. The game
+// thread uses this (with peek_zone) to defer live-scene application until the
+// prefetch pool has warmed the zones it needs.
+std::shared_ptr<const VoxelZone> peek_voxel_zone( const Scene &scene ) {
+    VoxelCache &c = voxel_cache();
+    std::lock_guard<std::mutex> lock( c.mutex );
+    const auto existing = c.index.find( scene_key( scene ) );
+    if ( existing == c.index.end() ) return nullptr;
+    auto it = existing->second;
+    c.lru.splice( c.lru.begin(), c.lru, it );
+    return it->second;
 }
 
 // ---- live loc overlay ------------------------------------------------------
@@ -2312,6 +2325,9 @@ struct LiveOverlay {
     int32_t settle_origin_y = 0;
     std::chrono::steady_clock::time_point origin_changed_at;
     bool origin_pending = false;
+    // Game-thread-only: a taken live scene whose zones aren't all cached yet —
+    // retried every tick until live_apply_scene accepts it.
+    std::shared_ptr<const Scene> deferred;
 };
 
 LiveOverlay &live_overlay() {
@@ -2360,15 +2376,20 @@ BlockState flat_fallback_state( int y ) {
 // restore target when a live loc disappears: the covering zone's non-dynamic
 // content, or the flat fallback when the cell is outside every fetched zone.
 
+// Peek-only: reports the cached baked state without socket or voxelization
+// work. Returns false when the covering zone (or its VoxelZone) isn't cached;
+// callers either prefetch-and-defer (live apply) or skip the cell.
 bool static_state_at( int x, int y, int z, BlockState &out ) {
     const int tx = int( std::floor( rs_tile_x_from_world_x( x ) ) );
     const int ty = int( std::floor( rs_tile_y_from_world_z( z ) ) );
-    const std::shared_ptr<const Scene> scene = load_zone( zone_index_for_tile_x( tx ), zone_index_for_tile_y( ty ) );
+    std::shared_ptr<const Scene> scene;
+    if ( !peek_zone( zone_index_for_tile_x( tx ), zone_index_for_tile_y( ty ), scene ) ) return false;
     if ( scene == nullptr ) {
         out = flat_fallback_state( y );
         return true;
     }
-    const std::shared_ptr<const VoxelZone> zone = voxelize_zone_cached( scene );
+    const std::shared_ptr<const VoxelZone> zone = peek_voxel_zone( *scene );
+    if ( zone == nullptr ) return false;
     const auto bucket = zone->grid_static.find( voxel_grid_key( x, z ) );
     if ( bucket != zone->grid_static.end() ) {
         for ( const uint32_t index : bucket->second ) {
@@ -2396,10 +2417,10 @@ bool static_state_at( int x, int y, int z, BlockState &out ) {
     return true;
 }
 
-// Collect the baked dynamic-loc state covering the live scene's stable
-// interior. The scan starts from zones outside that interior by the live
-// margin so edge-spanning models are part of the same baseline chunk writes.
-bool baked_dynamic_entries( int x1, int z1, int x2, int z2, EntryMap &baked ) {
+// The zone lattice cells a live-scene apply touches: the stable interior
+// padded by the live margin so edge-spanning models are part of the same
+// baseline chunk writes. Also the set static_state_at lookups stay inside.
+std::vector<std::pair<int, int>> live_covering_zones( int x1, int z1, int x2, int z2 ) {
     const int scale = voxel_scale();
     const int pad = 12 * scale;
     const double tx_a = rs_tile_x_from_world_x( x1 - pad );
@@ -2415,25 +2436,40 @@ bool baked_dynamic_entries( int x1, int z1, int x2, int z2, EntryMap &baked ) {
     const int zy0 = zone_index_for_tile_y( ty_lo );
     const int zy1 = zone_index_for_tile_y( ty_hi );
 
-    bool any = false;
+    std::vector<std::pair<int, int>> zones;
     for ( int zx = std::min( zx0, zx1 ); zx <= std::max( zx0, zx1 ); zx += 13 ) {
         for ( int zy = std::min( zy0, zy1 ); zy <= std::max( zy0, zy1 ); zy += 13 ) {
-            const std::shared_ptr<const Scene> zone_scene = load_zone( zx, zy );
-            // A zone that won't fetch contributes no baked entries; its cells
-            // diff against the flat fallback via static_state_at instead.
-            if ( zone_scene == nullptr ) continue;
-            any = true;
-            const std::shared_ptr<const VoxelZone> zone = voxelize_zone_cached( zone_scene );
-            for ( const Entry &entry : zone->dense_dyn ) {
-                const PosKey pos{ entry.x, entry.y, entry.z };
-                if ( pos.x >= x1 && pos.x <= x2 && pos.z >= z1 && pos.z <= z2 ) merge_entry( baked, entry );
-            }
+            zones.emplace_back( zx, zy );
+        }
+    }
+    return zones;
+}
+
+// Collect the baked dynamic-loc state covering the live scene's stable
+// interior. Peek-only: zones not yet cached contribute nothing (live apply
+// prefetches and defers until every covering zone is ready).
+bool baked_dynamic_entries( int x1, int z1, int x2, int z2, EntryMap &baked ) {
+    bool any = false;
+    for ( const std::pair<int, int> &zone_coord : live_covering_zones( x1, z1, x2, z2 ) ) {
+        std::shared_ptr<const Scene> zone_scene;
+        // A zone that won't fetch contributes no baked entries; its cells
+        // diff against the flat fallback via static_state_at instead.
+        if ( !peek_zone( zone_coord.first, zone_coord.second, zone_scene ) || zone_scene == nullptr ) continue;
+        const std::shared_ptr<const VoxelZone> zone = peek_voxel_zone( *zone_scene );
+        if ( zone == nullptr ) continue;
+        any = true;
+        for ( const Entry &entry : zone->dense_dyn ) {
+            const PosKey pos{ entry.x, entry.y, entry.z };
+            if ( pos.x >= x1 && pos.x <= x2 && pos.z >= z1 && pos.z <= z2 ) merge_entry( baked, entry );
         }
     }
     return any;
 }
 
-void live_apply_scene( World &world, const Scene &scene ) {
+// Returns false when the scene must be retried later: still settling after an
+// origin shift, or some covering zone isn't fetched/voxelized yet (those are
+// prefetched here so a retry never blocks the game thread on the socket).
+bool live_apply_scene( World &world, const Scene &scene ) {
     LiveOverlay &ov = live_overlay();
     const auto now = std::chrono::steady_clock::now();
     if ( scene.origin_x != ov.settle_origin_x || scene.origin_y != ov.settle_origin_y ) {
@@ -2445,7 +2481,7 @@ void live_apply_scene( World &world, const Scene &scene ) {
         ov.settle_origin_y = scene.origin_y;
     }
     if ( ov.origin_pending ) {
-        if ( now - ov.origin_changed_at < std::chrono::milliseconds( 2500 ) ) return;
+        if ( now - ov.origin_changed_at < std::chrono::milliseconds( 2500 ) ) return false;
         ov.origin_pending = false;
     }
 
@@ -2460,6 +2496,25 @@ void live_apply_scene( World &world, const Scene &scene ) {
     const int x1 = std::min( x_lo, x_hi ) + margin, x2 = std::max( x_lo, x_hi ) - margin;
     const int z1 = std::min( z_lo, z_hi ) + margin, z2 = std::max( z_lo, z_hi ) - margin;
     const auto in_region = [x1, x2, z1, z2]( const PosKey &p ) { return p.x >= x1 && p.x <= x2 && p.z >= z1 && p.z <= z2; };
+
+    // Readiness gate: every covering zone must already be fetched (peek_zone)
+    // and, when present, voxelized (peek_voxel_zone) — everything below is
+    // peek-only so the game thread never blocks on a socket round-trip or a
+    // full zone voxelization. Missing pieces are queued on the prefetch pool
+    // and the scene is deferred to a later tick.
+    std::vector<std::pair<int, int>> missing;
+    for ( const std::pair<int, int> &zone_coord : live_covering_zones( x1, z1, x2, z2 ) ) {
+        std::shared_ptr<const Scene> zone_scene;
+        if ( peek_zone( zone_coord.first, zone_coord.second, zone_scene ) &&
+             ( zone_scene == nullptr || peek_voxel_zone( *zone_scene ) != nullptr ) ) {
+            continue;
+        }
+        missing.push_back( zone_coord );
+    }
+    if ( !missing.empty() ) {
+        prefetch_zones( missing );
+        return false;
+    }
 
     // loc_entries resolves against the scene origin; a frame shift re-keys
     // every loc.
@@ -2486,7 +2541,8 @@ void live_apply_scene( World &world, const Scene &scene ) {
     }
 
     EntryMap baked;
-    if ( !baked_dynamic_entries( x1, z1, x2, z2, baked ) ) return;
+    // No covering zone has map data: nothing to diff against, drop the scene.
+    if ( !baked_dynamic_entries( x1, z1, x2, z2, baked ) ) return true;
 
     std::unordered_set<PosKey, PosHash> positions;
     for ( const auto &pair : desired ) {
@@ -2501,6 +2557,16 @@ void live_apply_scene( World &world, const Scene &scene ) {
         for ( const PosKey &pos : ov.pending ) {
             if ( in_region( pos ) ) positions.insert( pos );
         }
+    }
+
+    // Resolve every needed restore-target state before taking ov.mutex:
+    // static_state_at is peek-only but still walks the zone caches, and terrain
+    // workers block on this same mutex during chunk generation.
+    std::unordered_map<PosKey, BlockState, PosHash> static_states;
+    for ( const PosKey &pos : positions ) {
+        if ( desired.find( pos ) != desired.end() && baked.find( pos ) != baked.end() ) continue;
+        BlockState state;
+        if ( static_state_at( pos.x, pos.y, pos.z, state ) ) static_states[ pos ] = state;
     }
 
     bool wrote = false;
@@ -2541,15 +2607,10 @@ void live_apply_scene( World &world, const Scene &scene ) {
             }
         };
 
-        std::unordered_map<PosKey, BlockState, PosHash> static_states;
         const auto static_cached = [&]( const PosKey &pos, BlockState &out ) {
             const auto existing = static_states.find( pos );
-            if ( existing != static_states.end() ) {
-                out = existing->second;
-                return true;
-            }
-            if ( !static_state_at( pos.x, pos.y, pos.z, out ) ) return false;
-            static_states[ pos ] = out;
+            if ( existing == static_states.end() ) return false;
+            out = existing->second;
             return true;
         };
 
@@ -2589,6 +2650,7 @@ void live_apply_scene( World &world, const Scene &scene ) {
         }
     }
     if ( wrote ) world.finish_bulk_writes();
+    return true;
 }
 
 } // namespace
@@ -2606,19 +2668,30 @@ void register_dynamic_content() {
     (void)small_pebbles_block();
     (void)stone_shards_block();
     (void)debris_scatter_block();
+    // Prefetched scenes warm the VoxelZone cache on the pool thread so neither
+    // terrain workers nor the live-apply gate pay for voxelization.
+    set_zone_ready_hook( []( const std::shared_ptr<const Scene> &scene ) { (void)voxelize_zone_cached( scene ); } );
 }
 
 void live_tick( RepGameState &state ) {
     if ( !live_source_enabled() ) return;
     live_client_start();
-    const std::shared_ptr<const Scene> scene = live_scene_take();
+    LiveOverlay &ov = live_overlay();
+    std::shared_ptr<const Scene> scene = live_scene_take();
+    // A newly taken scene supersedes a deferred one; a deferred scene retries
+    // until live_apply_scene accepts it (settle done, zones cached).
+    if ( scene == nullptr ) scene = ov.deferred;
     if ( scene == nullptr ) return;
     // Mirror semantics preserved from the Python bridge: live locs land as
     // ordinary world edits — single-player only, creative except bridge mode.
     // Bridge mode is the same single-player authoritative-write shape even
     // though it locks the visible game mode to survival for the hitpoints row.
     if ( state.multiplayer.is_active() || ( state.game_mode != GameMode_Creative && !state.bridge_mode ) ) return;
-    live_apply_scene( state.world, *scene );
+    if ( live_apply_scene( state.world, *scene ) ) {
+        ov.deferred.reset();
+    } else {
+        ov.deferred = scene;
+    }
 }
 
 bool load_chunk_from_scenes( Chunk &chunk ) {
@@ -2644,23 +2717,39 @@ bool load_chunk_from_scenes( Chunk &chunk ) {
     const int zy1 = zone_index_for_tile_y( std::max( ty_near, ty_far ) );
 
     // Zones that fail to fetch leave their columns to the flat fallback below
-    // rather than failing the whole chunk into procedural terrain.
-    std::vector<std::pair<std::shared_ptr<const Scene>, std::shared_ptr<const VoxelZone>>> zones;
+    // rather than failing the whole chunk into procedural terrain. All but the
+    // first zone are prefetch-queued so this worker mostly waits on per-zone
+    // mutexes instead of fetching sequentially.
+    std::vector<std::pair<int, int>> zone_coords;
     for ( int zx = zx0; zx <= zx1; zx += 13 ) {
         for ( int zy = zy0; zy <= zy1; zy += 13 ) {
-            std::shared_ptr<const Scene> scene = load_zone( zx, zy );
-            if ( scene != nullptr ) zones.push_back( { scene, voxelize_zone_cached( scene ) } );
+            zone_coords.emplace_back( zx, zy );
         }
+    }
+    if ( zone_coords.size() > 1 ) {
+        prefetch_zones( std::vector<std::pair<int, int>>( zone_coords.begin() + 1, zone_coords.end() ) );
+    }
+    std::vector<std::pair<std::shared_ptr<const Scene>, std::shared_ptr<const VoxelZone>>> zones;
+    for ( const std::pair<int, int> &zone_coord : zone_coords ) {
+        std::shared_ptr<const Scene> scene = load_zone( zone_coord.first, zone_coord.second );
+        if ( scene != nullptr ) zones.push_back( { scene, voxelize_zone_cached( scene ) } );
     }
     const int scale = voxel_scale();
     const int W = SCENE_SIZE * scale;
-    std::unordered_map<PosKey, int, PosHash> written_precedence;
+    // Per-cell write precedence over the chunk's full internal footprint
+    // (locals -1..CHUNK_SIZE per axis), flat instead of a ~260k-entry hash map.
+    constexpr int prec_dim_x = CHUNK_SIZE_INTERNAL_X;
+    constexpr int prec_dim_y = CHUNK_SIZE_INTERNAL_Y;
+    constexpr int prec_dim_z = CHUNK_SIZE_INTERNAL_Z;
+    thread_local std::vector<int16_t> written_precedence;
+    written_precedence.assign( prec_dim_x * prec_dim_y * prec_dim_z, -1 );
     const auto write_cell = [&]( int wx, int wy, int wz, const BlockState &state, int precedence ) {
-        const PosKey pos{ wx, wy, wz };
-        const auto existing = written_precedence.find( pos );
-        if ( existing != written_precedence.end() && precedence < existing->second ) return;
-        chunk.set_block( glm::ivec3( wx - origin.x, wy - origin.y, wz - origin.z ), state );
-        written_precedence[ pos ] = precedence;
+        const glm::ivec3 local( wx - origin.x, wy - origin.y, wz - origin.z );
+        if ( local.x < -1 || local.x > CHUNK_SIZE_X || local.y < -1 || local.y > CHUNK_SIZE_Y || local.z < -1 || local.z > CHUNK_SIZE_Z ) return;
+        const size_t index = size_t( local.y + 1 ) * prec_dim_x * prec_dim_z + size_t( local.x + 1 ) * prec_dim_z + size_t( local.z + 1 );
+        if ( precedence < written_precedence[ index ] ) return;
+        chunk.set_block( local, state );
+        written_precedence[ index ] = int16_t( precedence );
     };
     // World-space rects each fetched zone's ground grid covers.
     struct GroundCover {

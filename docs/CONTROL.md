@@ -41,6 +41,13 @@ row/column as little-endian i32 per plane: `heights[104][0..=104]` followed by
 extrapolates). `GEOM` is always present and carries the decoded i16/i8 mesh
 arrays without base64.
 
+Zone exports are expensive (the exporter decodes all loc types/models/geometry
+per zone), so `rt4-export-scene --serve`/`rt4-bridge` cache finished
+`{status, payload}` responses per zone, deduplicating concurrent requests for
+the same zone. The cache is bounded by total payload bytes with LRU eviction;
+`RT4_SCENE_CACHE_MB` sets the budget (default 1024). Failed exports are never
+cached.
+
 ## Voxel mapping
 
 `src/common/bridge/voxelize.cpp` implements the terrain material mapping,
@@ -150,3 +157,15 @@ The overlay is in-memory and re-derived from the live scene each session. It
 is single-player only, same as the MCP write path; bridge mode remains
 eligible even though its visible game mode is locked to survival, because the
 live scene is the authoritative external writer.
+
+Neither chunk generation nor live apply blocks on the scene socket longer
+than one request: `bridge2009::prefetch_zones` runs a persistent 3-thread
+pool that fetches zones ahead (each terrain chunk prefetches its sibling
+zones, and live apply prefetches whatever it still needs), and the fetched
+scenes warm the decoded VoxelZone cache on the pool threads. Live apply only
+uses the non-blocking `peek_zone`/`peek_voxel_zone` probes — a scene whose
+covering zones aren't all cached yet is deferred (`LiveOverlay::deferred`)
+and retried each tick instead of stalling the game thread; the
+static restore-target lookups are also resolved before the overlay mutex so
+terrain workers aren't stalled behind them. The decoded-scene LRU holds 24
+zones and the VoxelZone LRU 48 (the rd=8 working set is ~36 zones).

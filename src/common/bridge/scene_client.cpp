@@ -2,14 +2,18 @@
 
 #include "common/utils/env_config.hpp"
 
+#include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <cstring>
 #include <cmath>
+#include <deque>
 #include <list>
 #include <mutex>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #if defined( REPGAME_LINUX )
@@ -226,7 +230,7 @@ void remember_zone( ZoneCache &c, int64_t key, const std::shared_ptr<const Scene
     c.index.erase( key );
     c.lru.emplace_front( key, scene );
     c.index[ key ] = c.lru.begin();
-    constexpr size_t max_zones = 16;
+    constexpr size_t max_zones = 24;
     while ( c.lru.size() > max_zones ) {
         c.index.erase( c.lru.back().first );
         c.lru.pop_back();
@@ -277,6 +281,46 @@ void live_worker() {
             }
         }
         std::this_thread::sleep_for( std::chrono::milliseconds( 300 ) );
+    }
+}
+
+// ---- prefetch pool ---------------------------------------------------------
+// Background zone fetches so neither the game thread nor the terrain worker
+// that first needs a zone pays the socket round-trip. Workers share load_zone's
+// per-zone mutexes, so prefetch never duplicates an in-flight fetch; each
+// worker keeps load_zone's thread_local socket like the terrain workers do.
+
+struct PrefetchPool {
+    std::mutex mutex;
+    std::condition_variable cv;
+    std::deque<std::pair<int, int>> queue;
+    std::unordered_set<int64_t> pending;
+};
+
+PrefetchPool &prefetch_pool() {
+    static PrefetchPool p;
+    return p;
+}
+
+std::atomic<void ( * )( const std::shared_ptr<const Scene> & )> &zone_ready_hook() {
+    static std::atomic<void ( * )( const std::shared_ptr<const Scene> & )> hook{ nullptr };
+    return hook;
+}
+
+void prefetch_worker() {
+    PrefetchPool &p = prefetch_pool();
+    for ( ;; ) {
+        std::pair<int, int> zone;
+        {
+            std::unique_lock<std::mutex> lock( p.mutex );
+            p.cv.wait( lock, [&] { return !p.queue.empty(); } );
+            zone = p.queue.front();
+            p.queue.pop_front();
+            p.pending.erase( zone_key( zone.first, zone.second ) );
+        }
+        const std::shared_ptr<const Scene> scene = load_zone( zone.first, zone.second );
+        void ( *hook )( const std::shared_ptr<const Scene> & ) = zone_ready_hook().load();
+        if ( scene != nullptr && hook != nullptr ) hook( scene );
     }
 }
 
@@ -352,6 +396,41 @@ std::shared_ptr<const Scene> load_zone( int zx, int zy ) {
     return immutable;
 }
 
+bool peek_zone( int zx, int zy, std::shared_ptr<const Scene> &out ) {
+    out = nullptr;
+    if ( !scene_source_enabled() ) return false;
+    ZoneCache &c = cache();
+    std::lock_guard<std::mutex> lock( c.mutex );
+    const auto existing = c.index.find( zone_key( zx, zy ) );
+    if ( existing == c.index.end() ) return false;
+    auto it = existing->second;
+    c.lru.splice( c.lru.begin(), c.lru, it );
+    out = it->second;
+    return true;
+}
+
+void prefetch_zones( const std::vector<std::pair<int, int>> &zones ) {
+    if ( !scene_source_enabled() || zones.empty() ) return;
+    static std::once_flag once;
+    std::call_once( once, [] {
+        for ( int i = 0; i < 3; i++ ) std::thread( prefetch_worker ).detach();
+    } );
+    PrefetchPool &p = prefetch_pool();
+    {
+        std::lock_guard<std::mutex> lock( p.mutex );
+        for ( const std::pair<int, int> &zone : zones ) {
+            if ( p.pending.insert( zone_key( zone.first, zone.second ) ).second ) {
+                p.queue.push_back( zone );
+            }
+        }
+    }
+    p.cv.notify_all();
+}
+
+void set_zone_ready_hook( void ( *hook )( const std::shared_ptr<const Scene> & ) ) {
+    zone_ready_hook().store( hook );
+}
+
 void live_client_start() {
     static std::once_flag once;
     std::call_once( once, [] { std::thread( live_worker ).detach(); } );
@@ -369,6 +448,17 @@ std::shared_ptr<const Scene> live_scene_take() {
 
 std::shared_ptr<const Scene> load_zone( int, int ) {
     return nullptr;
+}
+
+bool peek_zone( int, int, std::shared_ptr<const Scene> &out ) {
+    out = nullptr;
+    return false;
+}
+
+void prefetch_zones( const std::vector<std::pair<int, int>> & ) {
+}
+
+void set_zone_ready_hook( void ( * )( const std::shared_ptr<const Scene> & ) ) {
 }
 
 void live_client_start() {

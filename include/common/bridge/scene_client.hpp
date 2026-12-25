@@ -4,6 +4,8 @@
 
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace bridge2009 {
 
@@ -46,6 +48,21 @@ int zone_index_for_tile_y( int tile_y );
 // synchronized; terrain workers may call this concurrently.
 std::shared_ptr<const Scene> load_zone( int zone_x, int zone_y );
 std::shared_ptr<const Scene> zone_for_rs_tile( int tile_x, int tile_y );
+
+// Non-blocking cache probe: true when the zone's fetch already resolved — out
+// may be nullptr, meaning the zone is known to have no map data. Never touches
+// the socket, so the game thread can call it freely.
+bool peek_zone( int zone_x, int zone_y, std::shared_ptr<const Scene> &out );
+
+// Queue zone fetches on a persistent background pool (3 threads, deduped).
+// load_zone's per-zone mutexes keep this from duplicating terrain-worker
+// fetches; a fetched non-null scene is passed to the ready hook (below) so the
+// pool can also warm derived caches. No-op without REPGAME_2009SCAPE.
+void prefetch_zones( const std::vector<std::pair<int, int>> &zones );
+
+// Optional hook run on prefetch-pool threads with each fetched scene
+// (voxelize.cpp registers its VoxelZone cache warmer). Set once at init.
+void set_zone_ready_hook( void ( *hook )( const std::shared_ptr<const Scene> & ) );
 
 // RepGame world cell <-> RS tile coordinate conversion using the offline bake's
 // fixed BAKE_ANCHOR_* frame. These are continuous inverse transforms; callers
