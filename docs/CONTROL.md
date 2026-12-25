@@ -51,8 +51,10 @@ are used because texture brightening can make green grass average gray or
 brown. Flat non-plant decor keeps its color as carpet (earth tones brown),
 except cache object 3149 ("Some small stones."), which uses the
 session-registered `RS_SMALL_STONES` external block: a shallow non-colliding
-10x3x10 cobblestone patch rather than a full brown-carpet tile. Raised
-architectural decor uses the wood/stone material heuristic.
+10x3x10 cobblestone patch rather than a full brown-carpet tile. If solid
+scenery occupies that patch's preferred cell, the decoration is nudged to a
+neighboring unblocked cell instead of disappearing. Raised architectural
+decor uses the wood/stone material heuristic.
 When independently voxelized locs (including locs stitched across zone edges)
 compete for one cell, collision-bearing RepGame blocks win over non-colliding
 vegetation, carpet and water; equal-priority conflicts keep the existing merge
