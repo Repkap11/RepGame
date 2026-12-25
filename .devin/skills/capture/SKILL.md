@@ -17,8 +17,10 @@ a view-0 run-vs-run diff is automatically rechecked once (`--rerun`) for
 the bistable-capture_0 caveat below.
 
 - `REPGAME_CAPTURE="x,y,z,yaw,pitch[,flags];x,y,z,yaw,pitch[,flags];..."` —
-  one view per `;` group. yaw/pitch are raw `camera.angle_H`/`angle_V`.
-  Presence enables capture mode: the camera, world time and draw quality are
+  one view per `;` group. yaw/pitch are raw `camera.angle_H`/`angle_V` in
+  **degrees**, not radians (pitch clamps near ±90; radian-scale values like
+  1.2 are nearly level views). Presence enables capture mode: the camera,
+  world time and draw quality are
   pinned each tick, HUD/ImGui/input are suppressed, and once the loader and
   light queues sit idle the view is screenshotted to
   `screenshots/capture_<i>_display.tga` (plus the other framebuffer dumps).
@@ -82,6 +84,17 @@ Compare `screenshots/capture_<i>_display.tga` between runs to diff.
 **Bistability caveat:** `capture_0` flat captures are bistable run-to-run
 (pre-existing nondeterminism, reproducible on the unmodified binary), so a
 capture diff should be rerun once before being treated as a regression.
+
+**Whip/transient caveat:** with `--view-ticks N`, only view 0 is idle-settled;
+later views shoot exactly N ticks after a camera jump. Direction-dependent sky
+content (moon glow, stars, cloud noise) can differ by a few /255 run-to-run in
+those non-settled views even on the same rev, so use a same-rev control before
+treating small non-zero-view deltas as regressions.
+
+**Software-renderer cost:** real-terrain captures at large render distances
+(rd 8) can take tens of minutes under llvmpipe because sub-1-FPS frames slow
+tick time through the catch-up cap. Use `--env REPGAME_RENDER_DISTANCE=3` for
+capture diffs unless the large radius is the behavior under test.
 
 ## WASM capture
 
