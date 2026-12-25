@@ -157,6 +157,12 @@ $(BRIDGE_APPIMAGE_OUT)/image/.stamp: $(LINUX_OUT)/release/$(TARGET) src/linux/co
 		--exclude-library='libwayland-egl.so*' \
 		--exclude-library='libdrm_amdgpu.so*' \
 		--exclude-library='libdecor-0.so*'
+# rt4-bridge is headless but still links cpal's ALSA backend. linuxdeploy's
+# system-library exclusions do not bundle libasound, while the daemon cannot
+# even start without it, so include that one direct dependency explicitly.
+	@libasound=$$(ldconfig -p | grep 'x86-64' | grep -m1 'libasound\.so\.2' | awk '{print $$NF}'); \
+		if [ -n "$$libasound" ]; then cp -aL "$$libasound" $(BRIDGE_APPIMAGE_OUT)/image/usr/lib/; \
+		else echo "appimage: WARNING libasound not found — rt4-bridge may not start"; fi
 	@if ls $(LINUX_OUT)/cmake-release/gpu/linux/hip/*.o >/dev/null 2>&1; then \
 		for soname in libamdhip64 libhsa-runtime64 librocprofiler-register libamd_comgr \
 				libelf libnuma libzstd libbsd libmd libffi libhsakmt; do \
