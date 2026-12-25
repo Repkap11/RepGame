@@ -290,9 +290,6 @@ void RepGame::initializeGameState( const char *world_name ) {
         }
     }
     if ( globalGameState.bridge_mode ) {
-        // Session-scoped external block templates must exist before world.init
-        // starts terrain workers below.
-        bridge2009::register_dynamic_content();
         // Survival makes the authoritative 2009scape hitpoints visible as
         // hearts, but the mode is locked and local vitals start clean every
         // session. The bridge mirror owns health from here on.
@@ -407,6 +404,11 @@ RepGameState *RepGame::init( const char *world_name, const bool connect_multi, c
 
     globalGameState.blocksTexture.init( texture_source_blocks, 0 );
     block_definitions_initilize_definitions( &globalGameState.blocksTexture );
+    if ( globalGameState.bridge_mode ) {
+        // Registration mutates the definition table above and must happen
+        // before world.init starts terrain workers below.
+        bridge2009::register_dynamic_content();
+    }
 
     globalGameState.ui.creative.init( vbl_ui_overlay_vertex, vbl_ui_overlay_instance, MAIN_INVENTORY_WIDTH, MAIN_INVENTORY_HEIGHT );
     globalGameState.survival_inventory.init( vbl_ui_overlay_vertex, vbl_ui_overlay_instance, SURVIVAL_INVENTORY_WIDTH, SURVIVAL_INVENTORY_HEIGHT );
