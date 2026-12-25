@@ -16,7 +16,10 @@ block, so reuse freed ids only for defs that never reached real saves. Ids
 (`include/common/external_content.hpp`) and the importer rejects data files in
 that range; those rows stay undefined in `BLOCK_DEFINED_BITS`, are registered
 at runtime before terrain meshing, and are not persistent or portable vanilla
-content. The 16 stub `*_candle_cake` ids freed in 2026-11 are the current
+content. External blocks may select one of the render-only
+`BLOCK_CUSTOM_SHAPE_*` multi-box templates (`custom_shape_boxes`); the def
+scale remains the fallback pick shape and should stay non-full so these cells
+never merge away their extra boxes. The 16 stub `*_candle_cake` ids freed in 2026-11 are the current
 reuse pool:
 603, 619, 679, 695, 714, 739, 834, 903, 1013,
 1046, 1368, 1389 (428 is `END_PORTAL_FRAME_EYE`) — claim one of them in a

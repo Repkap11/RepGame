@@ -208,6 +208,7 @@ void block_definitions_initilize_definitions( Texture *texture ) {
         block->falls_with_gravity = false;
         block->fall_mass = 1.0f;
         block->bounciness = 0.0f;
+        block->custom_shape = BLOCK_CUSTOM_SHAPE_NONE;
     }
 
 #include "block_definitions_gen.inc"

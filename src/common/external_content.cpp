@@ -106,6 +106,10 @@ BlockID external_block_register( const ExternalBlockSpec &spec, std::string *err
             return LAST_BLOCK_ID;
         }
     }
+    if ( spec.custom_shape >= BLOCK_CUSTOM_SHAPE_COUNT ) {
+        set_err( err, "external block custom shape is unknown" );
+        return LAST_BLOCK_ID;
+    }
     if ( block_definitions == nullptr ) {
         set_err( err, "block definitions are not initialized" );
         return LAST_BLOCK_ID;
@@ -131,6 +135,7 @@ BlockID external_block_register( const ExternalBlockSpec &spec, std::string *err
     block.scale = { spec.scale[ 0 ], spec.scale[ 1 ], spec.scale[ 2 ] };
     block.offset = { spec.offset[ 0 ], spec.offset[ 1 ], spec.offset[ 2 ] };
     block.tex_offset = { spec.tex_offset[ 0 ], spec.tex_offset[ 1 ], spec.tex_offset[ 2 ] };
+    block.custom_shape = spec.custom_shape;
     block.casts_shadow = spec.casts_shadow;
     block.is_seethrough = spec.is_seethrough;
     block.collides_with_player = spec.collides_with_player;

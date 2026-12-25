@@ -380,6 +380,12 @@ typedef struct {
     unsigned char skip_faces;
 } BlockBox;
 
+#define CUSTOM_SHAPE_MAX_BOXES 8
+// Definition-space boxes for the render-only BLOCK_CUSTOM_SHAPE_* templates
+// selectable by runtime-registered external blocks. The shader yaws them like
+// the other multi-box models; skip_faces carries buried ground-contact caps.
+int custom_shape_boxes( unsigned char shape, BlockBox out[ CUSTOM_SHAPE_MAX_BOXES ] );
+
 // The pick/collision boxes a piston cell actually renders (chunk_mesh.cpp emits
 // the same pair): a head is the plate plus the 4x4 arm shaft spanning the
 // 12px back to the cell's base end; an extended base is the recessed body

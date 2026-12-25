@@ -16,6 +16,38 @@ inline void change_all_textures_to( unsigned short *face, TextureID new_texture 
         }                                                                                                                                                                                                                                      \
     }
 
+static inline BlockBox custom_shape_box( int x, int y, int z, int sx, int sy, int sz ) {
+    BlockBox box;
+    box.scale[ 0 ] = static_cast<signed char>( sx );
+    box.scale[ 1 ] = static_cast<signed char>( sy );
+    box.scale[ 2 ] = static_cast<signed char>( sz );
+    box.offset[ 0 ] = static_cast<signed char>( x );
+    box.offset[ 1 ] = static_cast<signed char>( y );
+    box.offset[ 2 ] = static_cast<signed char>( z );
+    box.skip_faces = 1u << FACE_BOTTOM;
+    return box;
+}
+
+int custom_shape_boxes( const unsigned char shape, BlockBox out[ CUSTOM_SHAPE_MAX_BOXES ] ) {
+    switch ( shape ) {
+    case BLOCK_CUSTOM_SHAPE_SMALL_PEBBLES:
+        out[ 0 ] = custom_shape_box( 3, 0, 3, 3, 3, 3 );
+        out[ 1 ] = custom_shape_box( 10, 0, 9, 3, 3, 3 );
+        return 2;
+    case BLOCK_CUSTOM_SHAPE_STONE_SHARDS:
+        out[ 0 ] = custom_shape_box( 1, 0, 2, 6, 2, 4 );
+        out[ 1 ] = custom_shape_box( 7, 0, 9, 6, 3, 4 );
+        return 2;
+    case BLOCK_CUSTOM_SHAPE_DEBRIS_SCATTER:
+        out[ 0 ] = custom_shape_box( 2, 0, 2, 4, 1, 2 );
+        out[ 1 ] = custom_shape_box( 8, 0, 6, 3, 1, 2 );
+        out[ 2 ] = custom_shape_box( 11, 0, 11, 3, 1, 2 );
+        return 3;
+    default:
+        return 0;
+    }
+}
+
 bool fence_connects_to( const Block *fence, BlockID neighbor_id, unsigned char neighbor_rotation, bool along_x ) {
     const Block *neighbor = block_definition_get_definition( neighbor_id );
     if ( neighbor->is_fence_gate ) {
