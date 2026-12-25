@@ -556,9 +556,9 @@ std::array<double, 3> loc_tile_dims( const SceneLoc &loc ) {
     return { ( loc.max_bounds[ 0 ] - loc.min_bounds[ 0 ] ) / 128.0, ( loc.max_bounds[ 1 ] - loc.min_bounds[ 1 ] ) / 128.0, ( loc.max_bounds[ 2 ] - loc.min_bounds[ 2 ] ) / 128.0 };
 }
 
-std::string classify_voxel_loc( const SceneLoc &loc ) {
+std::string classify_voxel_loc_impl( const SceneLoc &loc ) {
     static const std::unordered_map<int, const char *> overrides = {
-        { 21785, "furniture" }, { 34796, "rock" }, { 38665, "decor" }, { 2634, "decor" }, { 12564, "decor" },
+        { 21785, "furniture" }, { 34796, "rock" }, { 38665, "decor" }, { 2634, "decor" }, { 12564, "decor" }, { 3149, "ground_decor" },
         { 16940, "wall" }, { 16943, "wall" }, { 3111, "post" }, { 3112, "post" }, { 3113, "post" }, { 3114, "post" },
         { 38815, "hole" }, { 30073, "pillar" }, { 35402, "rock" }, { 35403, "rock" }, { 35404, "rock" },
         { 35405, "rock" }, { 35406, "rock" }, { 35407, "rock" },
@@ -1028,7 +1028,7 @@ struct LocVoxelizer {
 };
 
 void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
-    const std::string kind = classify_voxel_loc( loc );
+    const std::string kind = classify_voxel_loc_impl( loc );
     if ( zero_height_centrepiece( loc ) ) return;
     const int scale = voxel_scale();
     const double vscale = vertical_scale();
@@ -2140,7 +2140,7 @@ std::shared_ptr<const VoxelZone> voxelize_zone_cached( const std::shared_ptr<con
     for ( const SceneLoc &loc : scene->locs ) {
         EntryMap loc_map;
         loc_entries( *scene, loc, loc_map );
-        const std::string kind = classify_voxel_loc( loc );
+        const std::string kind = classify_voxel_loc_impl( loc );
         replace_with_mesh_voxels( *scene, loc, kind, loc_map, offset_cache );
         const bool dyn = dynamic_loc( loc );
         EntryMap &target = dyn ? dyn_entries : static_entries;
@@ -2246,7 +2246,7 @@ const LiveLocEntries &live_loc_entries( const Scene &scene, const SceneLoc &loc,
     if ( existing != ov.loc_cache.end() ) return existing->second;
     LiveLocEntries computed;
     loc_entries( scene, loc, computed.entries );
-    const std::string kind = classify_voxel_loc( loc );
+    const std::string kind = classify_voxel_loc_impl( loc );
     computed.door = kind == "door";
     replace_with_mesh_voxels( scene, loc, kind, computed.entries, offset_cache );
     return ov.loc_cache.emplace( key, std::move( computed ) ).first->second;
@@ -2497,6 +2497,10 @@ void live_apply_scene( World &world, const Scene &scene ) {
 }
 
 } // namespace
+
+std::string classify_voxel_loc( const SceneLoc &loc ) {
+    return classify_voxel_loc_impl( loc );
+}
 
 void register_dynamic_content() {
     (void)small_stones_block();

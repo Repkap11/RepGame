@@ -1,9 +1,17 @@
 #pragma once
 
+#include <string>
+
 class Chunk;
 struct RepGameState;
 
 namespace bridge2009 {
+
+struct SceneLoc;
+
+// Internal loc classification seam, exposed for focused bridge regression
+// tests. Not a stable content-authoring API.
+std::string classify_voxel_loc( const SceneLoc &loc );
 
 // Allocate the bridge's session-scoped external block templates. Call after
 // block_definitions_initilize_definitions and before terrain workers start;

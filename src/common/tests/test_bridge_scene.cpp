@@ -109,6 +109,16 @@ int test_bridge_scene( ) {
     check( "small stones are shallow", small_stones < LAST_BLOCK_ID ? block_definition_get_definition( small_stones )->scale.y : 0, 3 );
     check( "small stones expose a runtime name", small_stones < LAST_BLOCK_ID && block_definition_get_name( small_stones ) != nullptr && strcmp( block_definition_get_name( small_stones ), "RS_SMALL_STONES" ) == 0 ? 1 : 0, 1 );
 
+    SceneLoc stones_loc;
+    stones_loc.id = 3149;
+    stones_loc.type_id = 3149;
+    stones_loc.name = "null";
+    stones_loc.shape = 10;
+    stones_loc.max_bounds[ 0 ] = 64;
+    stones_loc.max_bounds[ 1 ] = 240;
+    stones_loc.max_bounds[ 2 ] = 128;
+    check( "object 3149 classifies as ground decor", classify_voxel_loc( stones_loc ) == "ground_decor" ? 1 : 0, 1 );
+
     const auto entry = []( BlockID id, int priority ) {
         Entry out{ 4, 5, 6, BLOCK_STATE_AIR, priority };
         out.state.id = id;
