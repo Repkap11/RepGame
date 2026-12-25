@@ -237,6 +237,20 @@ builds share the checked-in `cmake/toolchains/steamframe.cmake`.
   `com.repkap11.repgame.desktop` (Exec=RepGame, which `RepGameAppRun`
   reads back) and a matching hicolor icon so the shell can resolve the
   app_id to an icon (see the window-icon bullet above).
+- `make appimage-bridge-host` / `make appimage-bridge-portable` — separate
+  2009scape bridge AppImages in `out/appimage-bridge` /
+  `out/appimage-bridge-portable`. These do not replace the ordinary RepGame
+  AppImage: they additionally contain the unified Rust `rt4-bridge` daemon and
+  the 2009scape cache from the sibling `../2009scape-client-rs` checkout
+  (override with `RT4_DIR`). The Rust daemon is compiled on the host even for
+  the portable image because the packaging Docker image has no Rust toolchain;
+  only the RepGame binary and AppImage link are built inside Docker. At launch
+  `RepGameBridgeAppRun` creates isolated sockets under `/tmp/repgame`, starts
+  `rt4-bridge`, waits for the static/control/live sockets, then starts RepGame
+  in the single-player `BridgeStream` world. Positional AppImage arguments
+  remain RepGame world/host arguments; `RT4_USER`, `RT4_PASS`, `RT4_TCP`,
+  `RT4_WS`, the usual `RT4_*` scale variables, and `RT4_BRIDGE_EXTRA_ARGS`
+  configure the bridge.
 - `make flatpak` — build + install the flatpak (`flatpak run com.repkap11.repgame`).
   The flatpak `command:` is `flatpak/RepGameRun`, a wrapper like the AppImage's
   AppRun: no args → `RepGameBin World1 repkap11.com` (public server);

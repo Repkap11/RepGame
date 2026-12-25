@@ -1,0 +1,119 @@
+#!/bin/sh
+# Launch the unified Rust 2009scape bridge daemon beside the bundled RepGame
+# client. Positional arguments remain RepGame's usual world/host arguments;
+# bridge-specific overrides use the RT4_* environment below.
+
+set -f
+
+HERE="$(dirname "$(readlink -f "${0}")")"
+USR="${HERE}/usr"
+RUNTIME="${TMPDIR:-/tmp}/repgame/2009scape-$(id -u)-$$"
+CONTROL_SOCK="${RUNTIME}/rt4-drive.sock"
+SCENE_SOCK="${RUNTIME}/r4scene.sock"
+LIVE_SOCK="${RUNTIME}/r4scene-live.sock"
+REPGAME_SOCK="${RUNTIME}/repgame-mcp.sock"
+BRIDGE_PID=""
+REPGAME_PID=""
+WATCHDOG_PID=""
+
+mkdir -p "${RUNTIME}"
+
+cleanup() {
+    if [ -n "${WATCHDOG_PID}" ]; then
+        kill "${WATCHDOG_PID}" 2>/dev/null || true
+    fi
+    if [ -n "${REPGAME_PID}" ]; then
+        kill "${REPGAME_PID}" 2>/dev/null || true
+    fi
+    if [ -n "${BRIDGE_PID}" ]; then
+        kill "${BRIDGE_PID}" 2>/dev/null || true
+        wait "${BRIDGE_PID}" 2>/dev/null || true
+    fi
+    rm -rf "${RUNTIME}"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+VOXEL_SCALE="${RT4_VOXEL_SCALE:-2}"
+VERTICAL_SCALE="${RT4_VERTICAL_SCALE:-${VOXEL_SCALE}}"
+
+BRIDGE_NETWORK_ARGS=""
+if [ -n "${RT4_TCP:-}" ]; then
+    # Intentionally split: RT4_TCP is a host:port pair without spaces.
+    BRIDGE_NETWORK_ARGS="--tcp ${RT4_TCP}"
+elif [ -n "${RT4_WS:-}" ]; then
+    BRIDGE_NETWORK_ARGS="--ws ${RT4_WS}"
+fi
+
+# shellcheck disable=SC2086 # RT4_BRIDGE_EXTRA_ARGS is intentionally word-split.
+"${USR}/bin/rt4-bridge" \
+    --control "unix:${CONTROL_SOCK}" \
+    --scene "unix:${SCENE_SOCK}" \
+    --scene-live "unix:${LIVE_SOCK}" \
+    --cache "${USR}/share/rt4/cache" \
+    --repgame "${REPGAME_SOCK}" \
+    --user "${RT4_USER:-Repkap11}" \
+    --pass "${RT4_PASS:-123}" \
+    --scale "${VOXEL_SCALE}" \
+    --base-y "${RT4_BASE_Y:-64}" \
+    --vertical-scale "${VERTICAL_SCALE}" \
+    ${BRIDGE_NETWORK_ARGS} ${RT4_BRIDGE_EXTRA_ARGS:-} &
+BRIDGE_PID=$!
+
+tries=0
+while [ "${tries}" -lt 100 ]; do
+    if [ -S "${CONTROL_SOCK}" ] && [ -S "${SCENE_SOCK}" ] && [ -S "${LIVE_SOCK}" ]; then
+        break
+    fi
+    if ! kill -0 "${BRIDGE_PID}" 2>/dev/null; then
+        echo "rt4-bridge exited before creating its sockets" >&2
+        exit 1
+    fi
+    sleep 0.1
+    tries=$((tries + 1))
+done
+if [ ! -S "${CONTROL_SOCK}" ] || [ ! -S "${SCENE_SOCK}" ] || [ ! -S "${LIVE_SOCK}" ]; then
+    echo "rt4-bridge sockets did not appear" >&2
+    exit 1
+fi
+
+export REPGAME_MCP=1
+export REPGAME_MCP_SOCKET="${REPGAME_SOCK}"
+export REPGAME_2009SCAPE="unix:${SCENE_SOCK}"
+export REPGAME_2009SCAPE_LIVE="unix:${LIVE_SOCK}"
+export RT4_VOXEL_SCALE="${VOXEL_SCALE}"
+export RT4_BASE_Y="${RT4_BASE_Y:-64}"
+export RT4_FLAT_Y="${RT4_FLAT_Y:-${RT4_BASE_Y:-64}}"
+export RT4_VERTICAL_SCALE="${VERTICAL_SCALE}"
+
+if [ "$#" -eq 0 ]; then
+    set -- BridgeStream
+fi
+"${USR}/bin/RepGame" "$@" &
+REPGAME_PID=$!
+(
+    while kill -0 "${REPGAME_PID}" 2>/dev/null; do
+        if ! kill -0 "${BRIDGE_PID}" 2>/dev/null; then
+            echo "rt4-bridge exited; closing RepGame" >&2
+            kill "${REPGAME_PID}" 2>/dev/null || true
+            exit 0
+        fi
+        sleep 1
+    done
+) &
+WATCHDOG_PID=$!
+wait "${REPGAME_PID}"
+STATUS=$?
+REPGAME_PID=""
+# The mirror normally notices the closed MCP socket within a fraction of a
+# second, asks the headless client to quit, and exits by itself. Give it that
+# chance before the EXIT trap falls back to killing it.
+tries=0
+while [ "${tries}" -lt 50 ] && kill -0 "${BRIDGE_PID}" 2>/dev/null; do
+    sleep 0.1
+    tries=$((tries + 1))
+done
+kill "${WATCHDOG_PID}" 2>/dev/null || true
+WATCHDOG_PID=""
+exit "${STATUS}"

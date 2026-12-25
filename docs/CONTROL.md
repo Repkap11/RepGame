@@ -1,8 +1,10 @@
 # 2009scape streaming bridge
 
 `REPGAME_2009SCAPE=unix:/path.sock` switches terrain generation to the
-2009scape cache streaming bridge on Linux. Start the exporter daemon from a
-`2009scape-client-rs` checkout, then start RepGame with the same socket:
+2009scape cache streaming bridge on Linux. The normal launcher is
+`2009scape-client-rs/run_repgame_bridge.sh`, which starts the unified `rt4-bridge`
+daemon and RepGame together. The static-terrain socket can also be run alone for
+debugging:
 
 ```sh
 cargo build --release -p rt4-app --bin rt4-export-scene
@@ -29,7 +31,7 @@ partial scene server therefore produce a superflat-style slab rather than
 procedural peaks poking through the scene or holes in chunk sides.
 
 The payload is the version-1 binary scene record implemented by
-`crates/rt4-app/src/bin/rt4-export-scene.rs` and parsed by
+`crates/rt4-app/src/offline_scene.rs` and parsed by
 `src/common/bridge/scene_format.cpp`: an `R4SC` header followed by
 length-prefixed `TERR`, `EDGE`, `FLOR`, `LOCS`, `GEOM` and `STRS` sections.
 Unknown sections are skippable. `TERR` carries the 104x104 tile grids for four
@@ -74,10 +76,10 @@ the column's own structure with the roof's solid material — capped at five
 cells so post-supported canopies stay open.
 Imported water carries RepGame's static-water marker, so river, pool and
 waterfall voxels keep their authored shape instead of flowing when nearby
-blocks change. It uses the same fixed scene-origin reference as the live Python bridge
+blocks change. It uses the same fixed scene-origin reference as the live bridge
 (2808,3224) and the same default scale of two RepGame blocks per RuneScape
-tile, so coordinates line up with the live mirror and legacy baked worlds.
-`RT4_VOXEL_SCALE`, `RT4_VERTICAL_SCALE` and `RT4_BASE_Y` must match the Python
+tile, so coordinates line up with the live Rust mirror and legacy baked worlds.
+`RT4_VOXEL_SCALE`, `RT4_VERTICAL_SCALE` and `RT4_BASE_Y` must match the Rust
 mirror's `--scale`, `--vertical-scale` and `--base-y` values and are read once
 at startup by `src/common/bridge/scene_client.cpp`. `RT4_FLAT_Y` (same file)
 sets the fallback floor's top cell and defaults to `RT4_BASE_Y`.
@@ -101,23 +103,24 @@ Bridge mode is locked to survival so the authoritative 2009scape hitpoints
 can display on RepGame's heart row. The creative/survival toggle is inert
 and `/gamemode creative` is refused, RepGame-side damage (fall, lava/fire,
 drowning, mob hits and explosions) is disabled, `/kill` is disabled,
-food/peaceful regeneration does not mutate health, and the Python
+food/peaceful regeneration does not mutate health, and the Rust
 mirror owns the value through the `sync_player_health` MCP tool. MCP writes
 used for bridge maintenance do not consume the mirrored inventory, and the
 MCP `teleport` needed for authoritative position corrections remains
 available despite the visible survival mode.
 
-In `2009scape-client-rs`, `tools/repgame_bridge.py` is now only the live
-control/state mirror: movement and clicks, entities/items/effects, containers,
-chat and sparse dynamic-object diffs. It does not bake or write static terrain;
-this streaming importer is the static-terrain implementation.
+In `2009scape-client-rs`, `rt4-bridge` is now the unified live daemon: cache
+scene export, the headless client/live scene server, movement and clicks,
+entities/items/effects, containers, chat and sparse dynamic-object diffs. Its
+mirror does not bake or write static terrain; this streaming importer is the
+static-terrain implementation.
 
 ## Live scene
 
 `REPGAME_2009SCAPE_LIVE=unix:/path.sock` adds the live layer on top: it
-connects to `rt4-drive --scene-live unix:/path.sock` (a running headless
-2009scape client, not the cache exporter) and polls the current area's scene
-record. The socket speaks the same framing as the zone protocol; the request
+connects to the unified `rt4-bridge` live-scene endpoint (backed by the
+headless 2009scape client, not the cache exporter) and polls the current
+area's scene record. The socket speaks the same framing as the zone protocol; the request
 is `{u32 msg_len, u8 msg_type=2, u64 known_rev}`, the reply
 `{u32 len, u8 status, u64 rev, payload}` — status 0 carries a fresh `R4SC`
 record, 2 means the revision is unchanged. Locs in the live record carry the
@@ -125,7 +128,7 @@ shown varp/multi-loc state and server loc changes the static bake can't have.
 
 Chunk generation always bakes the cache's dynamic locs into the static scene.
 `bridge2009::live_tick` (called from the game tick) then diffs each record's
-dynamic locs — the Python bridge's `dynamic_bridge_loc` set: interactive
+dynamic locs — the interactive/stateful set: interactive
 locs, trees/stumps/doors/gates/rocks/fires and anything with chop/mine/
 open/close options — against that baked baseline. Only deviations inside the
 stable interior (12-subtile margin from the scene edge, where streaming
