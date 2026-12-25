@@ -16,6 +16,7 @@
 #include "common/dimension.hpp"
 #include "common/chat.hpp"
 #include "common/natural_terrain.hpp"
+#include "common/external_content.hpp"
 
 #include <chrono>
 #include <sys/stat.h>
@@ -525,11 +526,25 @@ int test_mcp( ) {
                                                             click_gp[ "target_mob" ][ "interactable" ] == true );
         mcp_call( gs, "sync_mobs", "{\"mobs\":[]}" );
 
+        // register_external_items creates session-scoped item vocabulary that
+        // the ordinary item-name consumers can then use.
+        const json reg = mcp_call( gs, "register_external_items",
+                                   "{\"items\":[{\"key\":\"test:ectoplasm\",\"name\":\"ectoplasm\",\"icon\":\"quartz\",\"max_stack\":17}]}" );
+        const ItemID ectoplasm = item_id_from_name( "ECTOPLASM" );
+        check_bool( "register_external_items: registers usable item",
+                    reg[ "registered" ].size( ) == 1 && reg[ "failed" ].empty( ) && ectoplasm >= EXTERNAL_ITEM_FIRST_ID &&
+                        item_id_valid( ectoplasm ) && item_max_stack( ectoplasm ) == 17 && item_icon_texture( ectoplasm ) == TEX_QUARTZ &&
+                        std::string( item_name( ectoplasm ) ) == "ECTOPLASM" );
+        const json reg_again = mcp_call( gs, "register_external_items",
+                                         "{\"items\":[{\"key\":\"test:ectoplasm\",\"name\":\"ectoplasm\",\"icon\":\"quartz\"}]}" );
+        check_bool( "register_external_items: same key is idempotent",
+                    reg_again[ "registered" ].size( ) == 1 && reg_again[ "registered" ][ 0 ][ "id" ] == ectoplasm );
+
         // sync_items mirrors caller-keyed dropped items as visual-only
         // remote entities, updates stable keys, and removes missing keys.
         const json si = mcp_call( gs, "sync_items",
                                   "{\"items\":[{\"key\":\"ground:1\",\"item\":\"bone\",\"pos\":[10.5,11.0,10.5],\"count\":2},"
-                                  "{\"key\":\"ground:2\",\"item\":\"oak_log\",\"pos\":[12.5,11.0,10.5],\"count\":1}]}" );
+                                  "{\"key\":\"ground:2\",\"item\":\"ectoplasm\",\"pos\":[12.5,11.0,10.5],\"count\":1}]}" );
         check_bool( "sync_items: initial spawn counts", si[ "spawned" ] == 2 && si[ "updated" ] == 0 && si[ "failed" ].empty( ) );
         int visual_remote_items = 0;
         for ( const auto &item : gs.world.items.test_items( ) ) {

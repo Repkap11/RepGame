@@ -7,6 +7,7 @@
 #include "common/audio.hpp"
 #include "common/block_definitions.hpp"
 #include "common/bridge/scene_client.hpp"
+#include "common/bridge/voxelize.hpp"
 #include "common/utils/map_storage.hpp"
 #include "common/renderer/texture.hpp"
 #include "common/world.hpp"
@@ -403,6 +404,11 @@ RepGameState *RepGame::init( const char *world_name, const bool connect_multi, c
 
     globalGameState.blocksTexture.init( texture_source_blocks, 0 );
     block_definitions_initilize_definitions( &globalGameState.blocksTexture );
+    if ( globalGameState.bridge_mode ) {
+        // Registration mutates the definition table above and must happen
+        // before world.init starts terrain workers below.
+        bridge2009::register_dynamic_content();
+    }
 
     globalGameState.ui.creative.init( vbl_ui_overlay_vertex, vbl_ui_overlay_instance, MAIN_INVENTORY_WIDTH, MAIN_INVENTORY_HEIGHT );
     globalGameState.survival_inventory.init( vbl_ui_overlay_vertex, vbl_ui_overlay_instance, SURVIVAL_INVENTORY_WIDTH, SURVIVAL_INVENTORY_HEIGHT );

@@ -25,6 +25,15 @@ Core API in `item.hpp`/`src/common/item.cpp`: `item_is_block`,
 are flat), `item_max_stack`, `item_name`. Block items forward to the
 `Block` definition.
 
+`include/common/external_content.hpp` additionally reserves item ids starting
+at `1 << 20` for session-scoped external items. The MCP
+`register_external_items` tool registers caller-stable keys with a normalized
+uppercase display token, an existing block-atlas icon texture and a max stack;
+ordinary name/icon/max-stack lookups then work in `sync_items`,
+`sync_container` and `sync_player_inventory`. They are visual/inventory
+vocabulary only: they do not craft, eat, equip, place or run local gameplay
+behavior, and they disappear with the session.
+
 Blocks declare drops with an optional `"drops"` JSON key:
 `[{"item": "<block or item name>", "min": 1, "max": 1, "chance": 1.0}]`.
 Absent = drop itself (door_item_id mapping plus the pickable /

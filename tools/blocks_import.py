@@ -59,6 +59,10 @@ LAST_BLOCK_ID = 2047
 ITEM_ID_BASE = 2048
 # Legacy empty-slot sentinel in pre-2047 saves; never a real block id.
 RESERVED_BLOCK_ID = 1249
+# Session-scoped external blocks (include/common/external_content.hpp) reserve
+# this high range at runtime. Data-driven blocks must never consume it.
+EXTERNAL_BLOCK_FIRST_ID = 1920
+EXTERNAL_BLOCK_COUNT = 127
 TEXTURE_COUNT_MAX = 2048
 TILE = 16
 ACROSS = 24
@@ -548,6 +552,8 @@ def load_blocks():
             fail("%s: bad id %r (need 0 <= id < %d)" % (fname, bid, LAST_BLOCK_ID))
         if bid == RESERVED_BLOCK_ID:
             fail("%s: id %d is the reserved legacy empty-slot sentinel" % (fname, RESERVED_BLOCK_ID))
+        if EXTERNAL_BLOCK_FIRST_ID <= bid < EXTERNAL_BLOCK_FIRST_ID + EXTERNAL_BLOCK_COUNT:
+            fail("%s: id %d is reserved for session-scoped external blocks" % (fname, bid))
         if not isinstance(name, str) or not re.match(r"^[A-Z][A-Z0-9_]*$", name):
             fail("%s: bad name %r" % (fname, name))
         if bid in blocks:

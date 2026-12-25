@@ -25,6 +25,7 @@
 #include "common/constants_inventory.hpp"
 #include "common/constants_player.hpp"
 #include "common/item.hpp"
+#include "common/external_content.hpp"
 #include "common/mcp/mcp_tools.hpp"
 #include "common/mob_types.hpp"
 #include "common/mobs.hpp"
@@ -37,6 +38,7 @@
 #include "common/Logging.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <string.h>
 #include <unordered_map>
@@ -1369,6 +1371,82 @@ static bool tool_sync_mobs( RepGameState &state, const json &args, std::string &
     return true;
 }
 
+// RepGame item names are uppercase token names. External callers naturally
+// send display text ("bronze pickaxe"), so normalize it rather than making
+// every mirror duplicate the same sanitizing rule.
+static std::string external_item_token_name( std::string text ) {
+    std::string out;
+    bool pending_separator = false;
+    for ( const unsigned char c : text ) {
+        if ( isalnum( c ) ) {
+            if ( pending_separator && !out.empty() ) {
+                out.push_back( '_' );
+            }
+            pending_separator = false;
+            out.push_back( static_cast<char>( toupper( c ) ) );
+        } else {
+            pending_separator = !out.empty();
+        }
+    }
+    while ( !out.empty() && out.back() == '_' ) out.pop_back();
+    return out.empty() ? "EXTERNAL_ITEM" : out.substr( 0, 64 );
+}
+
+static bool tool_register_external_items( RepGameState &, const json &args, std::string &result_json, std::string &err ) {
+    if ( !args.contains( "items" ) || !args[ "items" ].is_array() ) {
+        err = "register_external_items requires an items array";
+        return true;
+    }
+    const json &entries = args[ "items" ];
+    if ( entries.size() > 256 ) {
+        err = "register_external_items accepts at most 256 entries";
+        return true;
+    }
+    json registered = json::array();
+    json failed = json::array();
+    for ( const json &entry : entries ) {
+        const std::string key = entry.contains( "key" ) && entry[ "key" ].is_string() ? entry[ "key" ].get<std::string>() : "";
+        if ( key.empty() ) {
+            failed.push_back( json{ { "key", key }, { "reason", "bad_key" } } );
+            continue;
+        }
+        std::string name;
+        if ( entry.contains( "name" ) && entry[ "name" ].is_string() && !entry[ "name" ].get<std::string>().empty() ) {
+            name = entry[ "name" ].get<std::string>();
+        } else {
+            name = key.substr( key.find_last_of( ":/" ) == std::string::npos ? 0 : key.find_last_of( ":/" ) + 1 );
+        }
+        name = external_item_token_name( name );
+        TextureID icon = TEX_STONE;
+        if ( entry.contains( "icon" ) ) {
+            const std::string icon_name = entry[ "icon" ].is_string() ? entry[ "icon" ].get<std::string>() : "";
+            if ( !external_texture_id_from_name( icon_name, &icon ) ) {
+                failed.push_back( json{ { "key", key }, { "reason", "unknown_icon" }, { "icon", icon_name } } );
+                continue;
+            }
+        }
+        int max_stack = entry.value( "max_stack", MAX_STACK_SIZE );
+        if ( max_stack < 1 || max_stack > 127 ) {
+            failed.push_back( json{ { "key", key }, { "reason", "bad_max_stack" } } );
+            continue;
+        }
+        ExternalItemSpec spec;
+        spec.key = key;
+        spec.name = name;
+        spec.icon_texture = icon;
+        spec.max_stack = static_cast<unsigned char>( max_stack );
+        std::string register_err;
+        const ItemID id = external_item_register( spec, &register_err );
+        if ( id == LAST_BLOCK_ID ) {
+            failed.push_back( json{ { "key", key }, { "reason", register_err.empty() ? "register_failed" : register_err } } );
+            continue;
+        }
+        registered.push_back( json{ { "key", key }, { "id", id }, { "name", name } } );
+    }
+    result_json = json{ { "ok", true }, { "registered", registered }, { "failed", failed } }.dump();
+    return true;
+}
+
 // sync_items is the dropped-item counterpart of sync_mobs: a complete-set
 // replication primitive for externally authoritative ground items. Mirrors
 // are visual only — they never persist, merge, despawn, magnet or enter the
@@ -1879,6 +1957,9 @@ bool mcp::call_tool( RepGameState &state, const std::string &tool, const std::st
     }
     if ( tool == "sync_mobs" ) {
         return tool_sync_mobs( state, args, result_json, err );
+    }
+    if ( tool == "register_external_items" ) {
+        return tool_register_external_items( state, args, result_json, err );
     }
     if ( tool == "sync_items" ) {
         return tool_sync_items( state, args, result_json, err );

@@ -23,6 +23,10 @@ static inline BlockState block_state_normalize( const BlockState &cur, BlockStat
 
 void block_definitions_initilize_definitions( Texture *texture );
 void block_definitions_free_definitions( );
+// Recomputes the derived geometry/render fields of one row after runtime
+// content registration mutates it. Normal data-driven rows are finalized by
+// block_definitions_initilize_definitions.
+void block_definitions_finalize_block( BlockID block_id );
 
 // Generated name tables (block_names_gen.inc / texture_names_gen.inc).
 // Undefined ids return nullptr.

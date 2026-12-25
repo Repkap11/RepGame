@@ -574,6 +574,7 @@ if(REPGAME_BUILD_SERVER)
 		src/common/sign.cpp
 		src/common/smelting.cpp
 		src/common/item.cpp
+		src/common/external_content.cpp
 		src/common/mob_types.cpp
 		src/common/vehicle_types.cpp
 		src/common/weather.cpp
