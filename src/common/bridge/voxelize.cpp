@@ -2140,6 +2140,7 @@ std::shared_ptr<const VoxelZone> voxelize_zone_cached( const std::shared_ptr<con
     EntryMap roof_entries;
     voxelize_terrain( *scene, static_entries, zone->ground );
     std::vector<EntryMap> static_door_maps, dyn_door_maps;
+    std::vector<std::pair<Entry, bool>> deferred_small_stones;
     MeshOffsetCache offset_cache;
     for ( const SceneLoc &loc : scene->locs ) {
         EntryMap loc_map;
@@ -2151,7 +2152,14 @@ std::shared_ptr<const VoxelZone> voxelize_zone_cached( const std::shared_ptr<con
         if ( kind == "door" ) {
             ( dyn ? dyn_door_maps : static_door_maps ).push_back( std::move( loc_map ) );
         } else {
-            for ( const auto &pair : loc_map ) merge_entry( target, pair.second );
+            const bool small_stones = loc.id == 3149 || loc.type_id == 3149;
+            for ( const auto &pair : loc_map ) {
+                if ( small_stones && pair.second.state.id == small_stones_block() ) {
+                    deferred_small_stones.emplace_back( pair.second, dyn );
+                } else {
+                    merge_entry( target, pair.second );
+                }
+            }
             if ( kind == "roof" && !dyn ) {
                 for ( const auto &pair : loc_map ) merge_entry( roof_entries, pair.second );
             }
@@ -2169,6 +2177,37 @@ std::shared_ptr<const VoxelZone> voxelize_zone_cached( const std::shared_ptr<con
     }
     for ( const EntryMap &doors : dyn_door_maps ) {
         for ( const auto &pair : doors ) merge_entry( dyn_entries, pair.second );
+    }
+
+    // Small stones often share a tile with a column or wall in the cache.
+    // Collision-bearing locs legitimately win that exact cell, but the whole
+    // decoration should not vanish: nudge its shallow patch to a neighboring
+    // cell in the same small tile area when the preferred center is occupied.
+    const auto blocks_decoration = [ & ]( const PosKey &pos ) {
+        const auto blocked_in = [ & ]( const EntryMap &entries ) {
+            const auto it = entries.find( pos );
+            if ( it == entries.end() || it->second.priority < 2 ) return false;
+            const Block *def = block_definition_get_definition( it->second.state.id );
+            return def != nullptr && def->collides_with_player;
+        };
+        return blocked_in( static_entries ) || blocked_in( dyn_entries );
+    };
+    for ( const auto &deferred : deferred_small_stones ) {
+        Entry entry = deferred.first;
+        const PosKey original{ entry.x, entry.y, entry.z };
+        bool place = !blocks_decoration( original );
+        if ( !place ) {
+            constexpr int offsets[][ 2 ] = { { 0, -1 }, { 1, -1 }, { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 } };
+            for ( const auto &offset : offsets ) {
+                const PosKey candidate{ original.x + offset[ 0 ], original.y, original.z + offset[ 1 ] };
+                if ( blocks_decoration( candidate ) ) continue;
+                entry.x = candidate.x;
+                entry.z = candidate.z;
+                place = true;
+                break;
+            }
+        }
+        if ( place ) merge_entry( deferred.second ? dyn_entries : static_entries, entry );
     }
     index_entries( static_entries, zone->dense_static, zone->grid_static );
     index_entries( dyn_entries, zone->dense_dyn, zone->grid_dyn );
