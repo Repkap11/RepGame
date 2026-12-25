@@ -206,6 +206,17 @@ const McpTool TOOLS[] = {
       "\"swinging\":{\"type\":\"boolean\",\"description\":\"hold the remote avatar arm-swing animation\"},"
       "\"interactable\":{\"type\":\"boolean\",\"default\":false,\"description\":\"include this mirror in crosshair target_mob reports and consume local clicks without applying local damage/use\"}},"
       "\"required\":[\"key\",\"type\",\"pos\"]}}},\"required\":[\"mobs\"]}" },
+    { "register_external_items",
+      "Register session-scoped external items for later exact-name use in sync_items/sync_container/sync_player_inventory. "
+      "Each entry needs a caller-stable key; name is normalized to RepGame's uppercase item-token form (default: the key's last "
+      "path/colon segment), icon is an existing block-atlas texture name, and max_stack defaults to 64. Registration is idempotent "
+      "by key; later item fields accept either the key or normalized name. External items are visual/inventory vocabulary only: "
+      "they do not craft, eat, equip, place, or run local gameplay behavior.",
+      "{\"type\":\"object\",\"properties\":{\"items\":{\"type\":\"array\",\"maxItems\":256,\"items\":{\"type\":\"object\",\"properties\":{"
+      "\"key\":{\"type\":\"string\",\"maxLength\":96},\"name\":{\"type\":\"string\",\"maxLength\":64},"
+      "\"icon\":{\"type\":\"string\",\"description\":\"existing texture name such as iron_sword, bread, or wool_colored_gray\"},"
+      "\"max_stack\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":127,\"default\":64}},"
+      "\"required\":[\"key\"]}}},\"required\":[\"items\"]}" },
     { "sync_items",
       "Synchronize ephemeral external ground items as dropped-item entities. Each entry needs a stable key, exact RepGame item name, "
       "bottom-center pos [x,y,z] in display-y world coordinates, and count. Keys absent from the next call are removed unless "

@@ -11,8 +11,13 @@ any file claims it; load paths map it to empty (`save_slot_id_is_empty`) /
 `AIR` (`save_chunk_block_id`). Removing a block frees its id for reuse — old
 saves holding a removed id get the AIR/empty migration paths, but only while
 the id stays undefined: once a new def claims it, those cells become the new
-block, so reuse freed ids only for defs that never reached real saves. The
-16 stub `*_candle_cake` ids freed in 2026-11 are the current reuse pool:
+block, so reuse freed ids only for defs that never reached real saves. Ids
+1920-2046 are reserved for session-scoped external blocks
+(`include/common/external_content.hpp`) and the importer rejects data files in
+that range; those rows stay undefined in `BLOCK_DEFINED_BITS`, are registered
+at runtime before terrain meshing, and are not persistent or portable vanilla
+content. The 16 stub `*_candle_cake` ids freed in 2026-11 are the current
+reuse pool:
 603, 619, 679, 695, 714, 739, 834, 903, 1013,
 1046, 1368, 1389 (428 is `END_PORTAL_FRAME_EYE`) — claim one of them in a
 new `"id"` before taking from the top of the range. (The file name

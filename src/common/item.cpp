@@ -3,6 +3,7 @@
 #include <strings.h>
 
 #include "common/block_definitions.hpp"
+#include "common/external_content.hpp"
 
 const ItemGenDef ITEM_DEFINITIONS[ ITEM_ID_END - ITEM_ID_BASE ] = {
 #include "item_definitions_gen.inc"
@@ -16,7 +17,10 @@ TextureID item_icon_texture( ItemID id ) {
     if ( item_is_block( id ) ) {
         return block_definition_get_definition( static_cast<BlockID>( id ) )->icon_texture;
     }
-    return item_id_defined( id ) ? ITEM_DEFINITIONS[ id - ITEM_ID_BASE ].icon_texture : 0;
+    if ( item_id_defined( id ) ) {
+        return ITEM_DEFINITIONS[ id - ITEM_ID_BASE ].icon_texture;
+    }
+    return external_item_defined_id( id ) ? external_item_icon_texture_id( id ) : 0;
 }
 
 int item_icon_is_isometric( ItemID id ) {
@@ -30,7 +34,10 @@ const char *item_name( ItemID id ) {
     if ( item_is_block( id ) ) {
         return block_definition_get_name( static_cast<BlockID>( id ) );
     }
-    return item_id_defined( id ) ? ITEM_NAMES[ id - ITEM_ID_BASE ] : nullptr;
+    if ( item_id_defined( id ) ) {
+        return ITEM_NAMES[ id - ITEM_ID_BASE ];
+    }
+    return external_item_name_id( id );
 }
 
 ItemID item_id_from_name( const char *name ) {
@@ -49,7 +56,7 @@ ItemID item_id_from_name( const char *name ) {
             return id;
         }
     }
-    return LAST_BLOCK_ID;
+    return external_item_lookup_name( name );
 }
 
 ItemID item_for_crop_block( BlockID id ) {

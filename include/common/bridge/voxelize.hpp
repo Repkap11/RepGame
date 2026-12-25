@@ -5,6 +5,11 @@ struct RepGameState;
 
 namespace bridge2009 {
 
+// Allocate the bridge's session-scoped external block templates. Call after
+// block_definitions_initilize_definitions and before terrain workers start;
+// voxelization only looks up the already-registered ids.
+void register_dynamic_content();
+
 // Fill one chunk (including its one-cell halo) from decoded 2009scape scenes.
 // Returns false when the streaming source is disabled or any required zone is
 // unavailable; the caller then uses normal mapgen for the chunk.

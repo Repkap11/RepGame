@@ -1,7 +1,9 @@
 #include "test_util.hpp"
 
 #include "common/bridge/scene_format.hpp"
+#include "common/bridge/voxelize.hpp"
 #include "common/bridge/voxelize_entries.hpp"
+#include "common/external_content.hpp"
 
 #include <cstring>
 #include <vector>
@@ -100,6 +102,13 @@ int test_bridge_scene( ) {
     check( "legacy edge extrapolates flat heights", legacy.planes[ 0 ].height_at( SCENE_SIZE, 7 ), 0 );
 
     if ( block_definitions == nullptr ) block_definitions_initilize_definitions( nullptr );
+    register_dynamic_content();
+    const BlockID small_stones = external_block_from_key( "2009scape:small_stones" );
+    check( "small stones use external block range", static_cast<int>( small_stones ), EXTERNAL_BLOCK_FIRST_ID );
+    check( "small stones are non-colliding", small_stones < LAST_BLOCK_ID && !block_definition_get_definition( small_stones )->collides_with_player ? 1 : 0, 1 );
+    check( "small stones are shallow", small_stones < LAST_BLOCK_ID ? block_definition_get_definition( small_stones )->scale.y : 0, 3 );
+    check( "small stones expose a runtime name", small_stones < LAST_BLOCK_ID && block_definition_get_name( small_stones ) != nullptr && strcmp( block_definition_get_name( small_stones ), "RS_SMALL_STONES" ) == 0 ? 1 : 0, 1 );
+
     const auto entry = []( BlockID id, int priority ) {
         Entry out{ 4, 5, 6, BLOCK_STATE_AIR, priority };
         out.state.id = id;

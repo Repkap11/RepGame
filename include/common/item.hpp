@@ -23,10 +23,16 @@ static inline int item_is_block( ItemID id ) {
     return id < LAST_BLOCK_ID;
 }
 
+// Runtime external item accessors (external_content.cpp). Forward-declared
+// here so the hot inline validators can accept external ids without pulling
+// the registry header into every translation unit.
+int external_item_defined_id( uint32_t id );
+unsigned char external_item_max_stack_id( uint32_t id );
+
 // A slot's id is usable: a defined block id below LAST_BLOCK_ID, or a defined
 // pure-item id. LAST_BLOCK_ID itself is the empty sentinel, not a valid item.
 static inline int item_id_valid( ItemID id ) {
-    return item_is_block( id ) ? block_id_defined( id ) : item_id_defined( id );
+    return item_is_block( id ) ? block_id_defined( id ) : item_id_defined( id ) || external_item_defined_id( id );
 }
 
 typedef struct {
@@ -61,7 +67,10 @@ static inline int item_max_stack( ItemID id ) {
     if ( item_is_block( id ) ) {
         return MAX_STACK_SIZE;
     }
-    return item_id_defined( id ) ? ITEM_DEFINITIONS[ id - ITEM_ID_BASE ].max_stack : MAX_STACK_SIZE;
+    if ( item_id_defined( id ) ) {
+        return ITEM_DEFINITIONS[ id - ITEM_ID_BASE ].max_stack;
+    }
+    return external_item_defined_id( id ) ? external_item_max_stack_id( id ) : MAX_STACK_SIZE;
 }
 
 // Below need block definitions — implemented in src/common/item.cpp.

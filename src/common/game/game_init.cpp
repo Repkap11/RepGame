@@ -7,6 +7,7 @@
 #include "common/audio.hpp"
 #include "common/block_definitions.hpp"
 #include "common/bridge/scene_client.hpp"
+#include "common/bridge/voxelize.hpp"
 #include "common/utils/map_storage.hpp"
 #include "common/renderer/texture.hpp"
 #include "common/world.hpp"
@@ -289,6 +290,9 @@ void RepGame::initializeGameState( const char *world_name ) {
         }
     }
     if ( globalGameState.bridge_mode ) {
+        // Session-scoped external block templates must exist before world.init
+        // starts terrain workers below.
+        bridge2009::register_dynamic_content();
         // Survival makes the authoritative 2009scape hitpoints visible as
         // hearts, but the mode is locked and local vitals start clean every
         // session. The bridge mirror owns health from here on.

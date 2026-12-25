@@ -4,6 +4,7 @@
 #include "common/bridge/scene_client.hpp"
 #include "common/bridge/voxelize_entries.hpp"
 #include "common/chunk.hpp"
+#include "common/external_content.hpp"
 #include "common/game/game_state.hpp"
 #include "common/player_data.hpp"
 
@@ -504,7 +505,32 @@ BlockID carpet_by_color( int color ) {
     return mean > 135 ? PINK_CARPET : RED_CARPET;
 }
 
+// Runtime-registered bridge content: a low non-colliding pebble patch for
+// 2009scape object 3149 ("Some small stones."). It intentionally uses the
+// external-content range rather than spending a persistent vanilla block id.
+BlockID small_stones_block() {
+    static const BlockID id = [] {
+        ExternalBlockSpec spec;
+        spec.key = "2009scape:small_stones";
+        spec.name = "RS_SMALL_STONES";
+        for ( TextureID &texture : spec.textures ) texture = TEX_COBBLESTONE;
+        spec.icon_texture = TEX_COBBLESTONE;
+        spec.scale = { 10, 3, 10 };
+        spec.offset = { 3, 0, 3 };
+        spec.tex_offset = { -3, 0, -3 };
+        std::string err;
+        const BlockID registered = external_block_register( spec, &err );
+        if ( registered == LAST_BLOCK_ID ) {
+            pr_debug( "2009scape small-stones block registration failed: %s", err.c_str() );
+            return LIGHT_GRAY_CARPET;
+        }
+        return registered;
+    }();
+    return id;
+}
+
 BlockID ground_decor_block( const SceneLoc &loc, const GeometryModel *model ) {
+    if ( loc.id == 3149 || loc.type_id == 3149 ) return small_stones_block();
     const double height_tiles = ( loc.max_bounds[ 1 ] - loc.min_bounds[ 1 ] ) / 128.0;
     const bool flat = height_tiles <= 0.25;
     const bool sparse = loc.fill < 0 || loc.fill < 50;
@@ -2472,14 +2498,20 @@ void live_apply_scene( World &world, const Scene &scene ) {
 
 } // namespace
 
+void register_dynamic_content() {
+    (void)small_stones_block();
+}
+
 void live_tick( RepGameState &state ) {
     if ( !live_source_enabled() ) return;
     live_client_start();
     const std::shared_ptr<const Scene> scene = live_scene_take();
     if ( scene == nullptr ) return;
     // Mirror semantics preserved from the Python bridge: live locs land as
-    // ordinary world edits — single-player creative only.
-    if ( state.multiplayer.is_active() || state.game_mode != GameMode_Creative ) return;
+    // ordinary world edits — single-player only, creative except bridge mode.
+    // Bridge mode is the same single-player authoritative-write shape even
+    // though it locks the visible game mode to survival for the hitpoints row.
+    if ( state.multiplayer.is_active() || ( state.game_mode != GameMode_Creative && !state.bridge_mode ) ) return;
     live_apply_scene( state.world, *scene );
 }
 

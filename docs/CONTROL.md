@@ -49,7 +49,10 @@ mesh color is brown), strongly green sparse geometry, or upright/sparse
 meshes whose recolored cache faces are predominantly green. Mesh-face colors
 are used because texture brightening can make green grass average gray or
 brown. Flat non-plant decor keeps its color as carpet (earth tones brown),
-while raised architectural decor uses the wood/stone material heuristic.
+except cache object 3149 ("Some small stones."), which uses the
+session-registered `RS_SMALL_STONES` external block: a shallow non-colliding
+10x3x10 cobblestone patch rather than a full brown-carpet tile. Raised
+architectural decor uses the wood/stone material heuristic.
 When independently voxelized locs (including locs stitched across zone edges)
 compete for one cell, collision-bearing RepGame blocks win over non-colliding
 vegetation, carpet and water; equal-priority conflicts keep the existing merge
@@ -133,5 +136,7 @@ reads the same overlay on top of the fully baked scene, so late-loading chunks
 start in the current state and cache-identical live scenes do not rewrite the
 world.
 
-The overlay is in-memory and re-derived from the live scene each session;
-single-player creative only, same as the MCP write path.
+The overlay is in-memory and re-derived from the live scene each session. It
+is single-player only, same as the MCP write path; bridge mode remains
+eligible even though its visible game mode is locked to survival, because the
+live scene is the authoritative external writer.
