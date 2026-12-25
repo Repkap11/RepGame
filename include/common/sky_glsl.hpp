@@ -365,39 +365,47 @@ vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
     // darkness is a smooth Gaussian-weighted blend, so maria of different
     // darkness overlap with no tone step — and small craters with a dark
     // floor and a thin lighter rim.
-    float moon_maria_cov = 0.0f;
-    float moon_maria_tone_num = 0.0f;
-    float moon_maria_tone_den = 0.0f;
-    float moon_craters = 0.0f;
-    for ( int i = 0; i < MOON_SPOTS.length( ); i++ ) {
-        vec4 s = MOON_SPOTS[ i ];
-        // Lift the table centre onto the visible hemisphere and measure
-        // the chord distance on the sphere, so spots foreshorten/stretch
-        // toward the limb like paint on a ball.
-        vec3 c = vec3( s.xy, sqrt( max( 1.0f - dot( s.xy, s.xy ), 0.0f ) ) );
-        float sd = length( moon_n - c );
-        if ( s.z < 0.15f ) {
-            moon_craters -= s.w * ( 1.0f - smoothstep( s.z - 0.03f, s.z + 0.03f, sd ) );
-            // Crater rim: a thin bright ring just outside the floor.
-            moon_craters += s.w * 0.5f * smoothstep( s.z, s.z + 0.03f, sd ) * ( 1.0f - smoothstep( s.z + 0.03f, s.z + 0.09f, sd ) );
-        } else {
-            moon_maria_cov = max( moon_maria_cov, 1.0f - smoothstep( s.z - 0.03f, s.z + 0.03f, sd ) );
-            float k = exp( -pow( sd / s.z, 2.0f ) );
-            moon_maria_tone_num += s.w * k;
-            moon_maria_tone_den += k;
+    // The spot table only affects pixels inside the moon disc, but it is
+    // expensive enough to dominate the whole procedural sky on mobile.
+    // Keep it out of the overwhelming majority of sky directions (and out
+    // entirely while the moon is below the horizon); moon_mask exactly zero
+    // multiplies the result away in any case.
+    float moon_bright = 0.0f;
+    if ( moon_mask > 0.0f && moon_set > 0.0f ) {
+        float moon_maria_cov = 0.0f;
+        float moon_maria_tone_num = 0.0f;
+        float moon_maria_tone_den = 0.0f;
+        float moon_craters = 0.0f;
+        for ( int i = 0; i < MOON_SPOTS.length( ); i++ ) {
+            vec4 s = MOON_SPOTS[ i ];
+            // Lift the table centre onto the visible hemisphere and measure
+            // the chord distance on the sphere, so spots foreshorten/stretch
+            // toward the limb like paint on a ball.
+            vec3 c = vec3( s.xy, sqrt( max( 1.0f - dot( s.xy, s.xy ), 0.0f ) ) );
+            float sd = length( moon_n - c );
+            if ( s.z < 0.15f ) {
+                moon_craters -= s.w * ( 1.0f - smoothstep( s.z - 0.03f, s.z + 0.03f, sd ) );
+                // Crater rim: a thin bright ring just outside the floor.
+                moon_craters += s.w * 0.5f * smoothstep( s.z, s.z + 0.03f, sd ) * ( 1.0f - smoothstep( s.z + 0.03f, s.z + 0.09f, sd ) );
+            } else {
+                moon_maria_cov = max( moon_maria_cov, 1.0f - smoothstep( s.z - 0.03f, s.z + 0.03f, sd ) );
+                float k = exp( -pow( sd / s.z, 2.0f ) );
+                moon_maria_tone_num += s.w * k;
+                moon_maria_tone_den += k;
+            }
         }
+        float moon_maria = moon_maria_cov * moon_maria_tone_num / max( moon_maria_tone_den, 1e-4f );
+        float moon_albedo = clamp( 1.0f - moon_maria + moon_craters, 0.0f, 1.0f );
+        // Terminator: theta = 2*pi*phase; L = (sin th, 0, -cos th) in the
+        // (right, up, toward-viewer) frame — phase 0 lit from behind (new),
+        // 0.5 lit from the front (full).
+        float moon_theta = 6.2831853f * u_MoonParams.x;
+        vec3 moon_L = vec3( sin( moon_theta ), 0.0f, -cos( moon_theta ) );
+        float moon_lit = smoothstep( -0.06f, 0.06f, dot( moon_n, moon_L ) );
+        // The flat-ish limb (0.85 + 0.15*nz) is deliberate: the real full moon
+        // is nearly uniform. EARTHSHINE keeps the unlit side faintly visible.
+        moon_bright = moon_albedo * ( moon_lit * ( 0.85f + 0.15f * moon_nz ) + MOON_EARTHSHINE * ( 1.0f - moon_lit ) );
     }
-    float moon_maria = moon_maria_cov * moon_maria_tone_num / max( moon_maria_tone_den, 1e-4f );
-    float moon_albedo = clamp( 1.0f - moon_maria + moon_craters, 0.0f, 1.0f );
-    // Terminator: theta = 2*pi*phase; L = (sin th, 0, -cos th) in the
-    // (right, up, toward-viewer) frame — phase 0 lit from behind (new),
-    // 0.5 lit from the front (full).
-    float moon_theta = 6.2831853f * u_MoonParams.x;
-    vec3 moon_L = vec3( sin( moon_theta ), 0.0f, -cos( moon_theta ) );
-    float moon_lit = smoothstep( -0.06f, 0.06f, dot( moon_n, moon_L ) );
-    // The flat-ish limb (0.85 + 0.15*nz) is deliberate: the real full moon
-    // is nearly uniform. EARTHSHINE keeps the unlit side faintly visible.
-    float moon_bright = moon_albedo * ( moon_lit * ( 0.85f + 0.15f * moon_nz ) + MOON_EARTHSHINE * ( 1.0f - moon_lit ) );
     float moon_halo = pow( max( moon_d, 0.0f ), 900.0f ) * 0.12f * u_MoonParams.y;
     col += MOON_COLOR * ( moon_bright * moon_mask * 0.85f + moon_halo ) * u_SunParams.z * moon_set;
 
@@ -457,7 +465,7 @@ vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
     // (~3deg wide), an ice-halo effect that needs thin cloud — gated to
     // peak around "cloudy" and die by overcast. Added before the cloud
     // layer so clouds draw over it; scaled by illumination and weather.
-    {
+    if ( moon_set > 0.0f && u_MoonParams.y > 0.0f && u_SunParams.z > 0.0f && u_CloudCover > 0.15f && u_CloudCover < 0.85f ) {
         float ring_ang = acos( clamp( moon_d, -1.0f, 1.0f ) );
         float ring_band = exp( -pow( ( ring_ang - 0.38397f ) / 0.05236f, 2.0f ) );
         float cc = u_CloudCover;
@@ -492,50 +500,54 @@ vec3 sky_color( vec3 dir, sampler2DArray clouds ) {
         float storm = u_CloudStorm;
         vec3 cloud_w = vec3( mix( 0.22f, 0.06f, deck ), mix( 0.8f, 0.3f, smoothstep( 0.8f, 1.0f, cover ) ) * ( 1.0f - storm ),
                              mix( 1.0f, 4.0f, deck ) );
-        vec2 n;
-        if ( u_CloudWind <= 0.0f ) {
-            n = sky_cloud_noise( clouds, cp, cdx, cdy, u_CloudOffsetCalm, u_CloudBank.xy, cloud_w );
-        } else if ( u_CloudWind >= 1.0f ) {
-            n = sky_cloud_noise( clouds, cp, cdx, cdy, u_CloudOffsetStorm, u_CloudBank.zw, cloud_w );
-        } else {
-            n = mix( sky_cloud_noise( clouds, cp, cdx, cdy, u_CloudOffsetCalm, u_CloudBank.xy, cloud_w ),
-                     sky_cloud_noise( clouds, cp, cdx, cdy, u_CloudOffsetStorm, u_CloudBank.zw, cloud_w ), u_CloudWind );
-        }
-        // Coverage threshold falls faster near full cover (smoothstep) so
-        // overcast and up are a thick, nearly solid deck.
-        float thr = mix( 0.62f, 0.08f, smoothstep( 0.0f, 1.0f, cover ) );
-        // Storms close every gap.
-        float density = mix( smoothstep( thr, thr + mix( 0.22f, 0.34f, cover ), n.x ), 1.0f, storm );
-        // Deck shading: thickness keeps building past full coverage, so the
-        // big shapes still shade a solid deck (darker cores, lighter thin
-        // areas), and the detail mottles it with darker/lighter patches
-        // instead of punching holes. `shade` brings both in gently — a hint
-        // (~0.3) by cloudy, full from overcast — so the transition is
-        // gradual; clear shades by plain density.
-        float shade = 0.3f * smoothstep( 0.15f, 0.45f, cover ) + 0.7f * deck;
-        float thick = mix( density, smoothstep( thr, thr + 0.55f, n.x ), shade );
-        float mottle = shade * ( n.y - 0.5f );
-        // Sun-tinted white, greyer where thick (more so as cover rises) and
-        // mottled by the detail layer; storms go slate grey.
-        // Low sun: clouds pick up the directional twilight horizon colour
-        // (warm toward the sun, dusky away) so dawn/dusk decks glow
-        // instead of reading as pale grey against an orange sky.
-        vec3 lit = mix( vec3( 1.0f ), u_SunColor, 0.35f );
-        float cloud_low_sun = 1.0f - smoothstep( 0.0f, 0.45f, u_SunHeight );
-        lit = mix( lit, sky_horizon_at( dir ) * 1.15f + u_SunColor * 0.1f, cloud_low_sun * 0.65f );
-        vec3 cloud_col = lit * mix( 1.0f, mix( 0.86f, 0.72f, cover ), thick * thick ) * ( 1.0f - 0.25f * mottle ) *
-                         mix( 1.0f, 0.75f, smoothstep( 0.8f, 1.0f, cover ) ) * mix( 1.0f, 0.6f, storm );
-        // Silver lining: thin edges near the sun glow.
-        cloud_col += u_SunColor * pow( max( sun_d, 0.0f ), 8.0f ) * density * ( 1.0f - density ) * 1.5f * u_SunParams.z;
-        // Sky-lit: faint moonlit shapes at night instead of glowing white.
-        cloud_col *= sky_light;
         // Fade out near the horizon, where the plane's far field (bounded
         // at |cp| ~ SCALE / CURVE by the curve) is mip-averaged mush, into
-        // the haze.
-        // Storm decks run all the way down into the horizon haze so no
-        // sky band shows beneath them.
+        // the haze. Storm decks run farther down into the horizon haze.
+        // Below that ramp the cloud contribution is exactly zero, so skip
+        // the three/six noise fetches — important because the LOW forward
+        // path evaluates this dome full-screen before terrain covers most
+        // of the lower hemisphere.
         float fade = mix( smoothstep( 0.02f, 0.12f, dir.y ), smoothstep( -0.06f, 0.02f, dir.y ), storm );
-        col = mix( col, cloud_col, density * fade );
+        if ( fade > 0.0f ) {
+            vec2 n;
+            if ( u_CloudWind <= 0.0f ) {
+                n = sky_cloud_noise( clouds, cp, cdx, cdy, u_CloudOffsetCalm, u_CloudBank.xy, cloud_w );
+            } else if ( u_CloudWind >= 1.0f ) {
+                n = sky_cloud_noise( clouds, cp, cdx, cdy, u_CloudOffsetStorm, u_CloudBank.zw, cloud_w );
+            } else {
+                n = mix( sky_cloud_noise( clouds, cp, cdx, cdy, u_CloudOffsetCalm, u_CloudBank.xy, cloud_w ),
+                         sky_cloud_noise( clouds, cp, cdx, cdy, u_CloudOffsetStorm, u_CloudBank.zw, cloud_w ), u_CloudWind );
+            }
+            // Coverage threshold falls faster near full cover (smoothstep) so
+            // overcast and up are a thick, nearly solid deck.
+            float thr = mix( 0.62f, 0.08f, smoothstep( 0.0f, 1.0f, cover ) );
+            // Storms close every gap.
+            float density = mix( smoothstep( thr, thr + mix( 0.22f, 0.34f, cover ), n.x ), 1.0f, storm );
+            // Deck shading: thickness keeps building past full coverage, so the
+            // big shapes still shade a solid deck (darker cores, lighter thin
+            // areas), and the detail mottles it with darker/lighter patches
+            // instead of punching holes. `shade` brings both in gently — a hint
+            // (~0.3) by cloudy, full from overcast — so the transition is
+            // gradual; clear shades by plain density.
+            float shade = 0.3f * smoothstep( 0.15f, 0.45f, cover ) + 0.7f * deck;
+            float thick = mix( density, smoothstep( thr, thr + 0.55f, n.x ), shade );
+            float mottle = shade * ( n.y - 0.5f );
+            // Sun-tinted white, greyer where thick (more so as cover rises) and
+            // mottled by the detail layer; storms go slate grey.
+            // Low sun: clouds pick up the directional twilight horizon colour
+            // (warm toward the sun, dusky away) so dawn/dusk decks glow
+            // instead of reading as pale grey against an orange sky.
+            vec3 lit = mix( vec3( 1.0f ), u_SunColor, 0.35f );
+            float cloud_low_sun = 1.0f - smoothstep( 0.0f, 0.45f, u_SunHeight );
+            lit = mix( lit, sky_horizon_at( dir ) * 1.15f + u_SunColor * 0.1f, cloud_low_sun * 0.65f );
+            vec3 cloud_col = lit * mix( 1.0f, mix( 0.86f, 0.72f, cover ), thick * thick ) * ( 1.0f - 0.25f * mottle ) *
+                             mix( 1.0f, 0.75f, smoothstep( 0.8f, 1.0f, cover ) ) * mix( 1.0f, 0.6f, storm );
+            // Silver lining: thin edges near the sun glow.
+            cloud_col += u_SunColor * pow( max( sun_d, 0.0f ), 8.0f ) * density * ( 1.0f - density ) * 1.5f * u_SunParams.z;
+            // Sky-lit: faint moonlit shapes at night instead of glowing white.
+            cloud_col *= sky_light;
+            col = mix( col, cloud_col, density * fade );
+        }
         // Overcast veil: sky-lit grey (the step-7 grade applies the
         // brightness scale — don't double it here). Keep SKY_VEIL_* in sync
         // with sky.cpp's fog_color veil mix.
