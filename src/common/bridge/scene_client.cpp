@@ -217,9 +217,10 @@ struct ZoneCache {
     std::unordered_map<int64_t, std::shared_ptr<std::mutex>> zone_mutexes;
 };
 
+// Leaked like prefetch_pool(): detached workers may still touch it during exit.
 ZoneCache &cache() {
-    static ZoneCache c;
-    return c;
+    static ZoneCache *c = new ZoneCache;
+    return *c;
 }
 
 int64_t zone_key( int zx, int zy ) {
@@ -297,9 +298,11 @@ struct PrefetchPool {
     std::unordered_set<int64_t> pending;
 };
 
+// Leaked on purpose: the detached workers block on cv forever, and glibc's
+// pthread_cond_destroy at exit waits for those waiters, hanging shutdown.
 PrefetchPool &prefetch_pool() {
-    static PrefetchPool p;
-    return p;
+    static PrefetchPool *p = new PrefetchPool;
+    return *p;
 }
 
 std::atomic<void ( * )( const std::shared_ptr<const Scene> & )> &zone_ready_hook() {
