@@ -104,14 +104,17 @@ A bridge launch keeps **no local world state at all**: `chunk_io_enabled`
 stays off (the same gate multiplayer clients use), so no per-chunk record is
 read or written — block edits, containers, timers and the mob/item/vehicle
 sidecars are all session-only and anything the player or the sim changes
-heals on the next load. `player.dat` is likewise neither read nor written:
-position, inventory, game mode and settings start fresh every session.
-Local mob spawning is suppressed (`MobManager::bridge_mode` — set at init,
+heals on the next load. With the live mirror (`REPGAME_2009SCAPE_LIVE` also
+set — `RepGameState::bridge_mode`), `player.dat` is likewise neither read nor
+written: position, inventory, game mode and settings start fresh every
+session. A terrain-only launch (`REPGAME_2009SCAPE` alone, e.g.
+`run_repgame_terrain.sh`) keeps a normal local player: `player.dat` persists
+and none of the survival-lock rules below apply. Local mob spawning is suppressed (`MobManager::bridge_mode` — set at init,
 never from the MCP attach): the night spawner, the natural roll and
 `MobManager::spawn` are gated off so mobs only arrive as `sync_mobs` remotes
 from the agent.
 
-Bridge mode is locked to survival so the authoritative 2009scape hitpoints
+Bridge mode (scene + live mirror) is locked to survival so the authoritative 2009scape hitpoints
 can display on RepGame's heart row. The creative/survival toggle is inert
 and `/gamemode creative` is refused, RepGame-side damage (fall, lava/fire,
 drowning, mob hits and explosions) is disabled, `/kill` is disabled,

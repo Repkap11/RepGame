@@ -179,10 +179,12 @@ void RepGame::initializeGameState( const char *world_name ) {
         globalGameState.ui.crafting.slots[ i ].quantity = 0;
     }
 
-    globalGameState.bridge_mode = bridge2009::scene_source_enabled( );
+    // Player-session bridge rules need the live mirror; terrain-only scene
+    // streaming (no REPGAME_2009SCAPE_LIVE) keeps a normal local player.
+    globalGameState.bridge_mode = bridge2009::scene_source_enabled( ) && bridge2009::live_source_enabled( );
     globalGameState.map_storage.init( world_name );
     PlayerData saved_data;
-    // A bridge world is session-only: even player.dat (position, inventory,
+    // A bridge session is session-only: even player.dat (position, inventory,
     // mode and settings) is neither read nor written.
     globalGameState.spawn_pending = globalGameState.bridge_mode || !globalGameState.map_storage.read_player_data( saved_data );
     if ( repgame_block_world( ) ) {
@@ -404,7 +406,7 @@ RepGameState *RepGame::init( const char *world_name, const bool connect_multi, c
 
     globalGameState.blocksTexture.init( texture_source_blocks, 0 );
     block_definitions_initilize_definitions( &globalGameState.blocksTexture );
-    if ( globalGameState.bridge_mode ) {
+    if ( bridge2009::scene_source_enabled( ) ) {
         // Registration mutates the definition table above and must happen
         // before world.init starts terrain workers below.
         bridge2009::register_dynamic_content();
@@ -439,7 +441,7 @@ RepGameState *RepGame::init( const char *world_name, const bool connect_multi, c
     // The 2009scape bridge is the same shape: its terrain is regenerated
     // from the scene cache on every load, so no per-chunk state (block
     // edits, containers, timers, entity sidecars) persists at all.
-    const bool bridge_world = globalGameState.bridge_mode;
+    const bool bridge_world = bridge2009::scene_source_enabled( );
     globalGameState.map_storage.set_chunk_io_enabled( !globalGameState.multiplayer.multiplayer_mode( ) && !bridge_world );
     // The bridge owns the mob population: no natural roll, no local
     // spawning — its mobs arrive only as sync_mobs remotes from the agent.
