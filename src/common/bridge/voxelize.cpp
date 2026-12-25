@@ -1817,6 +1817,10 @@ bool mesh_direct_kind( const std::string &kind ) {
 
 void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const std::string &kind, EntryMap &heuristic, MeshOffsetCache &offset_cache ) {
     if ( loc.geometry < 0 || loc.geometry >= int( scene.geometry_models.size() ) || heuristic.empty() || !mesh_direct_kind( kind ) ) return;
+    // Small stones are deliberately one shallow patch. Their source mesh's
+    // upright renderer bounds would otherwise expand that patch into a tall
+    // stack of repeated partial blocks.
+    if ( loc.id == 3149 || loc.type_id == 3149 ) return;
     const std::shared_ptr<const std::vector<MeshPoint>> points_owner = sample_mesh_model_cached( scene.geometry_models[ loc.geometry ], voxel_scale(), vertical_scale() );
     const std::vector<MeshPoint> &points = *points_owner;
     if ( points.empty() ) return;
