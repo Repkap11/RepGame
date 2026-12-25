@@ -116,9 +116,9 @@ static-terrain implementation.
 ## Live scene
 
 `REPGAME_2009SCAPE_LIVE=unix:/path.sock` adds the live layer on top: it
-connects to `rt4-drive --scene-live unix:/path.sock` (a running headless
-2009scape client, not the cache exporter) and polls the current area's scene
-record. The socket speaks the same framing as the zone protocol; the request
+connects to the unified `rt4-bridge` live-scene endpoint (backed by the
+headless 2009scape client, not the cache exporter) and polls the current
+area's scene record. The socket speaks the same framing as the zone protocol; the request
 is `{u32 msg_len, u8 msg_type=2, u64 known_rev}`, the reply
 `{u32 len, u8 status, u64 rev, payload}` — status 0 carries a fresh `R4SC`
 record, 2 means the revision is unchanged. Locs in the live record carry the
