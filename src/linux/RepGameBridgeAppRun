@@ -106,6 +106,14 @@ WATCHDOG_PID=$!
 wait "${REPGAME_PID}"
 STATUS=$?
 REPGAME_PID=""
+# The mirror normally notices the closed MCP socket within a fraction of a
+# second, asks the headless client to quit, and exits by itself. Give it that
+# chance before the EXIT trap falls back to killing it.
+tries=0
+while [ "${tries}" -lt 50 ] && kill -0 "${BRIDGE_PID}" 2>/dev/null; do
+    sleep 0.1
+    tries=$((tries + 1))
+done
 kill "${WATCHDOG_PID}" 2>/dev/null || true
 WATCHDOG_PID=""
 exit "${STATUS}"
