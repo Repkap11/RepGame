@@ -1,0 +1,9 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Terminal=false
+Name=RepGame 2009scape Bridge
+Exec=RepGame
+Icon=com.repkap11.repgame.bridge
+StartupWMClass=com.repkap11.repgame.bridge
+Categories=Game;
