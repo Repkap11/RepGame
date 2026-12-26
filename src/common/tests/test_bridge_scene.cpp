@@ -339,6 +339,37 @@ int test_bridge_scene( ) {
     check( "mossy grey wall is not tree", mossy_kind == "tree" ? 1 : 0, 0 );
     check( "mossy grey wall is not plant", mossy_kind == "plant" ? 1 : 0, 0 );
 
+    // Golden varnished-wood railing (Varrock west bank) must not read as sandstone.
+    SceneLoc railing_loc;
+    railing_loc.id = 23922;
+    railing_loc.type_id = 23922;
+    railing_loc.name = "null";
+    railing_loc.shape = 0;
+    railing_loc.color = 0x83772e;
+    railing_loc.tex_color = 0xdfdbdb;
+    railing_loc.fill = 30;
+    railing_loc.max_bounds[ 0 ] = 128;
+    railing_loc.max_bounds[ 1 ] = 104;
+    railing_loc.max_bounds[ 2 ] = 16;
+    EntryMap railing_entries;
+    voxelize_loc_entries( scene, railing_loc, railing_entries );
+    int railing_oak_fence = 0, railing_sand = 0;
+    for ( const auto &pair : railing_entries ) {
+        if ( pair.second.state.id == OAK_FENCE ) railing_oak_fence++;
+        if ( pair.second.state.id == SANDSTONE || pair.second.state.id == SANDSTONE_WALL ) railing_sand++;
+    }
+    check( "golden railing voxelizes as oak fence", railing_oak_fence > 0 ? 1 : 0, 1 );
+    check( "golden railing never sandstone", railing_sand, 0 );
+
+    railing_loc.color = 0xc1a07a;
+    EntryMap sandy_entries;
+    voxelize_loc_entries( scene, railing_loc, sandy_entries );
+    int sandy_wall = 0;
+    for ( const auto &pair : sandy_entries ) {
+        if ( pair.second.state.id == SANDSTONE || pair.second.state.id == SANDSTONE_WALL ) sandy_wall++;
+    }
+    check( "desert wall stays sandstone", sandy_wall > 0 ? 1 : 0, 1 );
+
     SceneLoc flat_roof_loc;
     flat_roof_loc.id = 33748;
     flat_roof_loc.type_id = 33748;

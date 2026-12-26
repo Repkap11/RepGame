@@ -416,7 +416,13 @@ int brightness( int color ) {
 BlockID material_by_color( int color, int tex_color, BlockID wood, BlockID stone, BlockID sand, BlockID pale ) {
     if ( color < 0 ) return MAGENTA_WOOL;
     const int w = warmth( color ), mean = brightness( color );
-    if ( w >= 36 && mean > 90 ) return sand;
+    const auto rgb = rgb_parts( color );
+    const int mx = std::max( { rgb[ 0 ], rgb[ 1 ], rgb[ 2 ] } ), mn = std::min( { rgb[ 0 ], rgb[ 1 ], rgb[ 2 ] } );
+    const int sum = mx + mn;
+    const double sat = mx == mn ? 0.0 : ( sum <= 255 ? ( mx - mn ) / double( sum ) : ( mx - mn ) / double( 510 - sum ) );
+    // Saturated warm colours are varnished/golden wood (e.g. Varrock bank
+    // railings), not sandstone — real sand-toned walls stay below sat 0.36.
+    if ( w >= 36 && mean > 90 ) return sat >= 0.42 ? wood : sand;
     if ( w < 14 ) return stone;
     if ( tex_color >= 0 && brightness( tex_color ) >= 195 ) return pale;
     return wood;
