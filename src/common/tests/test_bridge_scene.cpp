@@ -467,6 +467,49 @@ int test_bridge_scene( ) {
     check( "black canopy shade weakly reads as leaves", tree_mesh_leaf_weight( pack_mesh_style( 0x0000, -1, 0 ) ), 1 );
     check( "brown bark does not read as leaves", tree_mesh_leaf_weight( pack_mesh_style( 0x1621, 77, 0 ) ), 0 );
 
+    {
+        Scene woodland;
+        GeometryModel model;
+        model.vertices = { 14, 4, -14, 42, 4, -42, 14, 184, -14,
+                           -94, 180, -14, 143, 180, -42, 14, 377, -14 };
+        model.triangles = { 0, 1, 2, 3, 4, 5 };
+        model.colors = { 0x1931, 0x007f };
+        model.textures = { 80, 30 };
+        woodland.geometry_models.push_back( model );
+        SceneLoc loc;
+        loc.id = loc.type_id = 3879;
+        loc.name = "Tree";
+        loc.options_joined = "Chop down";
+        loc.shape = 10;
+        loc.tile_x = loc.tile_y = 5;
+        loc.geometry = 0;
+        loc.geometry_pos[ 0 ] = 640;
+        loc.geometry_pos[ 2 ] = -640;
+        loc.min_bounds[ 0 ] = 546;
+        loc.min_bounds[ 1 ] = 4;
+        loc.min_bounds[ 2 ] = -682;
+        loc.max_bounds[ 0 ] = 783;
+        loc.max_bounds[ 1 ] = 377;
+        loc.max_bounds[ 2 ] = -654;
+
+        EntryMap entries;
+        voxelize_loc_entries( woodland, loc, entries );
+        const int trunk_x = int( world_x_from_rs_subtile( woodland.origin_x, loc.tile_x * voxel_scale() ) );
+        const int trunk_z = int( world_z_from_rs_subtile( woodland.origin_y, loc.tile_y * voxel_scale() ) );
+        const auto trunk = entries.find( PosKey{ trunk_x, base_y() + 1, trunk_z } );
+        check( "Tirannwn tree mesh preserves the bark trunk", trunk != entries.end() && trunk->second.state.id == OAK_LOG, 1 );
+        int lowest_leaf = 1 + base_y() + int( std::ceil( vertical_scale() * 377 / 128 ) );
+        int highest_leaf = base_y();
+        bool overhang = false;
+        for ( const auto &pair : entries ) {
+            if ( pair.second.state.id != OAK_LEAVES_PERSISTENT ) continue;
+            lowest_leaf = std::min( lowest_leaf, pair.first.y );
+            highest_leaf = std::max( highest_leaf, pair.first.y );
+            overhang |= pair.first.x != trunk_x;
+        }
+        check( "Tirannwn foliage follows the overhanging mesh", overhang && highest_leaf > lowest_leaf, 1 );
+    }
+
     SceneLoc tropical_leaves_loc;
     tropical_leaves_loc.id = 1329;
     tropical_leaves_loc.type_id = 1329;
