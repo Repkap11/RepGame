@@ -18,6 +18,8 @@ struct GeometryModel;
 std::string classify_voxel_loc( const SceneLoc &loc );
 void voxelize_loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries );
 int ground_decor_block_id( const SceneLoc &loc, const GeometryModel *model );
+int pack_mesh_style( int color, int texture, int alpha );
+int tree_mesh_leaf_weight( int style );
 
 // Allocate the bridge's session-scoped external block templates. Call after
 // block_definitions_initilize_definitions and before terrain workers start;

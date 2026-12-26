@@ -163,6 +163,11 @@ int test_bridge_scene( ) {
     }
     check( "scatter shape boxes fit and skip ground caps", scatter_boxes_in_cell, 1 );
 
+    check( "white textured canopy reads as leaves", tree_mesh_leaf_weight( pack_mesh_style( 0x94e7, 8, 0 ) ), 2 );
+    check( "green untextured canopy reads as leaves", tree_mesh_leaf_weight( pack_mesh_style( 0x4f3f, -1, 0 ) ), 2 );
+    check( "black canopy shade weakly reads as leaves", tree_mesh_leaf_weight( pack_mesh_style( 0x0000, -1, 0 ) ), 1 );
+    check( "brown bark does not read as leaves", tree_mesh_leaf_weight( pack_mesh_style( 0x1621, 77, 0 ) ), 0 );
+
     SceneLoc stones_loc;
     stones_loc.id = 3149;
     stones_loc.type_id = 3149;
