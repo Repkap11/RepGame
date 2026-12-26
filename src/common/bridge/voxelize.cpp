@@ -844,6 +844,20 @@ BlockID resource_block( int object_id ) {
     return AIR;
 }
 
+// Colour-driven material for natural, non-resource rocks (anonymous scenery
+// forced to kind "rock"): grey stays cobblestone, warm tones pick the closest
+// vanilla rock block.
+BlockID natural_rock_block( int color ) {
+    if ( color < 0 || warmth( color ) < 14 ) return COBBLESTONE;      // grey rock stays cobblestone
+    const auto rgb = rgb_parts( color );
+    const double hue = rgb_hue( rgb[ 0 ], rgb[ 1 ], rgb[ 2 ] );
+    const int mean = brightness( color );
+    if ( hue < 22.0 || hue >= 340.0 ) return GRANITE;                 // reddish
+    if ( mean >= 140 ) return SANDSTONE;                            // pale desert rock
+    if ( mean < 60 ) return BROWN_TERRACOTTA;                       // dark brown
+    return DRIPSTONE_BLOCK;                                         // khaki/tan (Shantay rocks)
+}
+
 BlockID ore_block( const SceneLoc &loc ) {
     BlockID exact = resource_block( loc.id );
     if ( exact == AIR ) exact = resource_block( loc.type_id );
@@ -861,7 +875,7 @@ BlockID ore_block( const SceneLoc &loc ) {
     }
     const std::vector<std::string> ops = lower_options( loc );
     const bool assume_natural = n == "null" || n.empty() || !option_in( ops, { "mine" } );
-    if ( assume_natural || contains_any( n, { "boulder", "rockslide", "stone", "stones" } ) || n == "rock" || n == "rocks" ) return COBBLESTONE;
+    if ( assume_natural || contains_any( n, { "boulder", "rockslide", "stone", "stones" } ) || n == "rock" || n == "rocks" ) return natural_rock_block( loc.color );
     return MAGENTA_WOOL;
 }
 

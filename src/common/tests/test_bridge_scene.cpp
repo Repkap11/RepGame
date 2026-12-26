@@ -370,6 +370,37 @@ int test_bridge_scene( ) {
     }
     check( "desert wall stays sandstone", sandy_wall > 0 ? 1 : 0, 1 );
 
+    // Natural rocks pick a vanilla block by colour (Shantay khaki rocks et al.).
+    SceneLoc rock_loc;
+    rock_loc.id = 35402;
+    rock_loc.type_id = 35402;
+    rock_loc.name = "null";
+    rock_loc.shape = 10;
+    rock_loc.max_bounds[ 0 ] = 128;
+    rock_loc.max_bounds[ 1 ] = 100;
+    rock_loc.max_bounds[ 2 ] = 128;
+    auto rock_has = [ & ]( int color, BlockID want ) {
+        rock_loc.color = color;
+        EntryMap es;
+        voxelize_loc_entries( scene, rock_loc, es );
+        int hit = 0;
+        for ( const auto &pair : es ) if ( pair.second.state.id == want ) hit++;
+        return std::make_pair( int( es.size() ), hit );
+    };
+    auto khaki = rock_has( 0x5f5332, DRIPSTONE_BLOCK );
+    check( "khaki desert rock emits entries", khaki.first > 0 ? 1 : 0, 1 );
+    check( "khaki desert rock is dripstone", khaki.second > 0 ? 1 : 0, 1 );
+    rock_loc.color = 0x5f5332;
+    EntryMap khaki_entries;
+    voxelize_loc_entries( scene, rock_loc, khaki_entries );
+    int khaki_cobble = 0;
+    for ( const auto &pair : khaki_entries ) if ( pair.second.state.id == COBBLESTONE ) khaki_cobble++;
+    check( "khaki desert rock never cobblestone", khaki_cobble, 0 );
+    check( "grey rock stays cobblestone", rock_has( 0x6a6a6a, COBBLESTONE ).second > 0 ? 1 : 0, 1 );
+    check( "reddish rock is granite", rock_has( 0x8a4a3a, GRANITE ).second > 0 ? 1 : 0, 1 );
+    check( "pale desert rock is sandstone", rock_has( 0xb8a070, SANDSTONE ).second > 0 ? 1 : 0, 1 );
+    check( "dark brown rock is terracotta", rock_has( 0x3a2e20, BROWN_TERRACOTTA ).second > 0 ? 1 : 0, 1 );
+
     SceneLoc flat_roof_loc;
     flat_roof_loc.id = 33748;
     flat_roof_loc.type_id = 33748;
