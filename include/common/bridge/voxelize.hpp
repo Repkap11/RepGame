@@ -13,10 +13,11 @@ struct Scene;
 struct SceneLoc;
 struct GeometryModel;
 
-// Internal loc classification/material seams, exposed for focused bridge
+// Internal voxelization seams, exposed for focused bridge
 // regression tests. Not stable content-authoring APIs.
 std::string classify_voxel_loc( const SceneLoc &loc );
 void voxelize_loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries );
+void voxelize_terrain_entries( const Scene &scene, EntryMap &entries, int scale );
 int ground_decor_block_id( const SceneLoc &loc, const GeometryModel *model, bool walk_surface = false );
 int pack_mesh_style( int color, int texture, int alpha );
 int tree_mesh_leaf_weight( int style );

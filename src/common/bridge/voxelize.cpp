@@ -352,25 +352,86 @@ BlockID floor_block( int r, int g, int b ) {
     return OAK_PLANKS;
 }
 
-BlockID terrain_block( const Scene &scene, int x, int y, int level ) {
-    const ScenePlane &plane = scene.planes[ std::min( level, SCENE_PLANES - 1 ) ];
-    const bool floor_level = level > 0;
-    const int overlay_index = int( plane.overlays[ x * SCENE_SIZE + y ] ) - 1;
-    if ( overlay_index >= 0 && overlay_index < int( scene.overlay_types.size() ) ) {
-        const FloorType &overlay = scene.overlay_types[ overlay_index ];
-        if ( overlay.water ) return WATER;
-        if ( overlay.water_color != 1190717 ) return WATER;
-        const int color = overlay.color;
-        if ( color <= 0 ) return floor_level ? OAK_PLANKS : GRASS_PATH;
-        const auto rgb = hsl16_to_rgb( color );
-        return floor_level ? floor_block( rgb[ 0 ], rgb[ 1 ], rgb[ 2 ] ) : surface_block( rgb[ 0 ], rgb[ 1 ], rgb[ 2 ], true );
+bool subtile_uses_overlay( int raw_shape, int rotation, int su, int sv, int scale ) {
+    // RT4 ShapedTile's VERTEX_INDICES and overlay triples from TRIANGLE_INDICES,
+    // indexed by the cache shape (rendered shape minus one).
+    static constexpr int vertices[][ 6 ] = {
+        { 1, 3, 5, 7 }, { 1, 3, 5, 7 }, { 1, 3, 5, 7, 6 }, { 1, 3, 5, 7, 6 },
+        { 1, 3, 5, 7, 6 }, { 1, 3, 5, 7, 6 }, { 1, 3, 5, 7, 2, 6 }, { 1, 3, 5, 7, 2, 8 },
+        { 1, 3, 5, 7, 2, 8 }, { 1, 3, 5, 7, 11, 12 }, { 1, 3, 5, 7, 11, 12 }, { 1, 3, 5, 7, 13, 14 },
+    };
+    static constexpr int triangles[][ 3 ][ 3 ] = {
+        {}, { { 0, 1, 3 } }, { { 0, 4, 3 } }, { { 1, 2, 4 } },
+        { { 0, 1, 2 }, { 0, 2, 4 } }, { { 0, 1, 4 }, { 0, 4, 3 } },
+        { { 0, 4, 5 }, { 0, 5, 3 } }, { { 0, 4, 5 } },
+        { { 4, 1, 2 }, { 4, 2, 3 }, { 4, 3, 5 } },
+        { { 0, 5, 3 }, { 5, 4, 3 }, { 4, 2, 3 } },
+        { { 0, 1, 5 }, { 1, 4, 5 }, { 1, 2, 4 } }, { { 0, 5, 4 }, { 0, 1, 5 } },
+    };
+    if ( raw_shape <= 0 || raw_shape >= int( std::size( vertices ) ) ) return true;
+
+    struct Point { int x, y; };
+    static constexpr Point positions[] = {
+        {}, { 0, 0 }, { 64, 0 }, { 128, 0 }, { 128, 64 }, { 128, 128 }, { 64, 128 }, { 0, 128 }, { 0, 64 },
+        { 64, 32 }, { 96, 64 }, { 64, 96 }, { 32, 64 }, { 32, 32 }, { 96, 32 }, { 96, 96 }, { 32, 96 },
+    };
+    auto vertex = [&]( int i ) { return positions[ vertices[ raw_shape ][ i ] ]; };
+
+    // Sample in the unrotated shape; the symmetric grid is preserved by quarter-turns.
+    for ( int turn = 0; turn < rotation; turn++ ) {
+        const int next_u = scale - 1 - sv;
+        sv = su;
+        su = next_u;
     }
-    const int underlay_index = int( plane.underlays[ x * SCENE_SIZE + y ] ) - 1;
+    constexpr int samples = 4;
+    const int64_t denominator = 2LL * samples * scale;
+    int overlay_hits = 0;
+    for ( int i = 0; i < samples; i++ ) {
+        for ( int j = 0; j < samples; j++ ) {
+            const int64_t x = ( 2LL * samples * su + 2 * i + 1 ) * 128;
+            const int64_t y = ( 2LL * samples * sv + 2 * j + 1 ) * 128;
+            auto side = [&]( Point a, Point b ) {
+                return ( b.x - a.x ) * ( y - a.y * denominator ) - ( b.y - a.y ) * ( x - a.x * denominator );
+            };
+            for ( const auto &triangle : triangles[ raw_shape ] ) {
+                if ( triangle[ 1 ] == triangle[ 2 ] ) break;
+                const Point a = vertex( triangle[ 0 ] ), b = vertex( triangle[ 1 ] ), c = vertex( triangle[ 2 ] );
+                if ( side( a, b ) >= 0 && side( b, c ) >= 0 && side( c, a ) >= 0 ) {
+                    overlay_hits++;
+                    break;
+                }
+            }
+        }
+    }
+    return overlay_hits * 2 >= samples * samples;
+}
+
+BlockID overlay_block( const FloorType &overlay, bool floor_level ) {
+    if ( overlay.color == -1 ) return AIR;
+    if ( overlay.water || overlay.water_color != 1190717 ) return WATER;
+    if ( overlay.color <= 0 ) return floor_level ? OAK_PLANKS : GRASS_PATH;
+    const auto rgb = hsl16_to_rgb( overlay.color );
+    return floor_level ? floor_block( rgb[ 0 ], rgb[ 1 ], rgb[ 2 ] ) : surface_block( rgb[ 0 ], rgb[ 1 ], rgb[ 2 ], true );
+}
+
+BlockID underlay_block( const Scene &scene, int underlay_index, bool floor_level ) {
     if ( underlay_index >= 0 && underlay_index < int( scene.underlay_types.size() ) ) {
         const auto rgb = rgb_parts( scene.underlay_types[ underlay_index ].color );
         return floor_level ? floor_block( rgb[ 0 ], rgb[ 1 ], rgb[ 2 ] ) : surface_block( rgb[ 0 ], rgb[ 1 ], rgb[ 2 ] );
     }
-    return floor_level ? OAK_PLANKS : DIRT;
+    return floor_level ? ( underlay_index < 0 ? AIR : OAK_PLANKS ) : DIRT;
+}
+
+BlockID terrain_surface( const Scene &scene, int u, int v, int level, int scale ) {
+    const ScenePlane &plane = scene.planes[ level ];
+    const bool floor_level = level > 0;
+    const int idx = ( u / scale ) * SCENE_SIZE + v / scale;
+    const int overlay_index = int( plane.overlays[ idx ] ) - 1;
+    if ( overlay_index >= 0 && overlay_index < int( scene.overlay_types.size() ) &&
+            subtile_uses_overlay( plane.shapes[ idx ], plane.angles[ idx ] & 3, u % scale, v % scale, scale ) ) {
+        return overlay_block( scene.overlay_types[ overlay_index ], floor_level );
+    }
+    return underlay_block( scene, int( plane.underlays[ idx ] ) - 1, floor_level );
 }
 
 // The block just under a surface tile — grass buries into dirt, beaches and
@@ -1093,18 +1154,6 @@ std::vector<std::array<int, 3>> voxel_branch_cells( int x0, int z0, int y0, int 
     return path;
 }
 
-// Whether a scene plane renders a visible floor tile at (tx, ty): a tile with
-// no underlay and no overlay, or an overlay whose color is -1 (culled), is open
-// air. Same visibility test voxelize_terrain applies.
-bool plane_has_floor( const Scene &scene, int level, int tx, int ty ) {
-    const ScenePlane &plane = scene.planes[ level ];
-    const int idx = tx * SCENE_SIZE + ty;
-    if ( plane.underlays[ idx ] == 0 && plane.overlays[ idx ] == 0 ) return false;
-    const int overlay_index = int( plane.overlays[ idx ] ) - 1;
-    if ( overlay_index >= 0 && overlay_index < int( scene.overlay_types.size() ) && scene.overlay_types[ overlay_index ].color == -1 ) return false;
-    return true;
-}
-
 struct LocVoxelizer {
     const Scene &scene;
     const SceneLoc &loc;
@@ -1141,11 +1190,9 @@ struct LocVoxelizer {
     int floor_above_y( int lx, int ly ) const {
         if ( loc.level + 1 >= SCENE_PLANES ) return INT32_MIN;
         const ScenePlane &upper = scene.planes[ loc.level + 1 ];
-        const int tx = std::clamp( lx / scale, 0, SCENE_SIZE - 1 );
-        const int ty = std::clamp( ly / scale, 0, SCENE_SIZE - 1 );
-        if ( !plane_has_floor( scene, loc.level + 1, tx, ty ) ) return INT32_MIN;
         const int u = std::clamp( lx, 0, SCENE_SIZE * scale - 1 );
         const int v = std::clamp( ly, 0, SCENE_SIZE * scale - 1 );
+        if ( terrain_surface( scene, u, v, loc.level + 1, scale ) == AIR ) return INT32_MIN;
         const double units = ( -subtile_height( upper, u, v, scale ) / 128.0 ) * vscale;
         return base + round_half_even( units );
     }
@@ -1189,6 +1236,8 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
 
     const int cx = round_half_even( ( sx0 + sx1 + 1 ) / 2.0 );
     const int cy = round_half_even( ( sy0 + sy1 + 1 ) / 2.0 );
+    const int tile_u = std::clamp( cx, tx * scale, ( tx + 1 ) * scale - 1 );
+    const int tile_v = std::clamp( cy, ty * scale, ( ty + 1 ) * scale - 1 );
     bool leafless_dead = false;
     int tree_max_y = INT32_MAX;
     int trunk = 0;
@@ -1384,7 +1433,7 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
         }
     } else if ( kind == "plant" ) {
         const std::string n = lower( loc.name );
-        const bool aquatic = terrain_block( scene, tx, ty, level ) == WATER;
+        const bool aquatic = terrain_surface( scene, tile_u, tile_v, level, scale ) == WATER;
         if ( ( contains( n, "bullrush" ) || contains( n, "reed" ) ) && aquatic ) {
             lv.cell( cx, cy, -1, TALL_SEAGRASS, -1, true );
             lv.cell( cx, cy, 0, TALL_SEAGRASS_UPPER );
@@ -1408,7 +1457,7 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
             }
     } else if ( kind == "ground_decor" ) {
         const GeometryModel *model = loc.geometry >= 0 && loc.geometry < static_cast<int>( scene.geometry_models.size() ) ? &scene.geometry_models[ loc.geometry ] : nullptr;
-        const bool walk_surface = loc.level > 0 && !plane_has_floor( scene, level, tx, ty );
+        const bool walk_surface = loc.level > 0 && terrain_surface( scene, tile_u, tile_v, level, scale ) == AIR;
         lv.cell( cx, cy, 0, ground_decor_block_impl( loc, model, walk_surface ) );
     } else if ( kind == "decor" ) {
         const BlockID material = decor_block( loc );
@@ -2054,11 +2103,9 @@ void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const st
     auto ceiling_for = [&]( int lx, int ly ) {
         if ( loc.level + 1 >= SCENE_PLANES ) return INT32_MIN;
         const ScenePlane &upper = scene.planes[ loc.level + 1 ];
-        const int tx = std::clamp( lx / scale, 0, SCENE_SIZE - 1 );
-        const int ty = std::clamp( ly / scale, 0, SCENE_SIZE - 1 );
-        if ( !plane_has_floor( scene, loc.level + 1, tx, ty ) ) return INT32_MIN;
         const int u = std::clamp( lx, 0, SCENE_SIZE * scale - 1 );
         const int v = std::clamp( ly, 0, SCENE_SIZE * scale - 1 );
+        if ( terrain_surface( scene, u, v, loc.level + 1, scale ) == AIR ) return INT32_MIN;
         const double units = ( -subtile_height( upper, u, v, scale ) / 128.0 ) * vscale;
         return base + round_half_even( units );
     };
@@ -2183,34 +2230,24 @@ BlockID fill_block( const GroundColumn &col, int y ) {
     return BEDROCK;
 }
 
-void voxelize_terrain( const Scene &scene, EntryMap &entries, std::vector<GroundColumn> &ground ) {
-    const int scale = voxel_scale();
+void voxelize_terrain( const Scene &scene, EntryMap &entries, std::vector<GroundColumn> &ground, int scale ) {
     const double vscale = vertical_scale();
     const int base = base_y();
     const int W = SCENE_SIZE * scale;
+    const int x0 = int( world_x_from_rs_subtile( scene.origin_x, 0 ) );
+    const int z0 = int( world_z_from_rs_subtile( scene.origin_y, 0 ) );
     if ( ground.empty() ) ground.assign( W * W, GroundColumn{ 0, DIRT } );
     for ( int level = 0; level < SCENE_PLANES; level++ ) {
         const ScenePlane &plane = scene.planes[ level ];
-        for ( int u = 0; u < SCENE_SIZE * scale; u++ ) {
-            for ( int v = 0; v < SCENE_SIZE * scale; v++ ) {
-                const int x = u / scale, y = v / scale;
-                const int idx = x * SCENE_SIZE + y;
-                if ( level > 0 && plane.underlays[ idx ] == 0 && plane.overlays[ idx ] == 0 ) continue;
-                const int overlay_index = int( plane.overlays[ idx ] ) - 1;
-                const bool culled =
-                    overlay_index >= 0 && overlay_index < int( scene.overlay_types.size() ) && scene.overlay_types[ overlay_index ].color == -1;
-                if ( culled && level > 0 ) continue;
+        for ( int u = 0; u < W; u++ ) {
+            for ( int v = 0; v < W; v++ ) {
+                const BlockID surface = terrain_surface( scene, u, v, level, scale );
+                if ( surface == AIR && level > 0 ) continue;
                 const double units = ( -subtile_height( plane, u, v, scale ) / 128.0 ) * vscale;
                 const int top_y = base + round_half_even( units );
-                const int vx = int( round( world_x_from_rs_subtile( scene.origin_x, u ) ) );
-                const int vz = int( round( world_z_from_rs_subtile( scene.origin_y, v ) ) );
-                BlockID surface = AIR;
-                if ( !culled ) {
-                    surface = terrain_block( scene, x, y, level );
-                    put_entry( entries, vx, top_y, vz, surface, 0, false, 0 );
-                }
+                if ( surface != AIR ) put_entry( entries, x0 + u, top_y, z0 - v, surface, 0, false, 0 );
                 if ( level != 0 ) continue;
-                ground[ u * W + v ] = GroundColumn{ top_y, culled ? DIRT : soil_block( surface ) };
+                ground[ u * W + v ] = GroundColumn{ top_y, surface == AIR ? DIRT : soil_block( surface ) };
             }
         }
     }
@@ -2298,7 +2335,7 @@ std::shared_ptr<const VoxelZone> voxelize_zone_cached( const std::shared_ptr<con
     auto zone = std::make_shared<VoxelZone>();
     EntryMap static_entries, dyn_entries;
     EntryMap roof_entries;
-    voxelize_terrain( *scene, static_entries, zone->ground );
+    voxelize_terrain( *scene, static_entries, zone->ground, voxel_scale() );
     std::vector<EntryMap> static_door_maps, dyn_door_maps;
     std::vector<std::pair<Entry, bool>> deferred_small_stones;
     MeshOffsetCache offset_cache;
@@ -2790,6 +2827,11 @@ void voxelize_loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &en
     loc_entries( scene, loc, entries );
     MeshOffsetCache offset_cache;
     replace_with_mesh_voxels( scene, loc, classify_voxel_loc_impl( loc ), entries, offset_cache );
+}
+
+void voxelize_terrain_entries( const Scene &scene, EntryMap &entries, int scale ) {
+    std::vector<GroundColumn> ground;
+    voxelize_terrain( scene, entries, ground, scale );
 }
 
 int ground_decor_block_id( const SceneLoc &loc, const GeometryModel *model, bool walk_surface ) {

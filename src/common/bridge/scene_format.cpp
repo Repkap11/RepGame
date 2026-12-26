@@ -134,6 +134,7 @@ bool parse_scene_record( const uint8_t *data, size_t size, Scene &out, std::stri
 
     auto terr_it = sections.find( tag( "TERR" ) );
     auto edge_it = sections.find( tag( "EDGE" ) );
+    auto angl_it = sections.find( tag( "ANGL" ) );
     auto flor_it = sections.find( tag( "FLOR" ) );
     auto locs_it = sections.find( tag( "LOCS" ) );
     auto walk_it = sections.find( tag( "WALK" ) );
@@ -170,6 +171,16 @@ bool parse_scene_record( const uint8_t *data, size_t size, Scene &out, std::stri
             }
             plane.edge_valid = true;
         }
+    }
+
+    if ( angl_it != sections.end() ) {
+        Reader angl{ angl_it->second.data(), angl_it->second.size(), 0 };
+        if ( angl.size != SCENE_PLANES * SCENE_SIZE * SCENE_SIZE ) return fail( error, "bad ANGL length" );
+        for ( ScenePlane &plane : out.planes ) {
+            if ( !angl.take( plane.angles.data(), plane.angles.size() ) ) return fail( error, "truncated ANGL" );
+        }
+    } else {
+        for ( ScenePlane &plane : out.planes ) plane.angles.fill( 0 );
     }
 
     Reader flor{ flor_it->second.data(), flor_it->second.size(), 0 };

@@ -31,9 +31,9 @@ partial scene server therefore produce a superflat-style slab rather than
 procedural peaks poking through the scene or holes in chunk sides.
 
 The payload is the version-1 binary scene record implemented by
-`crates/rt4-app/src/offline_scene.rs` and parsed by
+`crates/rt4-app/src/scene_export.rs` and parsed by
 `src/common/bridge/scene_format.cpp`: an `R4SC` header followed by
-length-prefixed `TERR`, `EDGE`, `FLOR`, `LOCS`, `WALK`, `GEOM` and `STRS`
+length-prefixed `TERR`, `EDGE`, `ANGL`, `FLOR`, `LOCS`, `WALK`, `GEOM` and `STRS`
 sections.
 Unknown sections are skippable. `WALK` carries one i32 `blockwalk` flag per loc
 in LOCS order (older records omit it, in which case locs read as -1).
@@ -41,7 +41,8 @@ in LOCS order (older records omit it, in which case locs read as -1).
 planes; `EDGE` carries the cache height lattice's final interpolation corner
 row/column as little-endian i32 per plane: `heights[104][0..=104]` followed by
 `heights[0..=104][104]` (older records omit it, in which case the importer
-extrapolates). `GEOM` is always present and carries the decoded i16/i8 mesh
+extrapolates). Optional `ANGL` stores one overlay rotation byte per tile in
+plane, x, y order; older records use rotation zero. `GEOM` is always present and carries the decoded i16/i8 mesh
 arrays without base64.
 
 Zone exports are expensive (the exporter decodes all loc types/models/geometry
@@ -55,7 +56,10 @@ cached.
 
 `src/common/bridge/voxelize.cpp` implements the terrain material mapping,
 loc classification heuristics and barycentric mesh sampling originally
-prototyped by the Python bridge. Ground decoration becomes foliage only for
+prototyped by the Python bridge. Each voxel in a shaped floor tile samples the
+rotated overlay triangles and uses the overlay if at least half its samples
+are covered. A culled overlay leaves only its own voxels open, preserving
+the underlay portion of the tile. Ground decoration becomes foliage only for
 plant names, known cache vegetation object ids (including dry grass whose
 mesh color is brown), strongly green sparse geometry, or upright/sparse
 meshes whose recolored cache faces are predominantly green. Mesh-face colors

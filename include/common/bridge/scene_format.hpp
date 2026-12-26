@@ -22,6 +22,7 @@ struct ScenePlane {
     std::array<uint8_t, SCENE_SIZE * SCENE_SIZE> underlays{};
     std::array<uint8_t, SCENE_SIZE * SCENE_SIZE> overlays{};
     std::array<uint8_t, SCENE_SIZE * SCENE_SIZE> shapes{};
+    std::array<uint8_t, SCENE_SIZE * SCENE_SIZE> angles{};
     std::array<uint8_t, SCENE_SIZE * SCENE_SIZE> flags{};
 
     int height_at( int x, int y ) const;
