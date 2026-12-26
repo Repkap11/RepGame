@@ -58,10 +58,12 @@ cached.
 
 ## Voxel mapping
 
-Door locs fill their scaled model footprint instead of placing a single
-door at the center. Upright doors use stacked wooden door pairs, with
-planks filling an odd final layer; trapdoors and fence gates fill one
-layer. The floor above still limits how high the doorway can extend.
+Upright doors and fence gates span their scaled model width, but occupy
+only one row along the thinner horizontal axis, centered on the model
+bounds. Upright doors stack wooden door pairs, with planks filling an
+odd final layer. Fence gates stack to their scaled height whether
+classified as a door or a wall. The floor above limits both stacks.
+Trapdoors still fill one horizontal layer across their full footprint.
 
 `src/common/bridge/voxelize.cpp` implements the terrain material mapping,
 loc classification heuristics and barycentric mesh sampling originally
