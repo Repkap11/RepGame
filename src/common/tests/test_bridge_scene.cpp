@@ -398,6 +398,27 @@ int test_bridge_scene( ) {
     stones_loc.max_bounds[ 2 ] = 128;
     check( "object 3149 classifies as ground decor", classify_voxel_loc( stones_loc ) == "ground_decor" ? 1 : 0, 1 );
 
+    SceneLoc flowerbed_loc;
+    flowerbed_loc.id = 24100;
+    flowerbed_loc.type_id = 24100;
+    flowerbed_loc.name = "Flowerbed";
+    flowerbed_loc.shape = 10;
+    flowerbed_loc.color = 0x094050;
+    flowerbed_loc.max_bounds[ 0 ] = 128;
+    flowerbed_loc.max_bounds[ 1 ] = 64;
+    flowerbed_loc.max_bounds[ 2 ] = 128;
+    check( "flowerbed classifies as plant", classify_voxel_loc( flowerbed_loc ) == "plant" ? 1 : 0, 1 );
+    EntryMap flowerbed_entries;
+    voxelize_loc_entries( scene, flowerbed_loc, flowerbed_entries );
+    int flowerbed_blue = 0;
+    int flowerbed_red_wool = 0;
+    for ( const auto &pair : flowerbed_entries ) {
+        if ( pair.second.state.id == LARGE_BLUE_FLOWER ) flowerbed_blue++;
+        if ( pair.second.state.id == RED_WOOL || pair.second.state.id == RED_WOOL_SLAB ) flowerbed_red_wool++;
+    }
+    check( "flowerbed uses blue flowers", flowerbed_blue > 0 ? 1 : 0, 1 );
+    check( "flowerbed never uses red wool", flowerbed_red_wool, 0 );
+
     SceneLoc brown_roof_loc;
     brown_roof_loc.id = 33691;
     brown_roof_loc.type_id = 33691;

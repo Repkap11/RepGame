@@ -64,7 +64,9 @@ plant names, known cache vegetation object ids (including dry grass whose
 mesh color is brown), strongly green sparse geometry, or upright/sparse
 meshes whose recolored cache faces are predominantly green. Mesh-face colors
 are used because texture brightening can make green grass average gray or
-brown. Flat non-plant decor keeps its color as carpet (earth tones brown),
+brown. Named flowerbeds are plants despite the `bed` substring and use the
+clustered `LARGE_BLUE_FLOWER` rather than furniture wool. Flat non-plant decor
+keeps its color as carpet (earth tones brown),
 except for session-registered external scatter blocks and walk-blocking locs:
 a flat loc whose `blockwalk` blocks walking per the RS collision rule
 (blockwalk != 0, and shape 22 only when blockwalk == 1) becomes a colliding
