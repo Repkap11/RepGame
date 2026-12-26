@@ -252,7 +252,7 @@ std::string classify_loc_base( const std::string &name, int shape, const std::ve
     if ( contains_any( n, { "font", "waterpump", "pump and drain" } ) ) return "water_feature";
     if ( contains( n, "web" ) ) return "net";
     if ( contains( n, "windbreak" ) ) return "wall";
-    if ( contains_any( n, { "thorns", "tulip", "fungi" } ) ) return "plant";
+    if ( contains_any( n, { "thorns", "tulip", "fungi", "flowerbed" } ) ) return "plant";
     if ( contains_any( n, { "massive ribs", "dragon's head" } ) ) return "bones";
     if ( contains_any( n, { "cave", "burrow", "jail entrance" } ) ) return "hole";
     if ( contains( n, "haystack" ) ) return "crop";
@@ -509,6 +509,7 @@ BlockID plant_block( const std::string &name ) {
     const std::string n = lower( name );
     if ( contains( n, "waterlily" ) || n == "water lily" ) return WATERLILY;
     if ( contains( n, "flax" ) ) return CORNFLOWER;
+    if ( contains( n, "flowerbed" ) ) return LARGE_BLUE_FLOWER;
     if ( contains( n, "fern" ) ) return FERN;
     if ( contains( n, "rose" ) ) return ROSE_BUSH;
     if ( contains( n, "sunflower" ) ) return SUNFLOWER;
