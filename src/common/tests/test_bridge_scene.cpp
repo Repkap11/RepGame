@@ -147,19 +147,19 @@ int test_bridge_scene_doors( ) {
     const int door_h = std::max( 2, std::min( 2 * scale, int( std::ceil( 2 * vertical_scale() ) ) ) );
     const int x0 = int( world_x_from_rs_subtile( doorway.origin_x, scale ) );
     const int z0 = int( world_z_from_rs_subtile( doorway.origin_y, 2 * scale ) );
-    auto matches_doorway = [&]( int height, BlockID single_layer = AIR ) {
+    auto matches_footprint = [&]( int height, BlockID uniform_block, int x_start, int z_start, int width, int depth, int yaw ) {
         EntryMap entries;
         voxelize_loc_entries( doorway, loc, entries );
-        if ( entries.size() != size_t( scale * scale * height ) ) return false;
-        for ( int x = 0; x < scale; x++ ) {
-            for ( int z = 0; z < scale; z++ ) {
+        if ( entries.size() != size_t( width * depth * height ) ) return false;
+        for ( int x = x_start; x < x_start + width; x++ ) {
+            for ( int z = z_start; z < z_start + depth; z++ ) {
                 for ( int y = 0; y < height; y++ ) {
-                    BlockID expected = single_layer;
+                    BlockID expected = uniform_block;
                     if ( expected == AIR ) {
                         if ( y % 2 == 1 ) expected = WOODEN_DOOR_UPPER;
                         else expected = y + 1 < height ? WOODEN_DOOR : OAK_PLANKS;
                     }
-                    const int rotation = expected == TRAPDOOR || expected == OAK_PLANKS ? 0 : 3;
+                    const int rotation = expected == TRAPDOOR || expected == OAK_PLANKS ? 0 : yaw;
                     const auto it = entries.find( PosKey{ x0 + x, base_y() + 1 + y, z0 - z } );
                     if ( it == entries.end() || it->second.state.id != expected || it->second.state.rotation != rotation ) return false;
                 }
@@ -167,14 +167,35 @@ int test_bridge_scene_doors( ) {
         }
         return true;
     };
+    auto matches_doorway = [&]( int height, BlockID uniform_block = AIR ) {
+        if ( uniform_block == TRAPDOOR ) return matches_footprint( height, uniform_block, 0, 0, scale, scale, 0 );
+        return matches_footprint( height, uniform_block, 127 * scale / 256, 0, 1, scale, 3 );
+    };
     check( "wooden door pairs fill the scaled doorway", matches_doorway( door_h ) );
     loc.max_bounds[ 1 ] = 160;
     const int short_door_h = std::max( 2, std::min( 2 * scale, int( std::ceil( 1.25 * vertical_scale() ) ) ) );
     check( "short doorway fills without a partial door pair", matches_doorway( short_door_h ) );
     loc.name = "Trapdoor";
     check( "trapdoors fill one scaled layer", matches_doorway( 1, TRAPDOOR ) );
-    loc.name = "Gate";
-    check( "fence gates fill one scaled layer", matches_doorway( 1, FENCE_GATE ) );
+
+    loc.name = "Fence gate";
+    loc.max_bounds[ 1 ] = 384;
+    const int gate_h = std::clamp( int( std::ceil( 3 * vertical_scale() ) ), 1, 2 * scale );
+    check( "interactive fence gates fill the scaled footprint and height",
+           classify_voxel_loc( loc ) == "door" && matches_doorway( gate_h, FENCE_GATE ) );
+    loc.options_joined.clear();
+    loc.fill = 30;
+    loc.geometry = 0;
+    loc.geometry_pos[ 0 ] = 128;
+    loc.geometry_pos[ 2 ] = -256;
+    doorway.geometry_models.push_back( GeometryModel{ { 0, 16, 0, 127, 16, 0, 127, 384, 0 }, { 0, 1, 2 }, { 0 }, { -1 }, { 0 } } );
+    check( "wall-classified fence gates keep their full stack with a sparse mesh",
+           classify_voxel_loc( loc ) == "wall" && matches_doorway( gate_h, FENCE_GATE ) );
+    loc.max_bounds[ 1 ] = 96;
+    const int short_gate_h = std::clamp( int( std::ceil( 0.75 * vertical_scale() ) ), 1, 2 * scale );
+    check( "short wall-classified gates respect model height", matches_doorway( short_gate_h, FENCE_GATE ) );
+    loc.options_joined = "Open";
+    check( "short interactive gates respect model height", matches_doorway( short_gate_h, FENCE_GATE ) );
 
     loc.name = "Door";
     loc.max_bounds[ 1 ] = 256;
@@ -184,6 +205,43 @@ int test_bridge_scene_doors( ) {
     check( "upper floor clips the doorway without orphaning a door", matches_doorway( door_h - 1 ) );
     doorway.planes[ 1 ].heights.fill( -int( std::round( 128 / vertical_scale() ) ) );
     check( "upper floor leaves no door cells when there is no clearance", matches_doorway( 0 ) );
+
+    loc.name = "Fence gate";
+    loc.max_bounds[ 1 ] = 384;
+    check( "upper floor leaves no gate cells when there is no clearance", matches_doorway( 0, FENCE_GATE ) );
+    doorway.planes[ 1 ].heights.fill( -int( std::round( 128 * gate_h / vertical_scale() ) ) );
+    check( "upper floor clips interactive fence gates", matches_doorway( gate_h - 1, FENCE_GATE ) );
+    loc.options_joined.clear();
+    check( "upper floor clips wall-classified fence gates", matches_doorway( gate_h - 1, FENCE_GATE ) );
+
+    doorway.planes[ 1 ].underlays.fill( 0 );
+    loc.name = "Door";
+    loc.options_joined = "Open";
+    loc.max_bounds[ 1 ] = 256;
+    loc.min_bounds[ 0 ] = 176;
+    loc.max_bounds[ 0 ] = 208;
+    check( "door straddling an X subtile boundary uses the midpoint column",
+           matches_footprint( door_h, AIR, scale / 2, 0, 1, scale, 3 ) );
+    loc.name = "Fence gate";
+    loc.max_bounds[ 1 ] = 384;
+    loc.options_joined.clear();
+    check( "wall-classified gate straddling an X boundary stays one block thick",
+           matches_footprint( gate_h, FENCE_GATE, scale / 2, 0, 1, scale, 3 ) );
+
+    loc.name = "Door";
+    loc.options_joined = "Open";
+    loc.max_bounds[ 1 ] = 256;
+    loc.min_bounds[ 0 ] = 128;
+    loc.max_bounds[ 0 ] = 255;
+    loc.min_bounds[ 2 ] = -336;
+    loc.max_bounds[ 2 ] = -304;
+    loc.rotation = 1;
+    check( "door straddling a Z subtile boundary uses the midpoint row",
+           matches_footprint( door_h, AIR, 0, scale / 2, scale, 1, 0 ) );
+    loc.name = "Fence gate";
+    loc.max_bounds[ 1 ] = 384;
+    check( "interactive gate straddling a Z boundary stays one block thick",
+           matches_footprint( gate_h, FENCE_GATE, 0, scale / 2, scale, 1, 0 ) );
     return failures;
 }
 

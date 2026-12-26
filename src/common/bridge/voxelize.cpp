@@ -659,8 +659,8 @@ BlockID wall_block( const std::string &name, int color, int tex, int tex_color )
     if ( contains( n, "web" ) ) return WHITE_WOOL;
     if ( contains( n, "hedge" ) ) return OAK_LEAVES_PERSISTENT;
     if ( contains_any( n, { "railing", "iron", "metal", "cage" } ) ) return IRON_BARS;
-    if ( contains( n, "fence" ) || contains( n, "palisade" ) ) return OAK_FENCE;
     if ( contains( n, "gate" ) ) return FENCE_GATE;
+    if ( contains( n, "fence" ) || contains( n, "palisade" ) ) return OAK_FENCE;
     if ( contains( n, "window" ) || contains( n, "stained glass" ) ) return GLASS_PANE;
     if ( contains( n, "sandstone" ) ) return SANDSTONE;
     if ( contains_any( n, { "cobble", "rubble", "ruin" } ) ) return contains( n, "mossy" ) ? MOSSY_COBBLESTONE : COBBLESTONE;
@@ -1260,6 +1260,21 @@ std::array<int, 4> bbox_scene_tiles( const SceneLoc &loc, int scale ) {
     return { min_x, min_y, max_x, max_y };
 }
 
+std::array<int, 4> upright_door_footprint( const SceneLoc &loc, int scale, std::array<int, 4> bbox ) {
+    auto &[ sx0, sy0, sx1, sy1 ] = bbox;
+    const double span_x = double( loc.max_bounds[ 0 ] ) - loc.min_bounds[ 0 ];
+    const double span_z = double( loc.max_bounds[ 2 ] ) - loc.min_bounds[ 2 ];
+    if ( span_x == span_z && ( sx0 == sx1 || sy0 == sy1 ) ) return bbox;
+    if ( span_z > span_x || ( span_z == span_x && ( rs_object_yaw( loc ) & 1 ) != 0 ) ) {
+        const double mid_x = ( double( loc.min_bounds[ 0 ] ) + loc.max_bounds[ 0 ] ) * 0.5;
+        sx0 = sx1 = std::clamp( int( floor( mid_x / 128.0 * scale ) ), sx0, sx1 );
+    } else {
+        const double mid_y = -( double( loc.min_bounds[ 2 ] ) + loc.max_bounds[ 2 ] ) * 0.5;
+        sy0 = sy1 = std::clamp( int( floor( mid_y / 128.0 * scale ) ), sy0, sy1 );
+    }
+    return bbox;
+}
+
 bool zero_height_centrepiece( const SceneLoc &loc ) {
     if ( contains( lower( loc.name ), "waterlily" ) ) return false;
     // Ground-plane decals are terrain detail, but flat sheets on upper floors
@@ -1489,11 +1504,11 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
         // Rough fieldstone below building-wall height (240) is a free-standing
         // dry-stone wall: stacked wall blocks rather than solid masonry.
         if ( material == STONE_BRICKS && fieldstone_texture( loc.tex ) && loc.max_bounds[ 1 ] - loc.min_bounds[ 1 ] < 200 ) material = COBBLESTONE_WALL;
-        int wall_h = material == OAK_FENCE || material == FENCE_GATE || material == IRON_BARS ? 1 : std::min( 2 * scale, height );
+        int wall_h = material == OAK_FENCE || material == IRON_BARS ? 1 : std::min( 2 * scale, height );
         material = shade( material );
         const int model_h = loc.max_bounds[ 1 ] - loc.min_bounds[ 1 ];
         const bool sparse = loc.fill >= 0 && loc.fill < 70;
-        if ( ( sparse || ( model_h > 0 && model_h < 120 ) ) && material != OAK_LEAVES_PERSISTENT ) {
+        if ( ( sparse || ( model_h > 0 && model_h < 120 ) ) && material != OAK_LEAVES_PERSISTENT && material != FENCE_GATE ) {
             if ( material == OAK_PLANKS ) material = OAK_FENCE;
             else if ( material == BIRCH_PLANKS ) material = BIRCH_FENCE;
             else if ( material == SPRUCE_PLANKS ) material = SPRUCE_FENCE;
@@ -1505,8 +1520,9 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
             else if ( material == SANDSTONE ) material = SANDSTONE_WALL;
             wall_h = 1;
         }
-        for ( int lx = sx0; lx <= sx1; lx++ )
-            for ( int ly = sy0; ly <= sy1; ly++ )
+        const auto [ wx0, wy0, wx1, wy1 ] = material == FENCE_GATE ? upright_door_footprint( loc, scale, bbox ) : bbox;
+        for ( int lx = wx0; lx <= wx1; lx++ )
+            for ( int ly = wy0; ly <= wy1; ly++ )
                 for ( int yo = 0; yo < wall_h; yo++ ) lv.cell( lx, ly, yo, material );
     } else if ( kind == "roof" ) {
         const int cap_x = std::min( width, 8 * scale );
@@ -1516,12 +1532,15 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
             for ( int ly = sy0; ly < sy0 + cap_y; ly++ ) lv.cell( lx, ly, 0, material, 0 );
     } else if ( kind == "door" ) {
         const std::string n = lower( loc.name );
-        const BlockID single_layer = contains( n, "trapdoor" ) ? TRAPDOOR : contains( n, "gate" ) ? FENCE_GATE : AIR;
-        const int door_h = std::max( 2, std::min( 2 * scale, height ) );
-        for ( int lx = sx0; lx <= sx1; lx++ ) {
-            for ( int ly = sy0; ly <= sy1; ly++ ) {
-                if ( single_layer != AIR ) {
-                    lv.cell( lx, ly, 0, single_layer );
+        const BlockID uniform_block = contains( n, "trapdoor" ) ? TRAPDOOR : contains( n, "gate" ) ? FENCE_GATE : AIR;
+        const int gate_h = std::min( 2 * scale, height );
+        const int door_h = std::max( 2, gate_h );
+        const auto [ dx0, dy0, dx1, dy1 ] = uniform_block == TRAPDOOR ? bbox : upright_door_footprint( loc, scale, bbox );
+        for ( int lx = dx0; lx <= dx1; lx++ ) {
+            for ( int ly = dy0; ly <= dy1; ly++ ) {
+                if ( uniform_block != AIR ) {
+                    const int layers = uniform_block == TRAPDOOR ? 1 : gate_h;
+                    for ( int yo = 0; yo < layers; yo++ ) lv.cell( lx, ly, yo, uniform_block );
                     continue;
                 }
                 const int ceiling = lv.floor_above_y( lx, ly );
@@ -2189,6 +2208,7 @@ bool mesh_direct_kind( const std::string &kind ) {
 
 void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const std::string &kind, EntryMap &heuristic, MeshOffsetCache &offset_cache ) {
     if ( loc.geometry < 0 || loc.geometry >= int( scene.geometry_models.size() ) || heuristic.empty() || !mesh_direct_kind( kind ) ) return;
+    if ( kind == "wall" && wall_block( loc.name, loc.color, loc.tex, loc.tex_color ) == FENCE_GATE ) return;
     // Stone-button locs are deliberately one floor button. Their source mesh's
     // upright renderer bounds would otherwise expand into a tall stack of
     // floating or duplicate buttons.
