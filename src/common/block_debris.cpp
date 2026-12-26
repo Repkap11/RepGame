@@ -94,6 +94,14 @@ void BlockDebris::spawn_block_break( const glm::ivec3 &block_pos, const BlockSta
         offset16.x = block->offset.z;
         offset16.z = 16 - block->scale.x - ox;
     }
+    // Floor/ceiling buttons use their world-baked horizontal plate — the
+    // same geometry the mesher and raycast use.
+    if ( block->is_button && button_vertical_mount( blockState.rotation ) ) {
+        short button_scale[ 3 ], button_offset[ 3 ];
+        button_vertical_shape( block, blockState.rotation, blockState.current_redstone_power > 0, button_scale, button_offset );
+        scale16 = glm::ivec3( button_scale[ 0 ], button_scale[ 1 ], button_scale[ 2 ] );
+        offset16 = glm::ivec3( button_offset[ 0 ], button_offset[ 1 ], button_offset[ 2 ] );
+    }
     // Wall-mounted torches (rotation 4-7) hug their wall — the same offset
     // push chunk_mesh.cpp applies.
     if ( block->is_torch ) {

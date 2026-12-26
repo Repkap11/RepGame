@@ -1563,11 +1563,22 @@ void block_adjust_coord_based_on_state( const Block *block, const BlockState *bl
     }
 
     // Pressed activators get thinner: plates squash down, buttons sink into
-    // their wall (the unrotated z axis is the attachment direction).
+    // their mount (the unrotated z axis on walls, y on floors/ceilings).
     if ( block->is_pressure_plate && blockState->current_redstone_power > 0 ) {
         blockCoord->scale_y = 1;
-    } else if ( block->is_button && blockState->current_redstone_power > 0 ) {
-        blockCoord->scale_z = 1;
+    } else if ( block->is_button ) {
+        if ( button_vertical_mount( blockState->rotation ) ) {
+            short button_scale[ 3 ], button_offset[ 3 ];
+            button_vertical_shape( block, blockState->rotation, blockState->current_redstone_power > 0, button_scale, button_offset );
+            blockCoord->scale_x = static_cast<signed char>( button_scale[ 0 ] );
+            blockCoord->scale_y = static_cast<signed char>( button_scale[ 1 ] );
+            blockCoord->scale_z = static_cast<signed char>( button_scale[ 2 ] );
+            blockCoord->offset_x = static_cast<signed char>( button_offset[ 0 ] );
+            blockCoord->offset_y = static_cast<signed char>( button_offset[ 1 ] );
+            blockCoord->offset_z = static_cast<signed char>( button_offset[ 2 ] );
+        } else if ( blockState->current_redstone_power > 0 ) {
+            blockCoord->scale_z = 1;
+        }
     }
 
     // Eaten cake: each bite (rotation) removes 2px off the +x edge, and the
@@ -1784,15 +1795,27 @@ unsigned char block_placement_rotation( const Block *block, float yaw_deg, float
         }
     }
     // Levers mount on walls, floors and ceilings. Side clicks keep the
-    // needs.front mount yaw block_mount_rotation already returned (buttons
-    // ride the same path); top/bottom clicks pick the floor/ceiling model
-    // with the throw axis along the player's facing axis, like MC.
+    // needs.front mount yaw block_mount_rotation already returned; top/bottom
+    // clicks pick the floor/ceiling model with the throw axis along the
+    // player's facing axis, like MC.
     if ( block->is_lever ) {
         const bool x_axis = ( yaw_deg >= 45 && yaw_deg < 135 ) || ( yaw_deg >= 225 && yaw_deg < 315 );
         if ( face == FACE_TOP ) {
             rotation = static_cast<unsigned char>( x_axis ? LEVER_ROT_FLOOR_X : LEVER_ROT_FLOOR );
         } else if ( face == FACE_BOTTOM ) {
             rotation = static_cast<unsigned char>( x_axis ? LEVER_ROT_CEILING_X : LEVER_ROT_CEILING );
+        }
+    }
+    // Buttons use the same wall/floor/ceiling mount space, but their long
+    // axis is perpendicular to the player's facing axis — the plate keeps
+    // the left-right orientation it has on a wall.
+    if ( block->is_button ) {
+        const bool facing_x = ( yaw_deg >= 45 && yaw_deg < 135 ) || ( yaw_deg >= 225 && yaw_deg < 315 );
+        const bool x_axis = !facing_x;
+        if ( face == FACE_TOP ) {
+            rotation = static_cast<unsigned char>( x_axis ? BUTTON_ROT_FLOOR_X : BUTTON_ROT_FLOOR );
+        } else if ( face == FACE_BOTTOM ) {
+            rotation = static_cast<unsigned char>( x_axis ? BUTTON_ROT_CEILING_X : BUTTON_ROT_CEILING );
         }
     }
     // Hoppers: the spout points into the clicked block — a side click gives

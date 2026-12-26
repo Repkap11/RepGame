@@ -117,6 +117,16 @@ static int contains_pixel( Block *pixel_block, BlockState &block_state, const gl
             offset_z = 0;
         }
     }
+    if ( pixel_block->is_button && button_vertical_mount( block_state.rotation ) ) {
+        short button_scale[ 3 ], button_offset[ 3 ];
+        button_vertical_shape( pixel_block, block_state.rotation, block_state.current_redstone_power > 0, button_scale, button_offset );
+        scale_x = static_cast<char>( button_scale[ 0 ] );
+        scale_y = static_cast<char>( button_scale[ 1 ] );
+        scale_z = static_cast<char>( button_scale[ 2 ] );
+        offset_x = static_cast<char>( button_offset[ 0 ] );
+        offset_y = static_cast<char>( button_offset[ 1 ] );
+        offset_z = static_cast<char>( button_offset[ 2 ] );
+    }
     if ( pixel_block->is_rail ) {
         // Ascending rails pick on an 8px box (flat/curved stay the 1px plate).
         scale_y = static_cast<char>( rail_pick_height_px( block_state ) );

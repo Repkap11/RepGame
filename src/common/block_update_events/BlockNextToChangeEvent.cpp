@@ -436,6 +436,13 @@ bool block_can_survive_at( World &world, const glm::ivec3 &block_pos, const Bloc
         const BlockState support_state = world.get_loaded_block( support );
         return support_state.id != LAST_BLOCK_ID && block_definition_get_definition( support_state.id )->collides_with_player;
     }
+    if ( block->is_button && button_vertical_mount( block_state.rotation ) ) {
+        // Floor/ceiling button: same vertical mount rule as a lever. Wall
+        // mounts (0-3) use the generic needs.front side-face check below.
+        const glm::ivec3 support = block_pos + button_vertical_support_dir( block_state.rotation );
+        const BlockState support_state = world.get_loaded_block( support );
+        return support_state.id != LAST_BLOCK_ID && block_definition_get_definition( support_state.id )->collides_with_player;
+    }
     if ( block->is_rail ) {
         // Rails need a colliding block below — checked directly rather than
         // through the generic needs_place_on_any_solid path, which rotates
@@ -520,6 +527,9 @@ static bool activator_attached_to( const glm::ivec3 &activator_pos, const BlockS
         // Floor/ceiling lever: attaches to the cell below/above. Wall
         // mounts (0-3) fall through to the generic needs.front loop.
         return activator_pos + lever_vertical_support_dir( activator_state.rotation ) == target_pos;
+    }
+    if ( activator->is_button && button_vertical_mount( activator_state.rotation ) ) {
+        return activator_pos + button_vertical_support_dir( activator_state.rotation ) == target_pos;
     }
     for ( int face = FACE_TOP; face < NUM_FACES_IN_CUBE; face++ ) {
         int rotated_face = get_rotated_face( face, activator_state.rotation );

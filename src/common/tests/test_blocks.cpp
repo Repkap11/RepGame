@@ -1109,6 +1109,83 @@ int test_buttons( ) {
     check_bool( "icon: carpet + trapdoor stay flat",
                 !block_definition_get_definition( WHITE_CARPET )->icon_is_isometric && //
                     !block_definition_get_definition( ACACIA_TRAPDOOR )->icon_is_isometric );
+
+    // Floor/ceiling mounts reuse the lever 4-7 mount space: floor z/x at
+    // 4/6, ceiling z/x at 5/7. The packed rotation field is only 3 bits, so
+    // these values must stay inside it.
+    check_bool( "mount: vertical button rotations fit the packed field", BUTTON_ROT_CEILING_X <= 7 );
+    check_bool( "mount: vertical buttons mask to yaw 0",
+                block_yaw( stone_button, BUTTON_ROT_FLOOR ) == 0 && block_yaw( stone_button, BUTTON_ROT_CEILING_X ) == 0 &&
+                    block_yaw( stone_button, 2 ) == 2 );
+
+    // Vertical geometry: the wall plate's height becomes the short horizontal
+    // axis, its depth becomes vertical thickness, and pressing keeps the pixel
+    // touching the mount.
+    short bscale[ 3 ], boffset[ 3 ];
+    button_vertical_shape( stone_button, BUTTON_ROT_FLOOR, false, bscale, boffset );
+    check_bool( "shape: z-long floor plate sits on y=0",
+                bscale[ 0 ] == 4 && bscale[ 1 ] == 2 && bscale[ 2 ] == 6 && //
+                    boffset[ 0 ] == 6 && boffset[ 1 ] == 0 && boffset[ 2 ] == 5 );
+    button_vertical_shape( stone_button, BUTTON_ROT_FLOOR_X, false, bscale, boffset );
+    check_bool( "shape: x-long floor plate swaps horizontal axes",
+                bscale[ 0 ] == 6 && bscale[ 1 ] == 2 && bscale[ 2 ] == 4 && //
+                    boffset[ 0 ] == 5 && boffset[ 1 ] == 0 && boffset[ 2 ] == 6 );
+    button_vertical_shape( stone_button, BUTTON_ROT_CEILING, true, bscale, boffset );
+    check_bool( "shape: pressed ceiling plate stays against the mount",
+                bscale[ 1 ] == 1 && boffset[ 1 ] == 15 );
+    button_vertical_shape( stone_button, BUTTON_ROT_FLOOR, true, bscale, boffset );
+    check_bool( "shape: pressed floor plate stays against the mount",
+                bscale[ 1 ] == 1 && boffset[ 1 ] == 0 );
+
+    // Placement: top/bottom clicks choose vertical mounts. A player looking
+    // along z gets the plate's long axis on x (left-right in view); looking
+    // along x turns it 90 degrees.
+    check_bool( "placement: floor click looking along z uses x-long plate",
+                block_placement_rotation( stone_button, 0, 0, glm::ivec3( 0, 1, 0 ), FACE_TOP, 0.5 ) == BUTTON_ROT_FLOOR_X );
+    check_bool( "placement: floor click looking along x uses z-long plate",
+                block_placement_rotation( stone_button, 90, 0, glm::ivec3( 0, 1, 0 ), FACE_TOP, 0.5 ) == BUTTON_ROT_FLOOR );
+    check_bool( "placement: ceiling click uses a ceiling mount",
+                block_placement_rotation( stone_button, 0, 0, glm::ivec3( 0, -1, 0 ), FACE_BOTTOM, 0.5 ) == BUTTON_ROT_CEILING_X );
+
+    // World support and picking: vertical buttons require the block below or
+    // above, and rays hit only the horizontal plate inside their cell.
+    {
+        RepGameState &gs = *new RepGameState( );
+        gs.tick_number = 0;
+        gs.camera.pos = glm::dvec3( 0, 0, 0 );
+        test_setup_world( gs.world );
+        World &world = gs.world;
+        const BlockState stone = { STONE, 0, 0, STONE, 0 };
+        const glm::ivec3 pos( 30, 11, 30 );
+        const BlockState floor_button = { STONE_BUTTON, BUTTON_ROT_FLOOR, 0, STONE_BUTTON, 0 };
+        const BlockState ceiling_button = { STONE_BUTTON, BUTTON_ROT_CEILING, 0, STONE_BUTTON, 0 };
+
+        world.set_loaded_block( pos + glm::ivec3( 0, -1, 0 ), stone );
+        check_bool( "survive: floor button on a block", block_can_survive_at( world, pos, floor_button ) );
+        world.set_loaded_block( pos + glm::ivec3( 0, -1, 0 ), BLOCK_STATE_AIR );
+        world.set_loaded_block( pos + glm::ivec3( 0, 0, -1 ), stone );
+        check_bool( "survive: floor button ignores a side wall", !block_can_survive_at( world, pos, floor_button ) );
+        world.set_loaded_block( pos + glm::ivec3( 0, 0, -1 ), BLOCK_STATE_AIR );
+
+        world.set_loaded_block( pos + glm::ivec3( 0, 1, 0 ), stone );
+        check_bool( "survive: ceiling button on a block above", block_can_survive_at( world, pos, ceiling_button ) );
+        world.set_loaded_block( pos + glm::ivec3( 0, 1, 0 ), BLOCK_STATE_AIR );
+        check_bool( "survive: ceiling button needs the ceiling", !block_can_survive_at( world, pos, ceiling_button ) );
+
+        world.set_loaded_block( pos + glm::ivec3( 0, -1, 0 ), stone );
+        world.set_loaded_block( pos, floor_button );
+        glm::ivec3 out( -1, -1, -1 );
+        int which_face = -1;
+        check_bool( "ray: descending on the plate selects the button",
+                    RayTraversal::find_block_from_to( world, glm::dvec3( 30.45, 12.0, 30.45 ), glm::dvec3( 30.45, 11.0, 30.45 ), out, &which_face ) &&
+                        out == pos );
+        out = glm::ivec3( -1, -1, -1 );
+        check_bool( "ray: through the empty corner hits the floor",
+                    RayTraversal::find_block_from_to( world, glm::dvec3( 30.05, 12.0, 30.05 ), glm::dvec3( 30.05, 10.5, 30.05 ), out, &which_face ) &&
+                        out == pos + glm::ivec3( 0, -1, 0 ) );
+        world.set_loaded_block( pos, BLOCK_STATE_AIR );
+        world.set_loaded_block( pos + glm::ivec3( 0, -1, 0 ), BLOCK_STATE_AIR );
+    }
     return failures;
 }
 
