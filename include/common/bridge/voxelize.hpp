@@ -1,5 +1,7 @@
 #pragma once
 
+#include "common/bridge/voxelize_entries.hpp"
+
 #include <string>
 
 class Chunk;
@@ -7,12 +9,14 @@ struct RepGameState;
 
 namespace bridge2009 {
 
+struct Scene;
 struct SceneLoc;
 struct GeometryModel;
 
 // Internal loc classification/material seams, exposed for focused bridge
 // regression tests. Not stable content-authoring APIs.
 std::string classify_voxel_loc( const SceneLoc &loc );
+void voxelize_loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries );
 int ground_decor_block_id( const SceneLoc &loc, const GeometryModel *model );
 
 // Allocate the bridge's session-scoped external block templates. Call after

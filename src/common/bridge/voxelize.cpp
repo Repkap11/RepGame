@@ -456,7 +456,9 @@ BlockID plant_block( const std::string &name ) {
 bool greenish( int color ) {
     if ( color < 0 ) return false;
     const auto rgb = rgb_parts( color );
-    return rgb[ 1 ] >= rgb[ 0 ] * 0.93 && rgb[ 1 ] >= rgb[ 2 ] * 1.18 && rgb[ 1 ] - rgb[ 2 ] >= 10;
+    // Brown roof timber often lands only a few points below red; treating
+    // those earth tones as vegetation replaces mesh sheets with grass tufts.
+    return rgb[ 1 ] > rgb[ 0 ] && rgb[ 1 ] >= rgb[ 2 ] * 1.18 && rgb[ 1 ] - rgb[ 2 ] >= 10;
 }
 
 bool earth_tone( int color ) {
@@ -1021,6 +1023,9 @@ std::array<int, 4> bbox_scene_tiles( const SceneLoc &loc, int scale ) {
 
 bool zero_height_centrepiece( const SceneLoc &loc ) {
     if ( contains( lower( loc.name ), "waterlily" ) ) return false;
+    // Ground-plane decals are terrain detail, but flat sheets on upper floors
+    // are real geometry (notably roof caps) and must survive voxelization.
+    if ( loc.level > 0 ) return false;
     return ( loc.shape == 10 || loc.shape == 11 ) && loc.max_bounds[ 1 ] - loc.min_bounds[ 1 ] <= 8;
 }
 
@@ -2714,6 +2719,10 @@ bool live_apply_scene( World &world, const Scene &scene ) {
 
 std::string classify_voxel_loc( const SceneLoc &loc ) {
     return classify_voxel_loc_impl( loc );
+}
+
+void voxelize_loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
+    loc_entries( scene, loc, entries );
 }
 
 int ground_decor_block_id( const SceneLoc &loc, const GeometryModel *model ) {
