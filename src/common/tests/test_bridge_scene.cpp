@@ -1,5 +1,6 @@
 #include "test_util.hpp"
 
+#include "common/block.hpp"
 #include "common/bridge/scene_format.hpp"
 #include "common/bridge/voxelize.hpp"
 #include "common/bridge/voxelize_entries.hpp"
@@ -108,6 +109,40 @@ int test_bridge_scene( ) {
     check( "small stones are non-colliding", small_stones < LAST_BLOCK_ID && !block_definition_get_definition( small_stones )->collides_with_player ? 1 : 0, 1 );
     check( "small stones are shallow", small_stones < LAST_BLOCK_ID ? block_definition_get_definition( small_stones )->scale.y : 0, 3 );
     check( "small stones expose a runtime name", small_stones < LAST_BLOCK_ID && block_definition_get_name( small_stones ) != nullptr && strcmp( block_definition_get_name( small_stones ), "RS_SMALL_STONES" ) == 0 ? 1 : 0, 1 );
+
+    const BlockID small_pebbles = external_block_from_key( "2009scape:small_pebbles" );
+    const BlockID stone_shards = external_block_from_key( "2009scape:stone_shards" );
+    const BlockID debris_scatter = external_block_from_key( "2009scape:debris_scatter" );
+    check( "small pebbles registered externally", small_pebbles >= EXTERNAL_BLOCK_FIRST_ID && small_pebbles < EXTERNAL_BLOCK_FIRST_ID + EXTERNAL_BLOCK_COUNT ? 1 : 0, 1 );
+    check( "small pebbles use multi-box shape", small_pebbles < LAST_BLOCK_ID ? block_definition_get_definition( small_pebbles )->custom_shape : 0, BLOCK_CUSTOM_SHAPE_SMALL_PEBBLES );
+    check( "stone shards use multi-box shape", stone_shards < LAST_BLOCK_ID ? block_definition_get_definition( stone_shards )->custom_shape : 0, BLOCK_CUSTOM_SHAPE_STONE_SHARDS );
+    check( "debris scatter uses multi-box shape", debris_scatter < LAST_BLOCK_ID ? block_definition_get_definition( debris_scatter )->custom_shape : 0, BLOCK_CUSTOM_SHAPE_DEBRIS_SCATTER );
+    SceneLoc pebbles_loc;
+    pebbles_loc.id = 23100;
+    pebbles_loc.type_id = 23100;
+    check( "object 23100 maps to small pebbles", ground_decor_block_id( pebbles_loc, nullptr ), small_pebbles );
+    pebbles_loc.id = 4342;
+    pebbles_loc.type_id = 4342;
+    check( "object 4342 maps to stone shards", ground_decor_block_id( pebbles_loc, nullptr ), stone_shards );
+    pebbles_loc.id = 24246;
+    pebbles_loc.type_id = 24246;
+    check( "object 24246 maps to debris scatter", ground_decor_block_id( pebbles_loc, nullptr ), debris_scatter );
+
+    BlockBox shape_boxes[ CUSTOM_SHAPE_MAX_BOXES ];
+    const int pebble_box_count = custom_shape_boxes( BLOCK_CUSTOM_SHAPE_SMALL_PEBBLES, shape_boxes );
+    check( "small pebbles emit two boxes", pebble_box_count, 2 );
+    int scatter_boxes_in_cell = 1;
+    for ( int shape = BLOCK_CUSTOM_SHAPE_SMALL_PEBBLES; shape <= BLOCK_CUSTOM_SHAPE_DEBRIS_SCATTER; shape++ ) {
+        const int count = custom_shape_boxes( static_cast<unsigned char>( shape ), shape_boxes );
+        for ( int box = 0; box < count; box++ ) {
+            for ( int axis = 0; axis < 3; axis++ ) {
+                if ( shape_boxes[ box ].offset[ axis ] < 0 || shape_boxes[ box ].scale[ axis ] < 1 ||
+                     shape_boxes[ box ].offset[ axis ] + shape_boxes[ box ].scale[ axis ] > 16 ) scatter_boxes_in_cell = 0;
+            }
+            if ( ( shape_boxes[ box ].skip_faces & ( 1u << FACE_BOTTOM ) ) == 0 ) scatter_boxes_in_cell = 0;
+        }
+    }
+    check( "scatter shape boxes fit and skip ground caps", scatter_boxes_in_cell, 1 );
 
     SceneLoc stones_loc;
     stones_loc.id = 3149;

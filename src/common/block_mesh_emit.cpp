@@ -19,6 +19,9 @@
 static int emit_shape_boxes( const BlockEmitParams &p, BlockBox boxes[ FENCE_GATE_MAX_BOXES ] ) {
     const Block *block = p.block;
     const BlockState &blockState = *p.state;
+    if ( block->custom_shape != BLOCK_CUSTOM_SHAPE_NONE ) {
+        return custom_shape_boxes( block->custom_shape, boxes );
+    }
     if ( block->is_fence ) {
         unsigned connections = 0;
         const int conn_dir[ 4 ][ 4 ] = { // dx, dz, connect bit, along_x

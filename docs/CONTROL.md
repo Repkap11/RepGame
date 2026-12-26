@@ -51,12 +51,17 @@ mesh color is brown), strongly green sparse geometry, or upright/sparse
 meshes whose recolored cache faces are predominantly green. Mesh-face colors
 are used because texture brightening can make green grass average gray or
 brown. Flat non-plant decor keeps its color as carpet (earth tones brown),
-except cache object 3149 ("Some small stones."), which uses the
-session-registered `RS_SMALL_STONES` external block: a shallow non-colliding
+except for session-registered external scatter blocks. Cache object 3149
+("Some small stones.") uses `RS_SMALL_STONES`, a shallow non-colliding
 10x3x10 cobblestone patch rather than a full brown-carpet tile. If solid
 scenery occupies that patch's preferred cell, the decoration is nudged to a
-neighboring unblocked cell instead of disappearing. Raised architectural
-decor uses the wood/stone material heuristic.
+neighboring unblocked cell instead of disappearing. The high-frequency
+pebble/debris cache objects reuse three multi-box gravel templates instead of
+carpet: objects 185/3949/4343/23100/24230 use `RS_SMALL_PEBBLES`,
+23099/3948/4342/4344 use `RS_STONE_SHARDS`, and 24246 uses
+`RS_DEBRIS_SCATTER`. These are render-only non-colliding boxes inside each
+voxel cell, so they approximate low stone scatter without blocking movement.
+Raised architectural decor uses the wood/stone material heuristic.
 When independently voxelized locs (including locs stitched across zone edges)
 compete for one cell, collision-bearing RepGame blocks win over non-colliding
 vegetation, carpet and water; equal-priority conflicts keep the existing merge

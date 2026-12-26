@@ -8,10 +8,12 @@ struct RepGameState;
 namespace bridge2009 {
 
 struct SceneLoc;
+struct GeometryModel;
 
-// Internal loc classification seam, exposed for focused bridge regression
-// tests. Not a stable content-authoring API.
+// Internal loc classification/material seams, exposed for focused bridge
+// regression tests. Not stable content-authoring APIs.
 std::string classify_voxel_loc( const SceneLoc &loc );
+int ground_decor_block_id( const SceneLoc &loc, const GeometryModel *model );
 
 // Allocate the bridge's session-scoped external block templates. Call after
 // block_definitions_initilize_definitions and before terrain workers start;

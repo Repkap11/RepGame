@@ -529,8 +529,53 @@ BlockID small_stones_block() {
     return id;
 }
 
-BlockID ground_decor_block( const SceneLoc &loc, const GeometryModel *model ) {
+BlockID register_scatter_block( const char *key, const char *name, unsigned char custom_shape ) {
+    ExternalBlockSpec spec;
+    spec.key = key;
+    spec.name = name;
+    for ( TextureID &texture : spec.textures ) texture = TEX_GRAVEL;
+    spec.icon_texture = TEX_GRAVEL;
+    // The custom shape supplies the rendered boxes. Keep the fallback box
+    // non-full so chunk meshing never merges these cells into one cuboid run.
+    spec.scale = { 1, 1, 1 };
+    spec.custom_shape = custom_shape;
+    std::string err;
+    const BlockID registered = external_block_register( spec, &err );
+    if ( registered == LAST_BLOCK_ID ) {
+        pr_debug( "2009scape %s block registration failed: %s", name, err.c_str() );
+        return BROWN_CARPET;
+    }
+    return registered;
+}
+
+BlockID small_pebbles_block() {
+    static const BlockID id = register_scatter_block( "2009scape:small_pebbles", "RS_SMALL_PEBBLES", BLOCK_CUSTOM_SHAPE_SMALL_PEBBLES );
+    return id;
+}
+
+BlockID stone_shards_block() {
+    static const BlockID id = register_scatter_block( "2009scape:stone_shards", "RS_STONE_SHARDS", BLOCK_CUSTOM_SHAPE_STONE_SHARDS );
+    return id;
+}
+
+BlockID debris_scatter_block() {
+    static const BlockID id = register_scatter_block( "2009scape:debris_scatter", "RS_DEBRIS_SCATTER", BLOCK_CUSTOM_SHAPE_DEBRIS_SCATTER );
+    return id;
+}
+
+bool loc_object_in( const SceneLoc &loc, std::initializer_list<int> ids ) {
+    return std::any_of( ids.begin(), ids.end(), [ & ]( int id ) { return loc.id == id || loc.type_id == id; } );
+}
+
+BlockID ground_decor_block_impl( const SceneLoc &loc, const GeometryModel *model ) {
     if ( loc.id == 3149 || loc.type_id == 3149 ) return small_stones_block();
+    // High-frequency cache ground clutter. Several object ids reuse the same
+    // low-poly stone/debris meshes with different recolors; keeping the map in
+    // object-id space avoids rekeying the binary scene format for this first
+    // dynamic-shape slice.
+    if ( loc_object_in( loc, { 185, 3949, 4343, 23100, 24230 } ) ) return small_pebbles_block();
+    if ( loc_object_in( loc, { 23099, 3948, 4342, 4344 } ) ) return stone_shards_block();
+    if ( loc_object_in( loc, { 24246 } ) ) return debris_scatter_block();
     const double height_tiles = ( loc.max_bounds[ 1 ] - loc.min_bounds[ 1 ] ) / 128.0;
     const bool flat = height_tiles <= 0.25;
     const bool sparse = loc.fill < 0 || loc.fill < 50;
@@ -1269,7 +1314,7 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
             }
     } else if ( kind == "ground_decor" ) {
         const GeometryModel *model = loc.geometry >= 0 && loc.geometry < static_cast<int>( scene.geometry_models.size() ) ? &scene.geometry_models[ loc.geometry ] : nullptr;
-        lv.cell( cx, cy, 0, ground_decor_block( loc, model ) );
+        lv.cell( cx, cy, 0, ground_decor_block_impl( loc, model ) );
     } else if ( kind == "decor" ) {
         const BlockID material = decor_block( loc );
         for ( int lx = sx0; lx <= sx1; lx++ )
@@ -1988,7 +2033,14 @@ void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const st
         }
         Entry entry{ cell.first.x, cell.first.y, cell.first.z, donor_state };
         auto exact_it = exact.find( cell.first );
-        if ( exact_it != exact.end() ) {
+        if ( block_definition_get_definition( donor )->custom_shape != BLOCK_CUSTOM_SHAPE_NONE ) {
+            // Scatter templates repeat across the 2x2 voxel cells an RS tile
+            // becomes at the default bridge scale. A deterministic per-cell
+            // yaw moves their small boxes into different quadrants instead of
+            // stamping the same miniature arrangement four times.
+            const uint32_t hash = uint32_t( cell.first.x ) * 0x9e3779b1u ^ uint32_t( cell.first.z ) * 0x85ebca6bu;
+            entry.state.rotation = static_cast<unsigned char>( ( donor_state.rotation + ( hash & 3 ) ) & 3 );
+        } else if ( exact_it != exact.end() ) {
             entry.state = exact_it->second.state;
         } else if ( kind == "tree" ) {
             const int hsl = style & 0xffff;
@@ -2545,8 +2597,15 @@ std::string classify_voxel_loc( const SceneLoc &loc ) {
     return classify_voxel_loc_impl( loc );
 }
 
+int ground_decor_block_id( const SceneLoc &loc, const GeometryModel *model ) {
+    return ground_decor_block_impl( loc, model );
+}
+
 void register_dynamic_content() {
     (void)small_stones_block();
+    (void)small_pebbles_block();
+    (void)stone_shards_block();
+    (void)debris_scatter_block();
 }
 
 void live_tick( RepGameState &state ) {

@@ -27,6 +27,10 @@ struct ExternalBlockSpec {
     std::array<short, 3> scale{ 16, 16, 16 };
     std::array<short, 3> offset{ 0, 0, 0 };
     std::array<short, 3> tex_offset{ 0, 0, 0 };
+    // Optional BLOCK_CUSTOM_SHAPE_* render-only multi-box template. scale/
+    // offset remain the fallback pick shape; keep them non-full so merging
+    // cannot collapse the extra emitted boxes.
+    unsigned char custom_shape = BLOCK_CUSTOM_SHAPE_NONE;
     bool casts_shadow = false;
     bool is_seethrough = true;
     bool collides_with_player = false;

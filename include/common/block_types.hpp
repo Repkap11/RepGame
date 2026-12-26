@@ -84,6 +84,16 @@ typedef enum {
     MINEABLE_HOE,     // right-click soil tilling; no block is mined faster
 } MineableClass;
 
+// Render-only multi-box templates selectable by session-registered external
+// blocks. Keep these generic visual vocabulary, not game-specific object ids.
+typedef enum {
+    BLOCK_CUSTOM_SHAPE_NONE = 0,
+    BLOCK_CUSTOM_SHAPE_SMALL_PEBBLES,
+    BLOCK_CUSTOM_SHAPE_STONE_SHARDS,
+    BLOCK_CUSTOM_SHAPE_DEBRIS_SCATTER,
+    BLOCK_CUSTOM_SHAPE_COUNT
+} BlockCustomShape;
+
 typedef struct {
     BlockID id;
     TextureID textures[ NUM_FACES_IN_CUBE ];
@@ -455,6 +465,10 @@ typedef struct {
     // 0 = no bounce. See Collision::bounce_speed / landing_bounciness.
     float bounciness;
     TextureID icon_texture;
+    // BLOCK_CUSTOM_SHAPE_* render-only multi-box template. The def scale/
+    // offset remain the fallback pick/collision shape for consumers without
+    // the shaped model; zero is the ordinary single-box path.
+    unsigned char custom_shape;
 
 } Block;
 
