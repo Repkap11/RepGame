@@ -43,6 +43,17 @@ int custom_shape_boxes( const unsigned char shape, BlockBox out[ CUSTOM_SHAPE_MA
         out[ 1 ] = custom_shape_box( 8, 0, 6, 3, 1, 2 );
         out[ 2 ] = custom_shape_box( 11, 0, 11, 3, 1, 2 );
         return 3;
+    case BLOCK_CUSTOM_SHAPE_LEAF_LITTER:
+        // Two adjacent pixel-thin plates. The leaf texture's transparent gaps
+        // break up their rectangular outline; per-cell yaw varies the diagonal.
+        out[ 0 ] = custom_shape_box( 2, 0, 2, 8, 1, 6 );
+        out[ 1 ] = custom_shape_box( 7, 0, 8, 7, 1, 6 );
+        return 2;
+    case BLOCK_CUSTOM_SHAPE_WOOD_DEBRIS:
+        out[ 0 ] = custom_shape_box( 1, 0, 3, 12, 1, 2 );
+        out[ 1 ] = custom_shape_box( 5, 0, 8, 9, 1, 3 );
+        out[ 2 ] = custom_shape_box( 10, 0, 12, 4, 2, 3 );
+        return 3;
     default:
         return 0;
     }
