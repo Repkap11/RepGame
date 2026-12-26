@@ -64,11 +64,16 @@ except for session-registered external scatter blocks. Cache object 3149
 scenery occupies that patch's preferred cell, the decoration is nudged to a
 neighboring unblocked cell instead of disappearing. The high-frequency
 pebble/debris cache objects reuse three multi-box gravel templates instead of
-carpet: objects 185/3949/4343/23100/24230 use `RS_SMALL_PEBBLES`,
-23099/3948/4342/4344 use `RS_STONE_SHARDS`, and 24246 uses
-`RS_DEBRIS_SCATTER`. These are render-only non-colliding boxes inside each
-voxel cell, so they approximate low stone scatter without blocking movement.
-Raised architectural decor uses the wood/stone material heuristic.
+carpet: objects 185/336/3614/3949/4343/5520/23100/24230 use `RS_SMALL_PEBBLES`,
+186/3615/3948/3950/4342/4344/5519/5521/23099/23101/24229/24231 use `RS_STONE_SHARDS`,
+and 24246 uses `RS_DEBRIS_SCATTER`. Leaf-litter objects
+24325/24326/24327/24330/24331/24332 use `RS_LEAF_LITTER`, two pixel-thin
+plates textured with the sparse leaf-litter tile rather than a solid brown
+sheet. Low plank/beam debris objects 770/5601/23720/23721/31123/31124/37127/
+38425/38426 use `RS_WOOD_DEBRIS`, a few thin spruce-plank pieces. These are
+render-only non-colliding boxes inside each voxel cell, so they approximate
+low ground clutter without blocking movement. Raised architectural decor uses
+the wood/stone material heuristic.
 When independently voxelized locs (including locs stitched across zone edges)
 compete for one cell, collision-bearing RepGame blocks win over non-colliding
 vegetation, carpet and water; equal-priority conflicts keep the existing merge

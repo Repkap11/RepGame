@@ -581,12 +581,12 @@ BlockID small_stones_block() {
     return id;
 }
 
-BlockID register_scatter_block( const char *key, const char *name, unsigned char custom_shape ) {
+BlockID register_scatter_block( const char *key, const char *name, unsigned char custom_shape, TextureID texture = TEX_GRAVEL ) {
     ExternalBlockSpec spec;
     spec.key = key;
     spec.name = name;
-    for ( TextureID &texture : spec.textures ) texture = TEX_GRAVEL;
-    spec.icon_texture = TEX_GRAVEL;
+    for ( TextureID &face_texture : spec.textures ) face_texture = texture;
+    spec.icon_texture = texture;
     // The custom shape supplies the rendered boxes. Keep the fallback box
     // non-full so chunk meshing never merges these cells into one cuboid run.
     spec.scale = { 1, 1, 1 };
@@ -615,6 +615,16 @@ BlockID debris_scatter_block() {
     return id;
 }
 
+BlockID leaf_litter_block() {
+    static const BlockID id = register_scatter_block( "2009scape:leaf_litter", "RS_LEAF_LITTER", BLOCK_CUSTOM_SHAPE_LEAF_LITTER, TEX_LEAF_LITTER );
+    return id;
+}
+
+BlockID wood_debris_block() {
+    static const BlockID id = register_scatter_block( "2009scape:wood_debris", "RS_WOOD_DEBRIS", BLOCK_CUSTOM_SHAPE_WOOD_DEBRIS, TEX_PLANKS_SPRUCE );
+    return id;
+}
+
 bool loc_object_in( const SceneLoc &loc, std::initializer_list<int> ids ) {
     return std::any_of( ids.begin(), ids.end(), [ & ]( int id ) { return loc.id == id || loc.type_id == id; } );
 }
@@ -622,12 +632,14 @@ bool loc_object_in( const SceneLoc &loc, std::initializer_list<int> ids ) {
 BlockID ground_decor_block_impl( const SceneLoc &loc, const GeometryModel *model ) {
     if ( loc.id == 3149 || loc.type_id == 3149 ) return small_stones_block();
     // High-frequency cache ground clutter. Several object ids reuse the same
-    // low-poly stone/debris meshes with different recolors; keeping the map in
-    // object-id space avoids rekeying the binary scene format for this first
+    // low-poly stone/leaf/wood meshes with different recolors; keeping the map
+    // in object-id space avoids rekeying the binary scene format for this
     // dynamic-shape slice.
-    if ( loc_object_in( loc, { 185, 3949, 4343, 23100, 24230 } ) ) return small_pebbles_block();
-    if ( loc_object_in( loc, { 23099, 3948, 4342, 4344 } ) ) return stone_shards_block();
+    if ( loc_object_in( loc, { 185, 336, 3614, 3949, 4343, 5520, 23100, 24230 } ) ) return small_pebbles_block();
+    if ( loc_object_in( loc, { 186, 3615, 3948, 3950, 4342, 4344, 5519, 5521, 23099, 23101, 24229, 24231 } ) ) return stone_shards_block();
     if ( loc_object_in( loc, { 24246 } ) ) return debris_scatter_block();
+    if ( loc_object_in( loc, { 24325, 24326, 24327, 24330, 24331, 24332 } ) ) return leaf_litter_block();
+    if ( loc_object_in( loc, { 770, 5601, 23720, 23721, 31123, 31124, 37127, 38425, 38426 } ) ) return wood_debris_block();
     const double height_tiles = ( loc.max_bounds[ 1 ] - loc.min_bounds[ 1 ] ) / 128.0;
     const bool flat = height_tiles <= 0.25;
     const bool sparse = loc.fill < 0 || loc.fill < 50;
@@ -2725,6 +2737,8 @@ void register_dynamic_content() {
     (void)small_pebbles_block();
     (void)stone_shards_block();
     (void)debris_scatter_block();
+    (void)leaf_litter_block();
+    (void)wood_debris_block();
     // Prefetched scenes warm the VoxelZone cache on the pool thread so neither
     // terrain workers nor the live-apply gate pay for voxelization.
     set_zone_ready_hook( []( const std::shared_ptr<const Scene> &scene ) { (void)voxelize_zone_cached( scene ); } );
