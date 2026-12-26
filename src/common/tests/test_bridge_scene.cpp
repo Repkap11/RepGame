@@ -173,6 +173,38 @@ int test_bridge_scene( ) {
     stones_loc.max_bounds[ 2 ] = 128;
     check( "object 3149 classifies as ground decor", classify_voxel_loc( stones_loc ) == "ground_decor" ? 1 : 0, 1 );
 
+    SceneLoc brown_roof_loc;
+    brown_roof_loc.id = 33691;
+    brown_roof_loc.type_id = 33691;
+    brown_roof_loc.name = "null";
+    brown_roof_loc.shape = 10;
+    brown_roof_loc.color = 6577484;
+    brown_roof_loc.max_bounds[ 0 ] = 128;
+    brown_roof_loc.max_bounds[ 1 ] = 109;
+    brown_roof_loc.max_bounds[ 2 ] = 128;
+    check( "brown sloped roof is not vegetation", classify_voxel_loc( brown_roof_loc ) == "decor" ? 1 : 0, 1 );
+    brown_roof_loc.color = 6518871;
+    check( "clearly green anonymous scenery stays vegetation", classify_voxel_loc( brown_roof_loc ) == "plant" ? 1 : 0, 1 );
+
+    SceneLoc flat_roof_loc;
+    flat_roof_loc.id = 33748;
+    flat_roof_loc.type_id = 33748;
+    flat_roof_loc.name = "null";
+    flat_roof_loc.shape = 10;
+    flat_roof_loc.level = 1;
+    flat_roof_loc.color = 6644572;
+    flat_roof_loc.min_bounds[ 1 ] = 480;
+    flat_roof_loc.max_bounds[ 0 ] = 128;
+    flat_roof_loc.max_bounds[ 1 ] = 480;
+    flat_roof_loc.max_bounds[ 2 ] = 128;
+    EntryMap upper_flat_entries;
+    voxelize_loc_entries( scene, flat_roof_loc, upper_flat_entries );
+    check( "upper-level flat roof sheets voxelize", upper_flat_entries.empty() ? 0 : 1, 1 );
+    flat_roof_loc.level = 0;
+    EntryMap ground_flat_entries;
+    voxelize_loc_entries( scene, flat_roof_loc, ground_flat_entries );
+    check( "ground-level flat decals stay suppressed", ground_flat_entries.empty() ? 1 : 0, 1 );
+
     const auto entry = []( BlockID id, int priority ) {
         Entry out{ 4, 5, 6, BLOCK_STATE_AIR, priority };
         out.state.id = id;
