@@ -152,3 +152,10 @@ Deterministic mob/item staging for captures: `REPGAME_MOB_TEST` /
 freezes mob AI/physics and item integration. Movement-level debugging uses
 `REPGAME_WALKTEST` (+ `REPGAME_TELEPORT`, `REPGAME_WALKTEST_TICKS`,
 `REPGAME_SCREENSHOT_TICK`) — see `docs/env-vars.md`.
+
+## Scripted visual-tour gotcha
+
+`rep-dbg script` defaults to a flat world unless the scenario header says
+otherwise. For real terrain or the 2009scape bridge, begin the `.rds` file
+with `#! terrain`; otherwise `map_storage` writes a `world_type=flat` marker
+and the window can show only sky/void even when bridge chunks report drawable.
