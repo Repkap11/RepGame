@@ -1,11 +1,13 @@
 #include "test_util.hpp"
 
 #include "common/block.hpp"
+#include "common/bridge/scene_client.hpp"
 #include "common/bridge/scene_format.hpp"
 #include "common/bridge/voxelize.hpp"
 #include "common/bridge/voxelize_entries.hpp"
 #include "common/external_content.hpp"
 
+#include <cmath>
 #include <cstring>
 #include <vector>
 
@@ -32,7 +34,7 @@ void push_section( std::vector<uint8_t> &out, const char tag[ 4 ], const std::ve
     out.insert( out.end(), payload.begin(), payload.end() );
 }
 
-std::vector<uint8_t> minimal_scene_record( bool with_edge ) {
+std::vector<uint8_t> minimal_scene_record( bool with_edge, const std::vector<uint8_t> &angles = {} ) {
     using namespace bridge2009;
     std::vector<uint8_t> out;
     out.insert( out.end(), { 'R', '4', 'S', 'C' } );
@@ -41,7 +43,7 @@ std::vector<uint8_t> minimal_scene_record( bool with_edge ) {
     push_i32( out, 2 );
     push_i32( out, 3 );
     push_i32( out, 4 );
-    push_u32( out, with_edge ? 6 : 5 );
+    push_u32( out, 5 + with_edge + !angles.empty() );
 
     std::vector<uint8_t> terr;
     for ( int plane = 0; plane < SCENE_PLANES; plane++ ) {
@@ -58,6 +60,7 @@ std::vector<uint8_t> minimal_scene_record( bool with_edge ) {
         }
         push_section( out, "EDGE", edge );
     }
+    if ( !angles.empty() ) push_section( out, "ANGL", angles );
 
     std::vector<uint8_t> flor;
     push_u32( flor, 0 );
@@ -144,6 +147,22 @@ int test_bridge_scene( ) {
     check( "legacy scene without EDGE parses", legacy_parsed ? 1 : 0, 1 );
     check( "legacy edge extrapolates flat heights", legacy.planes[ 0 ].height_at( SCENE_SIZE, 7 ), 0 );
 
+    constexpr int grid = SCENE_SIZE * SCENE_SIZE;
+    std::vector<uint8_t> angles( SCENE_PLANES * grid );
+    angles[ 2 * SCENE_SIZE + 7 ] = 1;
+    angles[ grid + 7 * SCENE_SIZE + 2 ] = 2;
+    angles.back() = 3;
+    const auto angle_record = minimal_scene_record( false, angles );
+    check( "ANGL scene parses", parse_scene_record( angle_record.data(), angle_record.size(), scene ), 1 );
+    check( "ANGL first plane x-major", scene.planes[ 0 ].angles[ 2 * SCENE_SIZE + 7 ], 1 );
+    check( "ANGL second plane x-major", scene.planes[ 1 ].angles[ 7 * SCENE_SIZE + 2 ], 2 );
+    check( "ANGL last plane and tile", scene.planes[ 3 ].angles.back(), 3 );
+    check( "legacy scene without ANGL parses", parse_scene_record( legacy_record.data(), legacy_record.size(), scene ), 1 );
+    check( "legacy scene resets overlay rotation to zero", scene.planes[ 3 ].angles.back(), 0 );
+    angles.pop_back();
+    const auto short_angle_record = minimal_scene_record( false, angles );
+    check( "short ANGL rejected", !parse_scene_record( short_angle_record.data(), short_angle_record.size(), scene, &error ) && error == "bad ANGL length", 1 );
+
     const std::vector<uint8_t> walk_record = walk_scene_record( );
     Scene walk_scene;
     const bool walk_parsed = parse_scene_record( walk_record.data(), walk_record.size(), walk_scene, &error );
@@ -152,6 +171,74 @@ int test_bridge_scene( ) {
     check( "WALK blockwalk parsed", walk_scene.locs.empty() ? -99 : walk_scene.locs[ 0 ].blockwalk, 1 );
 
     if ( block_definitions == nullptr ) block_definitions_initilize_definitions( nullptr );
+    {
+        Scene floors;
+        floors.underlay_types.push_back( FloorType{ 0x008000 } );
+        floors.overlay_types.push_back( FloorType{} );
+        floors.overlay_types.push_back( FloorType{ -1 } );
+        ScenePlane &plane = floors.planes[ 0 ];
+        constexpr int shapes[] = { 0, 1, 7, 8 };
+        for ( int i = 0; i < 4; i++ ) {
+            for ( int rotation = 0; rotation < 4; rotation++ ) {
+                const int idx = i * SCENE_SIZE + rotation;
+                plane.shapes[ idx ] = shapes[ i ];
+                plane.angles[ idx ] = rotation;
+                plane.overlays[ idx ] = 1;
+                plane.underlays[ idx ] = 1;
+            }
+        }
+        for ( int x = 4; x <= 6; x++ ) {
+            ScenePlane &target = floors.planes[ x == 4 ? 0 : 1 ];
+            const int idx = x * SCENE_SIZE;
+            target.shapes[ idx ] = 1;
+            target.overlays[ idx ] = x == 6 ? 1 : 2;
+            target.underlays[ idx ] = x == 6 ? 0 : 1;
+        }
+        floors.planes[ 1 ].heights.fill( -128 );
+        const int x0 = int( world_x_from_rs_subtile( floors.origin_x, 0 ) );
+        const int z0 = int( world_z_from_rs_subtile( floors.origin_y, 0 ) );
+        auto id_at = [&]( const EntryMap &entries, int u, int y, int v ) {
+            const auto it = entries.find( PosKey{ x0 + u, y, z0 - v } );
+            return it == entries.end() ? AIR : it->second.state.id;
+        };
+        auto overlay_sample = []( int shape, int rotation, int u, int v, int scale ) {
+            for ( int turn = 0; turn < rotation; turn++ ) {
+                const int old_u = u;
+                u = scale - 1 - v;
+                v = old_u;
+            }
+            if ( shape == 0 ) return true;
+            if ( shape == 1 ) return u + v <= scale - 1;
+            if ( shape == 7 ) return u + v <= scale / 2 - 1;
+            return u + v >= scale / 2 - 1;
+        };
+        auto shape_mismatches = [&]( int scale, const EntryMap &entries, int i ) {
+            int mismatches = 0;
+            for ( int rotation = 0; rotation < 4; rotation++ )
+                for ( int u = 0; u < scale; u++ )
+                    for ( int v = 0; v < scale; v++ ) {
+                        const BlockID expected = overlay_sample( shapes[ i ], rotation, u, v, scale ) ? GRASS_PATH : GRASS;
+                        mismatches += id_at( entries, i * scale + u, base_y(), rotation * scale + v ) != expected;
+                    }
+            return mismatches;
+        };
+        EntryMap default_entries;
+        voxelize_terrain_entries( floors, default_entries, 2 );
+        check( "scale 2 diagonal keeps ties in all rotations", shape_mismatches( 2, default_entries, 1 ), 0 );
+        EntryMap entries;
+        voxelize_terrain_entries( floors, entries, 4 );
+        check( "plain overlay covers every subtile", shape_mismatches( 4, entries, 0 ), 0 );
+        check( "diagonal split across all rotations", shape_mismatches( 4, entries, 1 ), 0 );
+        check( "corner split across all rotations", shape_mismatches( 4, entries, 2 ), 0 );
+        check( "inverted corner split across all rotations", shape_mismatches( 4, entries, 3 ), 0 );
+        const int upper_y = base_y() + int( std::nearbyint( vertical_scale() ) );
+        check( "culled ground overlay subtile is air", id_at( entries, 16, base_y(), 0 ), AIR );
+        check( "culled ground overlay preserves the underlay", id_at( entries, 19, base_y(), 3 ), GRASS );
+        check( "culled upper overlay subtile is air", id_at( entries, 20, upper_y, 0 ), AIR );
+        check( "culled upper overlay preserves the underlay", id_at( entries, 23, upper_y, 3 ), GRASS );
+        check( "upper overlay emits without underlay", id_at( entries, 24, upper_y, 0 ), OAK_PLANKS );
+        check( "upper subtile with neither material is air", id_at( entries, 27, upper_y, 3 ), AIR );
+    }
     register_dynamic_content();
     const BlockID small_stones = external_block_from_key( "2009scape:small_stones" );
     check( "small stones use external block range", static_cast<int>( small_stones ), EXTERNAL_BLOCK_FIRST_ID );
