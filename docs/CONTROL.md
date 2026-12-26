@@ -58,6 +58,11 @@ cached.
 
 ## Voxel mapping
 
+Door locs fill their scaled model footprint instead of placing a single
+door at the center. Upright doors use stacked wooden door pairs, with
+planks filling an odd final layer; trapdoors and fence gates fill one
+layer. The floor above still limits how high the doorway can extend.
+
 `src/common/bridge/voxelize.cpp` implements the terrain material mapping,
 loc classification heuristics and barycentric mesh sampling originally
 prototyped by the Python bridge. Each voxel in a shaped floor tile samples the

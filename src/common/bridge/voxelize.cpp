@@ -1252,11 +1252,15 @@ struct LocVoxelizer {
 
     bool spans_planes() const { return kind == "stairs" || kind == "roof"; }
 
+    int bottom_y( int lx, int ly ) const {
+        return elevated ? elevated_bottom_y : contact_y( lx, ly ) + 1;
+    }
+
     void cell( int lx, int ly, int yoff, BlockID block, int rotation_override = -1, bool waterlogged = false, int fixed_contact_y = INT32_MIN ) {
         const int x = repx( lx );
         const int z = repz( ly );
-        const int contact = fixed_contact_y != INT32_MIN ? fixed_contact_y : contact_y( lx, ly );
-        const int y = ( elevated ? elevated_bottom_y : contact + 1 ) + yoff;
+        const int bottom = !elevated && fixed_contact_y != INT32_MIN ? fixed_contact_y + 1 : bottom_y( lx, ly );
+        const int y = bottom + yoff;
         const int ceiling = floor_above_y( lx, ly );
         if ( ceiling != INT32_MIN && y >= ceiling && !spans_planes() ) return;
         int rotation = rotation_override >= 0 ? rotation_override : entry_rotation( loc, block );
@@ -1412,11 +1416,22 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
             for ( int ly = sy0; ly < sy0 + cap_y; ly++ ) lv.cell( lx, ly, 0, material, 0 );
     } else if ( kind == "door" ) {
         const std::string n = lower( loc.name );
-        if ( contains( n, "trapdoor" ) ) lv.cell( cx, cy, 0, TRAPDOOR );
-        else if ( contains( n, "gate" ) ) lv.cell( cx, cy, 0, FENCE_GATE );
-        else {
-            lv.cell( cx, cy, 0, WOODEN_DOOR );
-            lv.cell( cx, cy, 1, WOODEN_DOOR_UPPER );
+        const BlockID single_layer = contains( n, "trapdoor" ) ? TRAPDOOR : contains( n, "gate" ) ? FENCE_GATE : AIR;
+        const int door_h = std::max( 2, std::min( 2 * scale, height ) );
+        for ( int lx = sx0; lx <= sx1; lx++ ) {
+            for ( int ly = sy0; ly <= sy1; ly++ ) {
+                if ( single_layer != AIR ) {
+                    lv.cell( lx, ly, 0, single_layer );
+                    continue;
+                }
+                const int ceiling = lv.floor_above_y( lx, ly );
+                const int column_h = ceiling == INT32_MIN ? door_h : std::min( door_h, ceiling - lv.bottom_y( lx, ly ) );
+                for ( int yo = 0; yo + 1 < column_h; yo += 2 ) {
+                    lv.cell( lx, ly, yo, WOODEN_DOOR );
+                    lv.cell( lx, ly, yo + 1, WOODEN_DOOR_UPPER );
+                }
+                if ( column_h > 0 && column_h % 2 == 1 ) lv.cell( lx, ly, column_h - 1, shade( OAK_PLANKS ) );
+            }
         }
     } else if ( kind == "chest" ) {
         lv.cell( cx, cy, 0, CHEST );

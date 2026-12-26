@@ -124,6 +124,69 @@ std::vector<uint8_t> walk_scene_record( ) {
 
 } // namespace
 
+int test_bridge_scene_doors( ) {
+    using namespace bridge2009;
+    int failures = 0;
+    auto check = [ & ]( const char *name, bool ok ) {
+        pr_test( "  %-70s %s", name, ok ? "PASS" : "FAIL" );
+        if ( !ok ) failures++;
+    };
+    if ( block_definitions == nullptr ) block_definitions_initilize_definitions( nullptr );
+
+    Scene doorway;
+    SceneLoc loc;
+    loc.name = "Door";
+    loc.options_joined = "Open";
+    loc.rotation = 2;
+    loc.min_bounds[ 0 ] = 128;
+    loc.max_bounds[ 0 ] = 255;
+    loc.min_bounds[ 2 ] = -383;
+    loc.max_bounds[ 2 ] = -256;
+    loc.max_bounds[ 1 ] = 256;
+    const int scale = voxel_scale();
+    const int door_h = std::max( 2, std::min( 2 * scale, int( std::ceil( 2 * vertical_scale() ) ) ) );
+    const int x0 = int( world_x_from_rs_subtile( doorway.origin_x, scale ) );
+    const int z0 = int( world_z_from_rs_subtile( doorway.origin_y, 2 * scale ) );
+    auto matches_doorway = [&]( int height, BlockID single_layer = AIR ) {
+        EntryMap entries;
+        voxelize_loc_entries( doorway, loc, entries );
+        if ( entries.size() != size_t( scale * scale * height ) ) return false;
+        for ( int x = 0; x < scale; x++ ) {
+            for ( int z = 0; z < scale; z++ ) {
+                for ( int y = 0; y < height; y++ ) {
+                    BlockID expected = single_layer;
+                    if ( expected == AIR ) {
+                        if ( y % 2 == 1 ) expected = WOODEN_DOOR_UPPER;
+                        else expected = y + 1 < height ? WOODEN_DOOR : OAK_PLANKS;
+                    }
+                    const int rotation = expected == TRAPDOOR || expected == OAK_PLANKS ? 0 : 3;
+                    const auto it = entries.find( PosKey{ x0 + x, base_y() + 1 + y, z0 - z } );
+                    if ( it == entries.end() || it->second.state.id != expected || it->second.state.rotation != rotation ) return false;
+                }
+            }
+        }
+        return true;
+    };
+    check( "wooden door pairs fill the scaled doorway", matches_doorway( door_h ) );
+    loc.max_bounds[ 1 ] = 160;
+    const int short_door_h = std::max( 2, std::min( 2 * scale, int( std::ceil( 1.25 * vertical_scale() ) ) ) );
+    check( "short doorway fills without a partial door pair", matches_doorway( short_door_h ) );
+    loc.name = "Trapdoor";
+    check( "trapdoors fill one scaled layer", matches_doorway( 1, TRAPDOOR ) );
+    loc.name = "Gate";
+    check( "fence gates fill one scaled layer", matches_doorway( 1, FENCE_GATE ) );
+
+    loc.name = "Door";
+    loc.max_bounds[ 1 ] = 256;
+    doorway.underlay_types.push_back( FloorType{ 0x805040 } );
+    doorway.planes[ 1 ].underlays.fill( 1 );
+    doorway.planes[ 1 ].heights.fill( -int( std::round( 128 * door_h / vertical_scale() ) ) );
+    check( "upper floor clips the doorway without orphaning a door", matches_doorway( door_h - 1 ) );
+    doorway.planes[ 1 ].heights.fill( -int( std::round( 128 / vertical_scale() ) ) );
+    check( "upper floor leaves no door cells when there is no clearance", matches_doorway( 0 ) );
+    return failures;
+}
+
 int test_bridge_scene( ) {
     using namespace bridge2009;
     int failures = 0;
