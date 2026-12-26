@@ -65,9 +65,13 @@ odd final layer. Fence gates stack to their scaled height whether
 classified as a door or a wall. The floor above limits both stacks.
 Trapdoors still fill one horizontal layer across their full footprint.
 
-`src/common/bridge/voxelize.cpp` implements the terrain material mapping,
+`src/common/bridge/voxelize_*.cpp` implements the terrain material mapping,
 loc classification heuristics and barycentric mesh sampling originally
-prototyped by the Python bridge. Each voxel in a shaped floor tile samples the
+prototyped by the Python bridge — `voxelize.cpp` keeps the zone cache and
+live overlay, `voxelize_classify.cpp` the loc kind classifier,
+`voxelize_materials.cpp` the block-material helpers, `voxelize_terrain.cpp`
+the floor-tile mapping, `voxelize_locs.cpp` the per-loc voxelizer and
+`voxelize_mesh.cpp` the mesh sampling path. Each voxel in a shaped floor tile samples the
 rotated overlay triangles and uses the overlay if at least half its samples
 are covered. A culled overlay leaves only its own voxels open, preserving
 the underlay portion of the tile. Level-0 underlay-only tiles additionally
@@ -114,7 +118,7 @@ render-only non-colliding boxes inside each voxel cell, so they approximate
 low ground clutter without blocking movement. Newspaper piles use light-gray
 carpet as loose paper sheets. Raised architectural decor uses the wood/stone
 material heuristic. Unnamed walls whose dominant cache texture is masonry
-(`stone_texture` in voxelize.cpp: rough fieldstone 72/83/104/105, dressed
+(`stone_texture` in voxelize_materials.cpp: rough fieldstone 72/83/104/105, dressed
 stone 96/265) are stone regardless of their warm shaded colour; fieldstone
 walls under building height (model height < 200, e.g. the dry-stone field
 walls by the Mill Lane windmill) become stacked `COBBLESTONE_WALL` while

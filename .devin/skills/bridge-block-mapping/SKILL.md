@@ -1,6 +1,6 @@
 ---
 name: bridge-block-mapping
-description: Add or adjust how the 2009scape bridge maps cache terrain and locs (scenery objects) to RepGame blocks — the classify -> kind -> material -> mesh pipeline in src/common/bridge/voxelize.cpp, how to identify the offending loc, pick the narrowest lever, lock it with a test_bridge_scene check, and verify visually. Use when a bridged area shows the wrong block, magenta wool, missing/extra scenery, or a new RS object needs a dedicated block.
+description: Add or adjust how the 2009scape bridge maps cache terrain and locs (scenery objects) to RepGame blocks — the classify -> kind -> material -> mesh pipeline in src/common/bridge/voxelize_*.cpp, how to identify the offending loc, pick the narrowest lever, lock it with a test_bridge_scene check, and verify visually. Use when a bridged area shows the wrong block, magenta wool, missing/extra scenery, or a new RS object needs a dedicated block.
 ---
 
 # 2009scape bridge block mapping
@@ -11,8 +11,12 @@ For runtime testing/coordinates see the `repgame-bridge-testing` skill.
 
 ## Where the mapping lives
 
-All cache -> block mapping is C++ in `src/common/bridge/voxelize.cpp`
-(namespace `bridge2009`). The Rust side (`2009scape-client-rs`) only exports
+All cache -> block mapping is C++ under `src/common/bridge/` (namespace
+`bridge2009`), split across `voxelize_classify.cpp` (loc kind classifier),
+`voxelize_materials.cpp` (block-material helpers), `voxelize_locs.cpp`
+(per-loc voxelizer + merge passes), `voxelize_mesh.cpp` (cache-mesh
+sampling), `voxelize_terrain.cpp` (floor tiles), and `voxelize.cpp` (zone
+cache, live overlay, chunk generation). The Rust side (`2009scape-client-rs`) only exports
 the scene (`crates/rt4-app/src/scene_export.rs`, `R4SC` record) and never
 picks blocks. The old `tools/repgame_bridge.py` no longer exists — comments
 saying "port of the Python bridge" are historical; the C++ is the source of
@@ -30,7 +34,7 @@ Inputs per loc (`SceneLoc`, parsed in `scene_format.cpp`): `id`, `type_id`,
 
 ## Pipeline (per loc, `voxelize_scene_entries`)
 
-1. **Kind** — `classify_voxel_loc_impl`: the `overrides` id table first
+1. **Kind** — `classify_voxel_loc_impl` (voxelize_classify.cpp): the `overrides` id table first
    (`type_id`, then `id`), then `classify_loc_base` (options -> name
    substrings/tokens -> shape fallbacks; **order is significant**, specific
    checks come before broad ones), then anonymous (`"null"`) shape-10/11
@@ -38,8 +42,9 @@ Inputs per loc (`SceneLoc`, parsed in `scene_format.cpp`): `id`, `type_id`,
    kind: `tree rock wall roof door chest water_feature lava light anvil
    bookcase storage pillar net armour metalwork animal hole post plant crop
    ground_decor decor treasure furniture fire altar bones stairs generic`.
-2. **Heuristic cells** — `loc_entries` switches on the kind and writes cells
-   through `LocVoxelizer::cell` with a material from a per-kind helper:
+2. **Heuristic cells** — `loc_entries` (voxelize_locs.cpp) switches on the
+   kind and writes cells through `LocVoxelizer::cell` with a material from
+   a per-kind helper (voxelize_materials.cpp):
    `tree_blocks`, `ore_block`/`resource_block`/`natural_rock_block`,
    `wall_block`, `decor_block`, `plant_block`,
    `ground_decor_block_impl`, `material_by_color` (generic
@@ -47,10 +52,11 @@ Inputs per loc (`SceneLoc`, parsed in `scene_format.cpp`): `id`, `type_id`,
    door/storage/light/crop/fire/furniture/stairs. `generic` (unclassified)
    becomes a **MAGENTA_WOOL** box — magenta always means "unmapped kind or
    unresolved material", never a deliberate choice.
-3. **Atmosphere shading** — `shade()` = `darken_block_for_atmosphere`:
+3. **Atmosphere shading** — `shade()` = `darken_block_for_atmosphere`
+   (voxelize_materials.cpp):
    dark areas swap wood/stone to darker variants. Add new variant rows there
    if you introduce a material that should darken.
-4. **Mesh replacement** — `replace_with_mesh_voxels` for kinds in
+4. **Mesh replacement** — `replace_with_mesh_voxels` (voxelize_mesh.cpp) for kinds in
    `mesh_direct_kind` (wall roof rock decor furniture pillar ground_decor
    generic tree): the heuristic only supplies the *block* (the most common
    heuristic state becomes the donor), the cache mesh supplies the *shape*.
@@ -58,22 +64,22 @@ Inputs per loc (`SceneLoc`, parsed in `scene_format.cpp`): `id`, `type_id`,
    changing the shape = mesh sampling, not `loc_entries` geometry. Trees
    split leaf vs trunk per cell from mesh face styles
    (`tree_mesh_leaf_weight`). Stone-button locs skip this on purpose.
-5. **Post passes** — `thin_short_grass`, `roof_stair_edges` (+
-   `eave_soffit_fill`) on the merged static roof union, door maps merged
+5. **Post passes** — `thin_short_grass` (voxelize.cpp), `roof_stair_edges` (+
+   `eave_soffit_fill`, both voxelize_locs.cpp) on the merged static roof union, door maps merged
    last, deferred ground-stone nudging.
-6. **Merge** — `merge_entry` by `entry_priority`: collision-bearing blocks
+6. **Merge** — `merge_entry` by `entry_priority` (both voxelize.cpp): collision-bearing blocks
    (2) beat non-colliding (1); ties keep later-wins order. If your new block
    vanishes where it overlaps a wall, this is why.
-7. **Variants** — `slab_variant`, `stair_variant`, `roof_fill_block`,
-   `entry_rotation` (which blocks get RS yaw). A new material used on roofs,
+7. **Variants** — `slab_variant`, `stair_variant`, `roof_fill_block`
+   (voxelize_materials.cpp), `entry_rotation` (voxelize_locs.cpp; which blocks get RS yaw). A new material used on roofs,
    slabs or rotated blocks needs rows in these tables too.
 
-Terrain (not locs): `terrain_surface` -> `overlay_block`/`underlay_block`
+Terrain (not locs; all voxelize_terrain.cpp): `terrain_surface` -> `overlay_block`/`underlay_block`
 -> `surface_block` (level 0) / `floor_block` (upper floors) from the floor
 type's RGB; `soil_block` for the band below; `underlay_corner_chamfer` for
 3-vs-1 corners.
 
-`dynamic_loc` decides static bake vs live-overlay (trees, doors, rocks,
+`dynamic_loc` (voxelize_classify.cpp) decides static bake vs live-overlay (trees, doors, rocks,
 fires, interactive...). Mapping changes apply to both; the live overlay
 uses the same `loc_entries` path.
 
