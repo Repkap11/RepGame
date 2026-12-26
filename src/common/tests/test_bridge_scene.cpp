@@ -210,6 +210,27 @@ int test_bridge_scene( ) {
     voxelize_loc_entries( scene, flat_roof_loc, ground_flat_entries );
     check( "ground-level flat decals stay suppressed", ground_flat_entries.empty() ? 1 : 0, 1 );
 
+    Scene cap_scene;
+    for ( int32_t &height : cap_scene.planes[ 1 ].heights ) height = -1416;
+    GeometryModel cap_model;
+    cap_model.vertices = { -64, -120, 64, 64, -120, 64, 64, -120, -64, -64, -120, -64 };
+    cap_model.triangles = { 0, 1, 2, 0, 2, 3 };
+    cap_model.colors = { 0, 0 };
+    cap_model.textures = { -1, -1 };
+    cap_model.alpha = { 0, 0 };
+    cap_scene.geometry_models.push_back( cap_model );
+    SceneLoc cap_loc = flat_roof_loc;
+    cap_loc.level = 1;
+    cap_loc.min_bounds[ 1 ] = 1296;
+    cap_loc.max_bounds[ 1 ] = 1296;
+    cap_loc.geometry = 0;
+    cap_loc.geometry_pos[ 0 ] = 640;
+    cap_loc.geometry_pos[ 1 ] = 1416;
+    cap_loc.geometry_pos[ 2 ] = -640;
+    EntryMap cap_entries;
+    voxelize_loc_entries( cap_scene, cap_loc, cap_entries );
+    check( "upper flat roof mesh survives contact culling", cap_entries.size() >= 4 ? 1 : 0, 1 );
+
     const auto entry = []( BlockID id, int priority ) {
         Entry out{ 4, 5, 6, BLOCK_STATE_AIR, priority };
         out.state.id = id;

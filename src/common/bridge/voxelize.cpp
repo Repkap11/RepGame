@@ -2044,9 +2044,12 @@ void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const st
     };
     auto mesh_cell_visible = [&]( int lx, int ly, int yy, bool exact_contact ) {
         const int contact = contact_for( lx, ly, exact_contact );
+        // Flat sheets on upper levels are floor/ceiling surfaces themselves;
+        // their meshes intentionally sit just below the plane contact row.
+        const bool upper_flat_sheet = loc.level > 0 && ( loc.shape == 10 || loc.shape == 11 ) && loc.max_bounds[ 1 ] - loc.min_bounds[ 1 ] <= 8;
         // Level-0 cells at the surface row are buried under terrain; on upper
         // levels the same row is the floor surface the loc stands on.
-        if ( yy < contact + ( loc.level > 0 ? 0 : 1 ) ) return false;
+        if ( !upper_flat_sheet && yy < contact + ( loc.level > 0 ? 0 : 1 ) ) return false;
         const int ceiling = ceiling_for( lx, ly );
         return ceiling == INT32_MIN || yy < ceiling || kind == "stairs" || kind == "roof";
     };
@@ -2764,6 +2767,8 @@ std::string classify_voxel_loc( const SceneLoc &loc ) {
 
 void voxelize_loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
     loc_entries( scene, loc, entries );
+    MeshOffsetCache offset_cache;
+    replace_with_mesh_voxels( scene, loc, classify_voxel_loc_impl( loc ), entries, offset_cache );
 }
 
 int ground_decor_block_id( const SceneLoc &loc, const GeometryModel *model ) {
