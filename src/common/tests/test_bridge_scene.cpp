@@ -620,6 +620,46 @@ int test_bridge_scene( ) {
     }
     check( "desert wall stays sandstone", sandy_wall > 0 ? 1 : 0, 1 );
 
+    // Dry-stone field walls by the Mill Lane windmill (object 33916): rough
+    // fieldstone texture 72 with a warm shaded mean that reads as wood by colour.
+    SceneLoc field_wall_loc;
+    field_wall_loc.id = 33916;
+    field_wall_loc.type_id = 33916;
+    field_wall_loc.name = "null";
+    field_wall_loc.shape = 0;
+    field_wall_loc.color = 0x504c3d;
+    field_wall_loc.tex = 72;
+    field_wall_loc.tex_color = 0xafa3a3;
+    field_wall_loc.fill = 94;
+    field_wall_loc.max_bounds[ 0 ] = 128;
+    field_wall_loc.max_bounds[ 1 ] = 168;
+    field_wall_loc.max_bounds[ 2 ] = 24;
+    auto count_wall_blocks = [&]( const SceneLoc &loc, int &stone, int &wood, int &solid ) {
+        EntryMap es;
+        voxelize_loc_entries( scene, loc, es );
+        stone = wood = solid = 0;
+        for ( const auto &pair : es ) {
+            const BlockID id = pair.second.state.id;
+            if ( id == COBBLESTONE_WALL ) stone++;
+            if ( id == COBBLESTONE || id == STONE_BRICKS ) solid++;
+            if ( id == OAK_PLANKS || id == BIRCH_PLANKS || id == OAK_FENCE || id == BIRCH_FENCE ) wood++;
+        }
+    };
+    int field_stone = 0, field_wood = 0, field_solid = 0;
+    count_wall_blocks( field_wall_loc, field_stone, field_wood, field_solid );
+    check( "fieldstone field wall voxelizes as cobblestone wall", field_stone > 0 ? 1 : 0, 1 );
+    check( "fieldstone field wall has no solid masonry", field_solid, 0 );
+    check( "fieldstone field wall is never wood", field_wood, 0 );
+    // Building-height walls with the same texture (Lumbridge castle) stay solid.
+    field_wall_loc.max_bounds[ 1 ] = 240;
+    count_wall_blocks( field_wall_loc, field_stone, field_wood, field_solid );
+    check( "fieldstone building wall stays solid masonry", field_solid > 0 ? 1 : 0, 1 );
+    check( "fieldstone building wall has no wall blocks", field_stone, 0 );
+    field_wall_loc.max_bounds[ 1 ] = 168;
+    field_wall_loc.tex = 63;
+    count_wall_blocks( field_wall_loc, field_stone, field_wood, field_solid );
+    check( "same wall with wood-grain texture stays wood", field_wood > 0 ? 1 : 0, 1 );
+
     SceneLoc newspapers_loc;
     newspapers_loc.id = 23633;
     newspapers_loc.type_id = 23633;

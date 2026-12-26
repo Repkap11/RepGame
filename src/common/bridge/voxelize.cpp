@@ -541,7 +541,19 @@ BlockID material_by_color( int color, int tex_color, BlockID wood, BlockID stone
     return wood;
 }
 
-BlockID wall_block( const std::string &name, int color, int tex_color ) {
+// Dominant cache textures that are masonry: rough fieldstone (72, 83, 104,
+// 105 — e.g. Lumbridge castle and the dry-stone field walls by the Mill Lane
+// windmill) and dressed stone (96 Varrock, 265 Falador). Their shaded mean
+// colour is often warm enough to read as wood, so the texture wins.
+bool fieldstone_texture( int tex ) {
+    return tex == 72 || tex == 83 || tex == 104 || tex == 105;
+}
+
+bool stone_texture( int tex ) {
+    return fieldstone_texture( tex ) || tex == 96 || tex == 265;
+}
+
+BlockID wall_block( const std::string &name, int color, int tex, int tex_color ) {
     const std::string n = lower( name );
     if ( contains( n, "web" ) ) return WHITE_WOOL;
     if ( contains( n, "hedge" ) ) return OAK_LEAVES_PERSISTENT;
@@ -554,6 +566,7 @@ BlockID wall_block( const std::string &name, int color, int tex_color ) {
     if ( contains( n, "shelf" ) ) return OAK_SHELF;
     if ( contains_any( n, { "stone", "brick", "castle", "fort", "rock", "marble" } ) ) return STONE_BRICKS;
     if ( contains_any( n, { "wood", "timber", "plank", "beam", "board", "rack", "stand", "head", "wheel" } ) ) return OAK_PLANKS;
+    if ( stone_texture( tex ) ) return material_by_color( color, -1, STONE_BRICKS, STONE_BRICKS, SANDSTONE, STONE_BRICKS );
     return material_by_color( color, tex_color, OAK_PLANKS, STONE_BRICKS, SANDSTONE, BIRCH_PLANKS );
 }
 
@@ -1357,7 +1370,10 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
             for ( int ly = sy0; ly <= std::min( sy1, sy0 + scale ); ly++ )
                 for ( int yo = 0; yo < std::min( 2 * scale, height ); yo++ ) lv.cell( lx, ly, yo, block );
     } else if ( kind == "wall" ) {
-        BlockID material = wall_block( loc.name, loc.color, loc.tex_color );
+        BlockID material = wall_block( loc.name, loc.color, loc.tex, loc.tex_color );
+        // Rough fieldstone below building-wall height (240) is a free-standing
+        // dry-stone wall: stacked wall blocks rather than solid masonry.
+        if ( material == STONE_BRICKS && fieldstone_texture( loc.tex ) && loc.max_bounds[ 1 ] - loc.min_bounds[ 1 ] < 200 ) material = COBBLESTONE_WALL;
         int wall_h = material == OAK_FENCE || material == FENCE_GATE || material == IRON_BARS ? 1 : std::min( 2 * scale, height );
         material = shade( material );
         const int model_h = loc.max_bounds[ 1 ] - loc.min_bounds[ 1 ];

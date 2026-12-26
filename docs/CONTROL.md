@@ -97,7 +97,12 @@ sheet. Low plank/beam debris objects 770/5601/23720/23721/31123/31124/37127/
 render-only non-colliding boxes inside each voxel cell, so they approximate
 low ground clutter without blocking movement. Newspaper piles use light-gray
 carpet as loose paper sheets. Raised architectural decor uses the wood/stone
-material heuristic.
+material heuristic. Unnamed walls whose dominant cache texture is masonry
+(`stone_texture` in voxelize.cpp: rough fieldstone 72/83/104/105, dressed
+stone 96/265) are stone regardless of their warm shaded colour; fieldstone
+walls under building height (model height < 200, e.g. the dry-stone field
+walls by the Mill Lane windmill) become stacked `COBBLESTONE_WALL` while
+building-height walls stay solid stone bricks.
 Leafy trees split trunk and canopy from mesh-face material evidence — the
 cache foliage textures (including the tropical and Tirannwn canopy textures),
 green tints and dark canopy-shade faces — rather than letting the coarse
