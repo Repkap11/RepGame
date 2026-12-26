@@ -324,6 +324,21 @@ int test_bridge_scene( ) {
     brown_roof_loc.color = 6518871;
     check( "clearly green anonymous scenery stays vegetation", classify_voxel_loc( brown_roof_loc ) == "plant" ? 1 : 0, 1 );
 
+    SceneLoc mossy_wall_loc;
+    mossy_wall_loc.id = 23810;
+    mossy_wall_loc.type_id = 23810;
+    mossy_wall_loc.name = "null";
+    mossy_wall_loc.shape = 10;
+    mossy_wall_loc.color = 0x474e3e;
+    mossy_wall_loc.tex = 187;
+    mossy_wall_loc.tex_color = 0xdbd6d6;
+    mossy_wall_loc.max_bounds[ 0 ] = 128;
+    mossy_wall_loc.max_bounds[ 1 ] = 292;
+    mossy_wall_loc.max_bounds[ 2 ] = 100;
+    const std::string mossy_kind = classify_voxel_loc( mossy_wall_loc );
+    check( "mossy grey wall is not tree", mossy_kind == "tree" ? 1 : 0, 0 );
+    check( "mossy grey wall is not plant", mossy_kind == "plant" ? 1 : 0, 0 );
+
     SceneLoc flat_roof_loc;
     flat_roof_loc.id = 33748;
     flat_roof_loc.type_id = 33748;

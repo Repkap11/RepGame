@@ -456,9 +456,12 @@ BlockID plant_block( const std::string &name ) {
 bool greenish( int color ) {
     if ( color < 0 ) return false;
     const auto rgb = rgb_parts( color );
+    const int chroma = std::max( { rgb[ 0 ], rgb[ 1 ], rgb[ 2 ] } ) - std::min( { rgb[ 0 ], rgb[ 1 ], rgb[ 2 ] } );
     // Brown roof timber often lands only a few points below red; treating
     // those earth tones as vegetation replaces mesh sheets with grass tufts.
-    return rgb[ 1 ] > rgb[ 0 ] && rgb[ 1 ] >= rgb[ 2 ] * 1.18 && rgb[ 1 ] - rgb[ 2 ] >= 10;
+    // Low-chroma mossy greys (recolored Varrock wall pieces et al.) likewise
+    // must not read as foliage.
+    return rgb[ 1 ] > rgb[ 0 ] && rgb[ 1 ] >= rgb[ 2 ] * 1.18 && rgb[ 1 ] - rgb[ 2 ] >= 10 && chroma >= 20;
 }
 
 bool earth_tone( int color ) {
