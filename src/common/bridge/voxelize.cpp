@@ -43,6 +43,58 @@ void merge_entry( EntryMap &entries, const Entry &entry ) {
     if ( existing == entries.end() || entry.priority >= existing->second.priority ) entries[ key ] = entry;
 }
 
+// Imported ground cover puts a SHORT_GRASS cell under every sampled mesh
+// point — thousands of drawn instances per zone. Vertically stacked pairs
+// become a two-cell tall grass plant (a run of 3 leaves a short grass on
+// top), then a deterministic position hash keeps ~1/4 of plants — identical
+// survivors every run and in the static bake and live overlay alike. A tall
+// pair drops or survives as a unit keyed on its lower cell.
+void thin_short_grass( EntryMap &entries ) {
+    // Pair SHORT_GRASS cells bottom-up within each (x,z) column.
+    for ( auto it = entries.begin(); it != entries.end(); ++it ) {
+        const PosKey &p = it->first;
+        if ( it->second.state.id != SHORT_GRASS ) continue;
+        const auto below = entries.find( PosKey{ p.x, p.y - 1, p.z } );
+        if ( below != entries.end() && below->second.state.id == SHORT_GRASS ) continue;
+        for ( int y = p.y; ; y += 2 ) {
+            const auto lo = entries.find( PosKey{ p.x, y, p.z } );
+            const auto hi = entries.find( PosKey{ p.x, y + 1, p.z } );
+            if ( lo == entries.end() || lo->second.state.id != SHORT_GRASS ) break;
+            if ( hi == entries.end() || hi->second.state.id != SHORT_GRASS ) break;
+            lo->second.state = BlockState{ TALL_GRASS, 0, 0, TALL_GRASS, 0, 0 };
+            hi->second.state = BlockState{ TALL_GRASS_UPPER, 0, 0, TALL_GRASS_UPPER, 0, 0 };
+        }
+    }
+    const auto keep = []( const PosKey &p ) {
+        uint32_t h = uint32_t( p.x ) * 0x9E3779B1u + uint32_t( p.y ) * 0x85EBCA77u + uint32_t( p.z ) * 0xC2B2AE3Du;
+        h ^= h >> 16;
+        h *= 0x7FEB352Du;
+        h ^= h >> 15;
+        h *= 0x846CA68Bu;
+        h ^= h >> 16;
+        return h % 4 == 0;
+    };
+    for ( auto it = entries.begin(); it != entries.end(); ) {
+        const PosKey &p = it->first;
+        const BlockID id = it->second.state.id;
+        // TALL_GRASS_UPPER is decided with its lower cell; skip it here.
+        if ( id == TALL_GRASS_UPPER ) {
+            ++it;
+            continue;
+        }
+        if ( id != SHORT_GRASS && id != TALL_GRASS ) {
+            ++it;
+            continue;
+        }
+        if ( keep( p ) ) {
+            ++it;
+            continue;
+        }
+        if ( id == TALL_GRASS ) entries.erase( PosKey{ p.x, p.y + 1, p.z } );
+        it = entries.erase( it );
+    }
+}
+
 namespace {
 
 // Sub-surface bands: dirt under grass-family tiles, sand under water, the
@@ -378,12 +430,12 @@ BlockID wall_block( const std::string &name, int color, int tex_color ) {
     if ( contains( n, "fence" ) || contains( n, "palisade" ) ) return OAK_FENCE;
     if ( contains( n, "gate" ) ) return FENCE_GATE;
     if ( contains( n, "window" ) || contains( n, "stained glass" ) ) return GLASS_PANE;
-    if ( contains( n, "sandstone" ) ) return SANDSTONE_WALL;
-    if ( contains_any( n, { "cobble", "rubble", "ruin" } ) ) return contains( n, "mossy" ) ? MOSSY_COBBLESTONE_WALL : COBBLESTONE_WALL;
+    if ( contains( n, "sandstone" ) ) return SANDSTONE;
+    if ( contains_any( n, { "cobble", "rubble", "ruin" } ) ) return contains( n, "mossy" ) ? MOSSY_COBBLESTONE : COBBLESTONE;
     if ( contains( n, "shelf" ) ) return OAK_SHELF;
-    if ( contains_any( n, { "stone", "brick", "castle", "fort", "rock", "marble" } ) ) return STONE_BRICK_WALL;
+    if ( contains_any( n, { "stone", "brick", "castle", "fort", "rock", "marble" } ) ) return STONE_BRICKS;
     if ( contains_any( n, { "wood", "timber", "plank", "beam", "board", "rack", "stand", "head", "wheel" } ) ) return OAK_PLANKS;
-    return material_by_color( color, tex_color, OAK_PLANKS, STONE_BRICK_WALL, SANDSTONE_WALL, BIRCH_PLANKS );
+    return material_by_color( color, tex_color, OAK_PLANKS, STONE_BRICKS, SANDSTONE, BIRCH_PLANKS );
 }
 
 BlockID plant_block( const std::string &name ) {
@@ -937,8 +989,9 @@ void eave_soffit_fill( EntryMap &entries, const EntryMap &roof_entries, const En
         if ( cit != columns.end() )
             for ( const int y : cit->second )
                 if ( y < lo_y ) below = std::max( below, y );
+        if ( below == INT32_MIN ) continue;
         const int gap = lo_y - below - 1;
-        if ( below == INT32_MIN || gap < 1 || gap > 5 ) continue;
+        if ( gap < 1 || gap > 5 ) continue;
         const int x = int( int32_t( uint32_t( col.first >> 32 ) ) );
         const int z = int( int32_t( uint32_t( col.first ) ) );
         const BlockID fill = roof_fill_block( col.second.second );
@@ -1192,7 +1245,9 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
         if ( ( sparse || ( model_h > 0 && model_h < 120 ) ) && material != OAK_LEAVES_PERSISTENT ) {
             if ( material == OAK_PLANKS ) material = OAK_FENCE;
             else if ( material == BIRCH_PLANKS ) material = BIRCH_FENCE;
-            else if ( material == STONE_BRICK_WALL ) material = COBBLESTONE_WALL;
+            else if ( material == STONE_BRICKS || material == COBBLESTONE ) material = COBBLESTONE_WALL;
+            else if ( material == MOSSY_COBBLESTONE ) material = MOSSY_COBBLESTONE_WALL;
+            else if ( material == SANDSTONE ) material = SANDSTONE_WALL;
             wall_h = 1;
         }
         for ( int lx = sx0; lx <= sx1; lx++ )
@@ -2199,6 +2254,7 @@ std::shared_ptr<const VoxelZone> voxelize_zone_cached( const std::shared_ptr<con
         loc_entries( *scene, loc, loc_map );
         const std::string kind = classify_voxel_loc_impl( loc );
         replace_with_mesh_voxels( *scene, loc, kind, loc_map, offset_cache );
+        thin_short_grass( loc_map );
         const bool dyn = dynamic_loc( loc );
         EntryMap &target = dyn ? dyn_entries : static_entries;
         if ( kind == "door" ) {
@@ -2360,6 +2416,7 @@ const LiveLocEntries &live_loc_entries( const Scene &scene, const SceneLoc &loc,
     const std::string kind = classify_voxel_loc_impl( loc );
     computed.door = kind == "door";
     replace_with_mesh_voxels( scene, loc, kind, computed.entries, offset_cache );
+    thin_short_grass( computed.entries );
     return ov.loc_cache.emplace( key, std::move( computed ) ).first->second;
 }
 

@@ -173,5 +173,61 @@ int test_bridge_scene( ) {
     check( "later short grass does not replace wall", merged_id( COBBLESTONE_WALL, wall_priority, SHORT_GRASS, grass_priority ), COBBLESTONE_WALL );
     check( "non-colliding scenery still covers terrain", merged_id( GRASS, 0, SHORT_GRASS, grass_priority ), SHORT_GRASS );
     check( "equal collision priority keeps merge order", merged_id( STONE_BRICKS, wall_priority, COBBLESTONE_WALL, wall_priority ), COBBLESTONE_WALL );
+
+    // thin_short_grass: stacked shorts pair into TALL_GRASS/TALL_GRASS_UPPER
+    // bottom-up (run of 3 leaves a short on top) before the 1/4 thinning, and
+    // a tall pair is kept or dropped as a unit keyed on its lower cell.
+    const auto grass_at = []( int x, int y, int z ) {
+        EntryMap entries;
+        for ( int i = 0; i <= y; i++ ) {
+            Entry e{ x, i, z, BLOCK_STATE_AIR, 1 };
+            e.state.id = SHORT_GRASS;
+            entries[ PosKey{ x, i, z } ] = e;
+        }
+        return entries;
+    };
+    const auto id_at = []( const EntryMap &entries, int x, int y, int z ) {
+        const auto it = entries.find( PosKey{ x, y, z } );
+        return it == entries.end() ? AIR : it->second.state.id;
+    };
+    {
+        EntryMap e = grass_at( 5000, 1, 5000 );
+        thin_short_grass( e );
+        const BlockID lo = id_at( e, 5000, 0, 5000 ), hi = id_at( e, 5000, 1, 5000 );
+        // One pair: both present as tall grass, or both thinned away.
+        check( "stacked shorts become tall grass pair",
+               ( lo == TALL_GRASS && hi == TALL_GRASS_UPPER ) || ( lo == AIR && hi == AIR ) ? 1 : 0, 1 );
+    }
+    {
+        EntryMap e = grass_at( 5001, 2, 5000 );
+        thin_short_grass( e );
+        const BlockID lo = id_at( e, 5001, 0, 5000 ), hi = id_at( e, 5001, 1, 5000 );
+        check( "run of 3 pairs bottom-up",
+               ( lo == TALL_GRASS && hi == TALL_GRASS_UPPER ) || ( lo == AIR && hi == AIR ) ? 1 : 0, 1 );
+        const BlockID top = id_at( e, 5001, 2, 5000 );
+        check( "run of 3 leaves short grass on top", top == SHORT_GRASS || top == AIR ? 1 : 0, 1 );
+        check( "run of 3 top never becomes an unpaired tall half", ( top == TALL_GRASS || top == TALL_GRASS_UPPER ) ? 0 : 1, 1 );
+    }
+    {
+        // Survey a grid of stacked pairs: every survivor column is a complete
+        // pair — thinning never splits lower from upper.
+        EntryMap e;
+        for ( int x = 5000; x < 5100; x++ ) {
+            for ( int y = 0; y < 2; y++ ) {
+                Entry g{ x, y, 5000, BLOCK_STATE_AIR, 1 };
+                g.state.id = SHORT_GRASS;
+                e[ PosKey{ x, y, 5000 } ] = g;
+            }
+        }
+        thin_short_grass( e );
+        int whole_pairs = 0, split = 0;
+        for ( int x = 5000; x < 5100; x++ ) {
+            const BlockID lo = id_at( e, x, 0, 5000 ), hi = id_at( e, x, 1, 5000 );
+            if ( lo == TALL_GRASS && hi == TALL_GRASS_UPPER ) whole_pairs++;
+            else if ( lo != AIR || hi != AIR ) split++;
+        }
+        check( "tall pairs never split by thinning", split, 0 );
+        check( "some tall pairs kept", whole_pairs > 0 ? 1 : 0, 1 );
+    }
     return failures;
 }

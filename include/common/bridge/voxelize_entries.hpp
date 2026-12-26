@@ -39,5 +39,6 @@ using EntryMap = std::unordered_map<PosKey, Entry, PosHash>;
 
 int entry_priority( BlockID id );
 void merge_entry( EntryMap &entries, const Entry &entry );
+void thin_short_grass( EntryMap &entries );
 
 } // namespace bridge2009
