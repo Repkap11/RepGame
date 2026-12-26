@@ -415,7 +415,9 @@ typedef struct {
     // Blocks that emit full redstone power while "pressed": buttons (pressed by
     // right-click, time out) and pressure plates (pressed while stood on).
     // current_redstone_power > 0 means pressed, and also shrinks the rendered
-    // thickness (see block_adjust_coord_based_on_state).
+    // thickness (see block_adjust_coord_based_on_state). Button rotation
+    // encodes the mount: 0-3 wall yaw, 4/6 floor and 5/7 ceiling with the
+    // plate's long axis along z/x (world-baked like levers).
     bool is_button;
     bool is_pressure_plate;
     // Lever: a latching activator — right-click toggles current_redstone_power

@@ -695,6 +695,41 @@ int stairs_collision_boxes( unsigned char rotation, const int stair_rots[ 4 ], B
 int stairs_icon_boxes( BlockBox out[ STAIRS_MAX_BOXES ] );
 
 // ---- Buttons ----------------------------------------------------------------
+// rotation encodes the mount: 0-3 are wall yaws on the canonical -z-wall
+// model (needs_place_on_any_solid.front — the mesher's face_shift applies
+// the yaw). 4/6 are floor mounts and 5/7 ceiling mounts with the plate's
+// long axis along z/x; those world-baked models use rotation >= 4, where
+// face_shift is a shader no-op. The 3-bit packed rotation exactly holds
+// this 0-7 mount space.
+#define BUTTON_ROT_FLOOR 4
+#define BUTTON_ROT_CEILING 5
+#define BUTTON_ROT_FLOOR_X 6
+#define BUTTON_ROT_CEILING_X 7
+static inline bool button_vertical_mount( unsigned char rotation ) {
+    return rotation >= BUTTON_ROT_FLOOR;
+}
+// Direction from a floor/ceiling button's cell to its support: below for
+// floor variants (4/6), above for ceiling variants (5/7). Same numeric
+// mount encoding as levers.
+static inline glm::ivec3 button_vertical_support_dir( unsigned char rotation ) {
+    return glm::ivec3( 0, ( rotation == BUTTON_ROT_CEILING || rotation == BUTTON_ROT_CEILING_X ) ? 1 : -1, 0 );
+}
+// World-baked pixel shape of a floor/ceiling button. The canonical wall
+// plate is x-wide/y-tall/z-thin; tipping it onto a horizontal mount makes
+// y the thickness axis and the wall height the other horizontal axis.
+// Powered plates keep the pixel touching the mount (bottom on floors, top
+// on ceilings) and thin from 2px to 1px.
+static inline void button_vertical_shape( const Block *block, unsigned char rotation, bool powered, short scale[ 3 ], short offset[ 3 ] ) {
+    const bool ceiling = rotation == BUTTON_ROT_CEILING || rotation == BUTTON_ROT_CEILING_X;
+    const bool x_axis = rotation >= BUTTON_ROT_FLOOR_X;
+    const short thickness = powered ? 1 : block->scale.z;
+    scale[ 0 ] = x_axis ? block->scale.x : block->scale.y;
+    scale[ 1 ] = thickness;
+    scale[ 2 ] = x_axis ? block->scale.y : block->scale.x;
+    offset[ 0 ] = x_axis ? block->offset.x : block->offset.y;
+    offset[ 1 ] = ceiling ? static_cast<short>( 16 - thickness ) : 0;
+    offset[ 2 ] = x_axis ? block->offset.y : block->offset.x;
+}
 // Icon/pickup shape for a button item: the def box sits against the mount
 // face (offset z 0, thin), but the item shows MC's button_inventory model —
 // a small centered 6x4x4 button. Returns 1 box.
@@ -1274,10 +1309,11 @@ static inline int block_wall_variant_rotation( const Block *block, const glm::iv
 // rotation is a rail shape (0-5, see common/rail.hpp), not a yaw. Bamboo
 // masks to 0 as well — its rotation is a leaf tier (see is_bamboo), and
 // the symmetric stalk box has no yaw to give. Hopper rotations of 4 or
-// more (the world-baked down model) mask to yaw 0 for the same reason.
+// more (the world-baked down model) mask to yaw 0 for the same reason,
+// as do floor/ceiling buttons (their world-baked mount models).
 static inline unsigned char block_yaw( const Block *b, unsigned char rot ) {
     return ( b->is_fence_gate || b->is_door || b->is_stairs || b->is_slab ) ? ( rot & 3 )
-         : ( b->is_cake || b->is_rail || b->is_bamboo || ( b->is_hopper && rot >= 4 ) ? 0 : rot );
+         : ( b->is_cake || b->is_rail || b->is_bamboo || ( b->is_hopper && rot >= 4 ) || ( b->is_button && button_vertical_mount( rot ) ) ? 0 : rot );
 }
 
 // face_shift flag bits: the low nibble holds the yaw rotation (0-7).

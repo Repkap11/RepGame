@@ -236,7 +236,13 @@ in `player.cpp`): the pressed state update with `REDSTONE_SOURCE_POWER`
 is instant (physics clock), while the release waits on the redstone
 clock — `STONE_BUTTON_PRESS_GT` = 20 gt for stone,
 `WOOD_BUTTON_PRESS_GT` = 30 gt for wood. The release is re-queued every
-press so a saved-pressed button still pops out.
+press so a saved-pressed button still pops out. Mounting: rotations 0-3
+are wall yaws riding `needs_place_on_any_solid.front`; like levers,
+`BUTTON_ROT_FLOOR`/`BUTTON_ROT_FLOOR_X` (4/6) mount on the block below
+and `BUTTON_ROT_CEILING`/`BUTTON_ROT_CEILING_X` (5/7) on the block above
+(`button_vertical_support_dir`), with the plate's long axis along z/x.
+The vertical models are world-baked (`button_vertical_shape`) because the
+mesh shader only yaws rotations 0-3.
 **Pressure plates** (`is_pressure_plate`) press while stood on:
 `RepGame::process_pressure_plates` detects a foot AABB overlap per tick
 and starts a self-rescheduling `PressurePlateEvent` chain

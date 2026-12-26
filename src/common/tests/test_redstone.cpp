@@ -917,6 +917,24 @@ int test_redstone_clock( ) {
     const long wood_rel = button_release_gt( glm::ivec3( 24, 11, 16 ), { WOODEN_BUTTON, 0, 0, WOODEN_BUTTON, 0 } );
     check_bool( "clock: wood button released in [29,31] gt", wood_rel >= 29 && wood_rel <= 31 );
 
+    // Floor/ceiling buttons strongly power the block they mount, not a side
+    // neighbor, using the same vertical mount space as levers.
+    const glm::ivec3 floor_button( 28, 11, 16 );
+    const glm::ivec3 ceil_button( 30, 11, 16 );
+    place( floor_button + glm::ivec3( 0, -1, 0 ), stone );
+    place( ceil_button + glm::ivec3( 0, 1, 0 ), stone );
+    test_run_game_ticks( gs, 1 ); // supports land before the buttons validate
+    place( floor_button, { STONE_BUTTON, BUTTON_ROT_FLOOR, 0, STONE_BUTTON, 0 } );
+    place( ceil_button, { STONE_BUTTON, BUTTON_ROT_CEILING, 0, STONE_BUTTON, 0 } );
+    test_run_redstone_ticks( gs, 2 );
+    repgame_press_button( gs, floor_button );
+    repgame_press_button( gs, ceil_button );
+    test_run_redstone_ticks( gs, 3 );
+    failures += check_power( world, "floor button owns 15", floor_button, 15 );
+    failures += check_power( world, "floor button hard-powers its mount", floor_button + glm::ivec3( 0, -1, 0 ), 15 );
+    failures += check_power( world, "ceiling button owns 15", ceil_button, 15 );
+    failures += check_power( world, "ceiling button hard-powers its mount", ceil_button + glm::ivec3( 0, 1, 0 ), 15 );
+
     // --- pressure plate: 20 gt recheck -----------------------------------------
     // A pressed plate with nobody on it releases at its next recheck.
     const glm::ivec3 plate( 26, 11, 24 );
