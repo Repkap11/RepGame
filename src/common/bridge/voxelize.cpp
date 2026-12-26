@@ -242,7 +242,7 @@ std::string classify_loc_base( const std::string &name, int shape, const std::ve
     if ( contains( n, "shield display" ) ) return "armour";
     if ( contains( n, "tunnel" ) ) return "hole";
     if ( contains( n, "rocky outcrop" ) ) return "rock";
-    if ( n == "washing" || n == "fish" || has_any_token( n, { "sulphur", "ice chunks", "ice cube", "twigs", "sticks", "branch", "driftwood", "log raft", "floats", "beehive", "books", "bottle", "ball", "ornament", "coffee mug", "waste paper bin", "cleaning supplies", "camping equipment", "toy corner", "hogs legs", "hogs head", "turkey platter", "lazy khazard guard", "sithik ints", "big fish", "shark head", "slope", "hill", "giant crystal", "sandpit", "sinclair family crest", "life buoy", "wreck", "fish bits", "hanging pirate", "stone mechanism", "woodcutting stump", "shot", "boards", "handle", "wasp nest" } ) ) return "decor";
+    if ( n == "washing" || n == "fish" || has_any_token( n, { "sulphur", "ice chunks", "ice cube", "twigs", "sticks", "branch", "driftwood", "log raft", "floats", "beehive", "books", "bottle", "ball", "ornament", "coffee mug", "waste paper bin", "newspapers", "cleaning supplies", "camping equipment", "toy corner", "hogs legs", "hogs head", "turkey platter", "lazy khazard guard", "sithik ints", "big fish", "shark head", "slope", "hill", "giant crystal", "sandpit", "sinclair family crest", "life buoy", "wreck", "fish bits", "hanging pirate", "stone mechanism", "woodcutting stump", "shot", "boards", "handle", "wasp nest" } ) ) return "decor";
     if ( has_any_token( n, { "rotting", "rubble", "brick", "bricks", "stone pile", "wood", "plank", "planks", "junk", "dishes", "sand", "spade", "mould", "feathers", "earth mound", "painting", "crystal ball", "chess", "pillow", "egg", "eggs", "unlit beacon", "creature", "bust", "portal", "orb", "crypt", "canary", "sword in stone", "rupert", "arrow", "hammer", "arm", "old axe", "nesting bird", "customs sergeant", "varrock census" } ) ) return "decor";
     if ( contains_any( n, { "cannon", "multicannon", "obstacle pipe", "pipe", "whetstone", "spikes", "scale", "lever" } ) ) return "metalwork";
     if ( contains_any( n, { "pew", "dummy", "mannequin", "washing line", "scoreboard", "specimen tray", "crashed glider", "glider", "scaffold", "still", "gallows", "cage", "lathe", "drill", "hearth", "swings", "larder", "information booth", "gramophone", "catapult", "crossbow", "birdcage", "incubator", "pet shop", "blackboard", "display board", "sword case", "bow case" } ) ) return "furniture";
@@ -1004,6 +1004,7 @@ BlockID decor_block( const SceneLoc &loc ) {
     if ( contains_any( n, { "rotting", "plank", "wood", "log", "unlit beacon" } ) ) return contains( n, "rotting" ) || contains( n, "beacon" ) ? DARK_OAK_PLANKS : OAK_PLANKS;
     if ( contains( n, "portal" ) ) return PURPLE_WOOL;
     if ( contains( n, "orb" ) || contains( n, "crystal ball" ) ) return GLASS;
+    if ( contains( n, "newspaper" ) ) return LIGHT_GRAY_CARPET;
     return material_by_color( loc.color, loc.tex_color, OAK_PLANKS, COBBLESTONE, SANDSTONE, OAK_PLANKS );
 }
 

@@ -95,8 +95,9 @@ plates textured with the sparse leaf-litter tile rather than a solid brown
 sheet. Low plank/beam debris objects 770/5601/23720/23721/31123/31124/37127/
 38425/38426 use `RS_WOOD_DEBRIS`, a few thin spruce-plank pieces. These are
 render-only non-colliding boxes inside each voxel cell, so they approximate
-low ground clutter without blocking movement. Raised architectural decor uses
-the wood/stone material heuristic.
+low ground clutter without blocking movement. Newspaper piles use light-gray
+carpet as loose paper sheets. Raised architectural decor uses the wood/stone
+material heuristic.
 Leafy trees split trunk and canopy from mesh-face material evidence — the
 cache foliage textures (including the separate tropical-canopy texture),
 green tints and dark canopy-shade faces — rather than letting the coarse
