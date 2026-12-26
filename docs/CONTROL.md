@@ -82,14 +82,17 @@ slab of its material color instead — names containing "trapdoor" become
 itself the only walk surface (its plane's tile has no underlay/overlay, or a
 culled color -1 overlay — e.g. the Lumbridge bridge deck) gets the same
 colliding slab regardless of `blockwalk`. Cache object 3149
-("Some small stones.") uses `RS_SMALL_STONES`, a shallow non-colliding
-10x3x10 cobblestone patch rather than a full brown-carpet tile. If solid
-scenery occupies that patch's preferred cell, the decoration is nudged to a
-neighboring unblocked cell instead of disappearing. The high-frequency
-pebble/debris cache objects reuse three multi-box gravel templates instead of
-carpet: objects 185/336/3614/3949/4343/5520/23100/24230 use `RS_SMALL_PEBBLES`,
-186/3615/3948/3950/4342/4344/5519/5521/23099/23101/24229/24231 use `RS_STONE_SHARDS`,
-and 24246 uses `RS_DEBRIS_SCATTER`. Leaf-litter objects
+("Some small stones.") and the pebble/shard clutter objects
+185/336/3614/3949/4343/5520/23100/24230 and
+186/3615/3948/3950/4342/4344/5519/5521/23099/23101/24229/24231
+become floor-mounted `STONE_BUTTON`s — one per loc, never expanded from the
+source mesh — with the long axis alternating per tile. Dark loc colours
+(brightness below 60) or a dark atmosphere tier use
+`POLISHED_BLACKSTONE_BUTTON` instead. If solid scenery occupies the button's
+preferred cell, it is nudged to a neighboring unblocked cell instead of
+disappearing. The `RS_SMALL_STONES`/`RS_SMALL_PEBBLES`/`RS_STONE_SHARDS`
+custom blocks remain registered but are unused for now. Object
+24246 uses `RS_DEBRIS_SCATTER`. Leaf-litter objects
 24325/24326/24327/24330/24331/24332 use `RS_LEAF_LITTER`, two pixel-thin
 plates textured with the sparse leaf-litter tile rather than a solid brown
 sheet. Low plank/beam debris objects 770/5601/23720/23721/31123/31124/37127/

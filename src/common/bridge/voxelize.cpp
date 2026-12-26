@@ -464,6 +464,7 @@ BlockID darken_block_for_atmosphere( BlockID block, float ambient ) {
     // There is no cobblestone stair; use stone stairs for the moderate tier.
     case STONE_STAIRS:
     case SANDSTONE_STAIRS: return dark ? COBBLED_DEEPSLATE_STAIRS : STONE_STAIRS;
+    case STONE_BUTTON: return dark ? POLISHED_BLACKSTONE_BUTTON : block;
     case SANDSTONE_WALL: return dark ? COBBLED_DEEPSLATE_WALL : COBBLESTONE_WALL;
     case COBBLESTONE_WALL: return dark ? COBBLED_DEEPSLATE_WALL : block;
     case STONE_BRICKS: return DEEPSLATE_BRICKS;
@@ -775,14 +776,24 @@ bool loc_object_in( const SceneLoc &loc, std::initializer_list<int> ids ) {
     return std::any_of( ids.begin(), ids.end(), [ & ]( int id ) { return loc.id == id || loc.type_id == id; } );
 }
 
+// Ground stones become floor-mounted buttons: object 3149 ("Some small
+// stones.") plus the pebble and shard clutter sets.
+bool stone_button_loc( const SceneLoc &loc ) {
+    return loc_object_in( loc, { 3149 } ) ||
+           loc_object_in( loc, { 185, 336, 3614, 3949, 4343, 5520, 23100, 24230 } ) ||
+           loc_object_in( loc, { 186, 3615, 3948, 3950, 4342, 4344, 5519, 5521, 23099, 23101, 24229, 24231 } );
+}
+
+BlockID stone_button_block( int color ) {
+    return color >= 0 && brightness( color ) < 60 ? POLISHED_BLACKSTONE_BUTTON : STONE_BUTTON;
+}
+
 BlockID ground_decor_block_impl( const SceneLoc &loc, const GeometryModel *model, bool walk_surface ) {
-    if ( loc.id == 3149 || loc.type_id == 3149 ) return small_stones_block();
     // High-frequency cache ground clutter. Several object ids reuse the same
     // low-poly stone/leaf/wood meshes with different recolors; keeping the map
     // in object-id space avoids rekeying the binary scene format for this
     // dynamic-shape slice.
-    if ( loc_object_in( loc, { 185, 336, 3614, 3949, 4343, 5520, 23100, 24230 } ) ) return small_pebbles_block();
-    if ( loc_object_in( loc, { 186, 3615, 3948, 3950, 4342, 4344, 5519, 5521, 23099, 23101, 24229, 24231 } ) ) return stone_shards_block();
+    if ( stone_button_loc( loc ) ) return stone_button_block( loc.color );
     if ( loc_object_in( loc, { 24246 } ) ) return debris_scatter_block();
     if ( loc_object_in( loc, { 24325, 24326, 24327, 24330, 24331, 24332 } ) ) return leaf_litter_block();
     if ( loc_object_in( loc, { 770, 5601, 23720, 23721, 31123, 31124, 37127, 38425, 38426 } ) ) return wood_debris_block();
@@ -1510,7 +1521,10 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
     } else if ( kind == "ground_decor" ) {
         const GeometryModel *model = loc.geometry >= 0 && loc.geometry < static_cast<int>( scene.geometry_models.size() ) ? &scene.geometry_models[ loc.geometry ] : nullptr;
         const bool walk_surface = loc.level > 0 && terrain_surface( scene, tile_u, tile_v, level, scale ) == AIR;
-        lv.cell( cx, cy, 0, shade( ground_decor_block_impl( loc, model, walk_surface ) ) );
+        const BlockID ground_block = shade( ground_decor_block_impl( loc, model, walk_surface ) );
+        const Block *ground_def = block_definition_get_definition( ground_block );
+        const int button_rotation = ( ( cx * 31 + cy * 17 ) & 1 ) ? BUTTON_ROT_FLOOR_X : BUTTON_ROT_FLOOR;
+        lv.cell( cx, cy, 0, ground_block, ground_def != nullptr && ground_def->is_button ? button_rotation : -1 );
     } else if ( kind == "decor" ) {
         const BlockID material = shade( decor_block( loc ) );
         for ( int lx = sx0; lx <= sx1; lx++ )
@@ -2060,10 +2074,10 @@ bool mesh_direct_kind( const std::string &kind ) {
 
 void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const std::string &kind, EntryMap &heuristic, MeshOffsetCache &offset_cache ) {
     if ( loc.geometry < 0 || loc.geometry >= int( scene.geometry_models.size() ) || heuristic.empty() || !mesh_direct_kind( kind ) ) return;
-    // Small stones are deliberately one shallow patch. Their source mesh's
-    // upright renderer bounds would otherwise expand that patch into a tall
-    // stack of repeated partial blocks.
-    if ( loc.id == 3149 || loc.type_id == 3149 ) return;
+    // Stone-button locs are deliberately one floor button. Their source mesh's
+    // upright renderer bounds would otherwise expand into a tall stack of
+    // floating or duplicate buttons.
+    if ( stone_button_loc( loc ) ) return;
     const std::shared_ptr<const std::vector<MeshPoint>> points_owner = sample_mesh_model_cached( scene.geometry_models[ loc.geometry ], voxel_scale(), vertical_scale() );
     const std::vector<MeshPoint> &points = *points_owner;
     if ( points.empty() ) return;
@@ -2865,7 +2879,7 @@ void roof_stair_edges( EntryMap &entries ) {
 void voxelize_scene_entries( const Scene &scene, EntryMap &static_entries, EntryMap &dyn_entries ) {
     EntryMap roof_entries;
     std::vector<EntryMap> static_door_maps, dyn_door_maps;
-    std::vector<std::pair<Entry, bool>> deferred_small_stones;
+    std::vector<std::pair<Entry, bool>> deferred_ground_stones;
     MeshOffsetCache offset_cache;
     for ( const SceneLoc &loc : scene.locs ) {
         EntryMap loc_map;
@@ -2882,10 +2896,11 @@ void voxelize_scene_entries( const Scene &scene, EntryMap &static_entries, Entry
         if ( kind == "door" ) {
             ( dyn ? dyn_door_maps : static_door_maps ).push_back( std::move( loc_map ) );
         } else {
-            const bool small_stones = loc.id == 3149 || loc.type_id == 3149;
+            const bool ground_stones = stone_button_loc( loc );
             for ( const auto &pair : loc_map ) {
-                if ( small_stones && pair.second.state.id == small_stones_block() ) {
-                    deferred_small_stones.emplace_back( pair.second, dyn );
+                const Block *pair_def = block_definition_get_definition( pair.second.state.id );
+                if ( ground_stones && pair_def != nullptr && pair_def->is_button ) {
+                    deferred_ground_stones.emplace_back( pair.second, dyn );
                 } else {
                     merge_entry( target, pair.second );
                 }
@@ -2912,9 +2927,9 @@ void voxelize_scene_entries( const Scene &scene, EntryMap &static_entries, Entry
         for ( const auto &pair : doors ) merge_entry( dyn_entries, pair.second );
     }
 
-    // Small stones often share a tile with a column or wall in the cache.
+    // Ground stones often share a tile with a column or wall in the cache.
     // Collision-bearing locs legitimately win that exact cell, but the whole
-    // decoration should not vanish: nudge its shallow patch to a neighboring
+    // decoration should not vanish: nudge its floor button to a neighboring
     // cell in the same small tile area when the preferred center is occupied.
     const auto blocks_decoration = [ & ]( const PosKey &pos ) {
         const auto blocked_in = [ & ]( const EntryMap &entries ) {
@@ -2925,7 +2940,7 @@ void voxelize_scene_entries( const Scene &scene, EntryMap &static_entries, Entry
         };
         return blocked_in( static_entries ) || blocked_in( dyn_entries );
     };
-    for ( const auto &deferred : deferred_small_stones ) {
+    for ( const auto &deferred : deferred_ground_stones ) {
         Entry entry = deferred.first;
         const PosKey original{ entry.x, entry.y, entry.z };
         bool place = !blocks_decoration( original );

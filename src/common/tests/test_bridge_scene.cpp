@@ -357,18 +357,24 @@ int test_bridge_scene( ) {
     check( "leaf litter uses multi-box shape", leaf_litter < LAST_BLOCK_ID ? block_definition_get_definition( leaf_litter )->custom_shape : 0, BLOCK_CUSTOM_SHAPE_LEAF_LITTER );
     check( "wood debris uses multi-box shape", wood_debris < LAST_BLOCK_ID ? block_definition_get_definition( wood_debris )->custom_shape : 0, BLOCK_CUSTOM_SHAPE_WOOD_DEBRIS );
     SceneLoc pebbles_loc;
+    pebbles_loc.id = 3149;
+    pebbles_loc.type_id = 3149;
+    check( "object 3149 maps to stone button", ground_decor_block_id( pebbles_loc, nullptr ), STONE_BUTTON );
     pebbles_loc.id = 23100;
     pebbles_loc.type_id = 23100;
-    check( "object 23100 maps to small pebbles", ground_decor_block_id( pebbles_loc, nullptr ), small_pebbles );
+    check( "object 23100 maps to stone button", ground_decor_block_id( pebbles_loc, nullptr ), STONE_BUTTON );
     pebbles_loc.id = 336;
     pebbles_loc.type_id = 336;
-    check( "object 336 maps to small pebbles", ground_decor_block_id( pebbles_loc, nullptr ), small_pebbles );
+    check( "object 336 maps to stone button", ground_decor_block_id( pebbles_loc, nullptr ), STONE_BUTTON );
     pebbles_loc.id = 4342;
     pebbles_loc.type_id = 4342;
-    check( "object 4342 maps to stone shards", ground_decor_block_id( pebbles_loc, nullptr ), stone_shards );
+    check( "object 4342 maps to stone button", ground_decor_block_id( pebbles_loc, nullptr ), STONE_BUTTON );
     pebbles_loc.id = 24229;
     pebbles_loc.type_id = 24229;
-    check( "object 24229 maps to stone shards", ground_decor_block_id( pebbles_loc, nullptr ), stone_shards );
+    check( "object 24229 maps to stone button", ground_decor_block_id( pebbles_loc, nullptr ), STONE_BUTTON );
+    pebbles_loc.color = 0x202020;
+    check( "dark pebbles map to polished blackstone button", ground_decor_block_id( pebbles_loc, nullptr ), POLISHED_BLACKSTONE_BUTTON );
+    pebbles_loc.color = -1;
     pebbles_loc.id = 24246;
     pebbles_loc.type_id = 24246;
     check( "object 24246 maps to debris scatter", ground_decor_block_id( pebbles_loc, nullptr ), debris_scatter );
@@ -539,6 +545,16 @@ int test_bridge_scene( ) {
     stones_loc.max_bounds[ 1 ] = 240;
     stones_loc.max_bounds[ 2 ] = 128;
     check( "object 3149 classifies as ground decor", classify_voxel_loc( stones_loc ) == "ground_decor" ? 1 : 0, 1 );
+    EntryMap stones_entries;
+    voxelize_loc_entries( scene, stones_loc, stones_entries );
+    check( "small stones voxelize to exactly one cell", static_cast<int>( stones_entries.size() ), 1 );
+    const auto stones_entry = stones_entries.begin();
+    const bool stones_is_button = stones_entry != stones_entries.end() &&
+                                  block_definition_get_definition( stones_entry->second.state.id )->is_button;
+    check( "small stones voxelize to a button", stones_is_button ? 1 : 0, 1 );
+    check( "small stones button is floor mounted",
+           stones_entry != stones_entries.end() && ( stones_entry->second.state.rotation == BUTTON_ROT_FLOOR || stones_entry->second.state.rotation == BUTTON_ROT_FLOOR_X ) ? 1 : 0, 1 );
+    check( "small stones never use the external block", stones_entry != stones_entries.end() && stones_entry->second.state.id != small_stones ? 1 : 0, 1 );
 
     SceneLoc flowerbed_loc;
     flowerbed_loc.id = 24100;
