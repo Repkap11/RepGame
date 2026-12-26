@@ -9669,15 +9669,23 @@ block_definitions[ 618 ].renderOrder = RenderOrder_Flowers;
 block_definitions[ 618 ].scale = { 7, 15, 7 };
 block_definitions[ 618 ].tex_offset = { -4, 0, -4 };
 
-// undefined (619)
-block_definitions[ 619 ].textures[ FACE_TOP ] = TEX_AIR;
-block_definitions[ 619 ].textures[ FACE_BOTTOM ] = TEX_AIR;
-block_definitions[ 619 ].textures[ FACE_RIGHT ] = TEX_AIR;
-block_definitions[ 619 ].textures[ FACE_FRONT ] = TEX_AIR;
-block_definitions[ 619 ].textures[ FACE_LEFT ] = TEX_AIR;
-block_definitions[ 619 ].textures[ FACE_BACK ] = TEX_AIR;
-block_definitions[ 619 ].icon_texture = TEX_AIR;
-block_definitions[ 619 ].is_pickable = false;
+// COBBLESTONE_STAIRS (619)
+block_definitions[ 619 ].textures[ FACE_TOP ] = TEX_COBBLESTONE;
+block_definitions[ 619 ].textures[ FACE_BOTTOM ] = TEX_COBBLESTONE;
+block_definitions[ 619 ].textures[ FACE_RIGHT ] = TEX_COBBLESTONE;
+block_definitions[ 619 ].textures[ FACE_FRONT ] = TEX_COBBLESTONE;
+block_definitions[ 619 ].textures[ FACE_LEFT ] = TEX_COBBLESTONE;
+block_definitions[ 619 ].textures[ FACE_BACK ] = TEX_COBBLESTONE;
+block_definitions[ 619 ].icon_texture = TEX_COBBLESTONE;
+block_definitions[ 619 ].casts_shadow = false;
+block_definitions[ 619 ].collides_with_player = true;
+block_definitions[ 619 ].hardness = 0.35f;
+block_definitions[ 619 ].icon_is_isometric = true;
+block_definitions[ 619 ].is_seethrough = true;
+block_definitions[ 619 ].is_stairs = true;
+block_definitions[ 619 ].mineable = MINEABLE_PICKAXE;
+block_definitions[ 619 ].no_light = 6815743;
+block_definitions[ 619 ].rotate_on_placement = true;
 
 // GREEN_CARPET (620)
 block_definitions[ 620 ].textures[ FACE_TOP ] = TEX_WOOL_COLORED_GREEN;
