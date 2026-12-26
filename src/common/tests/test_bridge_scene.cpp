@@ -457,6 +457,27 @@ int test_bridge_scene( ) {
     }
     check( "desert wall stays sandstone", sandy_wall > 0 ? 1 : 0, 1 );
 
+    SceneLoc newspapers_loc;
+    newspapers_loc.id = 23633;
+    newspapers_loc.type_id = 23633;
+    newspapers_loc.name = "Newspapers";
+    newspapers_loc.shape = 10;
+    newspapers_loc.color = 0x6a5a38;
+    newspapers_loc.tex_color = 0xd1cbca;
+    newspapers_loc.max_bounds[ 0 ] = 236;
+    newspapers_loc.max_bounds[ 1 ] = 98;
+    newspapers_loc.max_bounds[ 2 ] = 81;
+    check( "newspapers classify as decor", classify_voxel_loc( newspapers_loc ) == "decor" ? 1 : 0, 1 );
+    EntryMap newspaper_entries;
+    voxelize_loc_entries( scene, newspapers_loc, newspaper_entries );
+    int newspaper_carpet = 0, newspaper_magenta = 0;
+    for ( const auto &pair : newspaper_entries ) {
+        if ( pair.second.state.id == LIGHT_GRAY_CARPET ) newspaper_carpet++;
+        if ( pair.second.state.id == MAGENTA_WOOL ) newspaper_magenta++;
+    }
+    check( "newspapers voxelize as light gray carpet", newspaper_carpet > 0 ? 1 : 0, 1 );
+    check( "newspapers never use magenta fallback", newspaper_magenta, 0 );
+
     // Natural rocks pick a vanilla block by colour (Shantay khaki rocks et al.).
     SceneLoc rock_loc;
     rock_loc.id = 35402;
