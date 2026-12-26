@@ -74,6 +74,10 @@ sheet. Low plank/beam debris objects 770/5601/23720/23721/31123/31124/37127/
 render-only non-colliding boxes inside each voxel cell, so they approximate
 low ground clutter without blocking movement. Raised architectural decor uses
 the wood/stone material heuristic.
+Leafy trees split trunk and canopy from mesh-face material evidence — the
+cache foliage texture, green tints and dark canopy-shade faces — rather than
+letting the coarse full-height heuristic trunk hide canopy surfaces; bark-only
+lower trunk cells remain wood.
 When independently voxelized locs (including locs stitched across zone edges)
 compete for one cell, collision-bearing RepGame blocks win over non-colliding
 vegetation, carpet and water; equal-priority conflicts keep the existing merge
