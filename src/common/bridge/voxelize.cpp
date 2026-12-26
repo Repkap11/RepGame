@@ -627,11 +627,19 @@ BlockID wood_debris_block() {
     return id;
 }
 
+BlockID slab_variant( BlockID block );
+
+// RS collision: a loc blocks walking iff blockwalk != 0 and (shape != 22 or
+// blockwalk == 1). Unknown (-1, no WALK section) keeps the legacy carpet path.
+bool loc_blocks_walk( const SceneLoc &loc ) {
+    return loc.blockwalk > 0 && ( loc.shape != 22 || loc.blockwalk == 1 );
+}
+
 bool loc_object_in( const SceneLoc &loc, std::initializer_list<int> ids ) {
     return std::any_of( ids.begin(), ids.end(), [ & ]( int id ) { return loc.id == id || loc.type_id == id; } );
 }
 
-BlockID ground_decor_block_impl( const SceneLoc &loc, const GeometryModel *model ) {
+BlockID ground_decor_block_impl( const SceneLoc &loc, const GeometryModel *model, bool walk_surface ) {
     if ( loc.id == 3149 || loc.type_id == 3149 ) return small_stones_block();
     // High-frequency cache ground clutter. Several object ids reuse the same
     // low-poly stone/leaf/wood meshes with different recolors; keeping the map
@@ -649,6 +657,11 @@ BlockID ground_decor_block_impl( const SceneLoc &loc, const GeometryModel *model
     if ( vegetation_name( loc.name ) || vegetation_object_id( loc ) ||
          ( upright_or_sparse && ( vegetation_green( loc.color ) || vegetation_geometry_green( model ) ) ) ) return plant_block( loc.name );
     if ( flat ) {
+        if ( loc_blocks_walk( loc ) || walk_surface ) {
+            if ( contains( lower( loc.name ), "trapdoor" ) ) return TRAPDOOR;
+            return loc.color < 0 ? COBBLESTONE_SLAB
+                               : slab_variant( material_by_color( loc.color, loc.tex_color, OAK_PLANKS, COBBLESTONE, SANDSTONE, BIRCH_PLANKS ) );
+        }
         if ( earth_tone( loc.color ) ) return BROWN_CARPET;
         return carpet_by_color( loc.color );
     }
@@ -1080,6 +1093,18 @@ std::vector<std::array<int, 3>> voxel_branch_cells( int x0, int z0, int y0, int 
     return path;
 }
 
+// Whether a scene plane renders a visible floor tile at (tx, ty): a tile with
+// no underlay and no overlay, or an overlay whose color is -1 (culled), is open
+// air. Same visibility test voxelize_terrain applies.
+bool plane_has_floor( const Scene &scene, int level, int tx, int ty ) {
+    const ScenePlane &plane = scene.planes[ level ];
+    const int idx = tx * SCENE_SIZE + ty;
+    if ( plane.underlays[ idx ] == 0 && plane.overlays[ idx ] == 0 ) return false;
+    const int overlay_index = int( plane.overlays[ idx ] ) - 1;
+    if ( overlay_index >= 0 && overlay_index < int( scene.overlay_types.size() ) && scene.overlay_types[ overlay_index ].color == -1 ) return false;
+    return true;
+}
+
 struct LocVoxelizer {
     const Scene &scene;
     const SceneLoc &loc;
@@ -1118,10 +1143,7 @@ struct LocVoxelizer {
         const ScenePlane &upper = scene.planes[ loc.level + 1 ];
         const int tx = std::clamp( lx / scale, 0, SCENE_SIZE - 1 );
         const int ty = std::clamp( ly / scale, 0, SCENE_SIZE - 1 );
-        const int idx = tx * SCENE_SIZE + ty;
-        if ( upper.underlays[ idx ] == 0 && upper.overlays[ idx ] == 0 ) return INT32_MIN;
-        const int overlay_index = int( upper.overlays[ idx ] ) - 1;
-        if ( overlay_index >= 0 && overlay_index < int( scene.overlay_types.size() ) && scene.overlay_types[ overlay_index ].color == -1 ) return INT32_MIN;
+        if ( !plane_has_floor( scene, loc.level + 1, tx, ty ) ) return INT32_MIN;
         const int u = std::clamp( lx, 0, SCENE_SIZE * scale - 1 );
         const int v = std::clamp( ly, 0, SCENE_SIZE * scale - 1 );
         const double units = ( -subtile_height( upper, u, v, scale ) / 128.0 ) * vscale;
@@ -1386,7 +1408,8 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
             }
     } else if ( kind == "ground_decor" ) {
         const GeometryModel *model = loc.geometry >= 0 && loc.geometry < static_cast<int>( scene.geometry_models.size() ) ? &scene.geometry_models[ loc.geometry ] : nullptr;
-        lv.cell( cx, cy, 0, ground_decor_block_impl( loc, model ) );
+        const bool walk_surface = loc.level > 0 && !plane_has_floor( scene, level, tx, ty );
+        lv.cell( cx, cy, 0, ground_decor_block_impl( loc, model, walk_surface ) );
     } else if ( kind == "decor" ) {
         const BlockID material = decor_block( loc );
         for ( int lx = sx0; lx <= sx1; lx++ )
@@ -2033,10 +2056,7 @@ void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const st
         const ScenePlane &upper = scene.planes[ loc.level + 1 ];
         const int tx = std::clamp( lx / scale, 0, SCENE_SIZE - 1 );
         const int ty = std::clamp( ly / scale, 0, SCENE_SIZE - 1 );
-        const int tidx = tx * SCENE_SIZE + ty;
-        if ( upper.underlays[ tidx ] == 0 && upper.overlays[ tidx ] == 0 ) return INT32_MIN;
-        const int overlay_index = int( upper.overlays[ tidx ] ) - 1;
-        if ( overlay_index >= 0 && overlay_index < int( scene.overlay_types.size() ) && scene.overlay_types[ overlay_index ].color == -1 ) return INT32_MIN;
+        if ( !plane_has_floor( scene, loc.level + 1, tx, ty ) ) return INT32_MIN;
         const int u = std::clamp( lx, 0, SCENE_SIZE * scale - 1 );
         const int v = std::clamp( ly, 0, SCENE_SIZE * scale - 1 );
         const double units = ( -subtile_height( upper, u, v, scale ) / 128.0 ) * vscale;
@@ -2433,6 +2453,7 @@ uint64_t live_loc_key( const Scene &scene, const SceneLoc &loc ) {
         loc.min_bounds[ 0 ],  loc.min_bounds[ 1 ], loc.min_bounds[ 2 ],
         loc.max_bounds[ 0 ],  loc.max_bounds[ 1 ], loc.max_bounds[ 2 ],
         loc.color,            loc.tex,            loc.tex_color,   loc.fill,
+        loc.blockwalk,
         loc.geometry,         loc.geometry_pos[ 0 ], loc.geometry_pos[ 1 ], loc.geometry_pos[ 2 ] };
     h = fnv1a_update( h, fields, sizeof( fields ) );
     h = fnv1a_update( h, loc.name.data(), loc.name.size() );
@@ -2771,8 +2792,8 @@ void voxelize_loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &en
     replace_with_mesh_voxels( scene, loc, classify_voxel_loc_impl( loc ), entries, offset_cache );
 }
 
-int ground_decor_block_id( const SceneLoc &loc, const GeometryModel *model ) {
-    return ground_decor_block_impl( loc, model );
+int ground_decor_block_id( const SceneLoc &loc, const GeometryModel *model, bool walk_surface ) {
+    return ground_decor_block_impl( loc, model, walk_surface );
 }
 
 void register_dynamic_content() {

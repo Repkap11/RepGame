@@ -33,8 +33,11 @@ procedural peaks poking through the scene or holes in chunk sides.
 The payload is the version-1 binary scene record implemented by
 `crates/rt4-app/src/offline_scene.rs` and parsed by
 `src/common/bridge/scene_format.cpp`: an `R4SC` header followed by
-length-prefixed `TERR`, `EDGE`, `FLOR`, `LOCS`, `GEOM` and `STRS` sections.
-Unknown sections are skippable. `TERR` carries the 104x104 tile grids for four
+length-prefixed `TERR`, `EDGE`, `FLOR`, `LOCS`, `WALK`, `GEOM` and `STRS`
+sections.
+Unknown sections are skippable. `WALK` carries one i32 `blockwalk` flag per loc
+in LOCS order (older records omit it, in which case locs read as -1).
+`TERR` carries the 104x104 tile grids for four
 planes; `EDGE` carries the cache height lattice's final interpolation corner
 row/column as little-endian i32 per plane: `heights[104][0..=104]` followed by
 `heights[0..=104][104]` (older records omit it, in which case the importer
@@ -58,7 +61,14 @@ mesh color is brown), strongly green sparse geometry, or upright/sparse
 meshes whose recolored cache faces are predominantly green. Mesh-face colors
 are used because texture brightening can make green grass average gray or
 brown. Flat non-plant decor keeps its color as carpet (earth tones brown),
-except for session-registered external scatter blocks. Cache object 3149
+except for session-registered external scatter blocks and walk-blocking locs:
+a flat loc whose `blockwalk` blocks walking per the RS collision rule
+(blockwalk != 0, and shape 22 only when blockwalk == 1) becomes a colliding
+slab of its material color instead — names containing "trapdoor" become
+`TRAPDOOR` — since carpet has no hitbox. Upper-level flat decor that is
+itself the only walk surface (its plane's tile has no underlay/overlay, or a
+culled color -1 overlay — e.g. the Lumbridge bridge deck) gets the same
+colliding slab regardless of `blockwalk`. Cache object 3149
 ("Some small stones.") uses `RS_SMALL_STONES`, a shallow non-colliding
 10x3x10 cobblestone patch rather than a full brown-carpet tile. If solid
 scenery occupies that patch's preferred cell, the decoration is nudged to a

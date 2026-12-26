@@ -76,6 +76,48 @@ std::vector<uint8_t> minimal_scene_record( bool with_edge ) {
     return out;
 }
 
+std::vector<uint8_t> walk_scene_record( ) {
+    using namespace bridge2009;
+    std::vector<uint8_t> out;
+    out.insert( out.end(), { 'R', '4', 'S', 'C' } );
+    push_u32( out, SCENE_FORMAT_VERSION );
+    push_i32( out, 1 );
+    push_i32( out, 2 );
+    push_i32( out, 3 );
+    push_i32( out, 4 );
+    push_u32( out, 6 );
+
+    std::vector<uint8_t> terr;
+    for ( int plane = 0; plane < SCENE_PLANES; plane++ ) {
+        for ( int i = 0; i < SCENE_SIZE * SCENE_SIZE; i++ ) push_i32( terr, 0 );
+        for ( int i = 0; i < SCENE_SIZE * SCENE_SIZE * 4; i++ ) terr.push_back( 0 );
+    }
+    push_section( out, "TERR", terr );
+
+    std::vector<uint8_t> flor;
+    push_u32( flor, 0 );
+    push_u32( flor, 0 );
+    push_section( out, "FLOR", flor );
+
+    std::vector<uint8_t> locs;
+    push_u32( locs, 1 );
+    for ( int i = 0; i < 25; i++ ) push_i32( locs, 0 );
+    for ( int i = 0; i < 6; i++ ) push_u32( locs, 0 );
+    push_section( out, "LOCS", locs );
+
+    std::vector<uint8_t> walk;
+    push_u32( walk, 1 );
+    push_i32( walk, 1 );
+    push_section( out, "WALK", walk );
+
+    std::vector<uint8_t> geom;
+    push_u32( geom, 0 );
+    push_section( out, "GEOM", geom );
+
+    push_section( out, "STRS", {} );
+    return out;
+}
+
 } // namespace
 
 int test_bridge_scene( ) {
@@ -101,6 +143,13 @@ int test_bridge_scene( ) {
     const bool legacy_parsed = parse_scene_record( legacy_record.data(), legacy_record.size(), legacy, &error );
     check( "legacy scene without EDGE parses", legacy_parsed ? 1 : 0, 1 );
     check( "legacy edge extrapolates flat heights", legacy.planes[ 0 ].height_at( SCENE_SIZE, 7 ), 0 );
+
+    const std::vector<uint8_t> walk_record = walk_scene_record( );
+    Scene walk_scene;
+    const bool walk_parsed = parse_scene_record( walk_record.data(), walk_record.size(), walk_scene, &error );
+    check( "WALK scene parses", walk_parsed ? 1 : 0, 1 );
+    check( "WALK loc count", static_cast<int>( walk_scene.locs.size() ), 1 );
+    check( "WALK blockwalk parsed", walk_scene.locs.empty() ? -99 : walk_scene.locs[ 0 ].blockwalk, 1 );
 
     if ( block_definitions == nullptr ) block_definitions_initilize_definitions( nullptr );
     register_dynamic_content();
@@ -146,6 +195,69 @@ int test_bridge_scene( ) {
     pebbles_loc.id = 38426;
     pebbles_loc.type_id = 38426;
     check( "object 38426 maps to wood debris", ground_decor_block_id( pebbles_loc, nullptr ), wood_debris );
+
+    SceneLoc flat_loc;
+    flat_loc.id = 99999;
+    flat_loc.type_id = 99999;
+    flat_loc.name = "null";
+    flat_loc.color = 6644572;
+    flat_loc.max_bounds[ 0 ] = 128;
+    flat_loc.max_bounds[ 1 ] = 8;
+    flat_loc.max_bounds[ 2 ] = 128;
+    auto collides = []( const SceneLoc &loc ) {
+        const BlockID id = static_cast<BlockID>( ground_decor_block_id( loc, nullptr ) );
+        return id < LAST_BLOCK_ID && block_definition_get_definition( id )->collides_with_player;
+    };
+    flat_loc.shape = 22;
+    flat_loc.blockwalk = 2;
+    check( "shape 22 blockwalk 2 stays carpet", collides( flat_loc ) ? 1 : 0, 0 );
+    check( "shape 22 blockwalk 2 walk surface collides",
+           static_cast<BlockID>( ground_decor_block_id( flat_loc, nullptr, true ) ) < LAST_BLOCK_ID &&
+                   block_definition_get_definition( static_cast<BlockID>( ground_decor_block_id( flat_loc, nullptr, true ) ) )->collides_with_player ? 1 : 0, 1 );
+    flat_loc.blockwalk = 1;
+    check( "shape 22 blockwalk 1 collides", collides( flat_loc ) ? 1 : 0, 1 );
+    flat_loc.name = "Trapdoor";
+    check( "blocking trapdoor loc maps to TRAPDOOR", ground_decor_block_id( flat_loc, nullptr ), TRAPDOOR );
+    flat_loc.name = "null";
+    flat_loc.shape = 10;
+    flat_loc.blockwalk = 2;
+    check( "shape 10 blockwalk 2 collides", collides( flat_loc ) ? 1 : 0, 1 );
+    flat_loc.blockwalk = -1;
+    check( "missing blockwalk stays non-colliding", collides( flat_loc ) ? 1 : 0, 0 );
+
+    // Lumbridge bridge deck: level-1 flat decor over a culled plane-1 overlay
+    // is the only floor there, so it must collide even when blockwalk is 2.
+    SceneLoc deck_loc;
+    deck_loc.id = 33905;
+    deck_loc.type_id = 33905;
+    deck_loc.name = "null";
+    deck_loc.shape = 22;
+    deck_loc.blockwalk = 2;
+    deck_loc.level = 1;
+    deck_loc.color = 6842208;
+    deck_loc.min_bounds[ 1 ] = 240;
+    deck_loc.max_bounds[ 0 ] = 128;
+    deck_loc.max_bounds[ 1 ] = 244;
+    deck_loc.max_bounds[ 2 ] = 128;
+    Scene deck_scene;
+    deck_scene.planes[ 1 ].overlays[ 0 ] = 1;
+    deck_scene.overlay_types.resize( 1 );
+    deck_scene.overlay_types[ 0 ].color = -1;
+    auto all_entries_collide = []( EntryMap &entries ) {
+        if ( entries.empty() ) return -1;
+        for ( const auto &pair : entries ) {
+            const BlockID id = pair.second.state.id;
+            if ( id >= LAST_BLOCK_ID || !block_definition_get_definition( id )->collides_with_player ) return 0;
+        }
+        return 1;
+    };
+    EntryMap deck_entries;
+    voxelize_loc_entries( deck_scene, deck_loc, deck_entries );
+    check( "bridge deck over culled floor collides", all_entries_collide( deck_entries ), 1 );
+    deck_scene.overlay_types[ 0 ].color = 0x808080;
+    EntryMap floored_entries;
+    voxelize_loc_entries( deck_scene, deck_loc, floored_entries );
+    check( "flat decor over a real floor stays carpet", all_entries_collide( floored_entries ), 0 );
 
     BlockBox shape_boxes[ CUSTOM_SHAPE_MAX_BOXES ];
     const int pebble_box_count = custom_shape_boxes( BLOCK_CUSTOM_SHAPE_SMALL_PEBBLES, shape_boxes );

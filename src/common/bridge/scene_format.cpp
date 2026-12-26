@@ -136,6 +136,7 @@ bool parse_scene_record( const uint8_t *data, size_t size, Scene &out, std::stri
     auto edge_it = sections.find( tag( "EDGE" ) );
     auto flor_it = sections.find( tag( "FLOR" ) );
     auto locs_it = sections.find( tag( "LOCS" ) );
+    auto walk_it = sections.find( tag( "WALK" ) );
     auto geom_it = sections.find( tag( "GEOM" ) );
     auto strs_it = sections.find( tag( "STRS" ) );
     if ( terr_it == sections.end() || flor_it == sections.end() || locs_it == sections.end() || geom_it == sections.end() || strs_it == sections.end() ) {
@@ -226,6 +227,14 @@ bool parse_scene_record( const uint8_t *data, size_t size, Scene &out, std::stri
         if ( !ok ) return fail( error, "truncated loc record" );
         loc.interactive = interactive != 0;
         loc.animated = animated != 0;
+    }
+    if ( walk_it != sections.end() ) {
+        Reader walk{ walk_it->second.data(), walk_it->second.size(), 0 };
+        uint32_t walk_count;
+        if ( !walk.u32( walk_count ) || walk_count != count || walk.size != 4 + 4 * count ) return fail( error, "bad WALK length" );
+        for ( uint32_t i = 0; i < count; i++ ) {
+            if ( !walk.i32( out.locs[ i ].blockwalk ) ) return fail( error, "truncated WALK" );
+        }
     }
     for ( uint32_t i = 0; i < count; i++ ) {
         const LocStrings &s = loc_strings[ i ];

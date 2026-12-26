@@ -52,6 +52,8 @@ struct SceneLoc {
     int32_t tex = -1;
     int32_t tex_color = -1;
     int32_t fill = -1;
+    // cache blockwalk flag; -1 when the record has no WALK section
+    int32_t blockwalk = -1;
     int32_t geometry = -1;
     int32_t geometry_pos[ 3 ] = { 0, 0, 0 };
     std::string name;
