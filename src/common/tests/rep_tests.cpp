@@ -27,6 +27,7 @@ constexpr Test all_tests[] = {  //
     MK_TEST( angle_wrap ),       //
     MK_TEST( teleport_parse ),   //
     MK_TEST( bridge_scene ),     //
+    MK_TEST( bridge_scene_doors ), //
     MK_TEST( redstone ),        //
     MK_TEST( repeaters ),       //
     MK_TEST( observer ),        //
