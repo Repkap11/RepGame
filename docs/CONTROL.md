@@ -99,7 +99,7 @@ low ground clutter without blocking movement. Newspaper piles use light-gray
 carpet as loose paper sheets. Raised architectural decor uses the wood/stone
 material heuristic.
 Leafy trees split trunk and canopy from mesh-face material evidence — the
-cache foliage textures (including the separate tropical-canopy texture),
+cache foliage textures (including the tropical and Tirannwn canopy textures),
 green tints and dark canopy-shade faces — rather than letting the coarse
 full-height heuristic trunk hide canopy surfaces; bark-only lower trunk cells
 remain wood. Separate cache `Tropical leaves` locs are canopy too, and

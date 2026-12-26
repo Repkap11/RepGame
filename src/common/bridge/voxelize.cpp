@@ -2912,10 +2912,9 @@ int pack_mesh_style( int color, int texture, int alpha ) {
 int tree_mesh_leaf_weight( int style ) {
     const int hsl = style & 0xffff;
     const int texture = ( style & 0x10000 ) != 0 ? ( ( style >> 18 ) & 0x1fff ) - 1 : -1;
-    // Cache textures 8 and 29 are foliage textures used by normal/oak and
-    // tropical tree canopies. Several canopy faces tint them white, so hue
-    // alone mistakes them for bark.
-    if ( texture == 8 || texture == 29 ) return 2;
+    // Cache canopy textures: 8 for normal/oak, 29 for tropical, and 30
+    // for the Tirannwn tree mesh. White-tinted faces lack a green hue.
+    if ( texture == 8 || texture == 29 || texture == 30 ) return 2;
     if ( hsl == 0 ) return 1;
     const auto rgb = hsl16_to_rgb( hsl );
     return rgb[ 1 ] > rgb[ 0 ] * 1.20 && rgb[ 1 ] > rgb[ 2 ] * 1.10 ? 2 : 0;
