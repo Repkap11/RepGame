@@ -57,10 +57,11 @@ plant names, known cache vegetation object ids (including dry grass whose
 mesh color is brown), strongly green sparse geometry, or upright/sparse
 meshes whose recolored cache faces are predominantly green. Mesh-face colors
 are used because texture brightening can make green grass average gray or
-brown. Flat non-plant decor keeps its color as carpet (earth tones brown),
-except for session-registered external scatter blocks. Cache object 3149
+brown. Flat non-plant decor keeps its color as carpet, except that brown
+carpets are omitted because soil/root clutter reads as misplaced flat tiles,
+and except for session-registered external scatter blocks. Cache object 3149
 ("Some small stones.") uses `RS_SMALL_STONES`, a shallow non-colliding
-10x3x10 cobblestone patch rather than a full brown-carpet tile. If solid
+10x3x10 cobblestone patch rather than a full carpet tile. If solid
 scenery occupies that patch's preferred cell, the decoration is nudged to a
 neighboring unblocked cell instead of disappearing. The high-frequency
 pebble/debris cache objects reuse three multi-box gravel templates instead of

@@ -128,6 +128,12 @@ int test_bridge_scene( ) {
     pebbles_loc.type_id = 24246;
     check( "object 24246 maps to debris scatter", ground_decor_block_id( pebbles_loc, nullptr ), debris_scatter );
 
+    SceneLoc brown_decor_loc;
+    brown_decor_loc.color = 0x6b4420;
+    check( "earth-tone flat decor is omitted", ground_decor_block_id( brown_decor_loc, nullptr ), AIR );
+    brown_decor_loc.color = 0x78731e;
+    check( "brown color-mapped carpet is omitted", ground_decor_block_id( brown_decor_loc, nullptr ), AIR );
+
     BlockBox shape_boxes[ CUSTOM_SHAPE_MAX_BOXES ];
     const int pebble_box_count = custom_shape_boxes( BLOCK_CUSTOM_SHAPE_SMALL_PEBBLES, shape_boxes );
     check( "small pebbles emit two boxes", pebble_box_count, 2 );

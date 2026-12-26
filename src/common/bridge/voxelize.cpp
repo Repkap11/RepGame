@@ -595,7 +595,7 @@ BlockID register_scatter_block( const char *key, const char *name, unsigned char
     const BlockID registered = external_block_register( spec, &err );
     if ( registered == LAST_BLOCK_ID ) {
         pr_debug( "2009scape %s block registration failed: %s", name, err.c_str() );
-        return BROWN_CARPET;
+        return LIGHT_GRAY_CARPET;
     }
     return registered;
 }
@@ -635,8 +635,11 @@ BlockID ground_decor_block_impl( const SceneLoc &loc, const GeometryModel *model
     if ( vegetation_name( loc.name ) || vegetation_object_id( loc ) ||
          ( upright_or_sparse && ( vegetation_green( loc.color ) || vegetation_geometry_green( model ) ) ) ) return plant_block( loc.name );
     if ( flat ) {
-        if ( earth_tone( loc.color ) ) return BROWN_CARPET;
-        return carpet_by_color( loc.color );
+        // Brown ground carpets usually come from soil, roots, and wooden clutter;
+        // as full-cell patches they read as misplaced flat tiles rather than decor.
+        if ( earth_tone( loc.color ) ) return AIR;
+        const BlockID carpet = carpet_by_color( loc.color );
+        return carpet == BROWN_CARPET ? AIR : carpet;
     }
     if ( loc.color < 0 ) return COBBLESTONE;
     return material_by_color( loc.color, loc.tex_color, OAK_PLANKS, COBBLESTONE, SANDSTONE, BIRCH_PLANKS );
@@ -1369,7 +1372,8 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
             }
     } else if ( kind == "ground_decor" ) {
         const GeometryModel *model = loc.geometry >= 0 && loc.geometry < static_cast<int>( scene.geometry_models.size() ) ? &scene.geometry_models[ loc.geometry ] : nullptr;
-        lv.cell( cx, cy, 0, ground_decor_block_impl( loc, model ) );
+        const BlockID decor = ground_decor_block_impl( loc, model );
+        if ( decor != AIR ) lv.cell( cx, cy, 0, decor );
     } else if ( kind == "decor" ) {
         const BlockID material = decor_block( loc );
         for ( int lx = sx0; lx <= sx1; lx++ )
