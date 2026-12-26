@@ -75,9 +75,12 @@ render-only non-colliding boxes inside each voxel cell, so they approximate
 low ground clutter without blocking movement. Raised architectural decor uses
 the wood/stone material heuristic.
 Leafy trees split trunk and canopy from mesh-face material evidence — the
-cache foliage texture, green tints and dark canopy-shade faces — rather than
-letting the coarse full-height heuristic trunk hide canopy surfaces; bark-only
-lower trunk cells remain wood.
+cache foliage textures (including the separate tropical-canopy texture),
+green tints and dark canopy-shade faces — rather than letting the coarse
+full-height heuristic trunk hide canopy surfaces; bark-only lower trunk cells
+remain wood. Separate cache `Tropical leaves` locs are canopy too, and
+tropical species use jungle wood/leaves rather than the unresolved-material
+magenta fallback.
 When independently voxelized locs (including locs stitched across zone edges)
 compete for one cell, collision-bearing RepGame blocks win over non-colliding
 vegetation, carpet and water; equal-priority conflicts keep the existing merge

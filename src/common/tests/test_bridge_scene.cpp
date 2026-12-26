@@ -164,9 +164,30 @@ int test_bridge_scene( ) {
     check( "scatter shape boxes fit and skip ground caps", scatter_boxes_in_cell, 1 );
 
     check( "white textured canopy reads as leaves", tree_mesh_leaf_weight( pack_mesh_style( 0x94e7, 8, 0 ) ), 2 );
+    check( "white tropical canopy reads as leaves", tree_mesh_leaf_weight( pack_mesh_style( 0x007f, 29, 0 ) ), 2 );
     check( "green untextured canopy reads as leaves", tree_mesh_leaf_weight( pack_mesh_style( 0x4f3f, -1, 0 ) ), 2 );
     check( "black canopy shade weakly reads as leaves", tree_mesh_leaf_weight( pack_mesh_style( 0x0000, -1, 0 ) ), 1 );
     check( "brown bark does not read as leaves", tree_mesh_leaf_weight( pack_mesh_style( 0x1621, 77, 0 ) ), 0 );
+
+    SceneLoc tropical_leaves_loc;
+    tropical_leaves_loc.id = 1329;
+    tropical_leaves_loc.type_id = 1329;
+    tropical_leaves_loc.name = "Tropical leaves";
+    tropical_leaves_loc.shape = 10;
+    tropical_leaves_loc.max_bounds[ 0 ] = 128;
+    tropical_leaves_loc.max_bounds[ 1 ] = 512;
+    tropical_leaves_loc.max_bounds[ 2 ] = 128;
+    check( "tropical leaves classify as tree canopy", classify_voxel_loc( tropical_leaves_loc ) == "tree" ? 1 : 0, 1 );
+    EntryMap tropical_entries;
+    voxelize_loc_entries( scene, tropical_leaves_loc, tropical_entries );
+    int tropical_jungle_leaves = 0;
+    int tropical_magenta = 0;
+    for ( const auto &pair : tropical_entries ) {
+        if ( pair.second.state.id == JUNGLE_LEAVES_PERSISTENT ) tropical_jungle_leaves++;
+        if ( pair.second.state.id == MAGENTA_WOOL ) tropical_magenta++;
+    }
+    check( "tropical canopy uses jungle leaves", tropical_jungle_leaves > 0 ? 1 : 0, 1 );
+    check( "tropical canopy never uses magenta fallback", tropical_magenta, 0 );
 
     SceneLoc stones_loc;
     stones_loc.id = 3149;
