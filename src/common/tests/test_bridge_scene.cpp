@@ -338,6 +338,134 @@ int test_bridge_scene( ) {
         check( "upper overlay emits without underlay", id_at( entries, 24, upper_y, 0 ), OAK_PLANKS );
         check( "upper subtile with neither material is air", id_at( entries, 27, upper_y, 3 ), AIR );
     }
+    {
+        Scene corners;
+        corners.underlay_types = { FloorType{ 0x008000 }, FloorType{ 0xC8A064 } };
+        corners.overlay_types.push_back( FloorType{} );
+        ScenePlane &ground = corners.planes[ 0 ];
+        ground.underlays.fill( 1 );
+        auto sand_tile = [&]( int x, int y ) { ground.underlays[ x * SCENE_SIZE + y ] = 2; };
+        for ( int x : { 10, 11 } ) for ( int y : { 10, 11 } ) sand_tile( x, y );
+        sand_tile( 21, 20 );
+        sand_tile( 20, 21 );
+        sand_tile( 21, 21 );
+        sand_tile( 30, 30 );
+        sand_tile( 31, 31 );
+        ground.overlays[ 40 * SCENE_SIZE + 40 ] = 1;
+        sand_tile( 41, 40 );
+        sand_tile( 40, 41 );
+        sand_tile( 41, 41 );
+        const int x0 = int( world_x_from_rs_subtile( corners.origin_x, 0 ) );
+        const int z0 = int( world_z_from_rs_subtile( corners.origin_y, 0 ) );
+        auto id_at = [&]( const EntryMap &entries, int u, int v ) {
+            const auto it = entries.find( PosKey{ x0 + u, base_y(), z0 - v } );
+            return it == entries.end() ? AIR : it->second.state.id;
+        };
+        EntryMap entries;
+        voxelize_terrain_entries( corners, entries, 4 );
+        // Each outer corner of the 2x2 sand block chamfers its 3 innermost
+        // voxels to grass; the rest of the block stays sand.
+        check( "sand block corner chamfers to grass", id_at( entries, 40, 40 ), GRASS );
+        check( "sand block chamfer leg along x", id_at( entries, 41, 40 ), GRASS );
+        check( "sand block chamfer leg along z", id_at( entries, 40, 41 ), GRASS );
+        check( "sand block keeps voxel past chamfer", id_at( entries, 41, 41 ), SAND );
+        check( "sand block keeps voxel beside chamfer", id_at( entries, 42, 40 ), SAND );
+        check( "sand block corner +x -z chamfers", id_at( entries, 47, 40 ), GRASS );
+        check( "sand block corner +x -z leg", id_at( entries, 46, 40 ), GRASS );
+        check( "sand block corner +x +z chamfers", id_at( entries, 47, 47 ), GRASS );
+        check( "sand block corner -x +z chamfers", id_at( entries, 40, 47 ), GRASS );
+        check( "sand block inner corner stays sand", id_at( entries, 43, 43 ), SAND );
+        check( "diagonal grass tile keeps its corner", id_at( entries, 39, 39 ), GRASS );
+        check( "edge-adjacent grass corner unchanged", id_at( entries, 39, 40 ), GRASS );
+        // L-shape: the lone grass tile's 3-vs-1 corner becomes sand.
+        check( "grass L corner chamfers to sand", id_at( entries, 83, 83 ), SAND );
+        check( "grass L chamfer leg along x", id_at( entries, 82, 83 ), SAND );
+        check( "grass L chamfer leg along z", id_at( entries, 83, 82 ), SAND );
+        check( "grass L keeps voxel past chamfer", id_at( entries, 82, 82 ), GRASS );
+        // Checkerboard: the diagonal matches the tile, so nothing smooths.
+        check( "checkerboard sand corner unchanged", id_at( entries, 123, 123 ), SAND );
+        check( "checkerboard grass corner unchanged", id_at( entries, 124, 123 ), GRASS );
+        // Overlay tiles never chamfer even in a 3-vs-1 configuration.
+        check( "overlay tile corner stays overlay", id_at( entries, 163, 163 ), GRASS_PATH );
+        check( "overlay tile far corner stays overlay", id_at( entries, 160, 163 ), GRASS_PATH );
+        EntryMap entries2;
+        voxelize_terrain_entries( corners, entries2, 2 );
+        check( "scale 2 chamfers only the corner voxel", id_at( entries2, 20, 20 ), GRASS );
+        check( "scale 2 keeps the voxel past the corner", id_at( entries2, 21, 21 ), SAND );
+    }
+    {
+        Scene shaped;
+        shaped.underlay_types = { FloorType{ 0x606060 }, FloorType{ 0x6B4A2A } };
+        shaped.overlay_types.push_back( FloorType{} );
+        ScenePlane &ground = shaped.planes[ 0 ];
+        ground.underlays.fill( 1 );
+        auto shape_tile = [&]( int x, int y, int underlay ) {
+            const int i = x * SCENE_SIZE + y;
+            ground.shapes[ i ] = 3;
+            ground.overlays[ i ] = 1;
+            ground.underlays[ i ] = underlay;
+        };
+        auto overlay_tile = [&]( int x, int y ) {
+            ground.shapes[ x * SCENE_SIZE + y ] = 0;
+            ground.overlays[ x * SCENE_SIZE + y ] = 1;
+            ground.underlays[ x * SCENE_SIZE + y ] = 1;
+        };
+        // The logout-spot layout: a shaped path-border tile whose own underlay
+        // is dirt while the underlay terrain beside it is stone.
+        shape_tile( 10, 10, 2 );
+        overlay_tile( 11, 10 );
+        overlay_tile( 10, 11 );
+        overlay_tile( 11, 11 );
+        // Every underlay-only neighbour shares the tile's material: unchanged.
+        shape_tile( 20, 10, 2 );
+        for ( int dx = -1; dx <= 1; dx++ )
+            for ( int dy = -1; dy <= 1; dy++ )
+                if ( dx || dy ) ground.underlays[ ( 20 + dx ) * SCENE_SIZE + 10 + dy ] = 2;
+        // No underlay-only neighbour at all: own underlay survives.
+        shape_tile( 30, 10, 2 );
+        for ( int dx = -1; dx <= 1; dx++ )
+            for ( int dy = -1; dy <= 1; dy++ )
+                if ( dx || dy ) overlay_tile( 30 + dx, 10 + dy );
+        const int x0 = int( world_x_from_rs_subtile( shaped.origin_x, 0 ) );
+        const int z0 = int( world_z_from_rs_subtile( shaped.origin_y, 0 ) );
+        auto id_at = [&]( const EntryMap &entries, int u, int v ) {
+            const auto it = entries.find( PosKey{ x0 + u, base_y(), z0 - v } );
+            return it == entries.end() ? AIR : it->second.state.id;
+        };
+        // Mirrors subtile_uses_overlay for cache shape 3, rotation 0: the
+        // single triangle through cache vertices 3(128,0), 5(128,128),
+        // 6(64,128) — triangle indices index the shape's vertex list.
+        auto shape3_overlay = []( int su, int sv, int scale ) {
+            const int64_t denominator = 2LL * 4 * scale;
+            int hits = 0;
+            for ( int i = 0; i < 4; i++ )
+                for ( int j = 0; j < 4; j++ ) {
+                    const int64_t x = ( 8LL * su + 2 * i + 1 ) * 128;
+                    const int64_t y = ( 8LL * sv + 2 * j + 1 ) * 128;
+                    auto side = [&]( int64_t ax, int64_t ay, int64_t bx, int64_t by ) {
+                        return ( bx - ax ) * ( y - ay * denominator ) - ( by - ay ) * ( x - ax * denominator );
+                    };
+                    if ( side( 128, 0, 128, 128 ) >= 0 && side( 128, 128, 64, 128 ) >= 0 && side( 64, 128, 128, 0 ) >= 0 ) hits++;
+                }
+            return hits >= 8;
+        };
+        EntryMap entries;
+        voxelize_terrain_entries( shaped, entries, 4 );
+        int path = 0, stone = 0, wrong = 0;
+        for ( int su = 0; su < 4; su++ )
+            for ( int sv = 0; sv < 4; sv++ ) {
+                const BlockID id = id_at( entries, 40 + su, 40 + sv );
+                const BlockID expected = shape3_overlay( su, sv, 4 ) ? GRASS_PATH : STONE;
+                wrong += id != expected;
+                path += id == GRASS_PATH;
+                stone += id == STONE;
+            }
+        check( "shaped tile underlay voxels take nearest underlay material", wrong, 0 );
+        check( "shaped tile keeps its overlay voxels", path > 0 ? 1 : 0, 1 );
+        check( "shaped tile has no dirt voxels", stone > 0 ? 1 : 0, 1 );
+        check( "same-material neighbours keep own underlay", id_at( entries, 80, 40 ) == DIRT || id_at( entries, 80, 40 ) == GRASS_PATH ? 1 : 0, 1 );
+        check( "all-overlay neighbours keep own underlay", id_at( entries, 120, 40 ) == DIRT || id_at( entries, 120, 40 ) == GRASS_PATH ? 1 : 0, 1 );
+    }
     register_dynamic_content();
     const BlockID small_stones = external_block_from_key( "2009scape:small_stones" );
     check( "small stones use external block range", static_cast<int>( small_stones ), EXTERNAL_BLOCK_FIRST_ID );

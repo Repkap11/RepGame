@@ -475,16 +475,116 @@ BlockID darken_block_for_atmosphere( BlockID block, float ambient ) {
     }
 }
 
+// A level-0 tile that carries only an underlay (no valid overlay) contributes
+// its underlay material to the boundary smoothing below.
+bool underlay_only_material( const Scene &scene, int x, int y, BlockID &out ) {
+    if ( x < 0 || x >= SCENE_SIZE || y < 0 || y >= SCENE_SIZE ) return false;
+    const ScenePlane &plane = scene.planes[ 0 ];
+    const int i = x * SCENE_SIZE + y;
+    const int oi = int( plane.overlays[ i ] ) - 1;
+    if ( oi >= 0 && oi < int( scene.overlay_types.size() ) ) return false;
+    const int ui = int( plane.underlays[ i ] ) - 1;
+    if ( ui < 0 || ui >= int( scene.underlay_types.size() ) ) return false;
+    out = underlay_block( scene, ui, false );
+    return true;
+}
+
+// RS gouraud-blends underlay colours across tile boundaries instead of
+// shaping them like overlays, so unshaped 3-vs-1 underlay corners show up as
+// blocky staircase steps in the voxels. Chamfer them: where the two edge
+// neighbours meeting at a tile corner share one material that differs from
+// this tile's (and the diagonal isn't this tile's material, which keeps
+// checkerboards crisp), the voxels along a 45° chamfer take the neighbour
+// material. Only level-0 underlay-only tiles participate — overlays stay
+// crisp and only tiles with a real underlay offer a material to compare.
+BlockID underlay_corner_chamfer( const Scene &scene, int tx, int ty, int su, int sv, int scale, BlockID self ) {
+    int dx, ia;
+    if ( 2 * su + 1 < scale ) {
+        dx = -1;
+        ia = su;
+    } else if ( 2 * su + 1 > scale ) {
+        dx = 1;
+        ia = scale - 1 - su;
+    } else {
+        return self;
+    }
+    int dy, ib;
+    if ( 2 * sv + 1 < scale ) {
+        dy = -1;
+        ib = sv;
+    } else if ( 2 * sv + 1 > scale ) {
+        dy = 1;
+        ib = scale - 1 - sv;
+    } else {
+        return self;
+    }
+    // Corner quadrant only: voxels whose centre is within 3/4 of a half-tile
+    // along the 45° chamfer. An isolated tile's own quadrant can lose voxels
+    // but never vanish entirely.
+    if ( 4 * ( ia + ib + 1 ) >= 3 * scale ) return self;
+    BlockID m1, m2, md;
+    if ( !underlay_only_material( scene, tx + dx, ty, m1 ) ) return self;
+    if ( !underlay_only_material( scene, tx, ty + dy, m2 ) ) return self;
+    if ( m1 != m2 || m1 == self ) return self;
+    if ( !underlay_only_material( scene, tx + dx, ty + dy, md ) ) return self;
+    if ( md == self ) return self;
+    return m1;
+}
+
+// Shaped tiles along a path border carry the path's underlay in their
+// underlay portion (e.g. DIRT beside STONE terrain), which reads as a stray
+// chunk of the wrong material in the voxels. RS hides it by blending underlay
+// colours over a wide window; approximate that by giving each underlay voxel
+// the material of the nearest underlay-only neighbour tile — distance from
+// the voxel centre to the neighbour tile's square, so an edge neighbour is
+// measured to the shared edge and a diagonal to the shared corner.
+BlockID nearest_underlay_material( const Scene &scene, int tx, int ty, int su, int sv, int scale, BlockID self ) {
+    static constexpr int order[][ 2 ] = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 }, { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };
+    const int64_t cu = 2 * su + 1, cv = 2 * sv + 1; // voxel centre in 1/(2*scale) tile units
+    const int64_t span = 2 * scale;
+    int64_t best = INT64_MAX;
+    BlockID best_material = self;
+    for ( const auto &o : order ) {
+        BlockID m;
+        if ( !underlay_only_material( scene, tx + o[ 0 ], ty + o[ 1 ], m ) ) continue;
+        const int64_t lo_u = int64_t( o[ 0 ] ) * span, hi_u = lo_u + span;
+        const int64_t lo_v = int64_t( o[ 1 ] ) * span, hi_v = lo_v + span;
+        const int64_t du = std::max( { int64_t( 0 ), lo_u - cu, cu - hi_u } );
+        const int64_t dv = std::max( { int64_t( 0 ), lo_v - cv, cv - hi_v } );
+        const int64_t d2 = du * du + dv * dv;
+        if ( d2 < best ) {
+            best = d2;
+            best_material = m;
+        } else if ( d2 == best && m == self ) {
+            // Own material is among the tied candidates: keep it.
+            best_material = self;
+        }
+    }
+    return best_material;
+}
+
 BlockID terrain_surface( const Scene &scene, int u, int v, int level, int scale ) {
     const ScenePlane &plane = scene.planes[ level ];
     const bool floor_level = level > 0;
     const int idx = ( u / scale ) * SCENE_SIZE + v / scale;
     const int overlay_index = int( plane.overlays[ idx ] ) - 1;
-    if ( overlay_index >= 0 && overlay_index < int( scene.overlay_types.size() ) &&
-            subtile_uses_overlay( plane.shapes[ idx ], plane.angles[ idx ] & 3, u % scale, v % scale, scale ) ) {
-        return overlay_block( scene.overlay_types[ overlay_index ], floor_level );
+    if ( overlay_index >= 0 && overlay_index < int( scene.overlay_types.size() ) ) {
+        if ( subtile_uses_overlay( plane.shapes[ idx ], plane.angles[ idx ] & 3, u % scale, v % scale, scale ) ) {
+            return overlay_block( scene.overlay_types[ overlay_index ], floor_level );
+        }
+        const int underlay_index = int( plane.underlays[ idx ] ) - 1;
+        const BlockID own = underlay_block( scene, underlay_index, floor_level );
+        if ( level == 0 && underlay_index >= 0 && underlay_index < int( scene.underlay_types.size() ) ) {
+            return nearest_underlay_material( scene, u / scale, v / scale, u % scale, v % scale, scale, own );
+        }
+        return own;
     }
-    return underlay_block( scene, int( plane.underlays[ idx ] ) - 1, floor_level );
+    const int underlay_index = int( plane.underlays[ idx ] ) - 1;
+    const BlockID self = underlay_block( scene, underlay_index, floor_level );
+    if ( level == 0 && underlay_index >= 0 && underlay_index < int( scene.underlay_types.size() ) ) {
+        return underlay_corner_chamfer( scene, u / scale, v / scale, u % scale, v % scale, scale, self );
+    }
+    return self;
 }
 
 // The block just under a surface tile — grass buries into dirt, beaches and

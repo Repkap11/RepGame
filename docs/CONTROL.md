@@ -63,7 +63,13 @@ loc classification heuristics and barycentric mesh sampling originally
 prototyped by the Python bridge. Each voxel in a shaped floor tile samples the
 rotated overlay triangles and uses the overlay if at least half its samples
 are covered. A culled overlay leaves only its own voxels open, preserving
-the underlay portion of the tile. After classification, ambient below 85% of
+the underlay portion of the tile. Level-0 underlay-only tiles additionally
+chamfer 3-vs-1 material corners — RS gouraud-blends underlays rather than
+shaping them, so where both edge neighbours share one different material the
+corner's inner voxels take it (checkerboards and overlay tiles stay crisp).
+For the same reason a level-0 shaped tile's underlay voxels take the material
+of the nearest underlay-only neighbour tile instead of the tile's own underlay
+(path borders carry the path's underlay, e.g. dirt beside stone terrain). After classification, ambient below 85% of
 neutral selects darker wood and masonry variants; below 60% it selects dark oak
 and deepslate. Terrain uses the tile's slot, and a loc uses its anchor tile's
 slot. Grass, fluids, and foliage are unchanged. Ground decoration becomes foliage only for
