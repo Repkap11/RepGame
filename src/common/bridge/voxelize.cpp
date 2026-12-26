@@ -192,7 +192,7 @@ std::string classify_loc_base( const std::string &name, int shape, const std::ve
     if ( option_in( ops, { "enter", "crawl-in", "climb-into" } ) || ( ( option_in( ops, { "open" } ) || option_in( ops, { "close" } ) ) && contains_any( n, { "door", "gate", "exit" } ) ) ) return "door";
     if ( ( option_in( ops, { "open", "close" } ) ) && !contains( n, "door" ) && !contains( n, "gate" ) ) return "chest";
     if ( option_in( ops, { "fill", "draw water" } ) || ( option_in( ops, { "drink" } ) && contains( n, "fountain" ) ) ) return "water_feature";
-    if ( contains_any( n, { "tree", "oak", "willow", "maple", "yew", "magic", "teak", "mahogany", "pine", "evergreen", "spruce", "acacia", "dead", "hollow", "jungle", "palm", "blossom", "apple", "banana", "orange", "curry", "pineapple", "papaya" } ) ) return "tree";
+    if ( contains_any( n, { "tree", "oak", "willow", "maple", "yew", "magic", "teak", "mahogany", "pine", "evergreen", "spruce", "acacia", "dead", "hollow", "jungle", "tropical leaves", "palm", "blossom", "apple", "banana", "orange", "curry", "pineapple", "papaya" } ) ) return "tree";
     if ( has_any_token( n, { "rock", "rocks", "rockslide", "ore", "clay", "essence", "blurite", "silver", "elemental", "sandstone", "granite", "limestone", "marble", "boulder", "stones" } ) ) return "rock";
     if ( contains_any( n, { "fountain", "well", "sink", "pool", "pond", "water pump", "moat", "waterfall" } ) ) return "water_feature";
     if ( contains_any( n, { "torch", "lantern", "candle", "brazier", "candelabra", "candelabrum", "lamp", "light" } ) ) return "light";
@@ -709,7 +709,7 @@ std::pair<BlockID, BlockID> tree_blocks( const std::string &name ) {
     if ( contains( n, "maple" ) ) return { BIRCH_LOG, BIRCH_LEAVES_PERSISTENT };
     if ( contains( n, "willow" ) ) return { JUNGLE_LOG, JUNGLE_LEAVES_PERSISTENT };
     if ( contains( n, "yew" ) || contains( n, "magic" ) ) return { DARK_OAK_LOG, DARK_OAK_LEAVES_PERSISTENT };
-    if ( contains_any( n, { "teak", "mahogany", "jungle" } ) ) return { JUNGLE_LOG, JUNGLE_LEAVES_PERSISTENT };
+    if ( contains_any( n, { "teak", "mahogany", "jungle", "tropical" } ) ) return { JUNGLE_LOG, JUNGLE_LEAVES_PERSISTENT };
     if ( contains( n, "acacia" ) ) return { ACACIA_LOG, ACACIA_LEAVES_PERSISTENT };
     return { OAK_LOG, OAK_LEAVES_PERSISTENT };
 }
@@ -2752,10 +2752,10 @@ int pack_mesh_style( int color, int texture, int alpha ) {
 int tree_mesh_leaf_weight( int style ) {
     const int hsl = style & 0xffff;
     const int texture = ( style & 0x10000 ) != 0 ? ( ( style >> 18 ) & 0x1fff ) - 1 : -1;
-    // Cache texture 8 is the foliage texture used by normal and oak tree
-    // canopies. Several canopy faces tint it white, so hue alone mistakes
-    // them for bark.
-    if ( texture == 8 ) return 2;
+    // Cache textures 8 and 29 are foliage textures used by normal/oak and
+    // tropical tree canopies. Several canopy faces tint them white, so hue
+    // alone mistakes them for bark.
+    if ( texture == 8 || texture == 29 ) return 2;
     if ( hsl == 0 ) return 1;
     const auto rgb = hsl16_to_rgb( hsl );
     return rgb[ 1 ] > rgb[ 0 ] * 1.20 && rgb[ 1 ] > rgb[ 2 ] * 1.10 ? 2 : 0;
