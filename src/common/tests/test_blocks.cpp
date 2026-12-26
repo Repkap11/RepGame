@@ -543,7 +543,7 @@ int test_bars( ) {
     // The def's tex_offset yaws with the plate: the strip window moves from
     // the x-normal edges (def) to the z-normal edges (icon), so the drawn
     // broad faces sample the full glass tile like a placed yaw-1 pane.
-    const glm::vec3 pane_tex_offset = block_icon_tex_offset( pane, boxes[ 0 ] );
+    const glm::vec3 pane_tex_offset = block_icon_tex_offset( pane, boxes[ 0 ], 0 );
     check_bool( "icon: pane tex_offset yaws too",
                 pane_tex_offset.x == 0.0f && pane_tex_offset.y == 0.0f && pane_tex_offset.z == -7.0f );
 
@@ -3826,5 +3826,173 @@ int test_cauldron( ) {
                 RayTraversal::find_block_from_to( world, glm::dvec3( 30.0 + 1.0 / 16.0, 12.5, 40.5 ), glm::dvec3( 30.0 + 1.0 / 16.0, 10.5, 40.5 ),
                                                   out, &which_face, 0, &hit_t ) &&
                     out == pos && which_face == FACE_TOP && fabs( hit_t - 0.5 ) < 0.001 );
+    return failures;
+}
+
+// Campfires draw Java's template_campfire: two low z-logs, two x-logs
+// stacked on them, a coal bed plate between, and a crossed-quad flame on
+// the Flowers channel. The def's 16x7x16 box stays the pick/collision
+// shape — MC's own campfire box.
+int test_campfire( ) {
+    if ( block_definitions == nullptr ) {
+        block_definitions_initilize_definitions( nullptr );
+    }
+    RepGameState &gs = *new RepGameState( );
+    gs.tick_number = 0;
+    gs.camera.pos = glm::dvec3( 0, 0, 0 );
+    test_setup_world( gs.world );
+    World &world = gs.world;
+
+    int failures = 0;
+    auto check_bool = [ & ]( const char *name, bool cond ) {
+        if ( !cond ) {
+            failures++;
+        }
+        pr_test( "  %-58s %s", name, cond ? "PASS" : "FAIL" );
+    };
+
+    const Block *fire_def = block_definition_get_definition( CAMPFIRE );
+    const Block *soul_def = block_definition_get_definition( SOUL_CAMPFIRE );
+    check_bool( "campfire def: both variants use the campfire shape",
+                fire_def->is_campfire && soul_def->is_campfire &&
+                    fire_def->rotate_on_placement && soul_def->rotate_on_placement );
+    check_bool( "campfire def: pick/collision is MC's 16x7x16 box",
+                fire_def->scale.x == 16 && fire_def->scale.y == 7 && fire_def->scale.z == 16 &&
+                    fire_def->non_full_size && fire_def->collides_with_player && fire_def->is_pickable );
+
+    BlockBox boxes[ CAMPFIRE_MAX_BOXES ];
+    check_bool( "campfire boxes: low z-logs flank the pit",
+                campfire_boxes( boxes ) == CAMPFIRE_MAX_BOXES && boxes[ 0 ].scale[ 0 ] == 4 && boxes[ 0 ].scale[ 2 ] == 16 &&
+                    boxes[ 0 ].offset[ 0 ] == 1 && boxes[ 1 ].offset[ 0 ] == 11 && boxes[ 0 ].scale[ 1 ] == 4 );
+    check_bool( "campfire boxes: x-logs stack across them at y 3-7",
+                boxes[ 2 ].scale[ 0 ] == 16 && boxes[ 2 ].scale[ 2 ] == 4 && boxes[ 2 ].offset[ 1 ] == 3 &&
+                    boxes[ 2 ].offset[ 2 ] == 1 && boxes[ 3 ].offset[ 2 ] == 11 );
+    check_bool( "campfire boxes: coal bed plate buries its x faces",
+                boxes[ 4 ].scale[ 0 ] == 6 && boxes[ 4 ].scale[ 1 ] == 1 && boxes[ 4 ].scale[ 2 ] == 16 &&
+                    boxes[ 4 ].offset[ 0 ] == 5 && boxes[ 4 ].skip_faces == ( ( 1u << FACE_LEFT ) | ( 1u << FACE_RIGHT ) ) );
+
+    unsigned short faces[ NUM_FACES_IN_CUBE ];
+    campfire_box_faces( fire_def, 0, faces );
+    check_bool( "campfire faces: west log pits lit_log, caps bark and ends",
+                faces[ FACE_RIGHT ] == TEX_CAMPFIRE_LOG_LIT && faces[ FACE_LEFT ] == TEX_CAMPFIRE_LOG &&
+                    faces[ FACE_BACK ] == TEX_CAMPFIRE_LOG_END && faces[ FACE_TOP ] == TEX_CAMPFIRE_LOG_TOP &&
+                    faces[ FACE_BOTTOM ] == TEX_CAMPFIRE_LOG_TOP );
+    campfire_box_faces( fire_def, 2, faces );
+    check_bool( "campfire faces: upper x-log glows under the fire",
+                faces[ FACE_BACK ] == TEX_CAMPFIRE_LOG_LIT && faces[ FACE_FRONT ] == TEX_CAMPFIRE_LOG_LIT &&
+                    faces[ FACE_BOTTOM ] == TEX_CAMPFIRE_LOG_LIT && faces[ FACE_LEFT ] == TEX_CAMPFIRE_LOG_END );
+    campfire_box_faces( fire_def, 4, faces );
+    check_bool( "campfire faces: coal bed animates embers over charcoal",
+                faces[ FACE_TOP ] == TEX_CAMPFIRE_COALS && faces[ FACE_BOTTOM ] == TEX_CAMPFIRE_DARK &&
+                    faces[ FACE_BACK ] == TEX_CAMPFIRE_LOG );
+    campfire_box_faces( soul_def, 4, faces );
+    check_bool( "campfire faces: soul bed gets its own ember band", faces[ FACE_TOP ] == TEX_SOUL_CAMPFIRE_COALS );
+
+    {
+        const BlockState fire_state = { CAMPFIRE, 0, 0, CAMPFIRE, 0 };
+        BlockEmitParams emit = {};
+        emit.block = fire_def;
+        emit.state = &fire_state;
+        emit.mesh_x = emit.mesh_y = emit.mesh_z = 1;
+        for ( int f = 0; f < NUM_FACES_IN_CUBE; f++ ) {
+            emit.packed_lighting[ f ] = NO_LIGHT_BRIGHT;
+        }
+        emit.cull_against_neighbors = false;
+        struct EmitBuf {
+            BlockCoords buf[ CAMPFIRE_MAX_BOXES + 1 ];
+            int n = 0;
+        } own_out, cross_out;
+        auto buf_alloc = []( void *ctx ) -> BlockCoords * {
+            EmitBuf &b = *static_cast<EmitBuf *>( ctx );
+            return b.n < CAMPFIRE_MAX_BOXES + 1 ? &b.buf[ b.n++ ] : nullptr;
+        };
+        const BlockEmitSink sink = { &own_out, buf_alloc, &cross_out, buf_alloc };
+        int extra = -1;
+        check_bool( "campfire emit: five boxes plus the fire cross", block_emit_count( emit, &extra ) == CAMPFIRE_MAX_BOXES && extra == 1 );
+        block_emit_cell( emit, sink );
+        check_bool( "campfire emit: flame cross on the Flowers channel",
+                    cross_out.n == 1 && cross_out.buf[ 0 ].face[ FACE_BACK ] == TEX_CAMPFIRE &&
+                        cross_out.buf[ 0 ].face[ FACE_FRONT ] == TEX_CAMPFIRE && cross_out.buf[ 0 ].offset_y == 1 &&
+                        cross_out.buf[ 0 ].scale_y == 16 &&
+                        // A yawed cell's cross reads the rotated texture
+                        // slots — all four laterals carry the flame.
+                        cross_out.buf[ 0 ].face[ FACE_LEFT ] == TEX_CAMPFIRE &&
+                        cross_out.buf[ 0 ].face[ FACE_RIGHT ] == TEX_CAMPFIRE );
+        check_bool( "campfire emit: logs sample the bark band, bed its coals",
+                    own_out.n == CAMPFIRE_MAX_BOXES && own_out.buf[ 0 ].tex_offset_y == -12 &&
+                        own_out.buf[ 0 ].face[ FACE_TOP ] == TEX_CAMPFIRE_LOG_TOP &&
+                        own_out.buf[ 4 ].face[ FACE_TOP ] == TEX_CAMPFIRE_COALS &&
+                        own_out.buf[ 4 ].packed_lighting[ FACE_LEFT ] == NO_LIGHT_NO_DRAW );
+        check_bool( "campfire emit: end caps track the log columns",
+                    own_out.n == CAMPFIRE_MAX_BOXES && ( own_out.buf[ 0 ].face_shift & BLOCK_COORDS_WORLD_TEXOFFSET ) != 0 );
+
+        {
+            // Yawed 90: the shader turns the lateral faces' extent but reads
+            // tex_offset x/z unrotated, so the logs carry their world-space
+            // offset — the west log lands at world z 1-5 and the back x-log
+            // at world x 11-15, keeping the end caps on campfire_log_end's
+            // cut patches. The bed keeps its def-space window (the coals
+            // band sits at cols 5-10 of its up face).
+            const BlockState yawed_state = { CAMPFIRE, BLOCK_ROTATE_90, 0, CAMPFIRE, 0 };
+            BlockEmitParams yawed = emit;
+            yawed.state = &yawed_state;
+            own_out.n = cross_out.n = 0;
+            block_emit_cell( yawed, sink );
+            check_bool( "campfire emit: yawed log end caps keep their patches",
+                        own_out.n == CAMPFIRE_MAX_BOXES && own_out.buf[ 0 ].tex_offset_x == 0 && own_out.buf[ 0 ].tex_offset_z == -1 &&
+                            own_out.buf[ 2 ].tex_offset_x == -11 && own_out.buf[ 2 ].tex_offset_z == 0 &&
+                            own_out.buf[ 2 ].tex_offset_y == -12 && own_out.buf[ 4 ].tex_offset_x == -5 &&
+                            own_out.buf[ 4 ].tex_offset_z == 0 );
+        }
+
+        // A covering neighbor below culls the floor faces; an opaque block
+        // on +z culls the front end caps — Java's cullface.
+        emit.cull_against_neighbors = true;
+        emit.nb.at( 0, -1, 0 ) = { STONE, 0, 0, STONE, 0 };
+        emit.nb.at( 0, 0, 1 ) = { STONE, 0, 0, STONE, 0 };
+        own_out.n = cross_out.n = 0;
+        block_emit_cell( emit, sink );
+        check_bool( "campfire emit: covering support culls the undersides",
+                    own_out.n == CAMPFIRE_MAX_BOXES && own_out.buf[ 0 ].packed_lighting[ FACE_BOTTOM ] == NO_LIGHT_NO_DRAW &&
+                        own_out.buf[ 4 ].packed_lighting[ FACE_BOTTOM ] == NO_LIGHT_NO_DRAW );
+        check_bool( "campfire emit: opaque +z neighbor culls the front ends",
+                    own_out.n == CAMPFIRE_MAX_BOXES && own_out.buf[ 0 ].packed_lighting[ FACE_FRONT ] == NO_LIGHT_NO_DRAW &&
+                        own_out.buf[ 4 ].packed_lighting[ FACE_FRONT ] == NO_LIGHT_NO_DRAW );
+        check_bool( "campfire emit: x-logs' open ends stay drawn",
+                    own_out.n == CAMPFIRE_MAX_BOXES && own_out.buf[ 2 ].packed_lighting[ FACE_LEFT ] == NO_LIGHT_BRIGHT &&
+                        own_out.buf[ 3 ].packed_lighting[ FACE_RIGHT ] == NO_LIGHT_BRIGHT );
+    }
+
+    {
+        // The icon: the five model boxes plus the fire plate, ordered
+        // far-to-near — plate (model 5) sits at icon index 3.
+        BlockBox icon_boxes[ ICON_MAX_BOXES ];
+        check_bool( "campfire icon: six boxes, fire plate mid-order",
+                    block_icon_boxes( fire_def, icon_boxes ) == CAMPFIRE_ICON_BOXES &&
+                        icon_boxes[ 3 ].scale[ 1 ] == 15 && icon_boxes[ 5 ].scale[ 2 ] == 4 );
+        const glm::vec3 log_off = block_icon_tex_offset( fire_def, icon_boxes[ 0 ], 0 );
+        check_bool( "campfire icon: log boxes sample the bark band",
+                    log_off.x == -1.0f && log_off.y == -12.0f && log_off.z == 0.0f );
+        // The plate's broad face draws the flame tile whole (no u shift
+        // splitting it down the middle); its 1px rim stays empty.
+        const glm::vec3 plate_off = block_icon_tex_offset( fire_def, icon_boxes[ 3 ], 3 );
+        unsigned short plate_faces[ NUM_FACES_IN_CUBE ];
+        block_icon_box_faces( fire_def, 3, plate_faces );
+        check_bool( "campfire icon: fire plate shows the whole flame",
+                    plate_off == glm::vec3( 0.0f ) && plate_faces[ FACE_FRONT ] == TEX_CAMPFIRE &&
+                        plate_faces[ FACE_TOP ] == TEX_AIR && plate_faces[ FACE_RIGHT ] == TEX_AIR );
+    }
+
+    const glm::ivec3 pos( 30, 11, 40 );
+    glm::ivec3 out( -1, -1, -1 );
+    int which_face = -1;
+    double hit_t = -1.0;
+    world.set_loaded_block( pos, { CAMPFIRE, 0, 0, CAMPFIRE, 0 } );
+    check_bool( "campfire ray: downward ray stops on the 7px logs",
+                RayTraversal::find_block_from_to( world, glm::dvec3( 30.5, 12.5, 40.5 ), glm::dvec3( 30.5, 10.5, 40.5 ), out, &which_face, 0,
+                                                  &hit_t ) &&
+                    out == pos && which_face == FACE_TOP && fabs( hit_t - 1.0625 ) < 0.001 );
+    check_bool( "campfire collision: tops out at 7/16",
+                fabs( Collision::block_collision_top( world, pos ) - ( 11.0 + 7.0 / 16.0 ) ) < 0.001 );
     return failures;
 }

@@ -178,6 +178,7 @@ void block_definitions_initilize_definitions( Texture *texture ) {
         block->is_cauldron = false;
         block->is_hopper = false;
         block->is_bamboo = false;
+        block->is_campfire = false;
         block->is_door = false;
         block->is_door_upper = false;
         block->door_redstone_only = false;

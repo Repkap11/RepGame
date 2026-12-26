@@ -130,6 +130,12 @@ inline void set_block_icon( UIOverlayInstance &inst, const Block *block, int box
             unsigned short faces[ NUM_FACES_IN_CUBE ];
             hopper_box_faces( block, hopper_icon_model_box( box_index ), faces );
             inst.id_isos[ face ] = faces[ inventory_isometric_face[ face ] ];
+        } else if ( block->is_campfire ) {
+            // Log bark/end caps, coal bed and the fire plate — the same
+            // per-box faces the chunk mesh applies.
+            unsigned short faces[ NUM_FACES_IN_CUBE ];
+            campfire_box_faces( block, campfire_icon_model_box( box_index ), faces );
+            inst.id_isos[ face ] = faces[ inventory_isometric_face[ face ] ];
         } else {
             // Like grass. block_icon_face maps the drawn face back to the
             // def face for yawed icons (panes draw the plate turned 90).
@@ -142,7 +148,7 @@ inline void set_block_icon( UIOverlayInstance &inst, const Block *block, int box
         // The chunk multi-box convention: texture position follows the box's
         // world position (-offset); yawed icons rotate the def's tex_offset
         // instead (block_icon_tex_offset).
-        const glm::vec3 tex_offset = block_icon_tex_offset( block, b );
+        const glm::vec3 tex_offset = block_icon_tex_offset( block, b, box_index );
         for ( int i = 0; i < 3; i++ ) {
             inst.block_scale[ i ] = b.scale[ i ];
             inst.block_offset[ i ] = b.offset[ i ];

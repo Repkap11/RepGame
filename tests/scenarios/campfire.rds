@@ -1,0 +1,74 @@
+# Campfire model (MC's template_campfire): 4 perimeter logs, the coal bed
+# plate and the crossed fire quads. Stages a lit + soul pair, one yawed 90
+# (setblock's 6th arg), one sandwiched between opaque blocks (end caps and
+# the underside against the sandstone floor cull), and one floating (all
+# boundary quads draw).
+wait_idle 20 6000
+debug 0
+imgui 0
+setblock 4 1 8 CAMPFIRE
+setblock 6 1 8 SOUL_CAMPFIRE
+setblock 8 1 8 CAMPFIRE 1
+setblock 12 1 8 CAMPFIRE
+setblock 12 1 7 STONE
+setblock 12 1 9 STONE
+setblock 16 2 8 CAMPFIRE
+# All four yaws in a row — end caps and the rotated UV windows differ per
+# rotation, transparent texels show as holes.
+setblock 4 1 -8 CAMPFIRE 0
+setblock 6 1 -8 CAMPFIRE 1
+setblock 8 1 -8 CAMPFIRE 2
+setblock 10 1 -8 CAMPFIRE 3
+wait 30
+assert_block 4 1 8 CAMPFIRE
+assert_block 6 1 8 SOUL_CAMPFIRE
+camera 10.0 3.0 12.5 0 30
+wait 30
+screenshot campfires_front
+camera 10.0 6.0 8.5 0 75
+wait 20
+screenshot campfires_top
+camera 5.0 2.3 10.2 -30 14
+wait 20
+screenshot campfire_close
+camera 16.5 3.4 10.5 0 20
+wait 20
+screenshot campfire_floating
+# The yaw row from each horizontal direction and above.
+camera 7.0 2.5 -4.0 0 20
+wait 20
+screenshot campfire_rots_north
+camera 7.0 2.5 -12.0 180 20
+wait 20
+screenshot campfire_rots_south
+camera 2.5 2.5 -8.5 90 20
+wait 20
+screenshot campfire_rots_west
+camera 11.5 2.5 -8.5 -90 20
+wait 20
+screenshot campfire_rots_east
+camera 7.0 4.8 -5.5 0 55
+wait 20
+screenshot campfire_rots_top
+# Close-up of each rotation from the -z side.
+camera 4.5 2.2 -5.5 0 18
+wait 20
+screenshot campfire_rot0_close
+camera 6.5 2.2 -5.5 0 18
+wait 20
+screenshot campfire_rot1_close
+camera 8.5 2.2 -5.5 0 18
+wait 20
+screenshot campfire_rot2_close
+camera 10.5 2.2 -5.5 0 18
+wait 20
+screenshot campfire_rot3_close
+# Icon check: the isometric icon boxes (five logs + fire plate) in hand
+# and in the hotbar; a dropped item shows the world-space mini-model.
+give CAMPFIRE 1
+slot 0
+drop SOUL_CAMPFIRE 1 13.5 1.2 10.5
+wait 60
+camera 13.5 2.8 13.8 0 25
+wait 20
+screenshot campfire_icons

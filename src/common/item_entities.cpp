@@ -1191,7 +1191,7 @@ void block_item_shape( const Block *block, bool item_centered, int box, BlockObj
         inst.shape_offset = glm::vec3( b.offset[ 0 ], b.offset[ 1 ], b.offset[ 2 ] );
         // The chunk multi-box convention: texture position follows the box
         // (-offset); yawed icons rotate the def's tex_offset instead.
-        inst.shape_tex_offset = block_icon_tex_offset( block, b );
+        inst.shape_tex_offset = block_icon_tex_offset( block, b, box );
         return;
     }
     block_object_shape( block, item_centered, inst.shape_scale, inst.shape_offset, inst.shape_tex_offset );

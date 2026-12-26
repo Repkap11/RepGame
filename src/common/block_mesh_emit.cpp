@@ -113,6 +113,12 @@ static int emit_shape_boxes( const BlockEmitParams &p, BlockBox boxes[ FENCE_GAT
         // the down model.
         return hopper_boxes( blockState.rotation, boxes );
     }
+    if ( block->is_campfire ) {
+        // The two low z-logs, the two x-logs stacked on them and the
+        // coal bed — def space, yawed by the shader like signs. The
+        // flames are a diagonal cross on the sink's second channel.
+        return campfire_boxes( boxes );
+    }
     if ( block->is_lever ) {
         // Base + stick per mount; powered throws the stick.
         return lever_boxes( blockState.rotation, blockState.current_redstone_power != 0, boxes );
@@ -156,7 +162,7 @@ static int emit_shape_boxes( const BlockEmitParams &p, BlockBox boxes[ FENCE_GAT
 
 bool block_emit_needs_neighbors( const Block *block ) {
     return block->is_fence || block->is_wall || block->is_bars || block->is_chorus_plant || block->is_stairs || block->is_rail || block->is_redstone_dust || block->spine_shell ||
-           block->is_lantern || block->is_lightning_rod || block->is_end_rod || block->is_dragon_egg || block->is_scaffolding || block->is_lever || block->is_anvil;
+           block->is_lantern || block->is_lightning_rod || block->is_end_rod || block->is_dragon_egg || block->is_scaffolding || block->is_lever || block->is_anvil || block->is_campfire;
 }
 
 // The extra-instance flags the emit count needs — computed once per emit.
@@ -175,7 +181,8 @@ int block_emit_count( const BlockEmitParams &p, int *extra ) {
     // per run cell: bamboo's leaf tier, and the lantern's bail handle —
     // the last lantern box stays out of channel 1.
     *extra = ( block->is_bamboo && p.state->rotation != 0 ? p.mesh_x * p.mesh_y * p.mesh_z : 0 ) +
-             ( block->is_lantern ? p.mesh_x * p.mesh_y * p.mesh_z : 0 );
+             ( block->is_lantern ? p.mesh_x * p.mesh_y * p.mesh_z : 0 ) +
+             ( block->is_campfire ? p.mesh_x * p.mesh_y * p.mesh_z : 0 );
     return ( num_boxes > 0 ? num_boxes : 1 ) + ( emit_redstone_orb( p ) ? 1 : 0 ) + ( block->spine_shell ? 2 : 0 ) +
            ( emit_piston_arm( p ) ? p.mesh_x * p.mesh_y * p.mesh_z : 0 ) +
            ( block->is_repeater ? ( p.state->current_redstone_power > 0 ? 4 : 2 ) : 0 );
@@ -806,6 +813,30 @@ int block_emit_cell( const BlockEmitParams &p, const BlockEmitSink &sink ) {
                 boxCoord->face_shift |= BLOCK_COORDS_WORLD_TEXOFFSET;
                 hopper_box_faces( block, i, boxCoord->face );
             }
+            if ( block->is_campfire ) {
+                // WORLD_TEXOFFSET so the end caps' u window follows the
+                // position along the face's u axis (the cut patches in
+                // campfire_log_end sit at the log's own columns) — and
+                // -12 on tex_offset_y so the log sides sample
+                // campfire_log's bark band at the tile top, not the
+                // dark base rows the -offset default lands on.
+                boxCoord->face_shift |= BLOCK_COORDS_WORLD_TEXOFFSET;
+                campfire_box_faces( block, i, boxCoord->face );
+                if ( i < 4 ) {
+                    boxCoord->tex_offset_y = -12;
+                    // The shader yaws the lateral faces' extent but reads
+                    // tex_offset x/z unrotated, so a yawed log's end caps
+                    // would land on campfire_log_end's transparent columns:
+                    // feed the logs their world-space offset instead. Their
+                    // up/down tiles are uniform, so the top's def-space
+                    // window doesn't matter — the coal bed (its coals band
+                    // sits at cols 5-10) keeps the def-space offset.
+                    BlockBox world = boxes[ i ];
+                    block_rotate_box( yaw, &world );
+                    boxCoord->tex_offset_x = -world.offset[ 0 ];
+                    boxCoord->tex_offset_z = -world.offset[ 2 ];
+                }
+            }
             // The lever's base (box 0) takes the def's cobblestone faces;
             // the stick (box 1) is spruce wood on every face — its narrow
             // faces would otherwise sample cobblestone texels.
@@ -883,6 +914,35 @@ int block_emit_cell( const BlockEmitParams &p, const BlockEmitSink &sink ) {
                     }
                 }
             }
+            // Java's cullface on the campfire's boundary faces: the log
+            // end caps and coal-bed ends sit on the cell's side
+            // boundaries, the y=0 undersides on the floor — each drops
+            // only when the neighbor there covers the shared face, so
+            // the ends stay drawn through transparent neighbors. The
+            // table lists each box's boundary faces in def space; the
+            // world slot is the counter-yaw row (the same remap
+            // skip_faces above uses).
+            if ( block->is_campfire && p.cull_against_neighbors ) {
+                static const unsigned char campfire_boundary[ CAMPFIRE_MAX_BOXES ] = {
+                    ( 1u << FACE_BACK ) | ( 1u << FACE_FRONT ) | ( 1u << FACE_BOTTOM ), // west z-log
+                    ( 1u << FACE_BACK ) | ( 1u << FACE_FRONT ) | ( 1u << FACE_BOTTOM ), // east z-log
+                    ( 1u << FACE_LEFT ) | ( 1u << FACE_RIGHT ),                         // back x-log
+                    ( 1u << FACE_LEFT ) | ( 1u << FACE_RIGHT ),                         // front x-log
+                    ( 1u << FACE_BACK ) | ( 1u << FACE_FRONT ) | ( 1u << FACE_BOTTOM ), // coal bed
+                };
+                const GPUBlockDef *mesh_defs = mesh_def_table( );
+                for ( int f = 0; f < NUM_FACES_IN_CUBE; f++ ) {
+                    if ( ( campfire_boundary[ i ] & ( 1u << f ) ) == 0 ) {
+                        continue;
+                    }
+                    const int world_face = mesh_rotated_face( f, ( 4 - yaw ) & 3 );
+                    const BlockState &ncell = p.nb.at( FACE_DIR_X_OFFSETS[ world_face ], FACE_DIR_Y_OFFSETS[ world_face ], FACE_DIR_Z_OFFSETS[ world_face ] );
+                    if ( !mesh_face_seethrough( mesh_defs[ ncell.id ], block_state_mesh_powered( ncell ), ncell.rotation,
+                                                mesh_rotated_face( OPPOSITE_FACE[ world_face ], ncell.rotation ) ) ) {
+                        boxCoord->packed_lighting[ world_face ] = NO_LIGHT_NO_DRAW;
+                    }
+                }
+            }
         }
         if ( block->is_lantern && sink.alloc2 != nullptr ) {
             // MC's bail is two 3x2 quads crossing at 45 degrees on the
@@ -911,6 +971,39 @@ int block_emit_cell( const BlockEmitParams &p, const BlockEmitSink &sink ) {
                 }
                 cross->face[ FACE_BACK ] = block->textures[ FACE_BACK ];
                 cross->face[ FACE_FRONT ] = block->textures[ FACE_BACK ];
+            }
+        }
+        if ( block->is_campfire && sink.alloc2 != nullptr ) {
+            // MC's flames: two quads crossed on the cell diagonals, each
+            // a full tile, spanning y 1..17 — the ember strip starts a
+            // pixel off the floor and the tips poke a hair above the
+            // cell. Emitted as a Flowers cross (the only index buffer
+            // that draws the diagonal quads), like the lantern's bail;
+            // bodies pass no second channel and draw the bare logs.
+            // The cross quads carry BACK/FRONT face labels, which the
+            // shader's yaw remap (faceType_rotated) shifts to the
+            // LEFT/RIGHT texture slots on a rotated cell — so all four
+            // lateral slots take the fire tile.
+            BlockCoords *cross = sink.alloc2( sink.ctx2 );
+            if ( cross != nullptr ) {
+                *cross = base_instance;
+                cross->scale_x = 16;
+                cross->scale_y = 16;
+                cross->scale_z = 16;
+                cross->offset_x = 0;
+                cross->offset_y = 1;
+                cross->offset_z = 0;
+                cross->tex_offset_x = 0;
+                cross->tex_offset_y = 0;
+                cross->tex_offset_z = 0;
+                cross->face_shift = yaw;
+                for ( int f = 0; f < NUM_FACES_IN_CUBE; f++ ) {
+                    cross->face[ f ] = TEX_AIR;
+                }
+                cross->face[ FACE_BACK ] = block->textures[ FACE_TOP ];
+                cross->face[ FACE_FRONT ] = block->textures[ FACE_TOP ];
+                cross->face[ FACE_LEFT ] = block->textures[ FACE_TOP ];
+                cross->face[ FACE_RIGHT ] = block->textures[ FACE_TOP ];
             }
         }
     }

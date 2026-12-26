@@ -839,6 +839,89 @@ static inline void cauldron_box_faces( const Block *block, int box_index, unsign
         face[ f ] = fluid;
     }
 }
+// ---- Campfires ---------------------------------------------------------------
+// The campfire model (Java's template_campfire), in definition space with
+// the placement yaw applied by the mesher's face_shift like signs: boxes
+// 0-1 are the low west/east logs running along z (x 1-5 and 11-15, y
+// 0-4), boxes 2-3 the back/front logs running along x stacked on them
+// (z 1-5 and 11-15, y 3-7), and box 4 the 6x1x16 coal bed plate between
+// (x 5-11, y 0-1). The flames are emitted separately as a diagonal
+// crossed quad on the Flowers channel (block_mesh_emit.cpp), not from
+// this list. The bed's two x faces are skip_faces'd — coplanar with the
+// side logs' inner faces. The boundary faces (log end caps, bed ends,
+// the y=0 undersides) are culled at emit time only against covering
+// neighbors — Java's cullface — so they stay drawn through transparent
+// ones. Collision/pick/outline use the def's 16x7x16 single box, MC's
+// campfire shape — no per-part model there.
+#define CAMPFIRE_MAX_BOXES 5
+int campfire_boxes( BlockBox out[ CAMPFIRE_MAX_BOXES ] );
+// The icon model: the five world boxes plus a sixth — an axis-aligned
+// plate through the ring's middle carrying the flame tile so the
+// isometric icon reads as a lit campfire (the world model's flames are
+// crossed quads the icon can't draw). Returns CAMPFIRE_ICON_BOXES.
+#define CAMPFIRE_ICON_BOXES 6
+int campfire_icon_boxes( BlockBox out[ CAMPFIRE_ICON_BOXES ] );
+// Icon draw order for the campfire boxes, far-to-near for the iso
+// painter pass (icons have no depth test): the west log and back log
+// first, then the coal bed and fire plate inside the ring, then the
+// nearer east/front logs over them. Maps icon box index ->
+// campfire_icon_boxes index (5 is the fire plate).
+static inline int campfire_icon_model_box( int icon_index ) {
+    static const int order[ CAMPFIRE_ICON_BOXES ] = { 0, 2, 4, 5, 1, 3 };
+    return order[ icon_index ];
+}
+// Per-box faces for the campfire model and the icon's extra plate. The
+// def's slots supply the three authored tiles: bottom = campfire_log
+// (bark top rows, the 4x4 end-cut patch at cols 0-3 rows 4-7, charcoal
+// base), side = campfire_log_lit (bark + animated embers), top =
+// campfire / soul_campfire (the flame sheet). Java's per-face UV
+// windows are reproduced with composed tiles: the end caps sample
+// campfire_log_end's relocated cut patches, the log tops and lower-log
+// undersides campfire_log_top's all-bark strip, the coal bed's surface
+// campfire_coals / soul_campfire_coals (the lit tile's ember band
+// transposed onto the up face), and its underside campfire_dark.
+static inline void campfire_box_faces( const Block *block, int box_index, unsigned short face[ NUM_FACES_IN_CUBE ] ) {
+    if ( box_index >= CAMPFIRE_MAX_BOXES ) {
+        // The icon-only fire plate: the flame tile on its two broad
+        // faces only — its 1px rim would draw a stray strip of flame
+        // texels along the top and ends.
+        for ( int f = 0; f < NUM_FACES_IN_CUBE; f++ ) {
+            face[ f ] = TEX_AIR;
+        }
+        face[ FACE_FRONT ] = block->textures[ FACE_TOP ];
+        face[ FACE_BACK ] = block->textures[ FACE_TOP ];
+        return;
+    }
+    const unsigned short lit = block->textures[ FACE_BACK ];
+    for ( int f = 0; f < NUM_FACES_IN_CUBE; f++ ) {
+        face[ f ] = block->textures[ FACE_BOTTOM ];
+    }
+    if ( box_index < 4 ) {
+        face[ FACE_TOP ] = TEX_CAMPFIRE_LOG_TOP;
+        if ( box_index < 2 ) {
+            // z-logs (west/east): the face into the fire pit is lit_log;
+            // the underside is bark like Java's #log rows 0-3 — sampling
+            // `log` straight would hit the tile's transparent band.
+            face[ box_index == 0 ? FACE_RIGHT : FACE_LEFT ] = lit;
+            face[ FACE_BACK ] = TEX_CAMPFIRE_LOG_END;
+            face[ FACE_FRONT ] = TEX_CAMPFIRE_LOG_END;
+            face[ FACE_BOTTOM ] = TEX_CAMPFIRE_LOG_TOP;
+        } else {
+            // x-logs (back/front) float over the fire: lit_log on both
+            // side faces and the ember underside.
+            face[ FACE_BACK ] = lit;
+            face[ FACE_FRONT ] = lit;
+            face[ FACE_LEFT ] = TEX_CAMPFIRE_LOG_END;
+            face[ FACE_RIGHT ] = TEX_CAMPFIRE_LOG_END;
+            face[ FACE_BOTTOM ] = lit;
+        }
+        return;
+    }
+    // Coal bed: the animated ember band on top, charcoal under, dark
+    // end grain on the cut ends (both x faces are skip_faces'd).
+    face[ FACE_TOP ] = block->id == SOUL_CAMPFIRE ? TEX_SOUL_CAMPFIRE_COALS : TEX_CAMPFIRE_COALS;
+    face[ FACE_BOTTOM ] = TEX_CAMPFIRE_DARK;
+}
 // ---- Hoppers ----------------------------------------------------------------
 // The seven-box hopper model, in the facing's own pixel space: box 0 is the
 // 16x1x16 bowl floor at y 10..11, boxes 1-4 the 2px bowl walls rising to
@@ -977,7 +1060,24 @@ static inline int block_icon_face( const Block *block, int face ) {
 // u-shift from tex_offset[face normal], so yawing the plate 90 moves the
 // pane's strip window onto the drawn z-normal edges and leaves the drawn
 // x-normal broad faces on the full tile, like a placed yaw-1 pane.
-static inline glm::vec3 block_icon_tex_offset( const Block *block, const BlockBox &box ) {
+static inline glm::vec3 block_icon_tex_offset( const Block *block, const BlockBox &box, int box_index ) {
+    if ( block->is_campfire ) {
+        const int model = campfire_icon_model_box( box_index );
+        if ( model < 4 ) {
+            // The log boxes sample campfire_log's bark band at the
+            // tile's top rows (tex_offset_y = -12) like the placed
+            // model — the -offset default would land on the tile's
+            // dark base rows at these y windows.
+            return glm::vec3( static_cast<float>( -box.offset[ 0 ] ), -12.0f, static_cast<float>( -box.offset[ 2 ] ) );
+        }
+        if ( model == 5 ) {
+            // The fire plate samples the flame tile whole: its broad
+            // FRONT face takes the u shift from the z component, so a
+            // -offset there would split the flame down the middle and
+            // wrap the halves to the plate's edges.
+            return glm::vec3( 0.0f );
+        }
+    }
     if ( block_icon_yaw( block ) == BLOCK_ROTATE_90 ) {
         return glm::vec3( static_cast<float>( block->tex_offset.z ), static_cast<float>( block->tex_offset.y ), static_cast<float>( block->tex_offset.x ) );
     }
@@ -1000,6 +1100,9 @@ static inline void block_icon_box_faces( const Block *block, int box_index, unsi
     }
     if ( block->is_cauldron ) {
         cauldron_box_faces( block, cauldron_icon_model_box( block->id, box_index ), face );
+    }
+    if ( block->is_campfire ) {
+        campfire_box_faces( block, campfire_icon_model_box( box_index ), face );
     }
     if ( block->is_hopper ) {
         hopper_box_faces( block, hopper_icon_model_box( box_index ), face );

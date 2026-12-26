@@ -1045,6 +1045,61 @@ int cauldron_boxes( BlockID id, BlockBox out[ CAULDRON_MAX_BOXES ] ) {
     return CAULDRON_MAX_BOXES;
 }
 
+int campfire_boxes( BlockBox out[ CAMPFIRE_MAX_BOXES ] ) {
+    // The two low logs running along z (y 0..4): west at x 1-5, east at
+    // x 11-15. Their end caps are boundary faces — culled at emit time
+    // only against a covering neighbor (Java's cullface), like the y=0
+    // undersides.
+    static const signed char log_off[ 2 ] = { 1, 11 };
+    for ( int i = 0; i < 2; i++ ) {
+        out[ i ].scale[ 0 ] = 4;
+        out[ i ].scale[ 1 ] = 4;
+        out[ i ].scale[ 2 ] = 16;
+        out[ i ].offset[ 0 ] = log_off[ i ];
+        out[ i ].offset[ 1 ] = 0;
+        out[ i ].offset[ 2 ] = 0;
+        out[ i ].skip_faces = 0;
+    }
+    // The two x-logs stacked on top (y 3..7): back at z 1-5, front at
+    // z 11-15 — the crisscross MC gives a campfire.
+    for ( int i = 0; i < 2; i++ ) {
+        out[ 2 + i ].scale[ 0 ] = 16;
+        out[ 2 + i ].scale[ 1 ] = 4;
+        out[ 2 + i ].scale[ 2 ] = 4;
+        out[ 2 + i ].offset[ 0 ] = 0;
+        out[ 2 + i ].offset[ 1 ] = 3;
+        out[ 2 + i ].offset[ 2 ] = log_off[ i ];
+        out[ 2 + i ].skip_faces = 0;
+    }
+    // The coal bed plate: 6x1x16 between the z-logs, top at y=1. Its x
+    // faces are coplanar with the z-logs' inner faces — skip them.
+    out[ 4 ].scale[ 0 ] = 6;
+    out[ 4 ].scale[ 1 ] = 1;
+    out[ 4 ].scale[ 2 ] = 16;
+    out[ 4 ].offset[ 0 ] = 5;
+    out[ 4 ].offset[ 1 ] = 0;
+    out[ 4 ].offset[ 2 ] = 0;
+    out[ 4 ].skip_faces = ( 1u << FACE_LEFT ) | ( 1u << FACE_RIGHT );
+    // MC's flames — two quads crossed on the diagonals, y 1..17 — are
+    // emitted separately on the Flowers channel (block_mesh_emit.cpp).
+    return CAMPFIRE_MAX_BOXES;
+}
+
+int campfire_icon_boxes( BlockBox out[ CAMPFIRE_ICON_BOXES ] ) {
+    const int n = campfire_boxes( out );
+    // The sixth box is icon-only: an axis plate through the ring's
+    // middle carrying the flame tile, standing in for the world model's
+    // crossed quads so the iso icon reads as a lit campfire.
+    out[ n ].scale[ 0 ] = 16;
+    out[ n ].scale[ 1 ] = 15;
+    out[ n ].scale[ 2 ] = 1;
+    out[ n ].offset[ 0 ] = 0;
+    out[ n ].offset[ 1 ] = 1;
+    out[ n ].offset[ 2 ] = 7;
+    out[ n ].skip_faces = 0;
+    return CAMPFIRE_ICON_BOXES;
+}
+
 // Lever model, in the mount's own pixel space. rotation 0-3 return the
 // canonical wall model — the base plate against the -z wall, the stick
 // poking out +z — for the mesher's face_shift / pick-time block_rotate_box
@@ -1394,6 +1449,16 @@ int block_icon_boxes( const Block *block, BlockBox out[ ICON_MAX_BOXES ] ) {
         const int n = cauldron_boxes( block->id, model );
         for ( int i = 0; i < n; i++ ) {
             out[ i ] = model[ cauldron_icon_model_box( block->id, i ) ];
+        }
+        return n;
+    }
+    if ( block->is_campfire ) {
+        // The log-ring model plus the fire plate — reordered far-to-near
+        // (campfire_icon_model_box) for the icon's painter pass.
+        BlockBox model[ CAMPFIRE_ICON_BOXES ];
+        const int n = campfire_icon_boxes( model );
+        for ( int i = 0; i < n; i++ ) {
+            out[ i ] = model[ campfire_icon_model_box( i ) ];
         }
         return n;
     }

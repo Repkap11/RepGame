@@ -409,7 +409,99 @@
     "animated": true,
     "source": "textures/blocks/campfire"
   },
+  "campfire_coals": {
+    "animated": true,
+    "blend": true,
+    "extract": {
+      "from": [
+        0,
+        8
+      ],
+      "size": [
+        16,
+        6
+      ],
+      "to": [
+        0,
+        5
+      ]
+    },
+    "flip": "transpose",
+    "keep": true,
+    "ticks": 20,
+    "source": "textures/blocks/campfire_log_lit"
+  },
+  "campfire_dark": {
+    "extract": [
+      {
+        "from": [
+          0,
+          8
+        ],
+        "size": [
+          16,
+          8
+        ],
+        "to": [
+          0,
+          0
+        ]
+      },
+      {
+        "from": [
+          0,
+          8
+        ],
+        "size": [
+          16,
+          8
+        ],
+        "to": [
+          0,
+          8
+        ]
+      }
+    ],
+    "keep": true,
+    "source": "textures/blocks/campfire_log"
+  },
   "campfire_log": {
+    "source": "textures/blocks/campfire_log"
+  },
+  "campfire_log_end": {
+    "extract": [
+      {
+        "from": [
+          0,
+          4
+        ],
+        "mirror": true,
+        "size": [
+          4,
+          4
+        ],
+        "to": [
+          1,
+          0
+        ]
+      },
+      {
+        "from": [
+          0,
+          4
+        ],
+        "mirror": true,
+        "size": [
+          4,
+          4
+        ],
+        "to": [
+          11,
+          0
+        ]
+      }
+    ],
+    "keep": true,
     "source": "textures/blocks/campfire_log"
   },
   "campfire_log_lit": {
@@ -417,6 +509,68 @@
     "blend": true,
     "ticks": 20,
     "source": "textures/blocks/campfire_log_lit"
+  },
+  "campfire_log_top": {
+    "extract": [
+      {
+        "from": [
+          0,
+          0
+        ],
+        "size": [
+          16,
+          4
+        ],
+        "to": [
+          0,
+          0
+        ]
+      },
+      {
+        "from": [
+          0,
+          0
+        ],
+        "size": [
+          16,
+          4
+        ],
+        "to": [
+          0,
+          4
+        ]
+      },
+      {
+        "from": [
+          0,
+          0
+        ],
+        "size": [
+          16,
+          4
+        ],
+        "to": [
+          0,
+          8
+        ]
+      },
+      {
+        "from": [
+          0,
+          0
+        ],
+        "size": [
+          16,
+          4
+        ],
+        "to": [
+          0,
+          12
+        ]
+      }
+    ],
+    "keep": true,
+    "source": "textures/blocks/campfire_log"
   },
   "candle": {
     "source": "textures/items/candles/candle"
@@ -5295,6 +5449,28 @@
   "soul_campfire": {
     "animated": true,
     "source": "textures/blocks/soul_campfire"
+  },
+  "soul_campfire_coals": {
+    "animated": true,
+    "blend": true,
+    "extract": {
+      "from": [
+        0,
+        8
+      ],
+      "size": [
+        16,
+        6
+      ],
+      "to": [
+        0,
+        5
+      ]
+    },
+    "flip": "transpose",
+    "keep": true,
+    "ticks": 20,
+    "source": "textures/blocks/soul_campfire_log_lit"
   },
   "soul_campfire_log_lit": {
     "animated": true,

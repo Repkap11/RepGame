@@ -375,6 +375,38 @@ partial-fill levels. The blocks use the Opaque pass — the opaque vessel
 writes depth before the contents, avoiding translucent-in-translucent
 painter-order artifacts.
 
+Campfires (`is_campfire`) draw Java's `template_campfire` model as five
+boxes from `campfire_boxes` in block.cpp: two low z-logs (4x4x16 at x
+1-5 and 11-15), two x-logs stacked on them (16x4x4 at z 1-5 and 11-15,
+y 3-7), and the 6x1x16 coal bed plate between — plus the flames, a
+crossed-quad instance on the Flowers channel like the lantern bail (the
+def's `top` tile is the animated flame sheet). The boxes are def-space
+and yaw with `rotate_on_placement` via `face_shift`; the model carries
+`BLOCK_COORDS_WORLD_TEXOFFSET` so the end caps' u window follows each
+log's own position. Java's per-face UV windows are reproduced with
+composed tiles (`data/textures.json`): the end caps sample
+`campfire_log_end`'s relocated 4x4 cut patches, the log tops and lower
+undersides the all-bark `campfire_log_top` strip, the bed's surface
+`campfire_coals`/`soul_campfire_coals` (the lit tile's ember band
+transposed onto the up face) and its underside `campfire_dark`
+(`campfire_box_faces` in block.hpp; the log boxes set
+`tex_offset_y = -12` so lateral faces sample the tile's top bark rows,
+not the dark base rows the `-offset` convention lands on, and take their
+*yawed* x/z offset — the chunk shader turns a lateral face's extent with
+the yaw but reads `tex_offset` x/z unrotated, so def-space offsets would
+put a yawed log's end caps on `campfire_log_end`'s transparent columns).
+The boundary
+faces — log/bed end caps and the y=0 undersides — are culled at emit
+time only against covering neighbors (Java's cullface), so the ends
+stay drawn through transparent ones. Collision, picking and the
+selection outline use the def's 16x7x16 box — MC's campfire shape — so
+the model needs no per-part wiring in those paths. The isometric icon
+adds a sixth box (`campfire_icon_boxes`): an axis-aligned plate through
+the ring's middle carrying the whole flame tile on its broad faces
+(zero tex_offset — the icon's FRONT face takes its u shift from z) and
+`TEX_AIR` on its 1px rim, since the icon can't draw crossed quads; `campfire_icon_model_box` orders the set far-to-near for
+the painter pass.
+
 Signs are thin boxes whose faces sample the Bedrock entity/item sprites.
 A `*_STANDING_SIGN` (`is_standing_sign`) renders as two boxes
 (`standing_sign_boxes` in block.cpp, emitted through the same multi-box

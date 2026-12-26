@@ -3847,10 +3847,13 @@ block_definitions[ 241 ].icon_texture = TEX_CAMPFIRE;
 block_definitions[ 241 ].casts_shadow = false;
 block_definitions[ 241 ].emits_light = 15;
 block_definitions[ 241 ].hardness = 0.35f;
+block_definitions[ 241 ].is_campfire = true;
 block_definitions[ 241 ].is_seethrough = true;
 block_definitions[ 241 ].mineable = MINEABLE_AXE;
 block_definitions[ 241 ].no_light = 6815743;
 block_definitions[ 241 ].piston_immovable = true;
+block_definitions[ 241 ].rotate_on_placement = true;
+block_definitions[ 241 ].scale = { 16, 7, 16 };
 
 // CANDLE (242)
 block_definitions[ 242 ].textures[ FACE_TOP ] = TEX_AIR;
@@ -17321,10 +17324,13 @@ block_definitions[ 1137 ].icon_texture = TEX_SOUL_CAMPFIRE;
 block_definitions[ 1137 ].casts_shadow = false;
 block_definitions[ 1137 ].emits_light = 10;
 block_definitions[ 1137 ].hardness = 0.35f;
+block_definitions[ 1137 ].is_campfire = true;
 block_definitions[ 1137 ].is_seethrough = true;
 block_definitions[ 1137 ].mineable = MINEABLE_AXE;
 block_definitions[ 1137 ].no_light = 6815743;
 block_definitions[ 1137 ].piston_immovable = true;
+block_definitions[ 1137 ].rotate_on_placement = true;
+block_definitions[ 1137 ].scale = { 16, 7, 16 };
 
 // SOUL_FIRE (1138)
 block_definitions[ 1138 ].textures[ FACE_TOP ] = TEX_AIR;

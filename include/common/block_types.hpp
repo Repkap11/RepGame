@@ -323,6 +323,15 @@ typedef struct {
     // channel. block_yaw masks the rotation to 0 so the tier is never a
     // yaw.
     bool is_bamboo;
+    // Campfires draw as Java's template_campfire five-box model
+    // (campfire_boxes in block.cpp): two low z-logs, two x-logs stacked
+    // on them, and the coal bed plate between — plus a crossed-quad
+    // flame emitted into RenderOrder_Flowers through the emit sink's
+    // second channel like the lantern bail. rotation is the placement
+    // yaw (rotate_on_placement) and turns the model via face_shift.
+    // The def scale is the 16x7x16 collision/pick shape MC gives the
+    // block (single box, no per-part picking).
+    bool is_campfire;
     // Doors are two-cell blocks: a lower half and an upper half (linked by
     // door_partner) whose 3px slab hitbox swings to an adjacent facing when
     // opened. Both halves store the current slab yaw in rotation bits 0-1 so
