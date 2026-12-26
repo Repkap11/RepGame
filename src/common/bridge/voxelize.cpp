@@ -422,6 +422,58 @@ BlockID underlay_block( const Scene &scene, int underlay_index, bool floor_level
     return floor_level ? ( underlay_index < 0 ? AIR : OAK_PLANKS ) : DIRT;
 }
 
+enum class AtmosphereTier { Neutral, Moderate, Dark };
+
+AtmosphereTier atmosphere_tier( float ambient ) {
+    const float ambient_ratio = ambient / DEFAULT_AMBIENT;
+    if ( ambient_ratio < 0.60f ) return AtmosphereTier::Dark;
+    if ( ambient_ratio < 0.85f ) return AtmosphereTier::Moderate;
+    return AtmosphereTier::Neutral;
+}
+
+BlockID darken_block_for_atmosphere( BlockID block, float ambient ) {
+    const AtmosphereTier tier = atmosphere_tier( ambient );
+    if ( tier == AtmosphereTier::Neutral ) return block;
+    const bool dark = tier == AtmosphereTier::Dark;
+    struct WoodVariants {
+        BlockID birch, oak, spruce, dark_oak;
+    };
+    static constexpr WoodVariants wood[] = {
+        { BIRCH_PLANKS, OAK_PLANKS, SPRUCE_PLANKS, DARK_OAK_PLANKS },
+        { BIRCH_LOG, OAK_LOG, SPRUCE_LOG, DARK_OAK_LOG },
+        { BIRCH_WOOD, OAK_WOOD, SPRUCE_WOOD, DARK_OAK_WOOD },
+        { STRIPPED_BIRCH_LOG, STRIPPED_OAK_LOG, STRIPPED_SPRUCE_LOG, STRIPPED_DARK_OAK_LOG },
+        { STRIPPED_BIRCH_WOOD, STRIPPED_OAK_WOOD, STRIPPED_SPRUCE_WOOD, STRIPPED_DARK_OAK_WOOD },
+        { BIRCH_SLAB, OAK_SLAB, SPRUCE_SLAB, DARK_OAK_SLAB },
+        { BIRCH_DOUBLE_SLAB, OAK_DOUBLE_SLAB, SPRUCE_DOUBLE_SLAB, DARK_OAK_DOUBLE_SLAB },
+        { BIRCH_STAIRS, OAK_STAIRS, SPRUCE_STAIRS, DARK_OAK_STAIRS },
+        { BIRCH_FENCE, OAK_FENCE, SPRUCE_FENCE, DARK_OAK_FENCE },
+    };
+    for ( const WoodVariants &variants : wood ) {
+        if ( block == variants.birch ) return dark ? variants.dark_oak : variants.oak;
+        if ( block == variants.oak ) return dark ? variants.dark_oak : variants.spruce;
+        if ( block == variants.spruce ) return dark ? variants.dark_oak : block;
+    }
+    switch ( block ) {
+    case STONE:
+    case SANDSTONE: return dark ? COBBLED_DEEPSLATE : COBBLESTONE;
+    case COBBLESTONE: return dark ? COBBLED_DEEPSLATE : block;
+    case STONE_SLAB:
+    case SANDSTONE_SLAB: return dark ? COBBLED_DEEPSLATE_SLAB : COBBLESTONE_SLAB;
+    case COBBLESTONE_SLAB: return dark ? COBBLED_DEEPSLATE_SLAB : block;
+    // There is no cobblestone stair; use stone stairs for the moderate tier.
+    case STONE_STAIRS:
+    case SANDSTONE_STAIRS: return dark ? COBBLED_DEEPSLATE_STAIRS : STONE_STAIRS;
+    case SANDSTONE_WALL: return dark ? COBBLED_DEEPSLATE_WALL : COBBLESTONE_WALL;
+    case COBBLESTONE_WALL: return dark ? COBBLED_DEEPSLATE_WALL : block;
+    case STONE_BRICKS: return DEEPSLATE_BRICKS;
+    case STONE_BRICK_SLAB: return DEEPSLATE_BRICK_SLAB;
+    case STONE_BRICK_STAIRS: return DEEPSLATE_BRICK_STAIRS;
+    case STONE_BRICK_WALL: return DEEPSLATE_BRICK_WALL;
+    default: return block;
+    }
+}
+
 BlockID terrain_surface( const Scene &scene, int u, int v, int level, int scale ) {
     const ScenePlane &plane = scene.planes[ level ];
     const bool floor_level = level > 0;
@@ -958,10 +1010,13 @@ BlockID slab_variant( BlockID block ) {
     switch ( block ) {
     case OAK_PLANKS: return OAK_SLAB;
     case BIRCH_PLANKS: return BIRCH_SLAB;
+    case SPRUCE_PLANKS: return SPRUCE_SLAB;
     case DARK_OAK_PLANKS: return DARK_OAK_SLAB;
     case STONE_BRICKS: return STONE_BRICK_SLAB;
     case SANDSTONE: return SANDSTONE_SLAB;
     case COBBLESTONE: return COBBLESTONE_SLAB;
+    case COBBLED_DEEPSLATE: return COBBLED_DEEPSLATE_SLAB;
+    case DEEPSLATE_BRICKS: return DEEPSLATE_BRICK_SLAB;
     case BRICK_BLOCK: return BRICK_SLAB;
     case STONE: return STONE_SLAB;
     case RED_WOOL: return RED_WOOL_SLAB;
@@ -976,10 +1031,16 @@ BlockID stair_variant( BlockID block ) {
     case OAK_SLAB: return OAK_STAIRS;
     case BIRCH_PLANKS:
     case BIRCH_SLAB: return BIRCH_STAIRS;
+    case SPRUCE_PLANKS:
+    case SPRUCE_SLAB: return SPRUCE_STAIRS;
     case DARK_OAK_PLANKS:
     case DARK_OAK_SLAB: return DARK_OAK_STAIRS;
     case STONE_BRICKS:
     case STONE_BRICK_SLAB: return STONE_BRICK_STAIRS;
+    case COBBLED_DEEPSLATE:
+    case COBBLED_DEEPSLATE_SLAB: return COBBLED_DEEPSLATE_STAIRS;
+    case DEEPSLATE_BRICKS:
+    case DEEPSLATE_BRICK_SLAB: return DEEPSLATE_BRICK_STAIRS;
     case SANDSTONE:
     case SANDSTONE_SLAB: return SANDSTONE_STAIRS;
     // No plain cobblestone stairs exist; plain stone is the closest look.
@@ -1064,8 +1125,11 @@ BlockID roof_fill_block( BlockID block ) {
     switch ( block ) {
     case OAK_SLAB: case OAK_STAIRS: return OAK_PLANKS;
     case BIRCH_SLAB: case BIRCH_STAIRS: return BIRCH_PLANKS;
+    case SPRUCE_SLAB: case SPRUCE_STAIRS: return SPRUCE_PLANKS;
     case DARK_OAK_SLAB: case DARK_OAK_STAIRS: return DARK_OAK_PLANKS;
     case STONE_BRICK_SLAB: case STONE_BRICK_STAIRS: return STONE_BRICKS;
+    case COBBLED_DEEPSLATE_SLAB: case COBBLED_DEEPSLATE_STAIRS: return COBBLED_DEEPSLATE;
+    case DEEPSLATE_BRICK_SLAB: case DEEPSLATE_BRICK_STAIRS: return DEEPSLATE_BRICKS;
     case SANDSTONE_SLAB: case SANDSTONE_STAIRS: return SANDSTONE;
     case COBBLESTONE_SLAB: case STONE_SLAB: case STONE_STAIRS: return COBBLESTONE;
     case BRICK_SLAB: case BRICK_STAIRS: return BRICK_BLOCK;
@@ -1117,7 +1181,8 @@ int rs_object_yaw( const SceneLoc &loc, int base_yaw = 1 ) {
 
 int entry_rotation( const SceneLoc &loc, BlockID block ) {
     if ( block == FENCE_GATE || block == WOODEN_DOOR || block == WOODEN_DOOR_UPPER || block == STANDING_SIGN ) return rs_object_yaw( loc );
-    if ( block == OAK_STAIRS || block == STONE_STAIRS || block == SANDSTONE_STAIRS || block == BIRCH_STAIRS ) return rs_object_yaw( loc, 2 );
+    if ( block == OAK_STAIRS || block == STONE_STAIRS || block == SANDSTONE_STAIRS || block == BIRCH_STAIRS ||
+            block == SPRUCE_STAIRS || block == DARK_OAK_STAIRS || block == COBBLED_DEEPSLATE_STAIRS || block == DEEPSLATE_BRICK_STAIRS ) return rs_object_yaw( loc, 2 );
     if ( block == LADDER || block == CHEST || block == FURNACE || block == LIT_FURNACE ) return rs_object_yaw( loc );
     return 0;
 }
@@ -1250,6 +1315,8 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
     const ScenePlane &plane = scene.planes[ level ];
     const int tx = std::clamp( int( loc.tile_x ), 0, SCENE_SIZE - 1 );
     const int ty = std::clamp( int( loc.tile_y ), 0, SCENE_SIZE - 1 );
+    const float ambient = scene.atmosphere_ambient_at( tx, ty );
+    auto shade = [ambient]( BlockID block ) { return darken_block_for_atmosphere( block, ambient ); };
     const double ground_units = ( -corner_height( plane, tx, ty ) / 128.0 ) * vscale;
     const int ground_y = base + round_half_even( ground_units );
     const double model_units = ( loc.min_bounds[ 1 ] / 128.0 ) * vscale;
@@ -1267,7 +1334,7 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
 
     if ( kind == "tree" ) {
         const auto blocks = tree_blocks( loc.name );
-        const BlockID trunk_block = blocks.first;
+        const BlockID trunk_block = shade( blocks.first );
         const BlockID leaf_block = blocks.second;
         const std::string n = lower( loc.name );
         leafless_dead = leaf_block == AIR && ( contains( n, "dead" ) || contains( n, "burnt" ) );
@@ -1344,19 +1411,24 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
             }
         }
     } else if ( kind == "rock" ) {
-        const BlockID block = ore_block( loc );
+        const BlockID block = shade( ore_block( loc ) );
         for ( int lx = sx0; lx <= std::min( sx1, sx0 + scale ); lx++ )
             for ( int ly = sy0; ly <= std::min( sy1, sy0 + scale ); ly++ )
                 for ( int yo = 0; yo < std::min( 2 * scale, height ); yo++ ) lv.cell( lx, ly, yo, block );
     } else if ( kind == "wall" ) {
         BlockID material = wall_block( loc.name, loc.color, loc.tex_color );
         int wall_h = material == OAK_FENCE || material == FENCE_GATE || material == IRON_BARS ? 1 : std::min( 2 * scale, height );
+        material = shade( material );
         const int model_h = loc.max_bounds[ 1 ] - loc.min_bounds[ 1 ];
         const bool sparse = loc.fill >= 0 && loc.fill < 70;
         if ( ( sparse || ( model_h > 0 && model_h < 120 ) ) && material != OAK_LEAVES_PERSISTENT ) {
             if ( material == OAK_PLANKS ) material = OAK_FENCE;
             else if ( material == BIRCH_PLANKS ) material = BIRCH_FENCE;
+            else if ( material == SPRUCE_PLANKS ) material = SPRUCE_FENCE;
+            else if ( material == DARK_OAK_PLANKS ) material = DARK_OAK_FENCE;
             else if ( material == STONE_BRICKS || material == COBBLESTONE ) material = COBBLESTONE_WALL;
+            else if ( material == COBBLED_DEEPSLATE ) material = COBBLED_DEEPSLATE_WALL;
+            else if ( material == DEEPSLATE_BRICKS ) material = DEEPSLATE_BRICK_WALL;
             else if ( material == MOSSY_COBBLESTONE ) material = MOSSY_COBBLESTONE_WALL;
             else if ( material == SANDSTONE ) material = SANDSTONE_WALL;
             wall_h = 1;
@@ -1367,7 +1439,7 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
     } else if ( kind == "roof" ) {
         const int cap_x = std::min( width, 8 * scale );
         const int cap_y = std::min( depth, 8 * scale );
-        const BlockID material = slab_variant( material_by_color( loc.color, -1, OAK_PLANKS, STONE_BRICKS, SANDSTONE, BIRCH_PLANKS ) );
+        const BlockID material = slab_variant( shade( material_by_color( loc.color, -1, OAK_PLANKS, STONE_BRICKS, SANDSTONE, BIRCH_PLANKS ) ) );
         for ( int lx = sx0; lx < sx0 + cap_x; lx++ )
             for ( int ly = sy0; ly < sy0 + cap_y; ly++ ) lv.cell( lx, ly, 0, material, 0 );
         roof_stair_edges( entries );
@@ -1390,7 +1462,7 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
                 for ( int ly = sy0; ly <= sy1; ly++ )
                     for ( int yo = 0; yo < std::min( 4 * scale, height ); yo++ ) lv.cell( lx, ly, yo, WATER, 1 );
         } else if ( width >= 2 * scale && depth >= 2 * scale ) {
-            const BlockID rim = contains( n, "well" ) ? COBBLESTONE_WALL : STONE_BRICK_WALL;
+            const BlockID rim = shade( contains( n, "well" ) ? COBBLESTONE_WALL : STONE_BRICK_WALL );
             const bool natural_pool = contains_any( n, { "pool", "pond", "whirlpool", "moat" } );
             for ( int lx = sx0; lx <= sx1; lx++ ) {
                 for ( int ly = sy0; ly <= sy1; ly++ ) {
@@ -1413,7 +1485,7 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
         const bool tall = height > scale;
         int support_y = 0;
         if ( tall && !contains_any( n, { "candle", "chandelier", "mysterious glow" } ) ) {
-            lv.cell( cx, cy, 0, OAK_LOG );
+            lv.cell( cx, cy, 0, shade( OAK_LOG ) );
             support_y = 1;
         }
         if ( contains( n, "candle" ) ) lv.cell( cx, cy, support_y, CANDLE );
@@ -1429,13 +1501,14 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
         BlockID block = BARREL;
         if ( contains_any( n, { "safe", "trunk", "locker" } ) ) block = CHEST;
         else if ( contains_any( n, { "crate", "box", "pack" } ) ) block = OAK_PLANKS;
-        lv.cell( cx, cy, 0, block );
+        lv.cell( cx, cy, 0, shade( block ) );
     } else if ( kind == "pillar" ) {
         const std::string n = lower( loc.name );
         BlockID material;
         if ( contains_any( n, { "post", "beam", "support", "mast", "pole" } ) ) material = OAK_LOG;
         else if ( contains_any( n, { "pillar", "column", "obelisk" } ) ) material = QUARTZ_PILLAR;
         else material = material_by_color( loc.color, loc.tex_color, OAK_LOG, STONE_BRICKS, SANDSTONE, QUARTZ_PILLAR );
+        material = shade( material );
         for ( int yo = 0; yo < std::min( 4 * scale, height ); yo++ ) lv.cell( cx, cy, yo, material );
     } else if ( kind == "net" ) {
         lv.cell( cx, cy, 0, WHITE_WOOL );
@@ -1451,7 +1524,7 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
             lv.cell( cx, cy, 0, STANDING_SIGN );
         } else {
             const int pole = std::min( 2, height );
-            for ( int yo = 0; yo < pole; yo++ ) lv.cell( cx, cy, yo, OAK_LOG );
+            for ( int yo = 0; yo < pole; yo++ ) lv.cell( cx, cy, yo, shade( OAK_LOG ) );
             if ( contains_any( lower( loc.name ), { "standard", "banner", "flag", "entrance", "windsock", "weather vane", "advertisement" } ) ) lv.cell( cx, cy, pole, WHITE_WOOL );
         }
     } else if ( kind == "plant" ) {
@@ -1481,9 +1554,9 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
     } else if ( kind == "ground_decor" ) {
         const GeometryModel *model = loc.geometry >= 0 && loc.geometry < static_cast<int>( scene.geometry_models.size() ) ? &scene.geometry_models[ loc.geometry ] : nullptr;
         const bool walk_surface = loc.level > 0 && terrain_surface( scene, tile_u, tile_v, level, scale ) == AIR;
-        lv.cell( cx, cy, 0, ground_decor_block_impl( loc, model, walk_surface ) );
+        lv.cell( cx, cy, 0, shade( ground_decor_block_impl( loc, model, walk_surface ) ) );
     } else if ( kind == "decor" ) {
-        const BlockID material = decor_block( loc );
+        const BlockID material = shade( decor_block( loc ) );
         for ( int lx = sx0; lx <= sx1; lx++ )
             for ( int ly = sy0; ly <= sy1; ly++ )
                 for ( int yo = 0; yo < std::min( 2 * scale, height ); yo++ ) lv.cell( lx, ly, yo, material );
@@ -1505,10 +1578,11 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
         else if ( anonymous ) block = low ? slab_variant( full_material ) : full_material;
         else if ( low ) block = OAK_SLAB;
         else block = full_material;
+        const BlockID shaded_block = shade( block );
         for ( int lx = sx0; lx <= sx1; lx++ ) {
             for ( int ly = sy0; ly <= sy1; ly++ ) {
-                if ( low || block == OAK_SLAB || block == RED_WOOL_SLAB || block == slab_variant( full_material ) ) lv.cell( lx, ly, 0, block, slab_rotation );
-                else for ( int yo = 0; yo < std::min( 2 * scale, height ); yo++ ) lv.cell( lx, ly, yo, block );
+                if ( low || block == OAK_SLAB || block == RED_WOOL_SLAB || block == slab_variant( full_material ) ) lv.cell( lx, ly, 0, shaded_block, slab_rotation );
+                else for ( int yo = 0; yo < std::min( 2 * scale, height ); yo++ ) lv.cell( lx, ly, yo, shaded_block );
             }
         }
     } else if ( kind == "fire" ) {
@@ -1521,7 +1595,7 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
         else lv.cell( cx, cy, 0, CAMPFIRE );
     } else if ( kind == "altar" ) {
         const int top = std::min( 2 * scale, height );
-        for ( int yo = 0; yo < top; yo++ ) lv.cell( cx, cy, yo, STONE_BRICKS );
+        for ( int yo = 0; yo < top; yo++ ) lv.cell( cx, cy, yo, shade( STONE_BRICKS ) );
         lv.cell( cx, cy, top, CANDLE );
     } else if ( kind == "bones" ) {
         for ( int lx = sx0; lx <= sx1; lx++ )
@@ -1532,6 +1606,7 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
         if ( contains( n, "ladder" ) ) block = LADDER;
         else if ( contains( n, "staircase" ) ) block = OAK_STAIRS;
         else block = material_by_color( loc.color, loc.tex_color, OAK_STAIRS, STONE_STAIRS, SANDSTONE_STAIRS, BIRCH_STAIRS );
+        block = shade( block );
         const int yaw = rs_object_yaw( loc, 2 );
         const int dx = yaw == 1 ? 1 : yaw == 3 ? -1 : 0;
         const int dy = yaw == 0 ? 1 : yaw == 2 ? -1 : 0;
@@ -2064,7 +2139,8 @@ void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const st
     const int cx = round_half_even( ( sx0 + sx1 + 1 ) / 2.0 );
     const int cy = round_half_even( ( sy0 + sy1 + 1 ) / 2.0 );
     const std::string tree_name = lower( loc.name );
-    const auto tree_species = kind == "tree" ? tree_blocks( loc.name ) : std::pair<BlockID, BlockID>{ AIR, AIR };
+    auto tree_species = kind == "tree" ? tree_blocks( loc.name ) : std::pair<BlockID, BlockID>{ AIR, AIR };
+    tree_species.first = darken_block_for_atmosphere( tree_species.first, scene.atmosphere_ambient_at( loc.tile_x, loc.tile_y ) );
     const bool leafless_dead = kind == "tree" && tree_species.second == AIR && ( contains( tree_name, "dead" ) || contains( tree_name, "burnt" ) );
     int tree_max_y = INT32_MAX;
     int tree_contact_y = 0;
@@ -2264,7 +2340,8 @@ void voxelize_terrain( const Scene &scene, EntryMap &entries, std::vector<Ground
         const ScenePlane &plane = scene.planes[ level ];
         for ( int u = 0; u < W; u++ ) {
             for ( int v = 0; v < W; v++ ) {
-                const BlockID surface = terrain_surface( scene, u, v, level, scale );
+                const BlockID surface = darken_block_for_atmosphere( terrain_surface( scene, u, v, level, scale ),
+                    scene.atmosphere_ambient_at( u / scale, v / scale ) );
                 if ( surface == AIR && level > 0 ) continue;
                 const double units = ( -subtile_height( plane, u, v, scale ) / 128.0 ) * vscale;
                 const int top_y = base + round_half_even( units );
@@ -2513,7 +2590,7 @@ uint64_t live_loc_key( const Scene &scene, const SceneLoc &loc ) {
         loc.min_bounds[ 0 ],  loc.min_bounds[ 1 ], loc.min_bounds[ 2 ],
         loc.max_bounds[ 0 ],  loc.max_bounds[ 1 ], loc.max_bounds[ 2 ],
         loc.color,            loc.tex,            loc.tex_color,   loc.fill,
-        loc.blockwalk,
+        loc.blockwalk,        int32_t( atmosphere_tier( scene.atmosphere_ambient_at( loc.tile_x, loc.tile_y ) ) ),
         loc.geometry,         loc.geometry_pos[ 0 ], loc.geometry_pos[ 1 ], loc.geometry_pos[ 2 ] };
     h = fnv1a_update( h, fields, sizeof( fields ) );
     h = fnv1a_update( h, loc.name.data(), loc.name.size() );

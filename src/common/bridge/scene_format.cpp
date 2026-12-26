@@ -1,5 +1,6 @@
 #include "common/bridge/scene_format.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <unordered_map>
 
@@ -25,6 +26,13 @@ struct Reader {
         uint8_t b[ 4 ];
         if ( !take( b, 4 ) ) return false;
         v = uint32_t( b[ 0 ] ) | uint32_t( b[ 1 ] ) << 8 | uint32_t( b[ 2 ] ) << 16 | uint32_t( b[ 3 ] ) << 24;
+        return true;
+    }
+    bool f32( float &v ) {
+        uint32_t bits;
+        if ( !u32( bits ) ) return false;
+        static_assert( sizeof( v ) == sizeof( bits ) );
+        memcpy( &v, &bits, sizeof( bits ) );
         return true;
     }
     bool u64( uint64_t &v ) {
@@ -112,6 +120,12 @@ std::vector<std::string> SceneLoc::options() const {
     return out;
 }
 
+float Scene::atmosphere_ambient_at( int x, int y ) const {
+    const int sx = std::clamp( x / 8, 0, ATMOSPHERE_SIZE - 1 );
+    const int sy = std::clamp( y / 8, 0, ATMOSPHERE_SIZE - 1 );
+    return atmosphere[ sx * ATMOSPHERE_SIZE + sy ].ambient;
+}
+
 bool parse_scene_record( const uint8_t *data, size_t size, Scene &out, std::string *error ) {
     Reader r{ data, size, 0 };
     char magic[ 4 ];
@@ -140,6 +154,7 @@ bool parse_scene_record( const uint8_t *data, size_t size, Scene &out, std::stri
     auto walk_it = sections.find( tag( "WALK" ) );
     auto geom_it = sections.find( tag( "GEOM" ) );
     auto strs_it = sections.find( tag( "STRS" ) );
+    auto atmo_it = sections.find( tag( "ATMO" ) );
     if ( terr_it == sections.end() || flor_it == sections.end() || locs_it == sections.end() || geom_it == sections.end() || strs_it == sections.end() ) {
         return fail( error, "missing required section" );
     }
@@ -181,6 +196,16 @@ bool parse_scene_record( const uint8_t *data, size_t size, Scene &out, std::stri
         }
     } else {
         for ( ScenePlane &plane : out.planes ) plane.angles.fill( 0 );
+    }
+
+    if ( atmo_it != sections.end() ) {
+        Reader atmo{ atmo_it->second.data(), atmo_it->second.size(), 0 };
+        if ( atmo.size != out.atmosphere.size() * 12 ) return fail( error, "bad ATMO length" );
+        for ( AtmosphereSlot &slot : out.atmosphere ) {
+            if ( !atmo.f32( slot.ambient ) || !atmo.u32( slot.light_rgb ) || !atmo.u32( slot.fog_rgb ) ) return fail( error, "truncated ATMO" );
+        }
+    } else {
+        out.atmosphere.fill( AtmosphereSlot{} );
     }
 
     Reader flor{ flor_it->second.data(), flor_it->second.size(), 0 };

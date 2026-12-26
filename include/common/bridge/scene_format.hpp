@@ -9,6 +9,8 @@ namespace bridge2009 {
 
 constexpr int SCENE_SIZE = 104;
 constexpr int SCENE_PLANES = 4;
+constexpr int ATMOSPHERE_SIZE = 13;
+constexpr float DEFAULT_AMBIENT = 295.0f / 256.0f;
 constexpr uint32_t SCENE_FORMAT_VERSION = 1;
 
 struct ScenePlane {
@@ -74,6 +76,12 @@ struct GeometryModel {
     std::vector<int8_t> alpha;
 };
 
+struct AtmosphereSlot {
+    float ambient = DEFAULT_AMBIENT;
+    uint32_t light_rgb = 0xFFFFFFu;
+    uint32_t fog_rgb = 0xC8C0A8u;
+};
+
 struct Scene {
     int32_t zone_x = 0;
     int32_t zone_y = 0;
@@ -84,7 +92,12 @@ struct Scene {
     std::vector<FloorType> overlay_types;
     std::vector<SceneLoc> locs;
     std::vector<GeometryModel> geometry_models;
+    std::array<AtmosphereSlot, ATMOSPHERE_SIZE * ATMOSPHERE_SIZE> atmosphere{};
+
+    float atmosphere_ambient_at( int x, int y ) const;
 };
+
+using SceneRecord = Scene;
 
 bool parse_scene_record( const uint8_t *data, size_t size, Scene &out, std::string *error = nullptr );
 

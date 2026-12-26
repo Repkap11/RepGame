@@ -34,7 +34,7 @@ void push_section( std::vector<uint8_t> &out, const char tag[ 4 ], const std::ve
     out.insert( out.end(), payload.begin(), payload.end() );
 }
 
-std::vector<uint8_t> minimal_scene_record( bool with_edge, const std::vector<uint8_t> &angles = {} ) {
+std::vector<uint8_t> minimal_scene_record( bool with_edge, const std::vector<uint8_t> &angles = {}, const std::vector<uint8_t> &atmosphere = {} ) {
     using namespace bridge2009;
     std::vector<uint8_t> out;
     out.insert( out.end(), { 'R', '4', 'S', 'C' } );
@@ -43,7 +43,7 @@ std::vector<uint8_t> minimal_scene_record( bool with_edge, const std::vector<uin
     push_i32( out, 2 );
     push_i32( out, 3 );
     push_i32( out, 4 );
-    push_u32( out, 5 + with_edge + !angles.empty() );
+    push_u32( out, 5 + with_edge + !angles.empty() + !atmosphere.empty() );
 
     std::vector<uint8_t> terr;
     for ( int plane = 0; plane < SCENE_PLANES; plane++ ) {
@@ -76,6 +76,7 @@ std::vector<uint8_t> minimal_scene_record( bool with_edge, const std::vector<uin
     push_section( out, "GEOM", geom );
 
     push_section( out, "STRS", {} );
+    if ( !atmosphere.empty() ) push_section( out, "ATMO", atmosphere );
     return out;
 }
 
@@ -163,6 +164,34 @@ int test_bridge_scene( ) {
     const auto short_angle_record = minimal_scene_record( false, angles );
     check( "short ANGL rejected", !parse_scene_record( short_angle_record.data(), short_angle_record.size(), scene, &error ) && error == "bad ANGL length", 1 );
 
+    constexpr float neutral_ambient = 1.15234375f;
+    constexpr float draynor_ambient = 0.44140625f;
+    std::vector<uint8_t> atmosphere;
+    for ( int i = 0; i < 169; i++ ) {
+        const bool draynor = i == 2 * 13 + 5;
+        push_u32( atmosphere, draynor ? 0x3EE20000u : 0x3F938000u );
+        push_u32( atmosphere, draynor ? 0x1267ABu : 0xFFFFFFu );
+        push_u32( atmosphere, draynor ? 0x201E1Eu : 0xC8C0A8u );
+    }
+    const auto atmo_record = minimal_scene_record( false, {}, atmosphere );
+    SceneRecord atmo_scene;
+    check( "ATMO scene parses", parse_scene_record( atmo_record.data(), atmo_record.size(), atmo_scene ), 1 );
+    check( "ATMO Draynor ambient at x-major tile", atmo_scene.atmosphere_ambient_at( 23, 47 ) == draynor_ambient, 1 );
+    check( "ATMO transposed tile is neutral", atmo_scene.atmosphere_ambient_at( 47, 23 ) == neutral_ambient, 1 );
+    check( "ATMO light RGB decoded", atmo_scene.atmosphere[ 2 * 13 + 5 ].light_rgb, 0x1267AB );
+    check( "ATMO fog RGB decoded", atmo_scene.atmosphere[ 2 * 13 + 5 ].fog_rgb, 0x201E1E );
+    atmo_scene.atmosphere.front().ambient = draynor_ambient;
+    atmo_scene.atmosphere.back().ambient = draynor_ambient;
+    check( "ATMO clamps below scene", atmo_scene.atmosphere_ambient_at( -16, -40 ) == draynor_ambient, 1 );
+    check( "ATMO clamps beyond scene", atmo_scene.atmosphere_ambient_at( 200, 120 ) == draynor_ambient, 1 );
+    check( "legacy scene without ATMO parses", parse_scene_record( legacy_record.data(), legacy_record.size(), atmo_scene ), 1 );
+    check( "legacy ATMO resets ambient to neutral", atmo_scene.atmosphere_ambient_at( 23, 47 ) == neutral_ambient, 1 );
+    check( "legacy ATMO resets light RGB", atmo_scene.atmosphere[ 2 * 13 + 5 ].light_rgb, 0xFFFFFF );
+    check( "legacy ATMO resets fog RGB", atmo_scene.atmosphere[ 2 * 13 + 5 ].fog_rgb, 0xC8C0A8 );
+    atmosphere.pop_back();
+    const auto short_atmo_record = minimal_scene_record( false, {}, atmosphere );
+    check( "short ATMO rejected", !parse_scene_record( short_atmo_record.data(), short_atmo_record.size(), atmo_scene, &error ) && error == "bad ATMO length", 1 );
+
     const std::vector<uint8_t> walk_record = walk_scene_record( );
     Scene walk_scene;
     const bool walk_parsed = parse_scene_record( walk_record.data(), walk_record.size(), walk_scene, &error );
@@ -171,6 +200,76 @@ int test_bridge_scene( ) {
     check( "WALK blockwalk parsed", walk_scene.locs.empty() ? -99 : walk_scene.locs[ 0 ].blockwalk, 1 );
 
     if ( block_definitions == nullptr ) block_definitions_initilize_definitions( nullptr );
+    {
+        Scene floors;
+        floors.underlay_types = { FloorType{ 0x805040 }, FloorType{ 0x404040 }, FloorType{ 0x008000 }, FloorType{ 0x204080 } };
+        floors.planes[ 1 ].heights.fill( -128 );
+        floors.atmosphere[ 13 ].ambient = neutral_ambient * 0.75f;
+        floors.atmosphere[ 26 ].ambient = draynor_ambient;
+        for ( int x : { 0, 8, 16 } ) {
+            for ( int y = 0; y < 4; y++ ) floors.planes[ 1 ].underlays[ x * SCENE_SIZE + y ] = y + 1;
+        }
+        EntryMap entries;
+        voxelize_terrain_entries( floors, entries, 2 );
+        const int x0 = int( world_x_from_rs_subtile( floors.origin_x, 0 ) );
+        const int z0 = int( world_z_from_rs_subtile( floors.origin_y, 0 ) );
+        const int upper_y = base_y() + int( std::nearbyint( vertical_scale() ) );
+        auto floor_at = [&]( int x, int y ) {
+            const auto it = entries.find( PosKey{ x0 + x * 2, upper_y, z0 - y * 2 } );
+            return it == entries.end() ? AIR : it->second.state.id;
+        };
+        check( "neutral wood floor stays oak", floor_at( 0, 0 ), OAK_PLANKS );
+        check( "moderate wood floor becomes spruce", floor_at( 8, 0 ), SPRUCE_PLANKS );
+        check( "Draynor wood floor becomes dark oak", floor_at( 16, 0 ), DARK_OAK_PLANKS );
+        check( "neutral masonry floor stays stone", floor_at( 0, 1 ), STONE );
+        check( "moderate masonry floor becomes cobblestone", floor_at( 8, 1 ), COBBLESTONE );
+        check( "Draynor masonry floor becomes cobbled deepslate", floor_at( 16, 1 ), COBBLED_DEEPSLATE );
+        check( "Draynor grass stays grass", floor_at( 16, 2 ), GRASS );
+        check( "Draynor water stays water", floor_at( 16, 3 ), WATER );
+    }
+    {
+        Scene scenery;
+        SceneLoc loc;
+        loc.tile_x = 16;
+        loc.tile_y = 24;
+        loc.min_bounds[ 0 ] = 16 * 128;
+        loc.min_bounds[ 2 ] = -26 * 128;
+        loc.max_bounds[ 0 ] = 18 * 128;
+        loc.max_bounds[ 1 ] = 256;
+        loc.max_bounds[ 2 ] = -24 * 128;
+        auto has_material = [&]( float ambient, BlockID primary, BlockID secondary = AIR ) {
+            scenery.atmosphere[ 2 * 13 + 3 ].ambient = ambient;
+            EntryMap entries;
+            voxelize_loc_entries( scenery, loc, entries );
+            bool found_primary = false, found_secondary = secondary == AIR;
+            for ( const auto &pair : entries ) {
+                const BlockID id = pair.second.state.id;
+                if ( id == primary ) found_primary = true;
+                else if ( id == secondary ) found_secondary = true;
+                else return false;
+            }
+            return found_primary && found_secondary;
+        };
+        loc.shape = 0;
+        loc.color = 0x5A5146;
+        loc.tex_color = 0xD1CBCA;
+        check( "neutral pale wall stays birch", has_material( neutral_ambient, BIRCH_PLANKS ), 1 );
+        check( "moderate pale wall becomes oak", has_material( neutral_ambient * 0.75f, OAK_PLANKS ), 1 );
+        check( "Draynor pale wall becomes dark oak", has_material( draynor_ambient, DARK_OAK_PLANKS ), 1 );
+        loc.color = 0x505050;
+        check( "neutral masonry wall stays stone bricks", has_material( neutral_ambient, STONE_BRICKS ), 1 );
+        check( "Draynor masonry wall becomes deepslate bricks", has_material( draynor_ambient, DEEPSLATE_BRICKS ), 1 );
+        loc.fill = 30;
+        check( "Draynor sparse masonry keeps its wall shape", has_material( draynor_ambient, DEEPSLATE_BRICK_WALL ), 1 );
+        loc.shape = 12;
+        loc.color = 0x805040;
+        check( "neutral roof stays oak slabs and stairs", has_material( neutral_ambient, OAK_SLAB, OAK_STAIRS ), 1 );
+        check( "moderate roof uses spruce slabs and stairs", has_material( neutral_ambient * 0.75f, SPRUCE_SLAB, SPRUCE_STAIRS ), 1 );
+        check( "Draynor roof uses dark oak slabs and stairs", has_material( draynor_ambient, DARK_OAK_SLAB, DARK_OAK_STAIRS ), 1 );
+        loc.color = 0x505050;
+        check( "neutral masonry roof stays stone brick", has_material( neutral_ambient, STONE_BRICK_SLAB, STONE_BRICK_STAIRS ), 1 );
+        check( "Draynor masonry roof uses deepslate brick shapes", has_material( draynor_ambient, DEEPSLATE_BRICK_SLAB, DEEPSLATE_BRICK_STAIRS ), 1 );
+    }
     {
         Scene floors;
         floors.underlay_types.push_back( FloorType{ 0x008000 } );

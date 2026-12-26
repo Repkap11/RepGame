@@ -33,7 +33,7 @@ procedural peaks poking through the scene or holes in chunk sides.
 The payload is the version-1 binary scene record implemented by
 `crates/rt4-app/src/scene_export.rs` and parsed by
 `src/common/bridge/scene_format.cpp`: an `R4SC` header followed by
-length-prefixed `TERR`, `EDGE`, `ANGL`, `FLOR`, `LOCS`, `WALK`, `GEOM` and `STRS`
+length-prefixed `TERR`, `EDGE`, `ANGL`, `FLOR`, `LOCS`, `WALK`, `GEOM`, `STRS` and `ATMO`
 sections.
 Unknown sections are skippable. `WALK` carries one i32 `blockwalk` flag per loc
 in LOCS order (older records omit it, in which case locs read as -1).
@@ -44,6 +44,10 @@ row/column as little-endian i32 per plane: `heights[104][0..=104]` followed by
 extrapolates). Optional `ANGL` stores one overlay rotation byte per tile in
 plane, x, y order; older records use rotation zero. `GEOM` is always present and carries the decoded i16/i8 mesh
 arrays without base64.
+Optional `ATMO` contains a 13×13 x-major grid (`x * 13 + y`) of 8×8-tile
+atmosphere slots. Each slot contains little-endian f32 ambient, u32 light RGB
+and u32 fog RGB (2028 bytes total). Older records use neutral ambient
+(`295 / 256`), white light and fog RGB `#C8C0A8`.
 
 Zone exports are expensive (the exporter decodes all loc types/models/geometry
 per zone), so `rt4-export-scene --serve`/`rt4-bridge` cache finished
@@ -59,7 +63,10 @@ loc classification heuristics and barycentric mesh sampling originally
 prototyped by the Python bridge. Each voxel in a shaped floor tile samples the
 rotated overlay triangles and uses the overlay if at least half its samples
 are covered. A culled overlay leaves only its own voxels open, preserving
-the underlay portion of the tile. Ground decoration becomes foliage only for
+the underlay portion of the tile. After classification, ambient below 85% of
+neutral selects darker wood and masonry variants; below 60% it selects dark oak
+and deepslate. Terrain uses the tile's slot, and a loc uses its anchor tile's
+slot. Grass, fluids, and foliage are unchanged. Ground decoration becomes foliage only for
 plant names, known cache vegetation object ids (including dry grass whose
 mesh color is brown), strongly green sparse geometry, or upright/sparse
 meshes whose recolored cache faces are predominantly green. Mesh-face colors
