@@ -1503,7 +1503,7 @@ std::vector<MeshPoint> sample_mesh_model( const GeometryModel &model, int scale,
             const int color = ti < int( model.colors.size() ) ? model.colors[ ti ] & 0xffff : 0;
             const int texture = ti < int( model.textures.size() ) ? model.textures[ ti ] : -1;
             const int alpha = ti < int( model.alpha.size() ) ? model.alpha[ ti ] : 0;
-            const int style = color | ( texture >= 0 ? 0x10000 : 0 ) | ( alpha != 0 ? 0x20000 : 0 );
+            const int style = pack_mesh_style( color, texture, alpha );
             for ( int su = 0; su <= steps; su++ ) {
                 for ( int sv = 0; sv + su <= steps; sv++ ) {
                     const double uu = double( su ) / steps;
@@ -2107,17 +2107,30 @@ void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const st
             // stamping the same miniature arrangement four times.
             const uint32_t hash = uint32_t( cell.first.x ) * 0x9e3779b1u ^ uint32_t( cell.first.z ) * 0x85ebca6bu;
             entry.state.rotation = static_cast<unsigned char>( ( donor_state.rotation + ( hash & 3 ) ) & 3 );
+        } else if ( kind == "tree" && tree_species.second != AIR ) {
+            // The heuristic tree writes a full-height trunk before its small
+            // canopy, so using it as an exact-state override hides most mesh
+            // foliage behind wood. Mesh material evidence is better. Leaf
+            // planes are sparse compared with the solid trunk, though: count
+            // foliage faces double and black canopy-shade faces as weak
+            // foliage, then let foliage win mixed boundary cells.
+            int leaf_score = 0;
+            int wood_score = 0;
+            for ( const auto &sc : cell.second ) {
+                const int leaf_weight = tree_mesh_leaf_weight( sc.first );
+                if ( leaf_weight > 0 ) leaf_score += sc.second * leaf_weight;
+                else wood_score += sc.second;
+            }
+            const unsigned char rotation = exact_it != exact.end() ? exact_it->second.state.rotation : donor_state.rotation;
+            const bool waterlogged = exact_it != exact.end() ? exact_it->second.state.waterlogged != 0 : donor_state.waterlogged != 0;
+            const BlockID block = leaf_score >= wood_score ? tree_species.second : tree_species.first;
+            entry.state = make_state( block, rotation, waterlogged );
         } else if ( exact_it != exact.end() ) {
             entry.state = exact_it->second.state;
         } else if ( kind == "tree" ) {
             const int hsl = style & 0xffff;
             BlockID block = donor;
-            if ( hsl > 0 ) {
-                const auto blocks = tree_blocks( loc.name );
-                const auto rgb = hsl16_to_rgb( hsl );
-                if ( blocks.second != AIR && rgb[ 1 ] > rgb[ 0 ] * 1.20 && rgb[ 1 ] > rgb[ 2 ] * 1.10 ) block = blocks.second;
-                else block = blocks.first;
-            }
+            if ( hsl > 0 ) block = tree_species.first;
             entry.state = make_state( block, donor_state.rotation, donor_state.waterlogged != 0 );
         }
         entry.priority = entry_priority( entry.state.id );
@@ -2723,6 +2736,22 @@ bool live_apply_scene( World &world, const Scene &scene ) {
 }
 
 } // namespace
+
+int pack_mesh_style( int color, int texture, int alpha ) {
+    return ( color & 0xffff ) | ( texture >= 0 ? 0x10000 | ( ( texture + 1 ) & 0x1fff ) << 18 : 0 ) | ( alpha != 0 ? 0x20000 : 0 );
+}
+
+int tree_mesh_leaf_weight( int style ) {
+    const int hsl = style & 0xffff;
+    const int texture = ( style & 0x10000 ) != 0 ? ( ( style >> 18 ) & 0x1fff ) - 1 : -1;
+    // Cache texture 8 is the foliage texture used by normal and oak tree
+    // canopies. Several canopy faces tint it white, so hue alone mistakes
+    // them for bark.
+    if ( texture == 8 ) return 2;
+    if ( hsl == 0 ) return 1;
+    const auto rgb = hsl16_to_rgb( hsl );
+    return rgb[ 1 ] > rgb[ 0 ] * 1.20 && rgb[ 1 ] > rgb[ 2 ] * 1.10 ? 2 : 0;
+}
 
 std::string classify_voxel_loc( const SceneLoc &loc ) {
     return classify_voxel_loc_impl( loc );

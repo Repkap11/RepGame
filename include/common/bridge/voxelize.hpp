@@ -14,6 +14,8 @@ struct GeometryModel;
 // regression tests. Not stable content-authoring APIs.
 std::string classify_voxel_loc( const SceneLoc &loc );
 int ground_decor_block_id( const SceneLoc &loc, const GeometryModel *model );
+int pack_mesh_style( int color, int texture, int alpha );
+int tree_mesh_leaf_weight( int style );
 
 // Allocate the bridge's session-scoped external block templates. Call after
 // block_definitions_initilize_definitions and before terrain workers start;
