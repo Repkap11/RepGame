@@ -712,6 +712,90 @@ int test_bridge_scene( ) {
     voxelize_loc_entries( cap_scene, cap_loc, cap_entries );
     check( "upper flat roof mesh survives contact culling", cap_entries.size() >= 4 ? 1 : 0, 1 );
 
+    // Four single-tile roof locs forming one flat 4x4-cell roof. Only the
+    // zone-merged union pass sees the real eaves — run per loc, every side
+    // where a neighbouring loc continues the roof reads as open air and the
+    // cell would freeze into a stair facing an arbitrary seam direction.
+    {
+        Scene roof_scene;
+        for ( int j = 0; j < 2; j++ ) {
+            for ( int i = 0; i < 2; i++ ) {
+                SceneLoc roof_loc;
+                roof_loc.id = 33748;
+                roof_loc.type_id = 33748;
+                roof_loc.name = "null";
+                roof_loc.shape = 12;
+                roof_loc.level = 1;
+                roof_loc.tile_x = i;
+                roof_loc.tile_y = j;
+                roof_loc.color = 6644572;
+                roof_loc.min_bounds[ 0 ] = 128 * i;
+                roof_loc.max_bounds[ 0 ] = 128 * i + 127;
+                roof_loc.min_bounds[ 1 ] = 480;
+                roof_loc.max_bounds[ 1 ] = 480;
+                roof_loc.min_bounds[ 2 ] = -128 * j - 127;
+                roof_loc.max_bounds[ 2 ] = -128 * j;
+                roof_scene.locs.push_back( roof_loc );
+            }
+        }
+        EntryMap roof_static, roof_dyn;
+        voxelize_scene_entries( roof_scene, roof_static, roof_dyn );
+        // A flat single-height roof has no uphill neighbour anywhere — every
+        // cell stays a plain bottom slab (no stairs, no TOP bits).
+        int roof_cells = 0, non_slabs = 0, top_bits = 0;
+        for ( const auto &pair : roof_static ) {
+            const Block *def = block_definition_get_definition( pair.second.state.id );
+            if ( def == nullptr || ( !def->is_slab && !def->is_stairs ) ) continue;
+            roof_cells++;
+            if ( !def->is_slab ) non_slabs++;
+            if ( pair.second.state.rotation & BLOCK_ROTATE_STAIRS_TOP ) top_bits++;
+        }
+        check( "zone roof union emits the full sheet", roof_cells, 16 );
+        check( "flat zone roof stays all slabs", non_slabs, 0 );
+        check( "flat zone roof has no top-half cells", top_bits, 0 );
+        check( "static roof locs produce no dynamic entries", roof_dyn.empty() ? 1 : 0, 1 );
+    }
+
+    // roof_stair_edges on a hand-built gable cross-section: columns of
+    // OAK_SLAB at heights 10,11,12,11,10 over x=0..4 for three z rows, plus
+    // one slab buried under the x=0 eave cell. Slope cells become
+    // bottom-half stairs facing uphill; the ridge stays a bottom slab; the
+    // buried cell fills solid.
+    {
+        EntryMap gable;
+        const int heights[] = { 10, 11, 12, 11, 10 };
+        for ( int x = 0; x <= 4; x++ ) {
+            for ( int z = 0; z <= 2; z++ ) {
+                Entry e{ x, heights[ x ], z, BLOCK_STATE_AIR, 1 };
+                e.state.id = OAK_SLAB;
+                gable[ PosKey{ x, heights[ x ], z } ] = e;
+            }
+        }
+        Entry buried{ 0, 9, 0, BLOCK_STATE_AIR, 1 };
+        buried.state.id = OAK_SLAB;
+        gable[ PosKey{ 0, 9, 0 } ] = buried;
+        roof_stair_edges( gable );
+        const auto at = [ & ]( int x, int y, int z ) {
+            return gable.find( PosKey{ x, y, z } )->second.state;
+        };
+        int top_bits = 0;
+        for ( const auto &pair : gable )
+            if ( pair.second.state.rotation & BLOCK_ROTATE_STAIRS_TOP ) top_bits++;
+        check( "gable roof has no top-half cells", top_bits, 0 );
+        for ( int z = 0; z <= 2; z++ ) {
+            char name[ 64 ];
+            snprintf( name, sizeof( name ), "gable west slope z%d is +x stair", z );
+            check( name, at( 0, 10, z ).id == OAK_STAIRS && at( 0, 10, z ).rotation == 1 &&
+                           at( 1, 11, z ).id == OAK_STAIRS && at( 1, 11, z ).rotation == 1 ? 1 : 0, 1 );
+            snprintf( name, sizeof( name ), "gable east slope z%d is -x stair", z );
+            check( name, at( 3, 11, z ).id == OAK_STAIRS && at( 3, 11, z ).rotation == 3 &&
+                           at( 4, 10, z ).id == OAK_STAIRS && at( 4, 10, z ).rotation == 3 ? 1 : 0, 1 );
+            snprintf( name, sizeof( name ), "gable ridge z%d stays bottom slab", z );
+            check( name, at( 2, 12, z ).id == OAK_SLAB && at( 2, 12, z ).rotation == 0 ? 1 : 0, 1 );
+        }
+        check( "buried eave cell fills solid", at( 0, 9, 0 ).id, OAK_PLANKS );
+    }
+
     const auto entry = []( BlockID id, int priority ) {
         Entry out{ 4, 5, 6, BLOCK_STATE_AIR, priority };
         out.state.id = id;

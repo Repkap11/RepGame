@@ -1062,67 +1062,6 @@ BlockID stair_variant( BlockID block ) {
     }
 }
 
-// A roof cap of bottom-half slabs leaves the top half of every perimeter
-// cell open — from the side you can see under the whole ceiling, and the
-// half-block band under every higher neighbor's slab is open too (stepped
-// roofs stay see-through wherever a lower cell keeps only a bottom slab).
-// Cells get reshaped so every band is filled: edge cells become upside-down
-// stairs descending over the open side — the tread's top half seals the
-// edge face and keeps the surface flush to the eave while the notch under
-// it reads as a soffit — and cells surrounded by a higher neighbor become
-// top-half slabs, sealing the step band without a stair's bumpy profile.
-// Interior cells stay slabs. Corner shapes derive live.
-void roof_stair_edges( EntryMap &entries ) {
-    std::unordered_map<int64_t, std::vector<int>> columns;
-    columns.reserve( entries.size() );
-    for ( const auto &pair : entries ) {
-        columns[ ( int64_t( uint32_t( pair.first.x ) ) << 32 ) | uint32_t( pair.first.z ) ].push_back( pair.first.y );
-    }
-    // Direction index order matches the stair rotation bits: 0=-z, 1=+x, 2=+z, 3=-x.
-    const int dxs[] = { 0, 1, 0, -1 };
-    const int dzs[] = { -1, 0, 1, 0 };
-    for ( auto &pair : entries ) {
-        const Block *def = block_definition_get_definition( pair.second.state.id );
-        if ( def == nullptr || !def->is_slab ) continue;
-        const BlockID stair = stair_variant( pair.second.state.id );
-        if ( stair == pair.second.state.id || !block_definition_get_definition( stair )->is_stairs ) continue;
-        const PosKey &p = pair.first;
-        int uphill = -1, uphill_rise = 0, edge = -1, edge_drop = 1 << 30, void_edge = -1;
-        for ( int d = 0; d < 4; d++ ) {
-            const int64_t key = ( int64_t( uint32_t( p.x + dxs[ d ] ) ) << 32 ) | uint32_t( p.z + dzs[ d ] );
-            const auto column = columns.find( key );
-            if ( column == columns.end() ) {
-                // Eave overhang: no roof cells at all on this side.
-                void_edge = d;
-                continue;
-            }
-            int max_ny = -( 1 << 30 );
-            for ( const int ny : column->second ) max_ny = std::max( max_ny, ny );
-            if ( max_ny > p.y && max_ny - p.y > uphill_rise ) {
-                uphill_rise = max_ny - p.y;
-                uphill = d;
-            }
-            if ( max_ny < p.y && p.y - max_ny < edge_drop ) {
-                edge_drop = p.y - max_ny;
-                edge = d;
-            }
-        }
-        if ( edge < 0 ) edge = void_edge;
-        if ( edge >= 0 ) {
-            // Edge cell: an upside-down stair descending over the open side.
-            // Its full top half seals the open band inside the roof's slab
-            // layer (and any under-slab band of a higher neighbor) so the
-            // surface stays flush to the eave; the notch under the tread
-            // reads as a soffit shadow.
-            pair.second.state = make_state( stair, ( ( edge + 2 ) & 3 ) | BLOCK_ROTATE_STAIRS_TOP );
-        } else if ( uphill >= 0 ) {
-            // Interior cell against a higher neighbor: a top-half slab seals
-            // its under-slab band while keeping the flat surface.
-            pair.second.state = make_state( pair.second.state.id, BLOCK_ROTATE_SLAB_TOP );
-        }
-    }
-}
-
 BlockID roof_fill_block( BlockID block ) {
     switch ( block ) {
     case OAK_SLAB: case OAK_STAIRS: return OAK_PLANKS;
@@ -1444,7 +1383,6 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
         const BlockID material = slab_variant( shade( material_by_color( loc.color, -1, OAK_PLANKS, STONE_BRICKS, SANDSTONE, BIRCH_PLANKS ) ) );
         for ( int lx = sx0; lx < sx0 + cap_x; lx++ )
             for ( int ly = sy0; ly < sy0 + cap_y; ly++ ) lv.cell( lx, ly, 0, material, 0 );
-        roof_stair_edges( entries );
     } else if ( kind == "door" ) {
         const std::string n = lower( loc.name );
         if ( contains( n, "trapdoor" ) ) lv.cell( cx, cy, 0, TRAPDOOR );
@@ -2312,7 +2250,6 @@ void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const st
         entry.priority = entry_priority( entry.state.id );
         mesh_entries[ cell.first ] = entry;
     }
-    if ( kind == "roof" ) roof_stair_edges( mesh_entries );
     if ( !mesh_entries.empty() ) heuristic = std::move( mesh_entries );
 }
 
@@ -2436,79 +2373,8 @@ std::shared_ptr<const VoxelZone> voxelize_zone_cached( const std::shared_ptr<con
 
     auto zone = std::make_shared<VoxelZone>();
     EntryMap static_entries, dyn_entries;
-    EntryMap roof_entries;
     voxelize_terrain( *scene, static_entries, zone->ground, voxel_scale() );
-    std::vector<EntryMap> static_door_maps, dyn_door_maps;
-    std::vector<std::pair<Entry, bool>> deferred_small_stones;
-    MeshOffsetCache offset_cache;
-    for ( const SceneLoc &loc : scene->locs ) {
-        EntryMap loc_map;
-        loc_entries( *scene, loc, loc_map );
-        const std::string kind = classify_voxel_loc_impl( loc );
-        replace_with_mesh_voxels( *scene, loc, kind, loc_map, offset_cache );
-        thin_short_grass( loc_map );
-        const bool dyn = dynamic_loc( loc );
-        EntryMap &target = dyn ? dyn_entries : static_entries;
-        if ( kind == "door" ) {
-            ( dyn ? dyn_door_maps : static_door_maps ).push_back( std::move( loc_map ) );
-        } else {
-            const bool small_stones = loc.id == 3149 || loc.type_id == 3149;
-            for ( const auto &pair : loc_map ) {
-                if ( small_stones && pair.second.state.id == small_stones_block() ) {
-                    deferred_small_stones.emplace_back( pair.second, dyn );
-                } else {
-                    merge_entry( target, pair.second );
-                }
-            }
-            if ( kind == "roof" && !dyn ) {
-                for ( const auto &pair : loc_map ) merge_entry( roof_entries, pair.second );
-            }
-        }
-    }
-    // Roof tiers of one building are separate locs: re-run the edge pass on
-    // their union so steps between locs get sealed too.
-    if ( !roof_entries.empty() ) {
-        roof_stair_edges( roof_entries );
-        for ( const auto &pair : roof_entries ) merge_entry( static_entries, pair.second );
-        eave_soffit_fill( static_entries, roof_entries, dyn_entries );
-    }
-    for ( const EntryMap &doors : static_door_maps ) {
-        for ( const auto &pair : doors ) merge_entry( static_entries, pair.second );
-    }
-    for ( const EntryMap &doors : dyn_door_maps ) {
-        for ( const auto &pair : doors ) merge_entry( dyn_entries, pair.second );
-    }
-
-    // Small stones often share a tile with a column or wall in the cache.
-    // Collision-bearing locs legitimately win that exact cell, but the whole
-    // decoration should not vanish: nudge its shallow patch to a neighboring
-    // cell in the same small tile area when the preferred center is occupied.
-    const auto blocks_decoration = [ & ]( const PosKey &pos ) {
-        const auto blocked_in = [ & ]( const EntryMap &entries ) {
-            const auto it = entries.find( pos );
-            if ( it == entries.end() || it->second.priority < 2 ) return false;
-            const Block *def = block_definition_get_definition( it->second.state.id );
-            return def != nullptr && def->collides_with_player;
-        };
-        return blocked_in( static_entries ) || blocked_in( dyn_entries );
-    };
-    for ( const auto &deferred : deferred_small_stones ) {
-        Entry entry = deferred.first;
-        const PosKey original{ entry.x, entry.y, entry.z };
-        bool place = !blocks_decoration( original );
-        if ( !place ) {
-            constexpr int offsets[][ 2 ] = { { 0, -1 }, { 1, -1 }, { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 } };
-            for ( const auto &offset : offsets ) {
-                const PosKey candidate{ original.x + offset[ 0 ], original.y, original.z + offset[ 1 ] };
-                if ( blocks_decoration( candidate ) ) continue;
-                entry.x = candidate.x;
-                entry.z = candidate.z;
-                place = true;
-                break;
-            }
-        }
-        if ( place ) merge_entry( deferred.second ? dyn_entries : static_entries, entry );
-    }
+    voxelize_scene_entries( *scene, static_entries, dyn_entries );
     index_entries( static_entries, zone->dense_static, zone->grid_static );
     index_entries( dyn_entries, zone->dense_dyn, zone->grid_dyn );
     std::shared_ptr<const VoxelZone> immutable = zone;
@@ -2609,6 +2475,7 @@ const LiveLocEntries &live_loc_entries( const Scene &scene, const SceneLoc &loc,
     const std::string kind = classify_voxel_loc_impl( loc );
     computed.door = kind == "door";
     replace_with_mesh_voxels( scene, loc, kind, computed.entries, offset_cache );
+    if ( kind == "roof" ) roof_stair_edges( computed.entries );
     thin_short_grass( computed.entries );
     return ov.loc_cache.emplace( key, std::move( computed ) ).first->second;
 }
@@ -2924,10 +2791,149 @@ std::string classify_voxel_loc( const SceneLoc &loc ) {
     return classify_voxel_loc_impl( loc );
 }
 
+// Reshape the raw bottom-slab roof sheet into the standard Minecraft roof
+// look: each column's top cell facing a higher neighbour column becomes a
+// bottom-half stair whose full-height step sits against the rise, so rows
+// of them form a continuous half-step slope ascending toward the ridge;
+// ridges, flat eaves and flat interior cells stay bottom slabs; and any
+// roof cell buried under another roof cell in its own column becomes the
+// roof's solid material, sealing the half-gap in stacked columns. Stair
+// corner shapes (hip outer/inner corners) still derive live from the
+// neighbouring stairs.
+void roof_stair_edges( EntryMap &entries ) {
+    std::unordered_map<int64_t, std::vector<int>> columns;
+    columns.reserve( entries.size() );
+    for ( const auto &pair : entries ) {
+        columns[ ( int64_t( uint32_t( pair.first.x ) ) << 32 ) | uint32_t( pair.first.z ) ].push_back( pair.first.y );
+    }
+    // Direction index order matches the stair rotation bits: 0=-z, 1=+x, 2=+z, 3=-x.
+    const int dxs[] = { 0, 1, 0, -1 };
+    const int dzs[] = { -1, 0, 1, 0 };
+    for ( auto &pair : entries ) {
+        const Block *def = block_definition_get_definition( pair.second.state.id );
+        if ( def == nullptr || !def->is_slab ) continue;
+        const BlockID stair = stair_variant( pair.second.state.id );
+        if ( stair == pair.second.state.id || !block_definition_get_definition( stair )->is_stairs ) continue;
+        const PosKey &p = pair.first;
+        const auto self = columns.find( ( int64_t( uint32_t( p.x ) ) << 32 ) | uint32_t( p.z ) );
+        bool buried = false;
+        for ( const int ny : self->second ) buried = buried || ny > p.y;
+        if ( buried ) {
+            // Lower cell in a stacked column: fill solid so no half-gap or
+            // slab profile shows between the tiers.
+            pair.second.state = make_state( roof_fill_block( pair.second.state.id ) );
+            continue;
+        }
+        int uphill = -1, uphill_rise = 0;
+        for ( int d = 0; d < 4; d++ ) {
+            const int64_t key = ( int64_t( uint32_t( p.x + dxs[ d ] ) ) << 32 ) | uint32_t( p.z + dzs[ d ] );
+            const auto column = columns.find( key );
+            if ( column == columns.end() ) continue;
+            int max_ny = -( 1 << 30 );
+            for ( const int ny : column->second ) max_ny = std::max( max_ny, ny );
+            if ( max_ny - p.y > uphill_rise ) {
+                uphill_rise = max_ny - p.y;
+                uphill = d;
+            }
+        }
+        if ( uphill >= 0 ) {
+            // Bottom stair ascending the slope: its tall step seals the
+            // under-slab band of the higher neighbour.
+            pair.second.state = make_state( stair, uphill );
+        } else {
+            pair.second.state = make_state( pair.second.state.id, 0 );
+        }
+    }
+}
+
+void voxelize_scene_entries( const Scene &scene, EntryMap &static_entries, EntryMap &dyn_entries ) {
+    EntryMap roof_entries;
+    std::vector<EntryMap> static_door_maps, dyn_door_maps;
+    std::vector<std::pair<Entry, bool>> deferred_small_stones;
+    MeshOffsetCache offset_cache;
+    for ( const SceneLoc &loc : scene.locs ) {
+        EntryMap loc_map;
+        loc_entries( scene, loc, loc_map );
+        const std::string kind = classify_voxel_loc_impl( loc );
+        replace_with_mesh_voxels( scene, loc, kind, loc_map, offset_cache );
+        thin_short_grass( loc_map );
+        const bool dyn = dynamic_loc( loc );
+        // Dynamic roof locs get no union pass below — the static zone is only
+        // their restore target — so they take the per-loc edge pass the live
+        // overlay also produces.
+        if ( kind == "roof" && dyn ) roof_stair_edges( loc_map );
+        EntryMap &target = dyn ? dyn_entries : static_entries;
+        if ( kind == "door" ) {
+            ( dyn ? dyn_door_maps : static_door_maps ).push_back( std::move( loc_map ) );
+        } else {
+            const bool small_stones = loc.id == 3149 || loc.type_id == 3149;
+            for ( const auto &pair : loc_map ) {
+                if ( small_stones && pair.second.state.id == small_stones_block() ) {
+                    deferred_small_stones.emplace_back( pair.second, dyn );
+                } else {
+                    merge_entry( target, pair.second );
+                }
+            }
+            if ( kind == "roof" && !dyn ) {
+                for ( const auto &pair : loc_map ) merge_entry( roof_entries, pair.second );
+            }
+        }
+    }
+    // Roof tiers of one building are separate locs: re-run the edge pass on
+    // their union so steps between locs get sealed too. Static roofs get only
+    // this pass: an RS roof piece is one tile, so per-loc every side where a
+    // neighbouring loc continues the roof reads as open and the stair would
+    // face an arbitrary seam direction; the union sees the real eaves.
+    if ( !roof_entries.empty() ) {
+        roof_stair_edges( roof_entries );
+        for ( const auto &pair : roof_entries ) merge_entry( static_entries, pair.second );
+        eave_soffit_fill( static_entries, roof_entries, dyn_entries );
+    }
+    for ( const EntryMap &doors : static_door_maps ) {
+        for ( const auto &pair : doors ) merge_entry( static_entries, pair.second );
+    }
+    for ( const EntryMap &doors : dyn_door_maps ) {
+        for ( const auto &pair : doors ) merge_entry( dyn_entries, pair.second );
+    }
+
+    // Small stones often share a tile with a column or wall in the cache.
+    // Collision-bearing locs legitimately win that exact cell, but the whole
+    // decoration should not vanish: nudge its shallow patch to a neighboring
+    // cell in the same small tile area when the preferred center is occupied.
+    const auto blocks_decoration = [ & ]( const PosKey &pos ) {
+        const auto blocked_in = [ & ]( const EntryMap &entries ) {
+            const auto it = entries.find( pos );
+            if ( it == entries.end() || it->second.priority < 2 ) return false;
+            const Block *def = block_definition_get_definition( it->second.state.id );
+            return def != nullptr && def->collides_with_player;
+        };
+        return blocked_in( static_entries ) || blocked_in( dyn_entries );
+    };
+    for ( const auto &deferred : deferred_small_stones ) {
+        Entry entry = deferred.first;
+        const PosKey original{ entry.x, entry.y, entry.z };
+        bool place = !blocks_decoration( original );
+        if ( !place ) {
+            constexpr int offsets[][ 2 ] = { { 0, -1 }, { 1, -1 }, { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 } };
+            for ( const auto &offset : offsets ) {
+                const PosKey candidate{ original.x + offset[ 0 ], original.y, original.z + offset[ 1 ] };
+                if ( blocks_decoration( candidate ) ) continue;
+                entry.x = candidate.x;
+                entry.z = candidate.z;
+                place = true;
+                break;
+            }
+        }
+        if ( place ) merge_entry( deferred.second ? dyn_entries : static_entries, entry );
+    }
+}
+
 void voxelize_loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
     loc_entries( scene, loc, entries );
+    const std::string kind = classify_voxel_loc_impl( loc );
     MeshOffsetCache offset_cache;
-    replace_with_mesh_voxels( scene, loc, classify_voxel_loc_impl( loc ), entries, offset_cache );
+    replace_with_mesh_voxels( scene, loc, kind, entries, offset_cache );
+    if ( kind == "roof" ) roof_stair_edges( entries );
 }
 
 void voxelize_terrain_entries( const Scene &scene, EntryMap &entries, int scale ) {

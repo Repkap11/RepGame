@@ -109,15 +109,20 @@ When independently voxelized locs (including locs stitched across zone edges)
 compete for one cell, collision-bearing RepGame blocks win over non-colliding
 vegetation, carpet and water; equal-priority conflicts keep the existing merge
 order, so structural walls are no longer cut off by short grass at their base.
-Roof surfaces voxelize as slabs reshaped by `roof_stair_edges` so ceilings
-aren't see-through from the side: a cell with an open side — including an
-eave overhanging empty air — becomes an upside-down stair descending over
-it (the tread's top half seals the roof's slab layer and stays flush to the
-eave; the notch under it reads as a soffit), while an interior cell against
-a higher neighbor becomes a top-half slab, sealing the step band without a
-stair profile. Interior cells stay slabs. The pass runs per loc for the
-live overlay and again on the zone-merged union of all roof locs so steps
-between locs seal too; stair corner shapes derive live.
+Roof surfaces voxelize as slabs reshaped by `roof_stair_edges` into the
+standard Minecraft roof look: each column's top cell whose highest
+neighbouring column rises above it becomes a bottom-half stair facing
+uphill, so rows of stairs form a continuous half-step slope ascending to
+the ridge; ridges, flat eaves and flat interiors stay bottom slabs; and
+roof cells buried under another roof cell in the same column become the
+roof's solid material, sealing the half-gap in stacked tiers. Static roof
+locs get the pass only once, on the zone-merged union of all of them: a
+single-tile roof
+piece run through it alone sees "open air" on every side where a
+neighbouring loc continues the roof, so it would become a stair facing an
+arbitrary seam direction and the union pass would never revisit it.
+Dynamic roof locs and the live overlay have no union, so they still take
+the pass per loc. Stair corner shapes derive live.
 `eave_soffit_fill` then closes the open band where an eave overhangs a
 recessed upper wall: under each column's lowest roof cell it fills down to
 the column's own structure with the roof's solid material — capped at five

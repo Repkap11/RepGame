@@ -17,6 +17,8 @@ struct GeometryModel;
 // regression tests. Not stable content-authoring APIs.
 std::string classify_voxel_loc( const SceneLoc &loc );
 void voxelize_loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries );
+void voxelize_scene_entries( const Scene &scene, EntryMap &static_entries, EntryMap &dyn_entries );
+void roof_stair_edges( EntryMap &entries );
 void voxelize_terrain_entries( const Scene &scene, EntryMap &entries, int scale );
 int ground_decor_block_id( const SceneLoc &loc, const GeometryModel *model, bool walk_surface = false );
 int pack_mesh_style( int color, int texture, int alpha );
