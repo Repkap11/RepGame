@@ -349,6 +349,9 @@ class MapStorage {
     int load_timers( const glm::ivec3 &chunk_offset, std::vector<TimerFileRecord> &out );
     int read_player_data( PlayerData &player_data );
     void write_player_data( const PlayerData &player_data );
+    // Bridge (2009scape) sessions persist only the logout position + view
+    // angles; every other player.dat field survives untouched.
+    void update_player_position( const glm::dvec3 &pos, float angle_H, float angle_V );
     // Server-side world clock + weather (world.dat): int64 world_time, then
     // u8 kind, u8 prev, u32 transition_elapsed, u32 remaining, u32 rng, u32
     // transition_ticks. Legacy 8-byte (weatherless) and 22-byte (v29, no

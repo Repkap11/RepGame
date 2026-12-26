@@ -1913,6 +1913,17 @@ void MapStorage::write_player_data( const PlayerData &player_data ) {
     fclose( write_ptr );
 }
 
+void MapStorage::update_player_position( const glm::dvec3 &pos, float angle_H, float angle_V ) {
+    PlayerData player_data;
+    read_player_data( player_data );
+    player_data.world_x = pos.x;
+    player_data.world_y = pos.y;
+    player_data.world_z = pos.z;
+    player_data.angle_H = angle_H;
+    player_data.angle_V = angle_V;
+    write_player_data( player_data );
+}
+
 // Server-side world clock + weather (world.dat). Layout: int64 world_time
 // (day/night tick count, DAY_LENGTH_TICKS per day, see light.hpp), then the
 // protocol-v29 weather tail — u8 kind, u8 prev, u32 transition_elapsed, u32

@@ -335,6 +335,23 @@ int test_player_data( ) {
         PlayerData rt;
         check_bool( "player: file round trips", storage.read_player_data( rt ) == 1 && rt.world_x == in.world_x && rt.world_time == in.world_time && rt.hotbar_inventory[ 3 ].quantity == 17 );
 
+        // The bridge-mode position-only update: position + view change,
+        // every other field in the file survives.
+        storage.update_player_position( glm::dvec3( 123.5, 64.0, -987.25 ), 45.0f, -10.0f );
+        PlayerData pos_only;
+        check_bool( "player: position update reads", storage.read_player_data( pos_only ) == 1 );
+        check_bool( "player: position update sets pos/view",
+                    pos_only.world_x == 123.5 && pos_only.world_y == 64.0 && pos_only.world_z == -987.25 && pos_only.angle_H == 45.0f && pos_only.angle_V == -10.0f );
+        check_bool( "player: position update keeps fields", pos_only.hotbar_inventory[ 3 ].quantity == 17 && pos_only.world_time == in.world_time );
+
+        // With no player.dat at all the update still writes one carrying
+        // the new position.
+        remove( path );
+        storage.update_player_position( glm::dvec3( 1.0, 2.0, 3.0 ), 90.0f, 0.0f );
+        PlayerData fresh;
+        check_bool( "player: position update on missing file",
+                    storage.read_player_data( fresh ) == 1 && fresh.world_x == 1.0 && fresh.world_y == 2.0 && fresh.world_z == 3.0 && fresh.angle_H == 90.0f );
+
         // A hand-written file with an out-of-range item id must load the
         // slot as empty (sanitize step, same as binary saves).
         FILE *w = fopen( path, "wb" );

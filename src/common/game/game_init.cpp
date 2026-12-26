@@ -184,9 +184,12 @@ void RepGame::initializeGameState( const char *world_name ) {
     globalGameState.bridge_mode = bridge2009::scene_source_enabled( ) && bridge2009::live_source_enabled( );
     globalGameState.map_storage.init( world_name );
     PlayerData saved_data;
-    // A bridge session is session-only: even player.dat (position, inventory,
-    // mode and settings) is neither read nor written.
-    globalGameState.spawn_pending = globalGameState.bridge_mode || !globalGameState.map_storage.read_player_data( saved_data );
+    // A bridge session is session-only except for the logout position +
+    // view angles: player.dat carries only those between sessions.
+    PlayerData bridge_saved;
+    globalGameState.spawn_pending = globalGameState.bridge_mode
+                                        ? !globalGameState.map_storage.read_player_data( bridge_saved )
+                                        : !globalGameState.map_storage.read_player_data( saved_data );
     if ( repgame_block_world( ) ) {
         // Block world: spawn on the sandstone floor at the grid start,
         // looking into +x/+z, creative, walking (not flying).
@@ -204,7 +207,7 @@ void RepGame::initializeGameState( const char *world_name ) {
         globalGameState.input.player_flying = true;
         globalGameState.game_mode = GameMode_Creative;
     }
-    if ( !globalGameState.spawn_pending ) {
+    if ( !globalGameState.bridge_mode && !globalGameState.spawn_pending ) {
         globalGameState.camera.pos.x = saved_data.world_x;
         globalGameState.camera.pos.y = saved_data.world_y;
         globalGameState.camera.pos.z = saved_data.world_z;
@@ -292,6 +295,14 @@ void RepGame::initializeGameState( const char *world_name ) {
         }
     }
     if ( globalGameState.bridge_mode ) {
+        // Only the logout position + view survive a bridge session; a
+        // readable player.dat snaps the camera there instead of leaving
+        // the spawn-column placeholder pending.
+        if ( !globalGameState.spawn_pending ) {
+            globalGameState.camera.pos = glm::dvec3( bridge_saved.world_x, bridge_saved.world_y, bridge_saved.world_z );
+            globalGameState.camera.angle_H = bridge_saved.angle_H;
+            globalGameState.camera.angle_V = bridge_saved.angle_V;
+        }
         // Survival makes the authoritative 2009scape hitpoints visible as
         // hearts, but the mode is locked and local vitals start clean every
         // session. The bridge mirror owns health from here on.
@@ -550,9 +561,18 @@ void RepGame::cleanup( ) {
         repgame_vehicle_dismount( globalGameState );
     }
     // Capture/fly/script mode never writes player.dat — it would store the
-    // teleported view over the user's save. Bridge worlds are session-only.
-    if ( !globalGameState.bridge_mode && !run_policy().capture.enabled && !run_policy().fly.enabled && !run_policy().script.enabled ) {
-        save_player_data( );
+    // teleported view over the user's save. Bridge sessions persist only
+    // the logout position + view (a still-pending spawn is the meaningless
+    // world-spawn column, not a real position).
+    if ( !run_policy().capture.enabled && !run_policy().fly.enabled && !run_policy().script.enabled ) {
+        if ( globalGameState.bridge_mode ) {
+            if ( !globalGameState.spawn_pending ) {
+                globalGameState.map_storage.update_player_position( globalGameState.camera.pos, globalGameState.camera.angle_H,
+                                                                    globalGameState.camera.angle_V );
+            }
+        } else {
+            save_player_data( );
+        }
     }
 
     // In-flight piston moves land before teardown — MOVING_PISTON must

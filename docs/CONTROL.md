@@ -131,8 +131,10 @@ stays off (the same gate multiplayer clients use), so no per-chunk record is
 read or written — block edits, containers, timers and the mob/item/vehicle
 sidecars are all session-only and anything the player or the sim changes
 heals on the next load. With the live mirror (`REPGAME_2009SCAPE_LIVE` also
-set — `RepGameState::bridge_mode`), `player.dat` is likewise neither read nor
-written: position, inventory, game mode and settings start fresh every
+set — `RepGameState::bridge_mode`), `player.dat` is read and written only
+for the logout position + view angles (via
+`MapStorage::update_player_position`, which preserves an existing file's
+other fields): inventory, game mode and settings start fresh every
 session. A terrain-only launch (`REPGAME_2009SCAPE` alone, e.g.
 `run_repgame_terrain.sh`) keeps a normal local player: `player.dat` persists
 and none of the survival-lock rules below apply. Local mob spawning is suppressed (`MobManager::bridge_mode` — set at init,

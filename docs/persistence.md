@@ -490,8 +490,11 @@ pre-2047 saves and is permanently reserved — never reuse it. On load:
   `chunk_io_enabled` gate held off from init: the streamed scene is the
   whole world, so every per-chunk kind is session-only and nothing
   accumulates in the save between launches (docs/CONTROL.md).
-  With the live mirror (`REPGAME_2009SCAPE_LIVE`) `player.dat` is
-  neither read nor written either; terrain-only launches persist it.
+  With the live mirror (`REPGAME_2009SCAPE_LIVE`) `player.dat` carries
+  only the logout position + view angles between launches —
+  `MapStorage::update_player_position` rewrites just those fields, so
+  an existing file's other contents survive; terrain-only launches
+  persist it fully.
 - **WASM + Android** touch no per-chunk storage at all —
   `world_storage_off` early-outs every chunk-kind load/persist (they
   always run connected); `player.dat` still persists.
