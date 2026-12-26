@@ -7,6 +7,11 @@ DOCKER_UBUNTU_VERSION ?= 24.04
 # none). Referenced in the docker-image build-arg below.
 DOCKER_ONLY_REPGAME_PACKAGES ?=
 
+# Network mode for docker build/run. Defaults to host because the default
+# bridge network has no outbound connectivity on hosts where ufw drops
+# forwarded traffic; override with DOCKER_NETWORK=bridge.
+DOCKER_NETWORK ?= host
+
 #This create the docker image "repgame"
 #nvidia-cuda-toolkit and hipcc are installed so the image has both GPU
 #toolchains; libamdhip64-dev and libsdl3-dev are excluded because the Dockerfile
@@ -14,7 +19,7 @@ DOCKER_ONLY_REPGAME_PACKAGES ?=
 docker-image:
 	docker images -aq -f 'dangling=true' | xargs -r docker rmi || true
 	docker volume ls -q -f 'dangling=true' | xargs -r docker volume rm || true
-	docker build -t repgame \
+	docker build -t repgame --network=$(DOCKER_NETWORK) \
 		--build-arg repgame_packages="$(filter-out libsdl3-dev libamdhip64-dev,$(DOCKER_ONLY_REPGAME_PACKAGES) $(REPGAME_PACKAGES))" \
 		--build-arg user_name=$(shell whoami) \
 		--build-arg user_id=$(shell id -u) \
@@ -26,7 +31,7 @@ docker-save: docker-image
 	docker save repgame | gzip -c > repgame_docker.tar.gz
 
 docker-shell: | docker-image
-	docker run \
+	docker run --network=$(DOCKER_NETWORK) \
 		--user $(shell id -u):$(shell id -g) \
 		--rm -it --init \
 		-v $(shell pwd):/home/$(shell whoami)/RepGame \
@@ -34,7 +39,7 @@ docker-shell: | docker-image
 
 #This runs the code inside a container, which is rather silly.
 docker-run: | docker-image
-	docker run \
+	docker run --network=$(DOCKER_NETWORK) \
 		--user $(shell id -u):$(shell id -g) \
 		--rm -it --init \
 		-v $(shell pwd):/home/$(shell whoami)/RepGame \
@@ -53,7 +58,7 @@ GPU_PREBUILT_OUT ?= prebuilt/gpu
 #GPU_PREBUILT_DIR (cmake/RepGameGpu.cmake; `make hip`/`make cuda` in
 #hip.mk/cuda.mk are thin cmake wrappers).
 gpu-prebuilt: | docker-image
-	docker run \
+	docker run --network=$(DOCKER_NETWORK) \
 		--user $(shell id -u):$(shell id -g) \
 		--rm --init \
 		-v $(shell pwd):/home/$(shell whoami)/RepGame \

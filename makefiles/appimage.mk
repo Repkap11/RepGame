@@ -10,7 +10,7 @@ appimage-host-run: appimage-host
 # Uses separate output dirs (out/linux-portable, out/appimage-portable) so
 # host and Docker artifacts don't clobber each other.
 appimage-portable: | docker-image
-	docker run \
+	docker run --network=$(DOCKER_NETWORK) \
 		--user $(shell id -u):$(shell id -g) \
 		--rm --init \
 		-v $(shell pwd):/home/$(shell whoami)/RepGame \
@@ -120,7 +120,7 @@ appimage-bridge-host-run: appimage-bridge-host
 # perform the portable RepGame/AppImage link in Docker.
 appimage-bridge-portable: | docker-image
 	$(MAKE) appimage-bridge-stage
-	docker run \
+	docker run --network=$(DOCKER_NETWORK) \
 		--user $(shell id -u):$(shell id -g) \
 		--rm --init \
 		-v $(shell pwd):/home/$(shell whoami)/RepGame \
