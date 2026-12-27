@@ -1,0 +1,174 @@
+name: release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: true
+
+jobs:
+  server:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang ccache cmake ninja-build wget libarchive-tools
+          make sqlite_build
+      - name: Build and test the server
+        run: |
+          make server
+          make server-test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server
+          path: out/server/RepGameServer
+          if-no-files-found: error
+
+  windows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mingw-w64 g++-mingw-w64-x86-64 cmake ninja-build wget unzip libarchive-tools ffmpeg ccache
+          sudo update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix
+          sudo update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix
+          make -o packages imgui_build entt_build sqlite_build json_build mc_pack_build windows_build
+      - name: Build the Windows client
+        run: make windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: out/windows/RepGame.exe
+          if-no-files-found: error
+
+  wasm:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build wget libarchive-tools ffmpeg ccache
+          make -o packages imgui_build entt_build sqlite_build json_build mc_pack_build emsdk_build
+      - name: Build and package the web client
+        run: |
+          make wasm
+          tar -czf RepGame-wasm.tar.gz -C out/wasm/delivery .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wasm
+          path: RepGame-wasm.tar.gz
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: RepGame
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: RepGame
+      - uses: actions/checkout@v4
+        with:
+          repository: Repkap11/2009scape-client-rs
+          path: 2009scape-client-rs
+          token: ${{ secrets.RT4_REPO_TOKEN }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: 2009scape-client-rs
+      - name: Install dependencies
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.3.13750724" "cmake;3.22.1"
+          sudo apt-get update
+          sudo apt-get install -y wget libarchive-tools ffmpeg
+          printf 'sdk.dir=%s\n' "$ANDROID_SDK_ROOT" > android/local.properties
+          make -o packages imgui_build entt_build sqlite_build json_build mc_pack_build
+      - name: Build the normal and offline 2009scape APKs
+        run: |
+          make android JAVA_HOME_LOC="$JAVA_HOME" ANDROID_SDK="$ANDROID_SDK_ROOT"
+          make android-bridge JAVA_HOME_LOC="$JAVA_HOME" ANDROID_SDK="$ANDROID_SDK_ROOT" RT4_DIR="$PWD/../2009scape-client-rs"
+          mkdir -p dist
+          cp android/app/build/outputs/apk/normal/release/RepGame-normal-release.apk dist/RepGame.apk
+          cp android/app/build/outputs/apk/bridge/release/RepGame-bridge-release.apk dist/RepGame2009scape.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: RepGame/dist/*.apk
+          if-no-files-found: error
+
+  appimage:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: RepGame
+    steps:
+      - name: Free space for the portable build container
+        working-directory: ${{ github.workspace }}
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/.ghcup
+      - uses: actions/checkout@v4
+        with:
+          path: RepGame
+      - uses: actions/checkout@v4
+        with:
+          repository: Repkap11/2009scape-client-rs
+          path: 2009scape-client-rs
+          token: ${{ secrets.RT4_REPO_TOKEN }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: 2009scape-client-rs
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget libarchive-tools ffmpeg libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev pkg-config
+          make -o packages imgui_build entt_build sqlite_build json_build mc_pack_build appimage_build
+      - name: Build the standard and offline 2009scape AppImages
+        run: |
+          if [ ! -c /dev/fuse ]; then
+            sudo modprobe fuse
+          fi
+          make appimage-portable
+          make appimage-terrain-portable RT4_DIR="$PWD/../2009scape-client-rs"
+          mkdir -p dist
+          cp out/linux-portable/release/RepGame out/appimage-portable/RepGame-1-x86_64.AppImage \
+            out/appimage-terrain-portable/RepGame2009scape-1-x86_64.AppImage dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: appimage
+          path: RepGame/dist/
+          if-no-files-found: error
+
+  publish:
+    runs-on: ubuntu-24.04
+    needs: [server, windows, wasm, android, appimage]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="build-$(date -u +%Y%m%d-%H%M%S)-${GITHUB_SHA::7}"
+          gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "Build ${GITHUB_SHA::7}" --notes "Automated build of ${GITHUB_REF_NAME} at ${GITHUB_SHA}" --prerelease
