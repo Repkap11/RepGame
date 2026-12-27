@@ -96,6 +96,14 @@ treating small non-zero-view deltas as regressions.
 tick time through the catch-up cap. Use `--env REPGAME_RENDER_DISTANCE=3` for
 capture diffs unless the large radius is the behavior under test.
 
+For multi-angle visual QA that does not need transition transients, use a
+small window and fixed post-jump ticks rather than settling every view, for
+example `--quality 0 --settle 10 --view-ticks 30 --env
+REPGAME_WINDOW_SIZE=800x600 --env REPGAME_WINDOW_MSAA=0`. View 0 still
+idle-settles so the world is loaded; do not use this faster recipe for
+whip/transition regression captures where the normal settle behavior is part
+of the test.
+
 ## WASM capture
 
 `tools/wasm_capture.cjs` drives the same capture mode in a headless browser:
