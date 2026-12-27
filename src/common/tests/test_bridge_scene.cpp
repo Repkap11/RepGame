@@ -1,5 +1,6 @@
 #include "test_util.hpp"
 
+#include "../bridge/mesh_sample_cache.hpp"
 #include "common/block.hpp"
 #include "common/bridge/scene_client.hpp"
 #include "common/bridge/scene_format.hpp"
@@ -253,6 +254,34 @@ int test_bridge_scene( ) {
         pr_test( "  %-55s value=%-9d expected=%-9d  %s", name, actual, expected, ok ? "PASS" : "FAIL" );
         if ( !ok ) failures++;
     };
+
+    {
+        MeshSampleCache cache( 1536 );
+        const auto samples = []( int x ) {
+            return std::make_shared<const std::vector<MeshPoint>>( 32, MeshPoint{ x, 0, 0, 0 } );
+        };
+        const auto first = cache.remember( 1, samples( 1 ) );
+        const auto second = cache.remember( 2, samples( 2 ) );
+        check( "mesh sample cache returns a hit and marks it recent", cache.find( 1 ) == first, 1 );
+        check( "mesh sample cache retains two entries within budget", cache.find( 2 ) == second, 1 );
+        cache.find( 1 );
+        const auto third = cache.remember( 3, samples( 3 ) );
+        check( "mesh sample cache evicts the least recently used entry", !cache.find( 2 ), 1 );
+        check( "mesh sample cache retains the recently accessed entry", cache.find( 1 ) == first, 1 );
+        check( "mesh sample cache retains the new entry", cache.find( 3 ) == third, 1 );
+        check( "evicted mesh samples remain valid for existing readers", second->size() == 32 && second->front().x == 2, 1 );
+        check( "mesh sample cache keeps the first result for a key", cache.remember( 3, samples( 4 ) ) == third, 1 );
+
+        std::vector<MeshPoint> sparse;
+        sparse.reserve( 128 );
+        const auto oversized = std::make_shared<const std::vector<MeshPoint>>( std::move( sparse ) );
+        check( "oversized mesh samples are returned without being cached", cache.remember( 4, oversized ) == oversized && !cache.find( 4 ), 1 );
+        check( "oversized mesh samples do not evict cached entries", cache.find( 1 ) == first && cache.find( 3 ) == third, 1 );
+
+        MeshSampleCache zero_budget( 0 );
+        const auto empty = std::make_shared<const std::vector<MeshPoint>>();
+        check( "zero byte budget accounts for even empty entry overhead", zero_budget.remember( 1, empty ) == empty && !zero_budget.find( 1 ), 1 );
+    }
 
     const std::vector<uint8_t> record = minimal_scene_record( true );
     Scene scene;

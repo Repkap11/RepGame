@@ -1,3 +1,4 @@
+#include "mesh_sample_cache.hpp"
 #include "voxelize_internal.hpp"
 
 #include <algorithm>
@@ -17,13 +18,45 @@
 
 namespace bridge2009 {
 
+MeshSampleCache::Samples MeshSampleCache::find_locked( uint64_t key ) {
+    const auto it = index.find( key );
+    if ( it == index.end() ) return {};
+    lru.splice( lru.begin(), lru, it->second );
+    return it->second->samples;
+}
+
+MeshSampleCache::Samples MeshSampleCache::find( uint64_t key ) {
+    std::lock_guard<std::mutex> lock( mutex );
+    return find_locked( key );
+}
+
+MeshSampleCache::Samples MeshSampleCache::remember( uint64_t key, Samples samples ) {
+    std::lock_guard<std::mutex> lock( mutex );
+    if ( auto hit = find_locked( key ) ) return hit;
+
+    // Include the vector, both container entries, and an allowance for node links,
+    // buckets, the shared_ptr control block and allocation headers.
+    constexpr size_t overhead = sizeof( Entry ) + sizeof( Index::value_type ) + sizeof( std::vector<MeshPoint> ) + 8 * sizeof( void * );
+    if ( budget < overhead || samples->capacity() > ( budget - overhead ) / sizeof( MeshPoint ) ) return samples;
+    const size_t entry_bytes = overhead + samples->capacity() * sizeof( MeshPoint );
+    while ( bytes > budget - entry_bytes ) {
+        const Entry &oldest = lru.back();
+        index.erase( oldest.key );
+        bytes -= oldest.bytes;
+        lru.pop_back();
+    }
+
+    List pending;
+    pending.push_front( { key, samples, entry_bytes } );
+    index.emplace( key, pending.begin() );
+    lru.splice( lru.begin(), pending );
+    bytes += entry_bytes;
+    return samples;
+}
+
 namespace {
 
 constexpr int MESH_DIRECT_KINDS_MASK = 0;
-
-struct MeshPoint {
-    int x, y, z, style;
-};
 
 struct MeshKey {
     int x, y, z, style;
@@ -87,6 +120,7 @@ std::vector<MeshPoint> sample_mesh_model( const GeometryModel &model, int scale,
     out.erase( std::unique( out.begin(), out.end(), []( const MeshPoint &a, const MeshPoint &b ) {
         return a.x == b.x && a.y == b.y && a.z == b.z && a.style == b.style;
     } ), out.end() );
+    out.shrink_to_fit();
     return out;
 }
 
@@ -120,16 +154,9 @@ std::shared_ptr<const std::vector<MeshPoint>> sample_mesh_model_cached( const Ge
     h = fnv1a_vec( h, model.alpha );
     h = fnv1a_update( h, &scale, sizeof( scale ) );
     h = fnv1a_update( h, &vertical_scale, sizeof( vertical_scale ) );
-    static std::mutex cache_mutex;
-    static std::unordered_map<uint64_t, std::shared_ptr<const std::vector<MeshPoint>>> cache;
-    {
-        std::lock_guard<std::mutex> lock( cache_mutex );
-        auto it = cache.find( h );
-        if ( it != cache.end() ) return it->second;
-    }
-    auto computed = std::make_shared<const std::vector<MeshPoint>>( sample_mesh_model( model, scale, vertical_scale ) );
-    std::lock_guard<std::mutex> lock( cache_mutex );
-    return cache.emplace( h, std::move( computed ) ).first->second;
+    static MeshSampleCache cache( 32 * 1024 * 1024 );
+    if ( auto hit = cache.find( h ) ) return hit;
+    return cache.remember( h, std::make_shared<const std::vector<MeshPoint>>( sample_mesh_model( model, scale, vertical_scale ) ) );
 }
 
 } // namespace
