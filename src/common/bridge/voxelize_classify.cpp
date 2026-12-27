@@ -230,7 +230,7 @@ std::string classify_voxel_loc_impl( const SceneLoc &loc ) {
     const auto dims = loc_tile_dims( loc );
     const double horizontal = std::max( dims[ 0 ], dims[ 2 ] );
     const double narrow = std::min( dims[ 0 ], dims[ 2 ] );
-    if ( greenish( loc.color ) || greenish( loc.tex_color ) ) return dims[ 1 ] >= 1.35 ? "tree" : "plant";
+    if ( greenish( loc.color ) || greenish( texture_modulated_color( loc.color, loc.tex_color ) ) ) return dims[ 1 ] >= 1.35 ? "tree" : "plant";
     if ( bluish( loc.color ) || bluish( loc.tex_color ) ) return "water_feature";
     if ( dims[ 1 ] <= 0.12 ) return "ground_decor";
     if ( dims[ 1 ] >= 1.15 ) {
