@@ -41,7 +41,12 @@ file-level `out/...` rules) are omitted on purpose.
   `export_adaptive.py [zoom] [shift] [stretch]` (lettering projected onto
   the side faces); each script alone renders a comparison sheet. Previews go to
   `/tmp/repgame/icon_ideas/` (`make_icons.py` alone renders the concept
-  sheets there).
+  sheets there). The 2009scape bridge APK overrides both adaptive layers
+  (`android/app/src/bridge/res/mipmap-*/`): `export_bridge.py` splits the
+  shipped icon diagonally, keeping the grass and REP/GAME text in the
+  top-left half and putting the 2009scape star (from the sibling
+  `../2009scape-client-rs`) in the bottom-right half; rerun it after
+  re-exporting the main icon.
 - `make bedrock_samples_build` — clone Mojang's bedrock-samples (pinned
   `BEDROCK_SAMPLES_TAG`) into `bedrock-samples/` (git-ignored); the input
   to `make blocks-import` / `make mobs-import` (see docs/blocks.md).
