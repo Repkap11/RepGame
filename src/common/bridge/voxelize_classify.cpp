@@ -217,7 +217,7 @@ std::string classify_voxel_loc_impl( const SceneLoc &loc ) {
         { 21785, "furniture" }, { 34796, "rock" }, { 38665, "decor" }, { 2634, "decor" }, { 12564, "decor" }, { 3149, "ground_decor" },
         { 16940, "wall" }, { 16943, "wall" }, { 3111, "post" }, { 3112, "post" }, { 3113, "post" }, { 3114, "post" },
         { 38815, "hole" }, { 30073, "pillar" }, { 35402, "rock" }, { 35403, "rock" }, { 35404, "rock" },
-        { 35405, "rock" }, { 35406, "rock" }, { 35407, "rock" },
+        { 35405, "rock" }, { 35406, "rock" }, { 35407, "rock" }, { 36704, "tree" },
     };
     auto override_it = overrides.find( loc.type_id );
     if ( override_it == overrides.end() ) override_it = overrides.find( loc.id );
