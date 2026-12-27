@@ -6,7 +6,12 @@ find_library( android-lib android )
 include_directories(../../include/)
 include_directories(../../entt_build/src/)
 
+option(REPGAME_BRIDGE_ANDROID "Offline 2009scape bridge build (librt4_scene + bundled cache)" OFF)
+
 add_definitions(-DREPGAME_ANDROID -DGLM_FORCE_CXX17)
+if(REPGAME_BRIDGE_ANDROID)
+	add_definitions(-DREPGAME_BRIDGE_ANDROID)
+endif()
 # Same warning set as the other platforms (NDK clang; c++20-designator covers
 # the designated initializers used throughout).
 add_compile_options(-Wall -Wextra -Werror -Wno-unused-parameter -Wno-unused-variable -Wno-c++20-designator)
@@ -45,4 +50,13 @@ set_source_files_properties(${REPGAME_ROOT}/src/common/ui_layout.cpp
 add_library( RepGameAndroid SHARED ${REPGAME_SOURCES} ${ANDROID_BLOBS} ${ANDROID_SHADER_PROCESSED} )
 
 #target_link_libraries(RepGameAndroid input ${PaulSource} ${log-lib} ${android-lib} GLESv3 )
+if(REPGAME_BRIDGE_ANDROID)
+	# Staged by `make android-bridge` from the 2009scape-client-rs build;
+	# packaged via the bridge flavor's jniLibs srcDir, not from here. Linked
+	# with -l (not an IMPORTED path): the .so has no SONAME, and a path
+	# argument would be baked into DT_NEEDED verbatim.
+	target_link_directories(RepGameAndroid PRIVATE
+		${CMAKE_CURRENT_SOURCE_DIR}/../../out/android-bridge/jniLibs/${ANDROID_ABI})
+	target_link_libraries(RepGameAndroid rt4_scene)
+endif()
 target_link_libraries(RepGameAndroid ${log-lib} ${android-lib} GLESv3 )

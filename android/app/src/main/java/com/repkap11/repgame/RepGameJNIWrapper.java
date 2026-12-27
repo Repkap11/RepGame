@@ -6,6 +6,11 @@ package com.repkap11.repgame;
 
 class RepGameJNIWrapper {
     static {
+        // The bridge flavor's scene server must be loaded first: the
+        // RepGame library calls rt4_scene_serve during init.
+        if (BuildConfig.BRIDGE) {
+            System.loadLibrary("rt4_scene");
+        }
         System.loadLibrary("RepGameAndroid");
     }
 
@@ -19,7 +24,8 @@ class RepGameJNIWrapper {
     // Returns false when the process already initialized the engine
     // once — the renderer must then restart the process (the engine is
     // init-once and cleanup() has already saved the world natively).
-    public static native boolean onSurfaceCreated(String world_name);
+    // assets is used by the bridge flavor to open the bundled cache.
+    public static native boolean onSurfaceCreated(String filesDir, android.content.res.AssetManager assets);
 
     public static native void onSurfaceDestroyed();
 

@@ -12,6 +12,10 @@ cargo build --release -p rt4-app --bin rt4-export-scene
 REPGAME_2009SCAPE=unix:/tmp/r4scene.sock ./out/linux/release/RepGame World1 localhost
 ```
 
+On Android, `scene_client.cpp`'s socket client is also compiled in, and
+the `bridge` Gradle flavor runs the same exporter in-process against the
+cache bundled as APK assets (docs/platforms.md, Android).
+
 The daemon reads only the local disk cache (`RT4_CACHE_DIR`, defaulting to
 the checkout's `cache/`); no 2009scape client or server is needed. It logs
 the cache directory at startup because a stale cache produces stale world

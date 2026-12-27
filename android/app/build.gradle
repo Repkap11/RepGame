@@ -18,6 +18,44 @@ android {
             }
         }
     }
+    flavorDimensions "app"
+    productFlavors {
+        // The ordinary RepGame app — unchanged id, all ABIs.
+        normal {
+            buildConfigField "boolean", "BRIDGE", "false"
+        }
+        // Standalone offline 2009scape bridge: installs alongside the normal
+        // app, embeds librt4_scene.so and the game cache as (uncompressed)
+        // assets staged by `make android-bridge` into out/android-bridge/.
+        bridge {
+            applicationIdSuffix ".scape"
+            minSdkVersion 26
+            buildConfigField "boolean", "BRIDGE", "true"
+            ndk {
+                abiFilters 'arm64-v8a'
+            }
+            externalNativeBuild {
+                cmake {
+                    // Appended after the defaultConfig arguments above.
+                    arguments "-DREPGAME_BRIDGE_ANDROID=ON"
+                }
+            }
+        }
+    }
+    sourceSets {
+        bridge {
+            assets.srcDirs += "../../out/android-bridge/assets"
+            jniLibs.srcDirs += "../../out/android-bridge/jniLibs"
+        }
+    }
+    // The 2009scape cache must sit in the APK STORED — AAsset_openFileDescriptor64
+    // fails on deflated entries.
+    androidResources {
+        noCompress('dat2', 'json', *(0..255).collect { "idx$it" })
+    }
+    buildFeatures {
+        buildConfig true
+    }
     buildTypes {
         release {
             minifyEnabled false

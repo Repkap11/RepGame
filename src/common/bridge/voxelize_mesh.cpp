@@ -169,7 +169,8 @@ const MeshCellOffsets *mesh_cell_offsets( int geometry, const std::vector<MeshPo
     };
     struct CellHash {
         size_t operator()( const CellKey &k ) const {
-            return ( size_t( uint32_t( k.x ) ) << 42 ) ^ ( size_t( uint32_t( k.y ) ) << 21 ) ^ size_t( uint32_t( k.z ) ) ^ ( size_t( uint32_t( k.style ) ) << 48 );
+            const uint64_t h = ( uint64_t( uint32_t( k.x ) ) << 42 ) ^ ( uint64_t( uint32_t( k.y ) ) << 21 ) ^ uint64_t( uint32_t( k.z ) ) ^ ( uint64_t( uint32_t( k.style ) ) << 48 );
+            return size_t( h );
         }
     };
     MeshCellOffsets out;

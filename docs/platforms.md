@@ -177,6 +177,40 @@ builds share the checked-in `cmake/toolchains/steamframe.cmake`.
 - `make android-run` / `make android_debug-run` — install to a device over
   adb and tail logcat.
 - `make android-deploy` — rsync the release APK to repkap11.com.
+- Gradle has two product flavors (`flavorDimensions "app"` in
+  android/app/build.gradle). `normal` is the ordinary app
+  (`com.repkap11.repgame`); all the targets above build/install it
+  (`assembleNormalRelease`, `installNormalRelease`, …, output in
+  `apk/normal/release/`). `bridge` is the offline 2009scape terrain app
+  (`com.repkap11.repgame.scape`, label "RepGame 2009scape", arm64-v8a
+  only, minSdk 26), which installs next to the normal app. It's the
+  Android equivalent of `2009scape-client-rs/run_repgame_terrain.sh`:
+  cache scenes only, with no RepGame server, no 2009scape login or live
+  mirror, and no mobs.
+  - `make android-bridge` / `android-bridge_debug` /
+    `android-bridge-run` / `android-bridge_debug-run`.
+    `android-bridge-stage` cargo-builds `librt4_scene.so`
+    (`crates/rt4-scene-android` in `RT4_DIR`, default
+    `../2009scape-client-rs`) for aarch64-linux-android with the NDK
+    clang linker. Needs `rustup target add aarch64-linux-android`. It
+    then copies the cache (`main_file_cache.*` + `xteas.json`) and the
+    .so into `out/android-bridge/{assets,jniLibs}`, which the bridge
+    flavor's sourceSets pick up.
+  - The cache entries must be STORED in the APK
+    (`androidResources.noCompress` lists dat2/json/idx0..idx255).
+    `start_bridge_scene_server` in src/android/RepGameAndroid.cpp opens
+    each one with `AAsset_openFileDescriptor64` and hands the fds to
+    `rt4_scene_serve`, so the Rust exporter reads the cache in place
+    (`CacheSource::Files` in offline_scene.rs).
+  - `rt4_scene_serve` binds `<filesDir>/r4scene.sock` synchronously
+    before `repgame.init`. Zones requested while the socket is down get
+    the flat fallback. The JNI code then sets `REPGAME_2009SCAPE` + the
+    `RT4_*` scale vars (`RT4_SCENE_CACHE_MB=256`) and inits the
+    single-player `BridgeStream` world. Logcat tags: `RepGameAndroid`,
+    `rt4scene` (per-zone export times).
+  - CMake links `rt4_scene` by `-l` + link directory, not an IMPORTED
+    path. The .so has no SONAME, so a path would be baked into
+    DT_NEEDED and fail to load on the device.
 - Input is a thin JNI bridge: `RepGameActivity` installs an
   `OnTouchListener` on the `GLSurfaceView` and forwards every
   `MotionEvent` as `(phase, pointerId, x, y)` through

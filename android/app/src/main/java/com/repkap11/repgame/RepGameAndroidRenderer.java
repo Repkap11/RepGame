@@ -3,8 +3,6 @@ package com.repkap11.repgame;
 import android.content.Context;
 import android.opengl.GLSurfaceView;
 
-import java.io.File;
-
 import javax.microedition.khronos.egl.EGL10;
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.egl.EGLDisplay;
@@ -27,7 +25,7 @@ public class RepGameAndroidRenderer implements GLSurfaceView.Renderer {
 
     @Override
     public void onSurfaceCreated(GL10 gl, EGLConfig config) {
-        boolean initialized = RepGameJNIWrapper.onSurfaceCreated(mApplicationContext.getFilesDir().getPath() + File.separator + "World1");
+        boolean initialized = RepGameJNIWrapper.onSurfaceCreated(mApplicationContext.getFilesDir().getPath(), mApplicationContext.getAssets());
         if (!initialized) {
             // Second surface in a live process: the native side has
             // saved and shut down; relaunch in a fresh process.

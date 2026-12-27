@@ -34,6 +34,9 @@ presets in `CMakePresets.json`. The make targets below are thin wrappers
   (e.g. `RepGame World1 localhost`); no args defaults to World1 on
   www.repkap11.com, a world alone is single-player.
   Server: `RepGameServer [port|--selftest]`
+- `make android-bridge` / `android-bridge-run` — offline 2009scape terrain
+  APK (`com.repkap11.repgame.scape`, cache bundled as assets); needs the
+  sibling `../2009scape-client-rs` checkout (docs/platforms.md, Android)
 - Other platforms (ARM, Steam Frame, WASM, Windows, Android, Docker,
   AppImage, flatpak) and all deploy targets: `docs/platforms.md`.
 

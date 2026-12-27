@@ -16,7 +16,7 @@
 #include <unordered_set>
 #include <vector>
 
-#if defined( REPGAME_LINUX )
+#if defined( REPGAME_LINUX ) || defined( REPGAME_ANDROID )
 #include <errno.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -99,7 +99,7 @@ double world_z_from_rs_subtile( int scene_origin_y, double subtile_y ) {
     return ( BAKE_ANCHOR_Y - scene_origin_y ) * voxel_scale() + SCENE_HALF * voxel_scale() - subtile_y;
 }
 
-#if defined( REPGAME_LINUX )
+#if defined( REPGAME_LINUX ) || defined( REPGAME_ANDROID )
 
 namespace {
 

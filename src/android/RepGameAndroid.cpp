@@ -4,13 +4,94 @@
 #include <time.h>
 #include <atomic>
 #include <mutex>
+#include <string>
 
 #include "common/RepGame.hpp"
 #include "common/constants_sim.hpp"
 
+#if defined( REPGAME_BRIDGE_ANDROID )
+#include <android/asset_manager.h>
+#include <android/asset_manager_jni.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <vector>
+#endif
+
 static RepGame repgame;
 
 extern "C" {
+
+#if defined( REPGAME_BRIDGE_ANDROID )
+// librt4_scene.so (crates/rt4-scene-android in 2009scape-client-rs): binds
+// the scene socket synchronously, then serves offline cache scenes on a
+// detached thread. Takes ownership of every fd passed in.
+struct Rt4CacheFile {
+    const char *name;
+    int fd;
+    int64_t offset;
+    int64_t len;
+};
+extern bool rt4_scene_serve( const char *socket_path, const Rt4CacheFile *files, size_t count );
+
+// Opens the APK's bundled cache assets (stored uncompressed so they map to
+// real file descriptors) and starts the in-process scene server, then sets
+// the same REPGAME_2009SCAPE/RT4_* env the desktop run_repgame_terrain.sh
+// uses — all before repgame.init starts the terrain workers.
+static void start_bridge_scene_server( JNIEnv *env, const char *files_dir, jobject assets ) {
+    AAssetManager *mgr = AAssetManager_fromJava( env, assets );
+    if ( mgr == nullptr ) {
+        pr_debug( "bridge: AAssetManager_fromJava failed" );
+        return;
+    }
+    std::vector<Rt4CacheFile> files;
+    std::vector<std::string> names;
+    // Reserved up front so the name c_str() pointers stored in files stay valid.
+    files.reserve( 258 );
+    names.reserve( 258 );
+    auto add_asset = [&]( const char *name ) {
+        std::string path = std::string( "cache/" ) + name;
+        AAsset *asset = AAssetManager_open( mgr, path.c_str(), AASSET_MODE_RANDOM );
+        if ( asset == nullptr ) {
+            return; // the staged cache only has the idx files that exist
+        }
+        off64_t start = 0, length = 0;
+        int fd = AAsset_openFileDescriptor64( asset, &start, &length );
+        AAsset_close( asset );
+        if ( fd < 0 ) {
+            pr_debug( "bridge: %s has no file descriptor (compressed in the APK?)", name );
+            return;
+        }
+        names.emplace_back( name );
+        files.push_back( Rt4CacheFile{ names.back().c_str(), fd, ( int64_t )start, ( int64_t )length } );
+    };
+    add_asset( "main_file_cache.dat2" );
+    for ( int i = 0; i <= 255; i++ ) {
+        char name[64];
+        snprintf( name, sizeof( name ), "main_file_cache.idx%d", i );
+        add_asset( name );
+    }
+    add_asset( "xteas.json" );
+    if ( files.empty() ) {
+        pr_debug( "bridge: no cache assets found in the APK" );
+        return;
+    }
+    char socket_path[512];
+    snprintf( socket_path, sizeof( socket_path ), "%s/r4scene.sock", files_dir );
+    char env_value[520];
+    snprintf( env_value, sizeof( env_value ), "unix:%s", socket_path );
+    setenv( "REPGAME_2009SCAPE", env_value, 1 );
+    setenv( "RT4_VOXEL_SCALE", "2", 1 );
+    setenv( "RT4_BASE_Y", "64", 1 );
+    setenv( "RT4_FLAT_Y", "64", 1 );
+    setenv( "RT4_VERTICAL_SCALE", "2", 1 );
+    setenv( "RT4_SCENE_CACHE_MB", "256", 1 );
+    pr_debug( "bridge: serving %s from %d cache files", socket_path, ( int )files.size() );
+    if ( !rt4_scene_serve( socket_path, files.data(), files.size() ) ) {
+        pr_debug( "bridge: rt4_scene_serve failed (see the rt4scene logcat tag)" );
+    }
+}
+#endif
 
 static double now_ms( void ) {
     struct timespec res;
@@ -55,7 +136,7 @@ static void cleanup_once( ) {
     }
 }
 
-JNIEXPORT jboolean JNICALL Java_com_repkap11_repgame_RepGameJNIWrapper_onSurfaceCreated( JNIEnv *env, jobject obj, jstring world_name_java ) {
+JNIEXPORT jboolean JNICALL Java_com_repkap11_repgame_RepGameJNIWrapper_onSurfaceCreated( JNIEnv *env, jobject obj, jstring files_dir_java, jobject assets ) {
     int prior = g_engine_state.exchange( ENGINE_STARTING );
     if ( prior != ENGINE_NEW ) {
         pr_debug( "GL surface recreated in a live process; engine can't re-init — saving and restarting" );
@@ -70,11 +151,18 @@ JNIEXPORT jboolean JNICALL Java_com_repkap11_repgame_RepGameJNIWrapper_onSurface
     }
     pr_debug( "################################# START #################################" );
     pr_debug( "Using OpenGL Version:%s", glGetString( GL_VERSION ) );
-    const char *world_name = env->GetStringUTFChars( world_name_java, 0 );
+    const char *files_dir = env->GetStringUTFChars( files_dir_java, 0 );
 
-    repgame.init( world_name, true, "repkap11.com", true );
-    // repgame.init( world_name, true, "192.168.1.8", true );
-    env->ReleaseStringUTFChars( world_name_java, world_name );
+#if defined( REPGAME_BRIDGE_ANDROID )
+    start_bridge_scene_server( env, files_dir, assets );
+    const std::string world_name = std::string( files_dir ) + "/BridgeStream";
+    repgame.init( world_name.c_str(), false, "127.0.0.1", true );
+#else
+    const std::string world_name = std::string( files_dir ) + "/World1";
+    repgame.init( world_name.c_str(), true, "repkap11.com", true );
+    // repgame.init( world_name.c_str(), true, "192.168.1.8", true );
+#endif
+    env->ReleaseStringUTFChars( files_dir_java, files_dir );
     // A second surface that arrived mid-init already latched ENGINE_DEAD
     // — don't resurrect it.
     int expected = ENGINE_STARTING;
