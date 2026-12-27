@@ -863,6 +863,23 @@ int test_bridge_scene( ) {
     brown_roof_loc.color = 6518871;
     check( "clearly green anonymous scenery stays vegetation", classify_voxel_loc( brown_roof_loc ) == "plant" ? 1 : 0, 1 );
 
+    // The huge non-cuttable tree canopy west of Lumbridge castle is anonymous,
+    // averages grey from its white/green leaf-textured faces, and has a 7x7-tile
+    // footprint; without the id override it falls through to the wall heuristic.
+    SceneLoc lumbridge_canopy_loc;
+    lumbridge_canopy_loc.id = 36704;
+    lumbridge_canopy_loc.type_id = 36704;
+    lumbridge_canopy_loc.name = "null";
+    lumbridge_canopy_loc.shape = 10;
+    lumbridge_canopy_loc.color = 0x676868;
+    lumbridge_canopy_loc.tex = 8;
+    lumbridge_canopy_loc.tex_color = 0x657530;
+    lumbridge_canopy_loc.fill = 70;
+    lumbridge_canopy_loc.max_bounds[ 0 ] = 835;
+    lumbridge_canopy_loc.max_bounds[ 1 ] = 420;
+    lumbridge_canopy_loc.max_bounds[ 2 ] = 775;
+    check( "huge Lumbridge canopy classifies as tree", classify_voxel_loc( lumbridge_canopy_loc ) == "tree" ? 1 : 0, 1 );
+
     SceneLoc mossy_wall_loc;
     mossy_wall_loc.id = 23810;
     mossy_wall_loc.type_id = 23810;
