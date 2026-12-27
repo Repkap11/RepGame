@@ -382,14 +382,38 @@ int test_bridge_scene( ) {
         check( "Draynor masonry wall becomes deepslate bricks", has_material( draynor_ambient, DEEPSLATE_BRICKS ), 1 );
         loc.fill = 30;
         check( "Draynor sparse masonry keeps its wall shape", has_material( draynor_ambient, DEEPSLATE_BRICK_WALL ), 1 );
+        // A flat lone roof is all slabs; a raised neighbour piece makes the
+        // lower piece's cells against the step into stairs, so both shapes
+        // are exercised under the same atmosphere slot.
+        auto has_roof_material = [&]( float ambient, BlockID slab, BlockID stair ) {
+            scenery.atmosphere[ 2 * 13 + 3 ].ambient = ambient;
+            SceneLoc upper = loc;
+            upper.tile_x = 18;
+            upper.min_bounds[ 0 ] = loc.max_bounds[ 0 ] + ( 128 + voxel_scale() - 1 ) / voxel_scale();
+            upper.max_bounds[ 0 ] = upper.min_bounds[ 0 ] + 2 * 128;
+            upper.min_bounds[ 1 ] = 128;
+            upper.max_bounds[ 1 ] = loc.max_bounds[ 1 ] + 128;
+            EntryMap entries;
+            voxelize_loc_entries( scenery, loc, entries );
+            voxelize_loc_entries( scenery, upper, entries );
+            roof_stair_edges( entries );
+            bool found_slab = false, found_stair = false;
+            for ( const auto &pair : entries ) {
+                const BlockID id = pair.second.state.id;
+                if ( id == slab ) found_slab = true;
+                else if ( id == stair ) found_stair = true;
+                else return false;
+            }
+            return found_slab && found_stair;
+        };
         loc.shape = 12;
         loc.color = 0x805040;
-        check( "neutral roof stays oak slabs and stairs", has_material( neutral_ambient, OAK_SLAB, OAK_STAIRS ), 1 );
-        check( "moderate roof uses spruce slabs and stairs", has_material( neutral_ambient * 0.75f, SPRUCE_SLAB, SPRUCE_STAIRS ), 1 );
-        check( "Draynor roof uses dark oak slabs and stairs", has_material( draynor_ambient, DARK_OAK_SLAB, DARK_OAK_STAIRS ), 1 );
+        check( "neutral roof stays oak slabs and stairs", has_roof_material( neutral_ambient, OAK_SLAB, OAK_STAIRS ), 1 );
+        check( "moderate roof uses spruce slabs and stairs", has_roof_material( neutral_ambient * 0.75f, SPRUCE_SLAB, SPRUCE_STAIRS ), 1 );
+        check( "Draynor roof uses dark oak slabs and stairs", has_roof_material( draynor_ambient, DARK_OAK_SLAB, DARK_OAK_STAIRS ), 1 );
         loc.color = 0x505050;
-        check( "neutral masonry roof stays stone brick", has_material( neutral_ambient, STONE_BRICK_SLAB, STONE_BRICK_STAIRS ), 1 );
-        check( "Draynor masonry roof uses deepslate brick shapes", has_material( draynor_ambient, DEEPSLATE_BRICK_SLAB, DEEPSLATE_BRICK_STAIRS ), 1 );
+        check( "neutral masonry roof stays stone brick", has_roof_material( neutral_ambient, STONE_BRICK_SLAB, STONE_BRICK_STAIRS ), 1 );
+        check( "Draynor masonry roof uses deepslate brick shapes", has_roof_material( draynor_ambient, DEEPSLATE_BRICK_SLAB, DEEPSLATE_BRICK_STAIRS ), 1 );
     }
     {
         Scene floors;
