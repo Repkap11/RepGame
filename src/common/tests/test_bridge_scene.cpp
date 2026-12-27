@@ -865,7 +865,8 @@ int test_bridge_scene( ) {
 
     // The huge non-cuttable tree canopy west of Lumbridge castle is anonymous,
     // averages grey from its white/green leaf-textured faces, and has a 7x7-tile
-    // footprint; without the id override it falls through to the wall heuristic.
+    // footprint. Its dominant foliage texture average is green, and that visible
+    // texture evidence must win over the wall fallback.
     SceneLoc lumbridge_canopy_loc;
     lumbridge_canopy_loc.id = 36704;
     lumbridge_canopy_loc.type_id = 36704;

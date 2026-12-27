@@ -151,9 +151,10 @@ green tints and dark canopy-shade faces — rather than letting the coarse
 full-height heuristic trunk hide canopy surfaces; bark-only lower trunk cells
 remain wood. Separate cache `Tropical leaves` locs are canopy too, and
 tropical species use jungle wood/leaves rather than the unresolved-material
-magenta fallback. Anonymous object 36704 (the huge non-cuttable Lumbridge
-canopy) is explicitly classified as a tree because its grey average colour and
-7x7-tile footprint otherwise match the wall heuristic.
+magenta fallback. Anonymous scenery also uses the dominant texture's average
+colour as vegetation evidence: a green leaf texture marks upright foliage even
+when the pale vertex tints that modulate it average grey (as in object 36704,
+the huge non-cuttable Lumbridge canopy).
 When independently voxelized locs (including locs stitched across zone edges)
 compete for one cell, collision-bearing RepGame blocks win over non-colliding
 vegetation, carpet and water; equal-priority conflicts keep the existing merge
