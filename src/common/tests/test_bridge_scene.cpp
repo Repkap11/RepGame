@@ -881,6 +881,33 @@ int test_bridge_scene( ) {
     lumbridge_canopy_loc.max_bounds[ 2 ] = 775;
     check( "huge Lumbridge canopy classifies as tree", classify_voxel_loc( lumbridge_canopy_loc ) == "tree" ? 1 : 0, 1 );
 
+    // Object 1133 is the bottom anonymous trunk segment under that canopy
+    // (1135/1138/1143 stack above it). Its dark saturated brown vertex tint
+    // stays wood after modulation by the pale bark texture; the bright texture
+    // average must not turn the trunk into a quartz pillar.
+    SceneLoc lumbridge_trunk_loc;
+    lumbridge_trunk_loc.id = 1133;
+    lumbridge_trunk_loc.type_id = 1133;
+    lumbridge_trunk_loc.name = "null";
+    lumbridge_trunk_loc.shape = 10;
+    lumbridge_trunk_loc.color = 0x47330e;
+    lumbridge_trunk_loc.tex = 77;
+    lumbridge_trunk_loc.tex_color = 0xd1cbca;
+    lumbridge_trunk_loc.fill = 42;
+    lumbridge_trunk_loc.max_bounds[ 0 ] = 113;
+    lumbridge_trunk_loc.max_bounds[ 1 ] = 240;
+    lumbridge_trunk_loc.min_bounds[ 2 ] = -125;
+    check( "huge Lumbridge trunk segment classifies as pillar", classify_voxel_loc( lumbridge_trunk_loc ) == "pillar" ? 1 : 0, 1 );
+    EntryMap lumbridge_trunk_entries;
+    voxelize_loc_entries( scene, lumbridge_trunk_loc, lumbridge_trunk_entries );
+    int lumbridge_trunk_oak = 0, lumbridge_trunk_quartz = 0;
+    for ( const auto &pair : lumbridge_trunk_entries ) {
+        if ( pair.second.state.id == OAK_LOG ) lumbridge_trunk_oak++;
+        if ( pair.second.state.id == QUARTZ_PILLAR ) lumbridge_trunk_quartz++;
+    }
+    check( "huge Lumbridge trunk voxelizes as oak log", lumbridge_trunk_oak > 0 ? 1 : 0, 1 );
+    check( "huge Lumbridge trunk never quartz", lumbridge_trunk_quartz, 0 );
+
     SceneLoc mossy_wall_loc;
     mossy_wall_loc.id = 23810;
     mossy_wall_loc.type_id = 23810;

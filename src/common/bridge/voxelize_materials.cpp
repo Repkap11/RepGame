@@ -18,6 +18,18 @@ std::array<int, 3> rgb_parts( int rgb ) {
     return { ( rgb >> 16 ) & 0xff, ( rgb >> 8 ) & 0xff, rgb & 0xff };
 }
 
+// The scene export averages vertex tint and texture colour separately. Their
+// product is only an approximation of the shader's per-pixel modulation, but
+// it recovers the visible hue needed for coarse material evidence.
+int texture_modulated_color( int color, int tex_color ) {
+    if ( color < 0 || tex_color <= 0 ) return color;
+    const auto rgb = rgb_parts( color ), tex = rgb_parts( tex_color );
+    const int r = ( rgb[ 0 ] * tex[ 0 ] + 127 ) / 255;
+    const int g = ( rgb[ 1 ] * tex[ 1 ] + 127 ) / 255;
+    const int b = ( rgb[ 2 ] * tex[ 2 ] + 127 ) / 255;
+    return ( r << 16 ) | ( g << 8 ) | b;
+}
+
 std::array<int, 3> hsl16_to_rgb( int hsl ) {
     const double h = ( ( hsl >> 10 ) & 0x3f ) / 64.0;
     const double s = ( ( hsl >> 7 ) & 0x7 ) / 8.0;
@@ -102,6 +114,17 @@ int brightness( int color ) {
 }
 
 } // namespace
+
+bool saturated_texture_modulated_wood( int color, int tex_color ) {
+    const int visible_color = texture_modulated_color( color, tex_color );
+    if ( visible_color < 0 ) return false;
+    const int w = warmth( visible_color );
+    const auto rgb = rgb_parts( visible_color );
+    const int mx = std::max( { rgb[ 0 ], rgb[ 1 ], rgb[ 2 ] } ), mn = std::min( { rgb[ 0 ], rgb[ 1 ], rgb[ 2 ] } );
+    const int sum = mx + mn;
+    const double sat = mx == mn ? 0.0 : ( sum <= 255 ? ( mx - mn ) / double( sum ) : ( mx - mn ) / double( 510 - sum ) );
+    return w >= 36 && sat >= 0.42;
+}
 
 BlockID material_by_color( int color, int tex_color, BlockID wood, BlockID stone, BlockID sand, BlockID pale ) {
     if ( color < 0 ) return MAGENTA_WOOL;

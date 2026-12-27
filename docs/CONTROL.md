@@ -133,10 +133,14 @@ green tints and dark canopy-shade faces — rather than letting the coarse
 full-height heuristic trunk hide canopy surfaces; bark-only lower trunk cells
 remain wood. Separate cache `Tropical leaves` locs are canopy too, and
 tropical species use jungle wood/leaves rather than the unresolved-material
-magenta fallback. Anonymous scenery also uses the dominant texture's average
-colour as vegetation evidence: a green leaf texture marks upright foliage even
-when the pale vertex tints that modulate it average grey (as in object 36704,
-the huge non-cuttable Lumbridge canopy).
+magenta fallback. Anonymous scenery also multiplies the exported vertex-tint
+and dominant-texture averages to approximate the shader's visible modulation
+as vegetation colour evidence. This marks the huge non-cuttable Lumbridge
+canopy (object 36704) as green foliage even though its pale vertex tints
+average grey. Pillar material evidence uses the same modulation only to
+reject false pale-wood matches: the separate dark brown trunk segments under
+that canopy (objects 1133/1135/1138/1143) stay wood rather than letting their
+pale bark-texture average read as quartz.
 When independently voxelized locs (including locs stitched across zone edges)
 compete for one cell, collision-bearing RepGame blocks win over non-colliding
 vegetation, carpet and water; equal-priority conflicts keep the existing merge

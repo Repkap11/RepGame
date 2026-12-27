@@ -427,7 +427,12 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
         BlockID material;
         if ( contains_any( n, { "post", "beam", "support", "mast", "pole" } ) ) material = OAK_LOG;
         else if ( contains_any( n, { "pillar", "column", "obelisk" } ) ) material = QUARTZ_PILLAR;
-        else material = material_by_color( loc.color, loc.tex_color, OAK_LOG, STONE_BRICKS, SANDSTONE, QUARTZ_PILLAR );
+        else {
+            // A pale bark/wood texture average does not make dark saturated
+            // timber pale after the shader's multiplicative combine.
+            const int tex_color = saturated_texture_modulated_wood( loc.color, loc.tex_color ) ? -1 : loc.tex_color;
+            material = material_by_color( loc.color, tex_color, OAK_LOG, STONE_BRICKS, SANDSTONE, QUARTZ_PILLAR );
+        }
         material = shade( material );
         for ( int yo = 0; yo < std::min( 4 * scale, height ); yo++ ) lv.cell( cx, cy, yo, material );
     } else if ( kind == "net" ) {
