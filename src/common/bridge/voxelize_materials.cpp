@@ -113,38 +113,74 @@ int brightness( int color ) {
     return color >= 0 ? ( ( ( color >> 16 ) & 0xff ) + ( ( color >> 8 ) & 0xff ) + ( color & 0xff ) ) / 3 : 0;
 }
 
-} // namespace
-
-bool saturated_texture_modulated_wood( int color, int tex_color ) {
-    const int visible_color = texture_modulated_color( color, tex_color );
-    if ( visible_color < 0 ) return false;
-    const int w = warmth( visible_color );
-    const auto rgb = rgb_parts( visible_color );
+double saturation( const std::array<int, 3> &rgb ) {
     const int mx = std::max( { rgb[ 0 ], rgb[ 1 ], rgb[ 2 ] } ), mn = std::min( { rgb[ 0 ], rgb[ 1 ], rgb[ 2 ] } );
     const int sum = mx + mn;
-    const double sat = mx == mn ? 0.0 : ( sum <= 255 ? ( mx - mn ) / double( sum ) : ( mx - mn ) / double( 510 - sum ) );
-    return w >= 36 && sat >= 0.42;
+    return mx == mn ? 0.0 : ( sum <= 255 ? ( mx - mn ) / double( sum ) : ( mx - mn ) / double( 510 - sum ) );
 }
+
+// Multiplied cache colours are often much darker than the unmodulated vertex
+// tint. Use the darker vanilla wood/stone families for those tones instead of
+// flattening everything into oak and stone bricks.
+BlockID visible_tone_block( BlockID block, int mean ) {
+    if ( mean < 55 ) {
+        const bool dark = mean < 25;
+        switch ( block ) {
+        case OAK_PLANKS: return dark ? DARK_OAK_PLANKS : SPRUCE_PLANKS;
+        case OAK_LOG: return dark ? DARK_OAK_LOG : SPRUCE_LOG;
+        case OAK_WOOD: return dark ? DARK_OAK_WOOD : SPRUCE_WOOD;
+        case OAK_STAIRS: return dark ? DARK_OAK_STAIRS : SPRUCE_STAIRS;
+        case OAK_SLAB: return dark ? DARK_OAK_SLAB : SPRUCE_SLAB;
+        case OAK_FENCE: return dark ? DARK_OAK_FENCE : SPRUCE_FENCE;
+        case SPRUCE_PLANKS: return dark ? DARK_OAK_PLANKS : block;
+        case SPRUCE_LOG: return dark ? DARK_OAK_LOG : block;
+        case SPRUCE_WOOD: return dark ? DARK_OAK_WOOD : block;
+        case SPRUCE_STAIRS: return dark ? DARK_OAK_STAIRS : block;
+        case SPRUCE_SLAB: return dark ? DARK_OAK_SLAB : block;
+        case SPRUCE_FENCE: return dark ? DARK_OAK_FENCE : block;
+        default: break;
+        }
+    }
+    if ( mean < 65 ) {
+        const bool deep = mean < 42;
+        switch ( block ) {
+        case STONE_BRICKS: return deep ? DEEPSLATE_BRICKS : COBBLESTONE;
+        case STONE_BRICK_SLAB: return deep ? DEEPSLATE_BRICK_SLAB : COBBLESTONE_SLAB;
+        case STONE_BRICK_STAIRS: return deep ? DEEPSLATE_BRICK_STAIRS : STONE_STAIRS;
+        case STONE_BRICK_WALL: return deep ? DEEPSLATE_BRICK_WALL : COBBLESTONE_WALL;
+        case STONE: return deep ? COBBLED_DEEPSLATE : block;
+        case STONE_SLAB: return deep ? COBBLED_DEEPSLATE_SLAB : block;
+        case STONE_STAIRS: return deep ? COBBLED_DEEPSLATE_STAIRS : block;
+        case COBBLESTONE: return deep ? COBBLED_DEEPSLATE : block;
+        case COBBLESTONE_SLAB: return deep ? COBBLED_DEEPSLATE_SLAB : block;
+        case COBBLESTONE_WALL: return deep ? COBBLED_DEEPSLATE_WALL : block;
+        default: break;
+        }
+    }
+    return block;
+}
+
+} // namespace
 
 BlockID material_by_color( int color, int tex_color, BlockID wood, BlockID stone, BlockID sand, BlockID pale ) {
     if ( color < 0 ) return MAGENTA_WOOL;
-    const int w = warmth( color ), mean = brightness( color );
-    const auto rgb = rgb_parts( color );
-    const int mx = std::max( { rgb[ 0 ], rgb[ 1 ], rgb[ 2 ] } ), mn = std::min( { rgb[ 0 ], rgb[ 1 ], rgb[ 2 ] } );
-    const int sum = mx + mn;
-    const double sat = mx == mn ? 0.0 : ( sum <= 255 ? ( mx - mn ) / double( sum ) : ( mx - mn ) / double( 510 - sum ) );
+    const int visible_color = texture_modulated_color( color, tex_color );
+    const int w = warmth( visible_color ), mean = brightness( visible_color );
+    const auto rgb = rgb_parts( visible_color );
+    const double sat = saturation( rgb );
     // Saturated warm colours are varnished/golden wood (e.g. Varrock bank
     // railings), not sandstone — real sand-toned walls stay below sat 0.36.
-    if ( w >= 36 && mean > 90 ) return sat >= 0.42 ? wood : sand;
-    if ( w < 14 ) return stone;
-    if ( tex_color >= 0 && brightness( tex_color ) >= 195 ) return pale;
-    return wood;
+    if ( w >= 36 && mean > 90 ) return sat >= 0.42 ? visible_tone_block( wood, mean ) : sand;
+    if ( w < 14 ) return visible_tone_block( stone, mean );
+    if ( mean >= 145 && sat < 0.38 ) return pale;
+    return visible_tone_block( wood, mean );
 }
 
 // Dominant cache textures that are masonry: rough fieldstone (72, 83, 104,
 // 105 — e.g. Lumbridge castle and the dry-stone field walls by the Mill Lane
-// windmill) and dressed stone (96 Varrock, 265 Falador). Their shaded mean
-// colour is often warm enough to read as wood, so the texture wins.
+// windmill), ruined stone (23), and dressed stone (96 Varrock, 265 Falador).
+// Their shaded mean colour is often warm enough to read as wood, so the
+// texture wins.
 bool fieldstone_texture( int tex ) {
     return tex == 72 || tex == 83 || tex == 104 || tex == 105;
 }
@@ -152,7 +188,7 @@ bool fieldstone_texture( int tex ) {
 namespace {
 
 bool stone_texture( int tex ) {
-    return fieldstone_texture( tex ) || tex == 96 || tex == 265;
+    return fieldstone_texture( tex ) || tex == 23 || tex == 96 || tex == 265;
 }
 
 } // namespace
@@ -170,7 +206,7 @@ BlockID wall_block( const std::string &name, int color, int tex, int tex_color )
     if ( contains( n, "shelf" ) ) return OAK_SHELF;
     if ( contains_any( n, { "stone", "brick", "castle", "fort", "rock", "marble" } ) ) return STONE_BRICKS;
     if ( contains_any( n, { "wood", "timber", "plank", "beam", "board", "rack", "stand", "head", "wheel" } ) ) return OAK_PLANKS;
-    if ( stone_texture( tex ) ) return material_by_color( color, -1, STONE_BRICKS, STONE_BRICKS, SANDSTONE, STONE_BRICKS );
+    if ( stone_texture( tex ) ) return material_by_color( color, tex_color, STONE_BRICKS, STONE_BRICKS, SANDSTONE, STONE_BRICKS );
     return material_by_color( color, tex_color, OAK_PLANKS, STONE_BRICKS, SANDSTONE, BIRCH_PLANKS );
 }
 

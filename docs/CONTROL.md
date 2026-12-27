@@ -139,26 +139,29 @@ sheet. Low plank/beam debris objects 770/5601/23720/23721/31123/31124/37127/
 render-only non-colliding boxes inside each voxel cell, so they approximate
 low ground clutter without blocking movement. Newspaper piles use light-gray
 carpet as loose paper sheets. Raised architectural decor uses the wood/stone
-material heuristic. Unnamed walls whose dominant cache texture is masonry
-(`stone_texture` in voxelize_materials.cpp: rough fieldstone 72/83/104/105, dressed
-stone 96/265) are stone regardless of their warm shaded colour; fieldstone
-walls under building height (model height < 200, e.g. the dry-stone field
-walls by the Mill Lane windmill) become stacked `COBBLESTONE_WALL` while
-building-height walls stay solid stone bricks.
+material heuristic. That heuristic multiplies the exported vertex-tint and
+dominant-texture averages to approximate the shader's visible modulation,
+then classifies the visible hue as wood, stone, sand or a pale material.
+Dark visible wood selects spruce or dark oak variants, and dark visible
+masonry selects cobblestone or deepslate variants before the atmosphere
+shading pass. Unnamed walls whose dominant cache texture is masonry
+(`stone_texture` in voxelize_materials.cpp: rough fieldstone 72/83/104/105,
+ruined stone 23, dressed stone 96/265) stay masonry regardless of their warm
+shaded colour; fieldstone walls under building height (model height < 200,
+e.g. the dry-stone field walls by the Mill Lane windmill) become stacked
+stone wall blocks while building-height walls stay solid masonry.
 Leafy trees split trunk and canopy from mesh-face material evidence — the
 cache foliage textures (including the tropical and Tirannwn canopy textures),
 green tints and dark canopy-shade faces — rather than letting the coarse
 full-height heuristic trunk hide canopy surfaces; bark-only lower trunk cells
 remain wood. Separate cache `Tropical leaves` locs are canopy too, and
 tropical species use jungle wood/leaves rather than the unresolved-material
-magenta fallback. Anonymous scenery also multiplies the exported vertex-tint
-and dominant-texture averages to approximate the shader's visible modulation
-as vegetation colour evidence. This marks the huge non-cuttable Lumbridge
-canopy (object 36704) as green foliage even though its pale vertex tints
-average grey. Pillar material evidence uses the same modulation only to
-reject false pale-wood matches: the separate dark brown trunk segments under
-that canopy (objects 1133/1135/1138/1143) stay wood rather than letting their
-pale bark-texture average read as quartz.
+magenta fallback. Anonymous scenery also uses that product as vegetation
+colour evidence. This marks the huge non-cuttable Lumbridge canopy (object
+36704) as green foliage even though its pale vertex tints average grey. The
+same visible-colour evidence keeps the separate dark brown trunk segments
+under that canopy (objects 1133/1135/1138/1143) as dark wood rather than
+letting their pale bark-texture average read as quartz.
 When independently voxelized locs (including locs stitched across zone edges)
 compete for one cell, collision-bearing RepGame blocks win over non-colliding
 vegetation, carpet and water; equal-priority conflicts keep the existing merge

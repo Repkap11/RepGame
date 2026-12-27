@@ -322,7 +322,11 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
         BlockID material = wall_block( loc.name, loc.color, loc.tex, loc.tex_color );
         // Rough fieldstone below building-wall height (240) is a free-standing
         // dry-stone wall: stacked wall blocks rather than solid masonry.
-        if ( material == STONE_BRICKS && fieldstone_texture( loc.tex ) && loc.max_bounds[ 1 ] - loc.min_bounds[ 1 ] < 200 ) material = COBBLESTONE_WALL;
+        if ( fieldstone_texture( loc.tex ) && loc.max_bounds[ 1 ] - loc.min_bounds[ 1 ] < 200 ) {
+            if ( material == DEEPSLATE_BRICKS ) material = DEEPSLATE_BRICK_WALL;
+            else if ( material == COBBLED_DEEPSLATE ) material = COBBLED_DEEPSLATE_WALL;
+            else if ( material == STONE_BRICKS || material == COBBLESTONE ) material = COBBLESTONE_WALL;
+        }
         int wall_h = material == OAK_FENCE || material == IRON_BARS ? 1 : std::min( 2 * scale, height );
         material = shade( material );
         const int model_h = loc.max_bounds[ 1 ] - loc.min_bounds[ 1 ];
@@ -346,7 +350,7 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
     } else if ( kind == "roof" ) {
         const int cap_x = std::min( width, 8 * scale );
         const int cap_y = std::min( depth, 8 * scale );
-        const BlockID material = slab_variant( shade( material_by_color( loc.color, -1, OAK_PLANKS, STONE_BRICKS, SANDSTONE, BIRCH_PLANKS ) ) );
+        const BlockID material = slab_variant( shade( material_by_color( loc.color, loc.tex_color, OAK_PLANKS, STONE_BRICKS, SANDSTONE, BIRCH_PLANKS ) ) );
         for ( int lx = sx0; lx < sx0 + cap_x; lx++ )
             for ( int ly = sy0; ly < sy0 + cap_y; ly++ ) lv.cell( lx, ly, 0, material, 0 );
     } else if ( kind == "door" ) {
@@ -427,12 +431,7 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
         BlockID material;
         if ( contains_any( n, { "post", "beam", "support", "mast", "pole" } ) ) material = OAK_LOG;
         else if ( contains_any( n, { "pillar", "column", "obelisk" } ) ) material = QUARTZ_PILLAR;
-        else {
-            // A pale bark/wood texture average does not make dark saturated
-            // timber pale after the shader's multiplicative combine.
-            const int tex_color = saturated_texture_modulated_wood( loc.color, loc.tex_color ) ? -1 : loc.tex_color;
-            material = material_by_color( loc.color, tex_color, OAK_LOG, STONE_BRICKS, SANDSTONE, QUARTZ_PILLAR );
-        }
+        else material = material_by_color( loc.color, loc.tex_color, OAK_LOG, STONE_BRICKS, SANDSTONE, QUARTZ_PILLAR );
         material = shade( material );
         for ( int yo = 0; yo < std::min( 4 * scale, height ); yo++ ) lv.cell( cx, cy, yo, material );
     } else if ( kind == "net" ) {

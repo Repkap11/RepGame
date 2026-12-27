@@ -65,7 +65,6 @@ bool dynamic_loc( const SceneLoc &loc );
 int round_half_even( double value );
 std::array<int, 3> rgb_parts( int rgb );
 int texture_modulated_color( int color, int tex_color );
-bool saturated_texture_modulated_wood( int color, int tex_color );
 std::array<int, 3> hsl16_to_rgb( int hsl );
 AtmosphereTier atmosphere_tier( float ambient );
 BlockID darken_block_for_atmosphere( BlockID block, float ambient );
