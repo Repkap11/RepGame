@@ -1,5 +1,9 @@
 #Shared between platforms
 
+# Sibling checkout of the 2009scape Rust workspace (rt4-app): the bridge
+# daemon, the offline scene server and its cache all build from here.
+RT4_DIR ?= $(abspath $(CURDIR)/../2009scape-client-rs)
+
 USE_CCACHE ?= 1
 
 # C++ compilation is CMake (top-level CMakeLists.txt + cmake/); make targets

@@ -25,8 +25,11 @@ android {
             buildConfigField "boolean", "BRIDGE", "false"
         }
         // Standalone offline 2009scape bridge: installs alongside the normal
-        // app, embeds librt4_scene.so and the game cache as (uncompressed)
-        // assets staged by `make android-bridge` into out/android-bridge/.
+        // app, embeds librt4_export_scene.so (the rt4-export-scene binary,
+        // exec'd as a child process out of nativeLibraryDir — hence the
+        // useLegacyPackaging override below) and the game cache as
+        // (uncompressed) assets staged by `make android-bridge` into
+        // out/android-bridge/.
         bridge {
             applicationIdSuffix ".scape"
             minSdkVersion 26
@@ -77,6 +80,15 @@ android {
     }
     ndkVersion '27.3.13750724'
     namespace 'com.repkap11.repgame'
+}
+
+// Bridge flavor only: keep jniLibs extracted on disk (useLegacyPackaging) so
+// the app can exec librt4_export_scene.so out of nativeLibraryDir — libs
+// loaded from inside the APK aren't executable files.
+androidComponents {
+    onVariants(selector().withFlavor("app", "bridge")) {
+        it.packaging.jniLibs.useLegacyPackaging.set(true)
+    }
 }
 
 dependencies {

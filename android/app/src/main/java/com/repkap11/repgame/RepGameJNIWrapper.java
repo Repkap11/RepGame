@@ -6,11 +6,9 @@ package com.repkap11.repgame;
 
 class RepGameJNIWrapper {
     static {
-        // The bridge flavor's scene server must be loaded first: the
-        // RepGame library calls rt4_scene_serve during init.
-        if (BuildConfig.BRIDGE) {
-            System.loadLibrary("rt4_scene");
-        }
+        // The bridge flavor's scene server is no longer a linked library —
+        // librt4_export_scene.so is exec'd as a child process from
+        // nativeLibraryDir.
         System.loadLibrary("RepGameAndroid");
     }
 

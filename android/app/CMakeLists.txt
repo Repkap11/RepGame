@@ -6,7 +6,7 @@ find_library( android-lib android )
 include_directories(../../include/)
 include_directories(../../entt_build/src/)
 
-option(REPGAME_BRIDGE_ANDROID "Offline 2009scape bridge build (librt4_scene + bundled cache)" OFF)
+option(REPGAME_BRIDGE_ANDROID "Offline 2009scape bridge build (librt4_export_scene child process + bundled cache)" OFF)
 
 add_definitions(-DREPGAME_ANDROID -DGLM_FORCE_CXX17)
 if(REPGAME_BRIDGE_ANDROID)
@@ -50,13 +50,6 @@ set_source_files_properties(${REPGAME_ROOT}/src/common/ui_layout.cpp
 add_library( RepGameAndroid SHARED ${REPGAME_SOURCES} ${ANDROID_BLOBS} ${ANDROID_SHADER_PROCESSED} )
 
 #target_link_libraries(RepGameAndroid input ${PaulSource} ${log-lib} ${android-lib} GLESv3 )
-if(REPGAME_BRIDGE_ANDROID)
-	# Staged by `make android-bridge` from the 2009scape-client-rs build;
-	# packaged via the bridge flavor's jniLibs srcDir, not from here. Linked
-	# with -l (not an IMPORTED path): the .so has no SONAME, and a path
-	# argument would be baked into DT_NEEDED verbatim.
-	target_link_directories(RepGameAndroid PRIVATE
-		${CMAKE_CURRENT_SOURCE_DIR}/../../out/android-bridge/jniLibs/${ANDROID_ABI})
-	target_link_libraries(RepGameAndroid rt4_scene)
-endif()
+# REPGAME_BRIDGE_ANDROID links nothing extra: the scene server is a child
+# process (librt4_export_scene.so exec'd out of nativeLibraryDir).
 target_link_libraries(RepGameAndroid ${log-lib} ${android-lib} GLESv3 )

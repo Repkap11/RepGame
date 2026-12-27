@@ -86,8 +86,8 @@ uses the same `loc_entries` path.
 ## Approach — narrowest lever first
 
 1. **Identify the exact loc** before touching code. Convert the RepGame
-   position to an RS tile (scale = `RT4_VOXEL_SCALE`; `run_repgame_terrain.sh`
-   defaults to **4**, `run_repgame_bridge.sh` to **2**):
+   position to an RS tile (scale = `RT4_VOXEL_SCALE`; `make linux-bridge-run`
+   uses RepGame's default of **2**, as does `run_repgame_bridge.sh`):
    `rsX = x/scale + 2860`, `rsY = 3276 - z/scale`
    (`rs_tile_x_from_world_x` / `rs_tile_y_from_world_z` in
    `scene_client.cpp`). Export the zone and read the loc's fields:
@@ -160,8 +160,9 @@ make linux_debug && make tests TESTS="bridge_scene"
 
 ## Verify visually
 
-1. `make linux`, then from `2009scape-client-rs`:
-   `./run_repgame_terrain.sh` (cache-only, no login). No local world state
+1. `make linux`, then `make linux-bridge-run` (cache-only, no login — it
+   cargo-builds `rt4-export-scene` and launches RepGame with the scene-server
+   env vars). No local world state
    is kept, so the remapped scene appears on the next launch — no world
    wipe needed. The scene server caches zone exports, but those are
    cache-derived payloads; mapping changes are RepGame-side and need only

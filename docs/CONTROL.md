@@ -3,18 +3,36 @@
 `REPGAME_2009SCAPE=unix:/path.sock` switches terrain generation to the
 2009scape cache streaming bridge on Linux. The normal launcher is
 `2009scape-client-rs/run_repgame_bridge.sh`, which starts the unified `rt4-bridge`
-daemon and RepGame together. The static-terrain socket can also be run alone for
-debugging:
+daemon and RepGame together.
+
+For terrain only (no live mirror, no 2009scape login), RepGame launches the
+scene server itself — `start_scene_server_from_env` /
+`stop_scene_server` in `src/common/bridge/scene_server.cpp`: when
+`REPGAME_2009SCAPE_SERVER` names an `rt4-export-scene` binary, RepGame binds
+the scene unix socket in-process (so worker connects never race startup —
+they queue in the listen backlog), spawns the binary as a child with the
+listener as `fd:3` and a parent-death pipe as `fd:4` (the child exits when
+the pipe EOFs, even through a RepGame SIGKILL), and a monitor thread
+respawns a dead child on the same socket, giving up after repeated instant
+deaths (connects then fail and zones fall back to sandstone). A plain
+`REPGAME_2009SCAPE` without `REPGAME_2009SCAPE_SERVER` still means "connect
+to an existing server". `REPGAME_2009SCAPE_CACHE` points the child at a
+cache directory or an Android-style manifest file; the socket path comes
+from `REPGAME_2009SCAPE` when set, otherwise an auto-picked runtime-dir path
+is exported. `make linux-bridge-run` (BRIDGE_WORLD, default BridgeStream)
+wraps all of this:
 
 ```sh
-cargo build --release -p rt4-app --bin rt4-export-scene
-./target/release/rt4-export-scene --serve unix:/tmp/r4scene.sock
-REPGAME_2009SCAPE=unix:/tmp/r4scene.sock ./out/linux/release/RepGame World1 localhost
+make linux-bridge-run
+# manual form:
+REPGAME_2009SCAPE_SERVER=../2009scape-client-rs/target/release/rt4-export-scene \
+REPGAME_2009SCAPE_CACHE=../2009scape-client-rs/cache \
+./out/linux/release/RepGame BridgeStream
 ```
 
 On Android, `scene_client.cpp`'s socket client is also compiled in, and
-the `bridge` Gradle flavor runs the same exporter in-process against the
-cache bundled as APK assets (docs/platforms.md, Android).
+the `bridge` Gradle flavor runs the same exporter as a child process
+against the cache bundled as APK assets (docs/platforms.md, Android).
 
 The daemon reads only the local disk cache (`RT4_CACHE_DIR`, defaulting to
 the checkout's `cache/`); no 2009scape client or server is needed. It logs
@@ -180,7 +198,7 @@ for the logout position + view angles (via
 `MapStorage::update_player_position`, which preserves an existing file's
 other fields): inventory, game mode and settings start fresh every
 session. A terrain-only launch (`REPGAME_2009SCAPE` alone, e.g.
-`run_repgame_terrain.sh`) keeps a normal local player: `player.dat` persists
+`make linux-bridge-run`) keeps a normal local player: `player.dat` persists
 and none of the survival-lock rules below apply. Local mob spawning is suppressed (`MobManager::bridge_mode` — set at init,
 never from the MCP attach): the night spawner, the natural roll and
 `MobManager::spawn` are gated off so mobs only arrive as `sync_mobs` remotes

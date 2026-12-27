@@ -188,34 +188,40 @@ builds share the checked-in `cmake/toolchains/steamframe.cmake`.
   (`assembleNormalRelease`, `installNormalRelease`, …, output in
   `apk/normal/release/`). `bridge` is the offline 2009scape terrain app
   (`com.repkap11.repgame.scape`, label "RepGame 2009scape", arm64-v8a
-  only, minSdk 26), which installs next to the normal app. It's the
-  Android equivalent of `2009scape-client-rs/run_repgame_terrain.sh`:
+  only, minSdk 26), which installs next to the normal app. It streams
   cache scenes only, with no RepGame server, no 2009scape login or live
-  mirror, and no mobs.
+  mirror, and no mobs — the Android equivalent of `make linux-bridge-run`.
   - `make android-bridge` / `android-bridge_debug` /
     `android-bridge-run` / `android-bridge_debug-run`.
-    `android-bridge-stage` cargo-builds `librt4_scene.so`
-    (`crates/rt4-scene-android` in `RT4_DIR`, default
+    `android-bridge-stage` cargo-builds the `rt4-export-scene` binary
+    (`-p rt4-app --bin rt4-export-scene` in `RT4_DIR`, default
     `../2009scape-client-rs`) for aarch64-linux-android with the NDK
     clang linker. Needs `rustup target add aarch64-linux-android`. It
-    then copies the cache (`main_file_cache.*` + `xteas.json`) and the
-    .so into `out/android-bridge/{assets,jniLibs}`, which the bridge
-    flavor's sourceSets pick up.
+    then copies the cache (`main_file_cache.*` + `xteas.json`) into
+    `out/android-bridge/assets` and the binary as
+    `out/android-bridge/jniLibs/arm64-v8a/librt4_export_scene.so` — the
+    `lib*.so` name is what makes the APK extract it into
+    nativeLibraryDir, where exec works.
   - The cache entries must be STORED in the APK
     (`androidResources.noCompress` lists dat2/json/idx0..idx255).
     `start_bridge_scene_server` in src/android/RepGameAndroid.cpp opens
-    each one with `AAsset_openFileDescriptor64` and hands the fds to
-    `rt4_scene_serve`, so the Rust exporter reads the cache in place
-    (`CacheSource::Files` in offline_scene.rs).
-  - `rt4_scene_serve` binds `<filesDir>/r4scene.sock` synchronously
-    before `repgame.init`. Zones requested while the socket is down get
-    the flat fallback. The JNI code then sets `REPGAME_2009SCAPE` + the
-    `RT4_*` scale vars (`RT4_SCENE_CACHE_MB=256`) and inits the
-    single-player `BridgeStream` world. Logcat tags: `RepGameAndroid`,
-    `rt4scene` (per-zone export times).
-  - CMake links `rt4_scene` by `-l` + link directory, not an IMPORTED
-    path. The .so has no SONAME, so a path would be baked into
-    DT_NEEDED and fail to load on the device.
+    each one with `AAsset_openFileDescriptor64` for its (offset, len)
+    and resolves the backing APK path via `/proc/self/fd` readlink, then
+    writes `<filesDir>/rt4_cache_manifest.txt` — the child reads the
+    cache in place through `--cache-manifest` (`CacheSource::Files` in
+    offline_scene.rs).
+  - The JNI side only sets `REPGAME_2009SCAPE` /
+    `REPGAME_2009SCAPE_SERVER` / `REPGAME_2009SCAPE_CACHE` + the `RT4_*`
+    scale vars (`RT4_SCENE_CACHE_MB=256`); `repgame.init`'s shared
+    launcher (src/common/bridge/scene_server.cpp) binds
+    `<filesDir>/r4scene.sock` and fork+execs the child — fork/exec
+    because bionic's `posix_spawn` needs API 28 while the bridge
+    flavor's minSdk is 26. Logcat tags: `RepGameAndroid`, `rt4scene`
+    (per-zone export times).
+  - Executing out of nativeLibraryDir needs extracted native libs, so
+    the bridge flavor alone sets `useLegacyPackaging` through
+    `androidComponents.onVariants` in android/app/build.gradle (the
+    normal flavor's packaging is unchanged).
 - Input is a thin JNI bridge: `RepGameActivity` installs an
   `OnTouchListener` on the `GLSurfaceView` and forwards every
   `MotionEvent` as `(phase, pointerId, x, y)` through
@@ -290,6 +296,22 @@ builds share the checked-in `cmake/toolchains/steamframe.cmake`.
   remain RepGame world/host arguments; `RT4_USER`, `RT4_PASS`, `RT4_TCP`,
   `RT4_WS`, the usual `RT4_*` scale variables, and `RT4_BRIDGE_EXTRA_ARGS`
   configure the bridge.
+- `make appimage-terrain-host` / `make appimage-terrain-host-run` /
+  `make appimage-terrain-portable` / `make appimage-terrain-portable-run` —
+  the terrain-only 2009scape AppImages in `out/appimage-terrain` /
+  `out/appimage-terrain-portable` (`RepGame2009scape-1-x86_64.AppImage`,
+  `com.repkap11.repgame.scape.desktop` like the Android bridge APK). Unlike
+  the live `appimage-bridge-*` images these ship `rt4-export-scene` (not
+  `rt4-bridge`) in usr/bin plus the cache in usr/share/rt4/cache
+  (`appimage-terrain-stage` → `out/rt4-scene-bundle`); there is no daemon to
+  orchestrate — `RepGameScapeAppRun` just exports
+  `REPGAME_2009SCAPE_SERVER`/`REPGAME_2009SCAPE_CACHE` and execs RepGame in
+  `BridgeStream`, and RepGame spawns the scene server as its child through
+  the shared launcher (docs/CONTROL.md). The Rust binary is host-built even
+  for the portable image (no Rust toolchain in the packaging Docker); only
+  the RepGame binary and AppImage link build inside Docker.
+  `appimage-terrain-portable-deploy` exists (rsync like the other
+  `-deploy` targets) but is not part of `make deploy`.
 - `make flatpak` — build + install the flatpak (`flatpak run com.repkap11.repgame`).
   The flatpak `command:` is `flatpak/RepGameRun`, a wrapper like the AppImage's
   AppRun: no args → `RepGameBin World1 repkap11.com` (public server);

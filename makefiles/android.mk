@@ -7,12 +7,11 @@ JAVA_HOME_LOC = ~/.jdks/jbr-21.0.13.1
 ANDROID_LEGACY_DIRS = android/app/src/main/assets/shaders android/app/src/main/assets/fonts
 ANDROID_LEGACY_FILES = android/app/src/main/res/raw/blocks.bin android/app/src/main/res/raw/mobs.bin android/app/src/main/res/raw/sky4.bin
 
-# Offline 2009scape bridge flavor: cargo builds librt4_scene.so for
-# aarch64-linux-android with the NDK clang linker (same env as
+# Offline 2009scape bridge flavor: cargo builds the rt4-export-scene binary
+# for aarch64-linux-android with the NDK clang linker (same env as
 # 2009scape-client-rs's tools/android.sh), and the cache is staged as
 # STORED assets — out/android-bridge/{assets,jniLibs} feed the bridge
-# flavor's sourceSets in android/app/build.gradle.
-RT4_DIR ?= $(abspath $(CURDIR)/../2009scape-client-rs)
+# flavor's sourceSets in android/app/build.gradle. RT4_DIR comes from common.mk.
 ANDROID_SDK ?= $(shell sed -n 's/^sdk.dir=//p' android/local.properties)
 ANDROID_NDK ?= $(ANDROID_SDK)/ndk/27.3.13750724
 RT4_ANDROID_TOOLCHAIN = $(ANDROID_NDK)/toolchains/llvm/prebuilt/linux-x86_64
@@ -72,15 +71,17 @@ android-bridge_debug-run: android-bridge_debug
 	adb shell monkey -p com.repkap11.${TARGET_LOWER}.scape -c android.intent.category.LAUNCHER 1
 	adb logcat -s ${TARGET}Android rt4scene -v brief
 
-# Rust scene server for aarch64 + the cache as staged APK assets. Re-run
-# `rustup target add aarch64-linux-android` first if the target is missing.
+# Rust scene server binary for aarch64 + the cache as staged APK assets. The
+# lib*.so name is what makes the APK extract it into nativeLibraryDir — the
+# app execs it there as a child process (useLegacyPackaging on the bridge
+# flavor). Re-run `rustup target add aarch64-linux-android` if missing.
 android-bridge-stage:
-	$(RT4_ANDROID_ENV) cargo build --release --manifest-path $(RT4_DIR)/Cargo.toml -p rt4-scene-android --target aarch64-linux-android
+	$(RT4_ANDROID_ENV) cargo build --release --manifest-path $(RT4_DIR)/Cargo.toml -p rt4-app --bin rt4-export-scene --target aarch64-linux-android
 	rm -rf $(ANDROID_BRIDGE_STAGE)
 	mkdir -p $(ANDROID_BRIDGE_STAGE)/assets/cache $(ANDROID_BRIDGE_STAGE)/jniLibs/arm64-v8a
 	cp -aL $(RT4_DIR)/cache/main_file_cache.* $(ANDROID_BRIDGE_STAGE)/assets/cache/
 	cp -aL $(RT4_DIR)/cache/xteas.json $(ANDROID_BRIDGE_STAGE)/assets/cache/
-	cp -aL $(RT4_DIR)/target/aarch64-linux-android/release/librt4_scene.so $(ANDROID_BRIDGE_STAGE)/jniLibs/arm64-v8a/
+	cp -aL $(RT4_DIR)/target/aarch64-linux-android/release/rt4-export-scene $(ANDROID_BRIDGE_STAGE)/jniLibs/arm64-v8a/librt4_export_scene.so
 
 deploy: android-deploy
 

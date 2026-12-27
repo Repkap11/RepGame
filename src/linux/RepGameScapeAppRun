@@ -1,0 +1,16 @@
+#!/bin/sh
+# Offline 2009scape terrain AppImage: RepGame itself spawns the bundled
+# rt4-export-scene as a child (it binds the socket and passes it as fd:3 —
+# no polling, trap or watchdog; see src/common/bridge/scene_server.cpp).
+# Positional arguments are RepGame's usual world/host args.
+
+HERE="$(dirname "$(readlink -f "${0}")")"
+
+: "${REPGAME_2009SCAPE_SERVER:=${HERE}/usr/bin/rt4-export-scene}"
+: "${REPGAME_2009SCAPE_CACHE:=${HERE}/usr/share/rt4/cache}"
+export REPGAME_2009SCAPE_SERVER REPGAME_2009SCAPE_CACHE
+
+if [ "$#" -eq 0 ]; then
+    set -- BridgeStream
+fi
+exec "${HERE}/usr/bin/RepGame" "$@"

@@ -12,10 +12,13 @@
 #if defined( REPGAME_BRIDGE_ANDROID )
 #include <android/asset_manager.h>
 #include <android/asset_manager_jni.h>
+#include <dlfcn.h>
+#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <vector>
+#include <string.h>
+#include <unistd.h>
 #endif
 
 static RepGame repgame;
@@ -23,34 +26,29 @@ static RepGame repgame;
 extern "C" {
 
 #if defined( REPGAME_BRIDGE_ANDROID )
-// librt4_scene.so (crates/rt4-scene-android in 2009scape-client-rs): binds
-// the scene socket synchronously, then serves offline cache scenes on a
-// detached thread. Takes ownership of every fd passed in.
-struct Rt4CacheFile {
-    const char *name;
-    int fd;
-    int64_t offset;
-    int64_t len;
-};
-extern bool rt4_scene_serve( const char *socket_path, const Rt4CacheFile *files, size_t count );
-
-// Opens the APK's bundled cache assets (stored uncompressed so they map to
-// real file descriptors) and starts the in-process scene server, then sets
-// the same REPGAME_2009SCAPE/RT4_* env the desktop run_repgame_terrain.sh
-// uses — all before repgame.init starts the terrain workers.
+// The scene server is librt4_export_scene.so — the aarch64 rt4-export-scene
+// binary staged by `make android-bridge` into jniLibs so the APK extracts it
+// into nativeLibraryDir (useLegacyPackaging on the bridge flavor), where exec
+// works. The APK's bundled cache assets (STORED, uncompressed) are described
+// to the child as a --cache-manifest of byte ranges inside the APK. This only
+// sets the env — repgame.init's start_scene_server_from_env binds the socket
+// and spawns the child.
 static void start_bridge_scene_server( JNIEnv *env, const char *files_dir, jobject assets ) {
     AAssetManager *mgr = AAssetManager_fromJava( env, assets );
     if ( mgr == nullptr ) {
         pr_debug( "bridge: AAssetManager_fromJava failed" );
         return;
     }
-    std::vector<Rt4CacheFile> files;
-    std::vector<std::string> names;
-    // Reserved up front so the name c_str() pointers stored in files stay valid.
-    files.reserve( 258 );
-    names.reserve( 258 );
+    const std::string manifest_path = std::string( files_dir ) + "/rt4_cache_manifest.txt";
+    FILE *manifest = fopen( manifest_path.c_str(), "w" );
+    if ( manifest == nullptr ) {
+        pr_debug( "bridge: can't write %s: %s", manifest_path.c_str(), strerror( errno ) );
+        return;
+    }
+    int count = 0;
+    std::string apk_path;
     auto add_asset = [&]( const char *name ) {
-        std::string path = std::string( "cache/" ) + name;
+        const std::string path = std::string( "cache/" ) + name;
         AAsset *asset = AAssetManager_open( mgr, path.c_str(), AASSET_MODE_RANDOM );
         if ( asset == nullptr ) {
             return; // the staged cache only has the idx files that exist
@@ -62,8 +60,24 @@ static void start_bridge_scene_server( JNIEnv *env, const char *files_dir, jobje
             pr_debug( "bridge: %s has no file descriptor (compressed in the APK?)", name );
             return;
         }
-        names.emplace_back( name );
-        files.push_back( Rt4CacheFile{ names.back().c_str(), fd, ( int64_t )start, ( int64_t )length } );
+        if ( apk_path.empty() ) {
+            // Every cache asset is a range of the same APK; learn its path once.
+            char link[64];
+            char target[512];
+            snprintf( link, sizeof( link ), "/proc/self/fd/%d", fd );
+            const ssize_t n = readlink( link, target, sizeof( target ) - 1 );
+            if ( n > 0 ) {
+                target[n] = '\0';
+                apk_path = target;
+            }
+        }
+        close( fd );
+        if ( apk_path.empty() ) {
+            pr_debug( "bridge: %s: can't resolve the asset's backing path", name );
+            return;
+        }
+        fprintf( manifest, "%s %s %lld %lld\n", name, apk_path.c_str(), (long long)start, (long long)length );
+        count++;
     };
     add_asset( "main_file_cache.dat2" );
     for ( int i = 0; i <= 255; i++ ) {
@@ -72,24 +86,37 @@ static void start_bridge_scene_server( JNIEnv *env, const char *files_dir, jobje
         add_asset( name );
     }
     add_asset( "xteas.json" );
-    if ( files.empty() ) {
+    fclose( manifest );
+    if ( count == 0 ) {
         pr_debug( "bridge: no cache assets found in the APK" );
         return;
     }
-    char socket_path[512];
-    snprintf( socket_path, sizeof( socket_path ), "%s/r4scene.sock", files_dir );
-    char env_value[520];
-    snprintf( env_value, sizeof( env_value ), "unix:%s", socket_path );
-    setenv( "REPGAME_2009SCAPE", env_value, 1 );
+    // The binary sits next to this library in nativeLibraryDir.
+    Dl_info info;
+    if ( dladdr( (void *)&start_bridge_scene_server, &info ) == 0 || info.dli_fname == nullptr ) {
+        pr_debug( "bridge: dladdr failed; can't locate librt4_export_scene.so" );
+        return;
+    }
+    std::string exe = info.dli_fname;
+    if ( exe.find( "!/" ) != std::string::npos ) {
+        pr_debug( "bridge: native libs are not extracted (%s); can't exec the scene server", exe.c_str() );
+        return;
+    }
+    exe = exe.substr( 0, exe.rfind( '/' ) ) + "/librt4_export_scene.so";
+    if ( access( exe.c_str(), X_OK ) != 0 ) {
+        pr_debug( "bridge: %s not executable: %s", exe.c_str(), strerror( errno ) );
+        return;
+    }
+    setenv( "REPGAME_2009SCAPE", ( std::string( "unix:" ) + files_dir + "/r4scene.sock" ).c_str(), 1 );
+    setenv( "REPGAME_2009SCAPE_SERVER", exe.c_str(), 1 );
+    setenv( "REPGAME_2009SCAPE_CACHE", manifest_path.c_str(), 1 );
+    // The child inherits RT4_SCENE_CACHE_MB and the voxel mapping env.
     setenv( "RT4_VOXEL_SCALE", "2", 1 );
     setenv( "RT4_BASE_Y", "64", 1 );
     setenv( "RT4_FLAT_Y", "64", 1 );
     setenv( "RT4_VERTICAL_SCALE", "2", 1 );
     setenv( "RT4_SCENE_CACHE_MB", "256", 1 );
-    pr_debug( "bridge: serving %s from %d cache files", socket_path, ( int )files.size() );
-    if ( !rt4_scene_serve( socket_path, files.data(), files.size() ) ) {
-        pr_debug( "bridge: rt4_scene_serve failed (see the rt4scene logcat tag)" );
-    }
+    pr_debug( "bridge: scene server env set: %s, %d cache regions in %s", exe.c_str(), count, manifest_path.c_str() );
 }
 #endif
 

@@ -7,6 +7,7 @@
 #include "common/audio.hpp"
 #include "common/block_definitions.hpp"
 #include "common/bridge/scene_client.hpp"
+#include "common/bridge/scene_server.hpp"
 #include "common/bridge/voxelize.hpp"
 #include "common/utils/map_storage.hpp"
 #include "common/renderer/texture.hpp"
@@ -372,6 +373,11 @@ void RepGame::initializeGameState( const char *world_name ) {
 MK_TEXTURE( blocks, 384, BLOCK_TEXTURE_ATLAS_ROWS * 16, 16, 16 );
 
 RepGameState *RepGame::init( const char *world_name, const bool connect_multi, const char *host, const bool supportsAnisotropicFiltering ) {
+    // The offline 2009scape scene server (REPGAME_2009SCAPE_SERVER) binds its
+    // socket and sets REPGAME_2009SCAPE — it must run before anything reads
+    // scene_source_address() or starts terrain workers.
+    bridge2009::start_scene_server_from_env( );
+
     globalGameState.screen.width = DEFAULT_WINDOW_WIDTH;
     globalGameState.screen.height = DEFAULT_WINDOW_HEIGHT;
     texture_set_anisotropic_supported( supportsAnisotropicFiltering );
@@ -592,6 +598,8 @@ void RepGame::cleanup( ) {
     // — the per-tick capture only covers events whose chunk already left.
     redstone_persist_all( globalGameState );
     globalGameState.world.cleanup( globalGameState.map_storage );
+    // Terrain workers are joined; the scene child exits on its pipe EOF.
+    bridge2009::stop_scene_server( );
     globalGameState.blocksTexture.destroy( );
     globalGameState.ui.overlay.cleanup( );
     globalGameState.ui.layout.destroy( );

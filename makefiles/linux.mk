@@ -106,6 +106,27 @@ dev: linux_debug-run
 linux_debug-run: linux_debug
 	./$(LINUX_OUT)/debug/$(TARGET) $(WORLD_DEBUG) localhost
 
+# Offline 2009scape terrain: RepGame spawns rt4-export-scene as a child
+# (it binds the socket, hands it over as fd:3, respawns on crash — see
+# src/common/bridge/scene_server.cpp). The flat-world guard mirrors the old
+# run_repgame_terrain.sh check from 2009scape-client-rs.
+BRIDGE_WORLD ?= BridgeStream
+define bridge_world_guard
+	@if [ -f "$(HOME)/.repgame/$(BRIDGE_WORLD)/world_type" ] && grep -qi '^flat' "$(HOME)/.repgame/$(BRIDGE_WORLD)/world_type"; then \
+		echo "error: world '$(BRIDGE_WORLD)' is marked flat ($(HOME)/.repgame/$(BRIDGE_WORLD)/world_type); choose another BRIDGE_WORLD" >&2; \
+		exit 1; \
+	fi
+endef
+linux-bridge-run: linux
+	cargo build --release --manifest-path $(RT4_DIR)/Cargo.toml -p rt4-app --bin rt4-export-scene
+	$(bridge_world_guard)
+	REPGAME_2009SCAPE_SERVER=$(RT4_DIR)/target/release/rt4-export-scene REPGAME_2009SCAPE_CACHE=$(RT4_DIR)/cache ./$(LINUX_OUT)/release/$(TARGET) $(BRIDGE_WORLD)
+
+linux_debug-bridge-run: linux_debug
+	cargo build --release --manifest-path $(RT4_DIR)/Cargo.toml -p rt4-app --bin rt4-export-scene
+	$(bridge_world_guard)
+	REPGAME_2009SCAPE_SERVER=$(RT4_DIR)/target/release/rt4-export-scene REPGAME_2009SCAPE_CACHE=$(RT4_DIR)/cache ./$(LINUX_OUT)/debug/$(TARGET) $(BRIDGE_WORLD)
+
 # `make tests TESTS="net_ mobs"` runs only tests whose name contains a filter.
 TESTS ?=
 tests: linux_debug
@@ -119,4 +140,4 @@ clean: clean-linux
 clean-linux:
 	rm -rf out/linux out/linux-portable
 
-.PHONY: linux linux_debug linux_asan linux_tsan linux-run linux-run2 linux-run-blocks clean-linux linux-deploy dev tests
+.PHONY: linux linux_debug linux_asan linux_tsan linux-run linux-run2 linux-run-blocks linux-bridge-run linux_debug-bridge-run clean-linux linux-deploy dev tests

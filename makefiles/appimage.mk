@@ -101,7 +101,6 @@ $(APPIMAGE_OUT)/$(TARGET)-1-x86_64.AppImage: appimage_build $(APPIMAGE_OUT)/imag
 # Separate 2009scape bridge AppImage. This intentionally does not change the
 # ordinary RepGame AppImage above: the bridge artifact additionally bundles
 # the unified Rust rt4-bridge daemon and the 2009scape cache.
-RT4_DIR ?= $(abspath $(CURDIR)/../2009scape-client-rs)
 RT4_BRIDGE_STAGE ?= out/rt4-bridge-bundle
 BRIDGE_APPIMAGE_OUT ?= out/appimage-bridge
 BRIDGE_APPIMAGE_NAME ?= RepGame2009scapeBridge-1-x86_64.AppImage
@@ -197,6 +196,104 @@ clean: clean-appimage-bridge
 clean-appimage-bridge:
 	rm -rf out/appimage-bridge out/appimage-bridge-portable out/rt4-bridge-bundle
 
+# Terrain-only 2009scape AppImage: same shape as the bridge image above but
+# bundles rt4-export-scene + the cache — RepGame spawns it as a child at
+# startup (REPGAME_2009SCAPE_SERVER/_CACHE, set by RepGameScapeAppRun), so no
+# daemon/polling machinery is needed. No libasound: rt4-export-scene doesn't
+# link cpal.
+RT4_SCENE_STAGE ?= out/rt4-scene-bundle
+TERRAIN_APPIMAGE_OUT ?= out/appimage-terrain
+TERRAIN_APPIMAGE_NAME ?= RepGame2009scape-1-x86_64.AppImage
+
+appimage-terrain-host:
+	$(MAKE) appimage-terrain-stage
+	$(MAKE) appimage-terrain-host-inner LINUX_OUT=out/linux TERRAIN_APPIMAGE_OUT=out/appimage-terrain
+
+appimage-terrain-host-inner: $(TERRAIN_APPIMAGE_OUT)/$(TERRAIN_APPIMAGE_NAME)
+
+appimage-terrain-host-run: appimage-terrain-host
+	$(TERRAIN_APPIMAGE_OUT)/$(TERRAIN_APPIMAGE_NAME)
+
+appimage-terrain-portable: | docker-image
+	$(MAKE) appimage-terrain-stage
+	docker run --network=$(DOCKER_NETWORK) \
+		--user $(shell id -u):$(shell id -g) \
+		--rm --init \
+		-v $(shell pwd):/home/$(shell whoami)/RepGame \
+		--privileged \
+	repgame make appimage-terrain-host-inner LINUX_OUT=out/linux-portable TERRAIN_APPIMAGE_OUT=out/appimage-terrain-portable
+
+appimage-terrain-portable-run: appimage-terrain-portable
+	out/appimage-terrain-portable/$(TERRAIN_APPIMAGE_NAME)
+
+appimage-terrain-portable-deploy: appimage-terrain-portable
+	rsync out/appimage-terrain-portable/$(TERRAIN_APPIMAGE_NAME) paul@repkap11.com:/home/paul/website/${TARGET_LOWER}
+
+# The Rust binary is built on the host even for the portable image (the
+# Docker image intentionally has no Rust toolchain).
+appimage-terrain-stage:
+	cargo build --release --manifest-path $(RT4_DIR)/Cargo.toml -p rt4-app --bin rt4-export-scene
+	rm -rf $(RT4_SCENE_STAGE)
+	mkdir -p $(RT4_SCENE_STAGE)
+	cp -aL $(RT4_DIR)/target/release/rt4-export-scene $(RT4_SCENE_STAGE)/rt4-export-scene
+	cp -aL $(RT4_DIR)/cache $(RT4_SCENE_STAGE)/cache
+
+$(TERRAIN_APPIMAGE_OUT)/image/.stamp: $(LINUX_OUT)/release/$(TARGET) src/linux/com.repkap11.repgame.scape.desktop src/linux/$(TARGET)ScapeAppRun bitmaps/icons/icon_2009scape.png appimage_build $(RT4_SCENE_STAGE)/rt4-export-scene | out
+	rm -rf $(TERRAIN_APPIMAGE_OUT)/image
+	mkdir -p $(TERRAIN_APPIMAGE_OUT)/image/usr/share/rt4
+	cp -aL $(RT4_SCENE_STAGE)/cache $(TERRAIN_APPIMAGE_OUT)/image/usr/share/rt4/cache
+# The icon is the Android bridge flavor's launcher art composited
+# (tools/icons/export_bridge.py layers); staged under the app-id name to
+# match the desktop file's Icon= key.
+	cp bitmaps/icons/icon_2009scape.png $(TERRAIN_APPIMAGE_OUT)/com.repkap11.repgame.scape.png
+	appimage_build/linuxdeploy-x86_64.AppImage \
+		--verbosity=2 \
+		--appdir $(TERRAIN_APPIMAGE_OUT)/image \
+		--executable $(LINUX_OUT)/release/$(TARGET) \
+		--executable $(RT4_SCENE_STAGE)/rt4-export-scene \
+		--desktop-file src/linux/com.repkap11.repgame.scape.desktop \
+		--icon-file $(TERRAIN_APPIMAGE_OUT)/com.repkap11.repgame.scape.png \
+		--exclude-library='libwayland-client.so*' \
+		--exclude-library='libwayland-cursor.so*' \
+		--exclude-library='libwayland-egl.so*' \
+		--exclude-library='libdrm_amdgpu.so*' \
+		--exclude-library='libdecor-0.so*'
+	@if ls $(LINUX_OUT)/cmake-release/gpu/linux/hip/*.o >/dev/null 2>&1; then \
+		for soname in libamdhip64 libhsa-runtime64 librocprofiler-register libamd_comgr \
+				libelf libnuma libzstd libbsd libmd libffi libhsakmt; do \
+			lib=$$(ldconfig -p | grep 'x86-64' | grep -m1 "$$soname\.so\.[0-9]" | awk '{print $$NF}'); \
+			if [ -n "$$lib" ]; then \
+				cp -aL "$$lib" $(TERRAIN_APPIMAGE_OUT)/image/usr/lib/; \
+			elif [ $$soname != libhsakmt ]; then \
+				echo "appimage: WARNING $$soname not found — HIP will not work"; \
+			fi; \
+		done; \
+	fi
+	rm -f $(TERRAIN_APPIMAGE_OUT)/image/AppRun
+	cp src/linux/$(TARGET)ScapeAppRun $(TERRAIN_APPIMAGE_OUT)/image/AppRun
+	chmod +x $(TERRAIN_APPIMAGE_OUT)/image/AppRun
+	touch $@
+
+$(TERRAIN_APPIMAGE_OUT)/$(TERRAIN_APPIMAGE_NAME): appimage_build $(TERRAIN_APPIMAGE_OUT)/image/.stamp
+	VERSION=1 appimage_build/linuxdeploy-x86_64.AppImage \
+		--verbosity=2 \
+		--desktop-file src/linux/com.repkap11.repgame.scape.desktop \
+		--icon-file $(TERRAIN_APPIMAGE_OUT)/com.repkap11.repgame.scape.png \
+		--appdir $(TERRAIN_APPIMAGE_OUT)/image --output appimage \
+		--exclude-library='libwayland-client.so*' \
+		--exclude-library='libwayland-cursor.so*' \
+		--exclude-library='libwayland-egl.so*' \
+		--exclude-library='libdrm_amdgpu.so*' \
+		--exclude-library='libdecor-0.so*'
+	mv RepGame_2009scape-1-x86_64.AppImage $@
+
+clean: clean-appimage-terrain
+
+clean-appimage-terrain:
+	rm -rf out/appimage-terrain out/appimage-terrain-portable out/rt4-scene-bundle
+
 .PHONY: appimage-host appimage-host-run appimage-portable appimage-portable-run appimage-portable-deploy clean-appimage \
 	appimage-bridge-host appimage-bridge-host-inner appimage-bridge-host-run appimage-bridge-portable appimage-bridge-portable-run \
-	appimage-bridge-portable-deploy appimage-bridge-stage clean-appimage-bridge
+	appimage-bridge-portable-deploy appimage-bridge-stage clean-appimage-bridge \
+	appimage-terrain-host appimage-terrain-host-inner appimage-terrain-host-run appimage-terrain-portable appimage-terrain-portable-run \
+	appimage-terrain-portable-deploy appimage-terrain-stage clean-appimage-terrain
