@@ -372,8 +372,10 @@ int test_bridge_scene( ) {
             return found_primary && found_secondary;
         };
         loc.shape = 0;
-        loc.color = 0x5A5146;
-        loc.tex_color = 0xD1CBCA;
+        // These cases isolate atmosphere shading; a visibly pale input keeps
+        // the base material birch without relying on texture evidence.
+        loc.color = 0xB8B0A0;
+        loc.tex_color = -1;
         check( "neutral pale wall stays birch", has_material( neutral_ambient, BIRCH_PLANKS ), 1 );
         check( "moderate pale wall becomes oak", has_material( neutral_ambient * 0.75f, OAK_PLANKS ), 1 );
         check( "Draynor pale wall becomes dark oak", has_material( draynor_ambient, DARK_OAK_PLANKS ), 1 );
@@ -900,12 +902,12 @@ int test_bridge_scene( ) {
     check( "huge Lumbridge trunk segment classifies as pillar", classify_voxel_loc( lumbridge_trunk_loc ) == "pillar" ? 1 : 0, 1 );
     EntryMap lumbridge_trunk_entries;
     voxelize_loc_entries( scene, lumbridge_trunk_loc, lumbridge_trunk_entries );
-    int lumbridge_trunk_oak = 0, lumbridge_trunk_quartz = 0;
+    int lumbridge_trunk_spruce = 0, lumbridge_trunk_quartz = 0;
     for ( const auto &pair : lumbridge_trunk_entries ) {
-        if ( pair.second.state.id == OAK_LOG ) lumbridge_trunk_oak++;
+        if ( pair.second.state.id == SPRUCE_LOG ) lumbridge_trunk_spruce++;
         if ( pair.second.state.id == QUARTZ_PILLAR ) lumbridge_trunk_quartz++;
     }
-    check( "huge Lumbridge trunk voxelizes as oak log", lumbridge_trunk_oak > 0 ? 1 : 0, 1 );
+    check( "huge Lumbridge trunk voxelizes as spruce log", lumbridge_trunk_spruce > 0 ? 1 : 0, 1 );
     check( "huge Lumbridge trunk never quartz", lumbridge_trunk_quartz, 0 );
 
     SceneLoc mossy_wall_loc;
@@ -976,7 +978,7 @@ int test_bridge_scene( ) {
             const BlockID id = pair.second.state.id;
             if ( id == COBBLESTONE_WALL ) stone++;
             if ( id == COBBLESTONE || id == STONE_BRICKS ) solid++;
-            if ( id == OAK_PLANKS || id == BIRCH_PLANKS || id == OAK_FENCE || id == BIRCH_FENCE ) wood++;
+            if ( id == OAK_PLANKS || id == BIRCH_PLANKS || id == SPRUCE_PLANKS || id == DARK_OAK_PLANKS || id == OAK_FENCE || id == BIRCH_FENCE || id == SPRUCE_FENCE || id == DARK_OAK_FENCE ) wood++;
         }
     };
     int field_stone = 0, field_wood = 0, field_solid = 0;
@@ -993,6 +995,64 @@ int test_bridge_scene( ) {
     field_wall_loc.tex = 63;
     count_wall_blocks( field_wall_loc, field_stone, field_wood, field_solid );
     check( "same wall with wood-grain texture stays wood", field_wood > 0 ? 1 : 0, 1 );
+
+    // Anonymous farm fence objects 980/981 around the Lumbridge fields use a
+    // dark brown vertex tint under a pale wood-grain texture. The multiplied
+    // visible colour is dark timber, so these become spruce rather than birch.
+    SceneLoc farm_fence_loc;
+    farm_fence_loc.id = 980;
+    farm_fence_loc.type_id = 980;
+    farm_fence_loc.name = "null";
+    farm_fence_loc.shape = 0;
+    farm_fence_loc.rotation = 1;
+    farm_fence_loc.color = 0x462d06;
+    farm_fence_loc.tex = 63;
+    farm_fence_loc.tex_color = 0xd5d0cf;
+    farm_fence_loc.fill = 43;
+    farm_fence_loc.min_bounds[ 1 ] = 232;
+    farm_fence_loc.max_bounds[ 0 ] = 128;
+    farm_fence_loc.max_bounds[ 1 ] = 393;
+    farm_fence_loc.min_bounds[ 2 ] = -1152;
+    farm_fence_loc.max_bounds[ 2 ] = -1144;
+    EntryMap farm_fence_entries;
+    voxelize_loc_entries( scene, farm_fence_loc, farm_fence_entries );
+    int farm_fence_spruce = 0, farm_fence_birch = 0;
+    for ( const auto &pair : farm_fence_entries ) {
+        if ( pair.second.state.id == SPRUCE_FENCE ) farm_fence_spruce++;
+        if ( pair.second.state.id == BIRCH_FENCE || pair.second.state.id == BIRCH_PLANKS ) farm_fence_birch++;
+    }
+    check( "Lumbridge farm fence voxelizes as spruce", farm_fence_spruce > 0 ? 1 : 0, 1 );
+    check( "Lumbridge farm fence is never birch", farm_fence_birch, 0 );
+
+    // Anonymous ruined-wall object 1626 uses masonry texture 23. Its product
+    // is warm and dark, but the texture identifies stone: keep it masonry and
+    // use the darker deepslate-brick wall variant rather than oak.
+    SceneLoc ruin_wall_loc;
+    ruin_wall_loc.id = 1626;
+    ruin_wall_loc.type_id = 1626;
+    ruin_wall_loc.name = "null";
+    ruin_wall_loc.shape = 3;
+    ruin_wall_loc.rotation = 2;
+    ruin_wall_loc.color = 0xb2b2b2;
+    ruin_wall_loc.tex = 23;
+    ruin_wall_loc.tex_color = 0x45402b;
+    ruin_wall_loc.fill = 82;
+    ruin_wall_loc.min_bounds[ 0 ] = 5232;
+    ruin_wall_loc.min_bounds[ 1 ] = 510;
+    ruin_wall_loc.min_bounds[ 2 ] = -2704;
+    ruin_wall_loc.max_bounds[ 0 ] = 5248;
+    ruin_wall_loc.max_bounds[ 1 ] = 604;
+    ruin_wall_loc.max_bounds[ 2 ] = -2688;
+    EntryMap ruin_wall_entries;
+    voxelize_loc_entries( scene, ruin_wall_loc, ruin_wall_entries );
+    int ruin_deepslate = 0, ruin_wood = 0;
+    for ( const auto &pair : ruin_wall_entries ) {
+        const BlockID id = pair.second.state.id;
+        if ( id == DEEPSLATE_BRICK_WALL ) ruin_deepslate++;
+        if ( id == OAK_PLANKS || id == OAK_FENCE || id == SPRUCE_PLANKS || id == SPRUCE_FENCE || id == DARK_OAK_PLANKS || id == DARK_OAK_FENCE ) ruin_wood++;
+    }
+    check( "Lumbridge ruined wall voxelizes as deepslate brick", ruin_deepslate > 0 ? 1 : 0, 1 );
+    check( "Lumbridge ruined wall is never wood", ruin_wood, 0 );
 
     SceneLoc newspapers_loc;
     newspapers_loc.id = 23633;
