@@ -14,6 +14,8 @@
 #include <utility>
 #include <vector>
 
+#include <glm/gtc/constants.hpp>
+
 namespace bridge2009 {
 
 namespace {
@@ -280,7 +282,7 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
             const int model_seed = loc.id;
             const int angle_offset = ( ( model_seed * 37 ) % 23 ) - 11;
             for ( int branch = 0; branch < branch_count; branch++ ) {
-                const double angle = ( angles[ branch ] + loc.rotation * 90 + angle_offset ) * M_PI / 180.0;
+                const double angle = ( angles[ branch ] + loc.rotation * 90 + angle_offset ) * glm::pi<double>( ) / 180.0;
                 const double cos_a = cos( angle ), sin_a = sin( angle );
                 const int edge_lx = cos_a > 0.15 ? sx1 : cos_a < -0.15 ? sx0 : cx;
                 const int edge_ly = sin_a > 0.15 ? sy1 : sin_a < -0.15 ? sy0 : cy;
