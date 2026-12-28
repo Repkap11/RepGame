@@ -127,8 +127,15 @@ a flat loc whose `blockwalk` blocks walking per the RS collision rule
 slab of its material color instead — names containing "trapdoor" become
 `TRAPDOOR` — since carpet has no hitbox. Upper-level flat decor that is
 itself the only walk surface (its plane's tile has no underlay/overlay, or a
-culled color -1 overlay — e.g. the Lumbridge bridge deck) gets the same
-colliding slab regardless of `blockwalk`. Level-0 ground decor whose mesh
+culled color -1 overlay — e.g. the Lumbridge bridge deck, `walk_deck_slab`)
+becomes a half-block heightfield of its own plane's corner heights
+(`walk_deck_entries`): even half-steps emit a full block of the slab's
+material (`full_variant`) and odd ones a bottom slab, so sloped decks stay
+walk-smooth instead of stacking mesh-sampled slabs two rows deep. Because
+the culled floor leaves no `floor_above` ceiling, `voxelize_scene_entries`
+then clips every lower-plane loc's cells at or above each deck column's
+lowest deck cell, so bridge arches and wall tops can't poke through the
+walking surface. Level-0 ground decor whose mesh
 donor is a full colliding cube (paved ramps such as object 23885 north of
 Varrock square) is a terrain skin: `replace_with_mesh_voxels` drops its mesh
 cells one row onto the terrain's own top cell (exact subtile contact)

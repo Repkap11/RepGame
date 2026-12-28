@@ -90,6 +90,14 @@ BlockID debris_scatter_block();
 BlockID leaf_litter_block();
 BlockID wood_debris_block();
 BlockID slab_variant( BlockID block );
+BlockID full_variant( BlockID slab );
+// Walkable deck detection for upper-level flat decor over a culled floor
+// (the Lumbridge bridge): walk_deck_slab returns the loc's colliding slab
+// material (AIR when the loc is not such a deck), and walk_deck_entries
+// emits the deck as a half-block heightfield of its own plane's heights so
+// slopes stay walk-smooth.
+BlockID walk_deck_slab( const Scene &scene, const SceneLoc &loc );
+void walk_deck_entries( const Scene &scene, const SceneLoc &loc, BlockID slab, EntryMap &entries );
 bool stone_button_loc( const SceneLoc &loc );
 bool doorway_trim_loc( const SceneLoc &loc );
 BlockID ground_decor_block_impl( const SceneLoc &loc, const GeometryModel *model, bool walk_surface );

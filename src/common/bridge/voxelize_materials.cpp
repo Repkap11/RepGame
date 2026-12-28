@@ -667,6 +667,25 @@ BlockID slab_variant( BlockID block ) {
     }
 }
 
+BlockID full_variant( BlockID slab ) {
+    switch ( slab ) {
+    case OAK_SLAB: return OAK_PLANKS;
+    case BIRCH_SLAB: return BIRCH_PLANKS;
+    case SPRUCE_SLAB: return SPRUCE_PLANKS;
+    case DARK_OAK_SLAB: return DARK_OAK_PLANKS;
+    case STONE_BRICK_SLAB: return STONE_BRICKS;
+    case SANDSTONE_SLAB: return SANDSTONE;
+    case COBBLESTONE_SLAB: return COBBLESTONE;
+    case COBBLED_DEEPSLATE_SLAB: return COBBLED_DEEPSLATE;
+    case DEEPSLATE_BRICK_SLAB: return DEEPSLATE_BRICKS;
+    case BRICK_SLAB: return BRICK_BLOCK;
+    case STONE_SLAB: return STONE;
+    case RED_WOOL_SLAB: return RED_WOOL;
+    case WHITE_WOOL_SLAB: return WHITE_WOOL;
+    default: return slab;
+    }
+}
+
 BlockID stair_variant( BlockID block ) {
     switch ( block ) {
     case OAK_PLANKS:

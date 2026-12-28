@@ -1,6 +1,7 @@
 #include "test_util.hpp"
 
 #include "../bridge/mesh_sample_cache.hpp"
+#include "../bridge/voxelize_internal.hpp"
 #include "common/block.hpp"
 #include "common/bridge/scene_client.hpp"
 #include "common/bridge/scene_format.hpp"
@@ -8,6 +9,7 @@
 #include "common/bridge/voxelize_entries.hpp"
 #include "common/external_content.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <map>
@@ -338,6 +340,7 @@ int test_bridge_scene( ) {
         pr_test( "  %-55s value=%-9d expected=%-9d  %s", name, actual, expected, ok ? "PASS" : "FAIL" );
         if ( !ok ) failures++;
     };
+
 
     check( "bridge world origin x is the Lumbridge home tile", int( rs_tile_x_from_world_x( 0.0 ) ), 3222 );
     check( "bridge world origin z is the Lumbridge home tile", int( rs_tile_y_from_world_z( 0.0 ) ), 3218 );
@@ -846,6 +849,115 @@ int test_bridge_scene( ) {
     EntryMap floored_entries;
     voxelize_loc_entries( deck_scene, deck_loc, floored_entries );
     check( "flat decor over a real floor stays carpet", all_entries_collide( floored_entries ), 0 );
+
+    check( "full_variant inverts slab_variant",
+           full_variant( slab_variant( COBBLESTONE ) ) == COBBLESTONE && full_variant( COBBLESTONE_SLAB ) == COBBLESTONE &&
+                   full_variant( SANDSTONE_SLAB ) == SANDSTONE && full_variant( STONE_SLAB ) == STONE && full_variant( TORCH ) == TORCH,
+           1 );
+
+    // Lumbridge river bridge (zone 402,402): deck decor locs 33905 sit at
+    // level 1 over tiles 3240..3250 x 3225..3226 whose plane-1 overlay is
+    // culled, while level-0 arch locs 33887..33901 carry masonry up through
+    // the deck. The deck must voxelize as a half-block heightfield of the
+    // plane-1 corner heights (240,240,272,296,320,336,336,320,296,272,240,240
+    // along the arch) with the lower-plane loc clipped under it, so the walk
+    // surface never steps more than half a block.
+    {
+        const int scale = voxel_scale();
+        Scene arch;
+        arch.underlay_types = { FloorType{ 0x008000 } };
+        arch.planes[ 0 ].underlays.fill( 1 );
+        arch.planes[ 0 ].heights.fill( -240 );
+        const int profile[] = { 240, 240, 272, 296, 320, 336, 336, 320, 296, 272, 240, 240 };
+        const int deck_tx0 = 20, deck_ty = 10;
+        ScenePlane &deck_plane = arch.planes[ 1 ];
+        for ( int x = 0; x < SCENE_SIZE; x++ )
+            for ( int y = 0; y < SCENE_SIZE; y++ )
+                deck_plane.heights[ x * SCENE_SIZE + y ] = -profile[ std::clamp( x - deck_tx0, 0, 11 ) ];
+        arch.overlay_types.resize( 1 );
+        arch.overlay_types[ 0 ].color = -1;
+        for ( int ty = deck_ty; ty <= deck_ty + 1; ty++ )
+            for ( int tx = deck_tx0; tx <= deck_tx0 + 10; tx++ )
+                deck_plane.overlays[ tx * SCENE_SIZE + ty ] = 1;
+        for ( int ty = deck_ty; ty <= deck_ty + 1; ty++ ) {
+            for ( int tx = deck_tx0; tx <= deck_tx0 + 10; tx++ ) {
+                SceneLoc dl;
+                dl.id = dl.type_id = 33905;
+                dl.name = "null";
+                dl.shape = 22;
+                dl.blockwalk = 2;
+                dl.level = 1;
+                dl.tile_x = tx;
+                dl.tile_y = ty;
+                dl.color = 6842208;
+                dl.min_bounds[ 0 ] = tx * 128;
+                dl.max_bounds[ 0 ] = ( tx + 1 ) * 128;
+                dl.min_bounds[ 1 ] = 240;
+                dl.max_bounds[ 1 ] = 244;
+                dl.min_bounds[ 2 ] = -( ty + 1 ) * 128;
+                dl.max_bounds[ 2 ] = -ty * 128;
+                arch.locs.push_back( dl );
+            }
+        }
+        // RS object 33887: arch masonry reaching through the deck from below.
+        SceneLoc arch_loc;
+        arch_loc.id = arch_loc.type_id = 33887;
+        arch_loc.name = "null";
+        arch_loc.shape = 10;
+        arch_loc.level = 0;
+        arch_loc.tile_x = deck_tx0 + 5;
+        arch_loc.tile_y = deck_ty;
+        arch_loc.color = 6052692;
+        arch_loc.tex = 72;
+        arch_loc.fill = 43;
+        arch_loc.min_bounds[ 0 ] = ( deck_tx0 + 5 ) * 128;
+        arch_loc.max_bounds[ 0 ] = ( deck_tx0 + 6 ) * 128;
+        arch_loc.min_bounds[ 1 ] = 0;
+        arch_loc.max_bounds[ 1 ] = 336;
+        arch_loc.min_bounds[ 2 ] = -( deck_ty + 1 ) * 128;
+        arch_loc.max_bounds[ 2 ] = -deck_ty * 128;
+        arch.locs.push_back( arch_loc );
+
+        EntryMap merged, dyn;
+        voxelize_scene_entries( arch, merged, dyn );
+        for ( const auto &pair : dyn ) merge_entry( merged, pair.second );
+        std::map<std::pair<int, int>, const Entry *> tops;
+        for ( const auto &pair : merged ) {
+            const auto key = std::make_pair( pair.first.x, pair.first.z );
+            const auto it = tops.find( key );
+            if ( it == tops.end() || pair.first.y > it->second->y ) tops[ key ] = &pair.second;
+        }
+        auto surface = []( const Entry &e ) {
+            const Block *def = block_definition_get_definition( e.state.id );
+            return e.y + ( def != nullptr && def->is_slab ? 0.5 : 1.0 );
+        };
+        int missing = 0, bad_top = 0;
+        double max_step = 0;
+        for ( int ty = deck_ty; ty <= deck_ty + 1; ty++ ) {
+            for ( int tx = deck_tx0; tx <= deck_tx0 + 10; tx++ ) {
+                for ( int lx = tx * scale; lx < ( tx + 1 ) * scale; lx++ ) {
+                    for ( int ly = ty * scale; ly < ( ty + 1 ) * scale; ly++ ) {
+                        const int x = int( round( world_x_from_rs_subtile( arch.origin_x, lx ) ) );
+                        const int z = int( round( world_z_from_rs_subtile( arch.origin_y, ly ) ) );
+                        const auto top = tops.find( { x, z } );
+                        if ( top == tops.end() ) {
+                            missing++;
+                            continue;
+                        }
+                        const BlockID id = top->second->state.id;
+                        if ( id != COBBLESTONE && id != COBBLESTONE_SLAB ) bad_top++;
+                        if ( lx > deck_tx0 * scale ) {
+                            const auto prev = tops.find( { x - 1, z } );
+                            if ( prev != tops.end() ) max_step = std::max( max_step, std::fabs( surface( *top->second ) - surface( *prev->second ) ) );
+                        }
+                    }
+                }
+            }
+        }
+        check( "arched deck fills every column", missing, 0 );
+        check( "arched deck top is always its own material", bad_top, 0 );
+        check( "arched deck never steps over half a block", max_step <= 0.5 ? 1 : 0, 1 );
+    }
 
     BlockBox shape_boxes[ CUSTOM_SHAPE_MAX_BOXES ];
     const int pebble_box_count = custom_shape_boxes( BLOCK_CUSTOM_SHAPE_SMALL_PEBBLES, shape_boxes );

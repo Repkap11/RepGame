@@ -506,6 +506,10 @@ bool mesh_direct_kind( const std::string &kind ) {
 
 void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const std::string &kind, EntryMap &heuristic, MeshOffsetCache &offset_cache ) {
     if ( loc.geometry < 0 || loc.geometry >= int( scene.geometry_models.size() ) || heuristic.empty() || !mesh_direct_kind( kind ) ) return;
+    // A walkable deck's shape comes from its plane's half-block heightfield
+    // (walk_deck_entries), not the cache mesh — mesh sampling a sloped deck
+    // stacks slabs at two rows.
+    if ( kind == "ground_decor" && walk_deck_slab( scene, loc ) != AIR ) return;
     if ( kind == "wall" && wall_block( loc.name, loc.color, loc.tex, loc.tex_color ) == FENCE_GATE ) return;
     // Stone-button locs are deliberately one floor button. Their source mesh's
     // upright renderer bounds would otherwise expand into a tall stack of

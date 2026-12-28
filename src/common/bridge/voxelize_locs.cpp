@@ -204,6 +204,51 @@ struct LocVoxelizer {
 
 } // namespace
 
+BlockID walk_deck_slab( const Scene &scene, const SceneLoc &loc ) {
+    if ( loc.level <= 0 || classify_voxel_loc_impl( loc ) != "ground_decor" ) return AIR;
+    const int scale = voxel_scale();
+    const int level = std::clamp( int( loc.level ), 0, SCENE_PLANES - 1 );
+    const auto bbox = bbox_scene_tiles( loc, scale );
+    const int cx = round_half_even( ( bbox[ 0 ] + bbox[ 2 ] + 1 ) / 2.0 );
+    const int cy = round_half_even( ( bbox[ 1 ] + bbox[ 3 ] + 1 ) / 2.0 );
+    const int tx = std::clamp( int( loc.tile_x ), 0, SCENE_SIZE - 1 );
+    const int ty = std::clamp( int( loc.tile_y ), 0, SCENE_SIZE - 1 );
+    const int tile_u = std::clamp( cx, tx * scale, ( tx + 1 ) * scale - 1 );
+    const int tile_v = std::clamp( cy, ty * scale, ( ty + 1 ) * scale - 1 );
+    if ( terrain_surface( scene, tile_u, tile_v, level, scale ) != AIR ) return AIR;
+    const GeometryModel *model = loc.geometry >= 0 && loc.geometry < static_cast<int>( scene.geometry_models.size() ) ? &scene.geometry_models[ loc.geometry ] : nullptr;
+    const BlockID material = darken_block_for_atmosphere( ground_decor_block_impl( loc, model, true ), scene.atmosphere_ambient_at( tx, ty ) );
+    // The deck material comes back as a slab for flat locs and as its full
+    // block for thicker sloped pieces (the 0.25-tile "flat" cutoff); either
+    // half of a slab pair works for the heightfield. Materials outside the
+    // slab table (trapdoor, plants, carpets) keep their regular path.
+    BlockID slab = material;
+    if ( full_variant( slab ) == slab ) slab = slab_variant( slab );
+    return full_variant( slab ) != slab ? slab : AIR;
+}
+
+void walk_deck_entries( const Scene &scene, const SceneLoc &loc, BlockID slab, EntryMap &entries ) {
+    const int scale = voxel_scale();
+    const double vscale = vertical_scale();
+    const int base = base_y();
+    const int level = std::clamp( int( loc.level ), 0, SCENE_PLANES - 1 );
+    const ScenePlane &plane = scene.planes[ level ];
+    const auto bbox = bbox_scene_tiles( loc, scale );
+    const BlockID full = full_variant( slab );
+    for ( int lx = bbox[ 0 ]; lx <= bbox[ 2 ]; lx++ ) {
+        for ( int ly = bbox[ 1 ]; ly <= bbox[ 3 ]; ly++ ) {
+            const int u = std::clamp( lx, 0, SCENE_SIZE * scale - 1 );
+            const int v = std::clamp( ly, 0, SCENE_SIZE * scale - 1 );
+            const double units = ( -subtile_height( plane, u, v, scale ) / 128.0 ) * vscale;
+            const int halves = int( floor( 2.0 * units + 0.5 ) );
+            const int x = int( round( world_x_from_rs_subtile( scene.origin_x, lx ) ) );
+            const int z = int( round( world_z_from_rs_subtile( scene.origin_y, ly ) ) );
+            if ( ( halves & 1 ) == 0 ) put_entry( entries, x, base + halves / 2, z, full );
+            else put_entry( entries, x, base + ( halves + 1 ) / 2, z, slab, 0 );
+        }
+    }
+}
+
 void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
     const std::string kind = classify_voxel_loc_impl( loc );
     if ( zero_height_centrepiece( loc ) || doorway_trim_loc( loc ) ) return;
@@ -478,6 +523,11 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
                 lv.cell( lx, ly, 0, block );
             }
     } else if ( kind == "ground_decor" ) {
+        const BlockID deck_slab = walk_deck_slab( scene, loc );
+        if ( deck_slab != AIR ) {
+            walk_deck_entries( scene, loc, deck_slab, entries );
+            return;
+        }
         const GeometryModel *model = loc.geometry >= 0 && loc.geometry < static_cast<int>( scene.geometry_models.size() ) ? &scene.geometry_models[ loc.geometry ] : nullptr;
         const bool walk_surface = loc.level > 0 && terrain_surface( scene, tile_u, tile_v, level, scale ) == AIR;
         const BlockID ground_block = shade( ground_decor_block_impl( loc, model, walk_surface ) );
@@ -626,12 +676,36 @@ void voxelize_scene_entries( const Scene &scene, EntryMap &static_entries, Entry
     std::vector<EntryMap> static_door_maps, dyn_door_maps;
     std::vector<std::pair<Entry, bool>> deferred_ground_stones;
     MeshOffsetCache offset_cache;
+    // A lower plane's loc must not poke through a bridge deck whose floor is
+    // culled: record each deck column's level and lowest deck cell so
+    // lower-level loc cells at or above the deck can be clipped below.
+    std::unordered_map<int64_t, std::pair<int, int>> deck_columns;
+    for ( const SceneLoc &loc : scene.locs ) {
+        if ( loc.level <= 0 ) continue;
+        const BlockID slab = walk_deck_slab( scene, loc );
+        if ( slab == AIR ) continue;
+        EntryMap deck_map;
+        walk_deck_entries( scene, loc, slab, deck_map );
+        for ( const auto &pair : deck_map ) {
+            const int64_t key = ( int64_t( uint32_t( pair.first.x ) ) << 32 ) | uint32_t( pair.first.z );
+            const auto it = deck_columns.find( key );
+            if ( it == deck_columns.end() || loc.level > it->second.first ||
+                    ( loc.level == it->second.first && pair.first.y < it->second.second ) )
+                deck_columns[ key ] = { int( loc.level ), pair.first.y };
+        }
+    }
     for ( const SceneLoc &loc : scene.locs ) {
         EntryMap loc_map;
         loc_entries( scene, loc, loc_map );
         const std::string kind = classify_voxel_loc_impl( loc );
         replace_with_mesh_voxels( scene, loc, kind, loc_map, offset_cache );
         thin_short_grass( loc_map );
+        for ( auto it = loc_map.begin(); it != loc_map.end(); ) {
+            const int64_t key = ( int64_t( uint32_t( it->first.x ) ) << 32 ) | uint32_t( it->first.z );
+            const auto deck = deck_columns.find( key );
+            if ( deck != deck_columns.end() && loc.level < deck->second.first && it->first.y >= deck->second.second ) it = loc_map.erase( it );
+            else ++it;
+        }
         const bool dyn = dynamic_loc( loc );
         // Dynamic roof locs get no union pass below — the static zone is only
         // their restore target — so they take the per-loc edge pass the live
