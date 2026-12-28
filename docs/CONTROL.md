@@ -187,8 +187,11 @@ cells so post-supported canopies stay open.
 Imported water carries RepGame's static-water marker, so river, pool and
 waterfall voxels keep their authored shape instead of flowing when nearby
 blocks change. It uses the same fixed scene-origin reference as the live bridge
-(2808,3224) and the same default scale of two RepGame blocks per RuneScape
-tile, so coordinates line up with the live Rust mirror and legacy baked worlds.
+(3170,3166 — putting RepGame world (0,0) on the Lumbridge home tile, RS
+(3222,3218)) and the same default scale of two RepGame blocks per RuneScape
+tile, so coordinates line up with the live Rust mirror. The offline-zone
+request lattice stays separately anchored to the 8-tile cache zones at
+(3168,3168).
 `RT4_VOXEL_SCALE`, `RT4_VERTICAL_SCALE` and `RT4_BASE_Y` must match the Rust
 mirror's `--scale`, `--vertical-scale` and `--base-y` values and are read once
 at startup by `src/common/bridge/scene_client.cpp`. `RT4_FLAT_Y` (same file)

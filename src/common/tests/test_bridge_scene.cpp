@@ -255,6 +255,14 @@ int test_bridge_scene( ) {
         if ( !ok ) failures++;
     };
 
+    check( "bridge world origin x is the Lumbridge home tile", int( rs_tile_x_from_world_x( 0.0 ) ), 3222 );
+    check( "bridge world origin z is the Lumbridge home tile", int( rs_tile_y_from_world_z( 0.0 ) ), 3218 );
+    check( "zone lattice starts at the Lumbridge scene origin", zone_index_for_tile_x( 3168 ), 402 );
+    check( "zone lattice includes the first scene's last tile", zone_index_for_tile_x( 3271 ), 402 );
+    check( "zone lattice advances after 104 tiles", zone_index_for_tile_x( 3272 ), 415 );
+    check( "zone lattice y starts at the Lumbridge scene origin", zone_index_for_tile_y( 3168 ), 402 );
+    check( "zone lattice y advances after 104 tiles", zone_index_for_tile_y( 3272 ), 415 );
+
     {
         MeshSampleCache cache( 1536 );
         const auto samples = []( int x ) {
