@@ -86,6 +86,14 @@ bounds. Upright doors stack wooden door pairs, with planks filling an
 odd final layer. Fence gates stack to their scaled height whether
 classified as a door or a wall. The floor above limits both stacks.
 Trapdoors still fill one horizontal layer across their full footprint.
+Wall-kind mesh cells are clipped to the loc's bounds along any axis the loc
+spans at least one subtile (`replace_with_mesh_voxels`): a wall ending
+exactly on a tile edge would otherwise spill its end into the neighbouring
+voxel and narrow every doorway on its +x/north side. Thin axes keep
+any-overlap sampling, so wall thickness is unchanged. Lumbridge castle's
+anonymous, permanently open hallway door leaf (36842) is overridden to
+`door`, and its floating door-jamb trim sliver (33886, `doorway_trim_loc`)
+is skipped.
 
 `src/common/bridge/voxelize_*.cpp` implements the terrain material mapping,
 loc classification heuristics and barycentric mesh sampling originally

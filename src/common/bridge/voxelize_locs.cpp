@@ -206,7 +206,7 @@ struct LocVoxelizer {
 
 void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
     const std::string kind = classify_voxel_loc_impl( loc );
-    if ( zero_height_centrepiece( loc ) ) return;
+    if ( zero_height_centrepiece( loc ) || doorway_trim_loc( loc ) ) return;
     const int scale = voxel_scale();
     const double vscale = vertical_scale();
     const int base = base_y();

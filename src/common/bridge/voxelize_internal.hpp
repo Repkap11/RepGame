@@ -91,6 +91,7 @@ BlockID leaf_litter_block();
 BlockID wood_debris_block();
 BlockID slab_variant( BlockID block );
 bool stone_button_loc( const SceneLoc &loc );
+bool doorway_trim_loc( const SceneLoc &loc );
 BlockID ground_decor_block_impl( const SceneLoc &loc, const GeometryModel *model, bool walk_surface );
 std::array<double, 3> loc_tile_dims( const SceneLoc &loc );
 std::string classify_voxel_loc_impl( const SceneLoc &loc );

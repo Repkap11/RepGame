@@ -630,7 +630,20 @@ void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const st
         const int ceiling = ceiling_for( lx, ly );
         return ceiling == INT32_MIN || yy < ceiling || kind == "stairs" || kind == "roof";
     };
+    // A wall's mesh ends exactly on the tile edge, so floor() quantization
+    // spills its end vertices into the next subtile — narrowing every doorway
+    // by one voxel on its +x / north side. Along an axis the loc spans at
+    // least a subtile, keep only cells that overlap its bounds with positive
+    // length; thin axes (wall thickness) keep the any-overlap behaviour.
+    const double cell_units = 128.0 / scale;
+    const bool clip_x = kind == "wall" && loc.max_bounds[ 0 ] - loc.min_bounds[ 0 ] >= cell_units;
+    const bool clip_y = kind == "wall" && loc.max_bounds[ 2 ] - loc.min_bounds[ 2 ] >= cell_units;
+    auto outside_wall_span = [&]( int lx, int ly ) {
+        if ( clip_x && ( lx * cell_units >= loc.max_bounds[ 0 ] || ( lx + 1 ) * cell_units <= loc.min_bounds[ 0 ] ) ) return true;
+        return clip_y && ( ly * cell_units >= -loc.min_bounds[ 2 ] || ( ly + 1 ) * cell_units <= -loc.max_bounds[ 2 ] );
+    };
     auto insert_style = [&]( int lx, int ly, int yy, int style ) {
+        if ( outside_wall_span( lx, ly ) ) return;
         const int x = int( round( world_x_from_rs_subtile( scene.origin_x, lx ) ) );
         const int z = int( round( world_z_from_rs_subtile( scene.origin_y, ly ) ) );
         styles[ PosKey{ x, yy, z } ][ style ]++;

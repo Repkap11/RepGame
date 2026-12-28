@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <set>
 #include <vector>
 
 namespace {
@@ -179,6 +180,88 @@ int test_bridge_scene_doors( ) {
     check( "short doorway fills without a partial door pair", matches_doorway( short_door_h ) );
     loc.name = "Trapdoor";
     check( "trapdoors fill one scaled layer", matches_doorway( 1, TRAPDOOR ) );
+
+    // Lumbridge castle south hallway doorway, RS (3215,3211): the anonymous
+    // permanently open leaf 36842 on the east edge of (3215,3212) becomes a
+    // thin door slab on that edge instead of a plank column, and the 33886
+    // jamb trim sliver on the doorway tile vanishes.
+    SceneLoc open_leaf;
+    open_leaf.id = open_leaf.type_id = 36842;
+    open_leaf.name = "null";
+    open_leaf.shape = 0;
+    open_leaf.rotation = 2;
+    open_leaf.color = 0x534934;
+    open_leaf.tex = 73;
+    open_leaf.fill = 95;
+    open_leaf.min_bounds[ 0 ] = 224;
+    open_leaf.max_bounds[ 0 ] = 256;
+    open_leaf.min_bounds[ 2 ] = -384;
+    open_leaf.max_bounds[ 2 ] = -256;
+    open_leaf.max_bounds[ 1 ] = 240;
+    check( "castle open door leaf 36842 classifies as door", classify_voxel_loc( open_leaf ) == "door" );
+    EntryMap leaf_entries;
+    voxelize_loc_entries( doorway, open_leaf, leaf_entries );
+    const int leaf_yaw = ( 1 - open_leaf.rotation ) & 3;
+    const int leaf_x = int( world_x_from_rs_subtile( doorway.origin_x, 2 * scale - 1 ) );
+    int leaf_doors = 0, leaf_other = 0;
+    for ( const auto &pair : leaf_entries ) {
+        const BlockState &state = pair.second.state;
+        if ( pair.first.x != leaf_x ) leaf_other++;
+        else if ( ( state.id == WOODEN_DOOR || state.id == WOODEN_DOOR_UPPER ) && state.rotation == leaf_yaw ) leaf_doors++;
+        else if ( state.id != OAK_PLANKS ) leaf_other++;
+    }
+    check( "castle open door leaf is a door column on the tile's east voxel", leaf_doors > 0 && leaf_other == 0 );
+    SceneLoc jamb_trim = open_leaf;
+    jamb_trim.id = jamb_trim.type_id = 33886;
+    jamb_trim.shape = 1;
+    jamb_trim.rotation = 1;
+    jamb_trim.min_bounds[ 0 ] = 245;
+    jamb_trim.max_bounds[ 0 ] = 256;
+    jamb_trim.min_bounds[ 2 ] = -256;
+    jamb_trim.max_bounds[ 2 ] = -244;
+    jamb_trim.min_bounds[ 1 ] = 38;
+    jamb_trim.max_bounds[ 1 ] = 206;
+    EntryMap trim_entries;
+    voxelize_loc_entries( doorway, jamb_trim, trim_entries );
+    check( "castle doorway jamb trim 33886 leaves the doorway open", trim_entries.empty() );
+
+    // The wall beside that doorway (33864, a 28-unit north-edge wall spanning
+    // its whole tile) ends exactly on the doorway's tile edge. Its mesh must
+    // not spill into the doorway's first voxel; the thin axis keeps its
+    // any-overlap thickness.
+    Scene hall;
+    hall.geometry_models.push_back( GeometryModel{ { -64, 0, -64, 64, 0, -64, 64, 240, -64, -64, 240, -64, -64, 0, -36, 64, 0, -36, 64, 240, -36, -64, 240, -36 },
+                                                   { 0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7 }, { 0, 0 }, { -1, -1 }, { 0, 0 } } );
+    SceneLoc hall_wall;
+    hall_wall.id = hall_wall.type_id = 33864;
+    hall_wall.name = "null";
+    hall_wall.shape = 0;
+    hall_wall.rotation = 1;
+    hall_wall.color = 0x534737;
+    hall_wall.tex = 64;
+    hall_wall.fill = 67;
+    hall_wall.tile_x = 1;
+    hall_wall.tile_y = 2;
+    hall_wall.min_bounds[ 0 ] = 128;
+    hall_wall.max_bounds[ 0 ] = 256;
+    hall_wall.min_bounds[ 2 ] = -384;
+    hall_wall.max_bounds[ 2 ] = -356;
+    hall_wall.max_bounds[ 1 ] = 240;
+    hall_wall.geometry = 0;
+    hall_wall.geometry_pos[ 0 ] = 192;
+    hall_wall.geometry_pos[ 2 ] = -320;
+    check( "castle hallway wall 33864 classifies as wall", classify_voxel_loc( hall_wall ) == "wall" );
+    EntryMap hall_entries;
+    voxelize_loc_entries( hall, hall_wall, hall_entries );
+    const int hall_x0 = int( world_x_from_rs_subtile( hall.origin_x, scale ) );
+    std::set<int> hall_xs, hall_zs;
+    for ( const auto &pair : hall_entries ) {
+        hall_xs.insert( pair.first.x );
+        hall_zs.insert( pair.first.z );
+    }
+    check( "wall mesh ending on a tile edge stays inside its tile",
+           !hall_xs.empty() && *hall_xs.begin() == hall_x0 && *hall_xs.rbegin() == hall_x0 + scale - 1 );
+    check( "wall mesh keeps its thin-axis thickness", hall_zs.size() == 2 );
 
     loc.name = "Fence gate";
     loc.max_bounds[ 1 ] = 384;

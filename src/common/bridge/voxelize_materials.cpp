@@ -431,6 +431,12 @@ bool stone_button_loc( const SceneLoc &loc ) {
            loc_object_in( loc, { 186, 3615, 3948, 3950, 4342, 4344, 5519, 5521, 23099, 23101, 24229, 24231 } );
 }
 
+// Lumbridge castle's hallway door-jamb trim: an ~11-unit floating sliver that
+// any-overlap sampling would grow into a full column inside the doorway.
+bool doorway_trim_loc( const SceneLoc &loc ) {
+    return loc_object_in( loc, { 33886 } );
+}
+
 namespace {
 
 BlockID stone_button_block( int color ) {
