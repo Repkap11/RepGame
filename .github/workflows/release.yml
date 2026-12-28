@@ -14,7 +14,7 @@ jobs:
   windows:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install dependencies
         run: |
           sudo apt-get update
@@ -24,7 +24,7 @@ jobs:
           make -o packages imgui_build entt_build sqlite_build json_build mc_pack_build windows_build
       - name: Build the Windows client
         run: make windows
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: out/windows/RepGame.exe
@@ -33,7 +33,7 @@ jobs:
   wasm:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install dependencies
         run: |
           sudo apt-get update
@@ -43,7 +43,7 @@ jobs:
         run: |
           make wasm
           tar -czf RepGame-wasm.tar.gz -C out/wasm/delivery .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: wasm
           path: RepGame-wasm.tar.gz
@@ -55,20 +55,20 @@ jobs:
       run:
         working-directory: RepGame
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: RepGame
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: Repkap11/2009scape-client-rs
           path: 2009scape-client-rs
           ssh-key: ${{ secrets.RT4_REPO_TOKEN }}
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
       - uses: dtolnay/rust-toolchain@stable
@@ -91,7 +91,7 @@ jobs:
           mkdir -p dist
           cp android/app/build/outputs/apk/normal/release/RepGame-normal-release.apk dist/RepGame.apk
           cp android/app/build/outputs/apk/bridge/release/RepGame-bridge-release.apk dist/RepGame2009scape.apk
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: android
           path: RepGame/dist/*.apk
@@ -106,10 +106,10 @@ jobs:
       - name: Free space for the portable build container
         working-directory: ${{ github.workspace }}
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/.ghcup
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: RepGame
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: Repkap11/2009scape-client-rs
           path: 2009scape-client-rs
@@ -140,7 +140,7 @@ jobs:
           mkdir -p dist
           cp out/server/RepGameServer out/linux-portable/release/RepGame out/appimage-portable/RepGame-1-x86_64.AppImage \
             out/appimage-terrain-portable/RepGame2009scape-1-x86_64.AppImage dist/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: appimage
           path: RepGame/dist/
@@ -150,7 +150,7 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [windows, wasm, android, appimage]
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
