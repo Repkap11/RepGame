@@ -11,25 +11,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  server:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang ccache cmake ninja-build wget libarchive-tools libglew-dev libglm-dev
-          make sqlite_build
-      - name: Build and test the server
-        run: |
-          make server
-          make server-test
-      - uses: actions/upload-artifact@v4
-        with:
-          name: server
-          path: out/server/RepGameServer
-          if-no-files-found: error
-
   windows:
     runs-on: ubuntu-24.04
     steps:
@@ -88,6 +69,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
@@ -148,8 +131,14 @@ jobs:
           fi
           make appimage-portable
           make appimage-terrain-portable RT4_DIR="$PWD/../2009scape-client-rs"
+      - name: Build and test the server
+        run: |
+          docker run --rm --init --user "$(id -u):$(id -g)" \
+            -v "$PWD:/home/$(whoami)/RepGame" repgame bash -c "make server && make server-test"
+      - name: Stage release files
+        run: |
           mkdir -p dist
-          cp out/linux-portable/release/RepGame out/appimage-portable/RepGame-1-x86_64.AppImage \
+          cp out/server/RepGameServer out/linux-portable/release/RepGame out/appimage-portable/RepGame-1-x86_64.AppImage \
             out/appimage-terrain-portable/RepGame2009scape-1-x86_64.AppImage dist/
       - uses: actions/upload-artifact@v4
         with:
@@ -159,7 +148,7 @@ jobs:
 
   publish:
     runs-on: ubuntu-24.04
-    needs: [server, windows, wasm, android, appimage]
+    needs: [windows, wasm, android, appimage]
     steps:
       - uses: actions/download-artifact@v4
         with:
