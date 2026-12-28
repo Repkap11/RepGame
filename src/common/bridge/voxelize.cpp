@@ -340,8 +340,8 @@ bool static_state_at( int x, int y, int z, BlockState &out ) {
     if ( !zone->ground.empty() ) {
         const int scale = voxel_scale();
         const int W = SCENE_SIZE * scale;
-        const int off_x = ( scene->origin_x - BAKE_ANCHOR_X - SCENE_HALF ) * scale;
-        const int off_z = ( BAKE_ANCHOR_Y - scene->origin_y + SCENE_HALF ) * scale;
+        const int off_x = ( scene->origin_x - BRIDGE_REFERENCE_X - SCENE_HALF ) * scale;
+        const int off_z = ( BRIDGE_REFERENCE_Y - scene->origin_y + SCENE_HALF ) * scale;
         const int u = x - off_x;
         const int v = off_z - z;
         if ( u >= 0 && u < W && v >= 0 && v < W ) {
@@ -689,8 +689,8 @@ bool load_chunk_from_scenes( Chunk &chunk ) {
     std::vector<GroundCover> cover;
     for ( const auto &zone : zones ) {
         if ( zone.second->ground.empty() ) continue;
-        const int off_x = ( zone.first->origin_x - BAKE_ANCHOR_X - SCENE_HALF ) * scale;
-        const int off_z = ( BAKE_ANCHOR_Y - zone.first->origin_y + SCENE_HALF ) * scale;
+        const int off_x = ( zone.first->origin_x - BRIDGE_REFERENCE_X - SCENE_HALF ) * scale;
+        const int off_z = ( BRIDGE_REFERENCE_Y - zone.first->origin_y + SCENE_HALF ) * scale;
         cover.push_back( { off_x, off_x + W - 1, off_z - W + 1, off_z } );
     }
     // Flat fallback: columns no fetched zone covers get a sandstone floor
@@ -724,8 +724,8 @@ bool load_chunk_from_scenes( Chunk &chunk ) {
             // bottom of this chunk — "lower than reasonable" chunks are pure
             // bedrock. Written before the entry pass so loc/mesh entries
             // (which can carve interiors) still win over the fill.
-            const int off_x = ( scene->origin_x - BAKE_ANCHOR_X - SCENE_HALF ) * scale;
-            const int off_z = ( BAKE_ANCHOR_Y - scene->origin_y + SCENE_HALF ) * scale;
+            const int off_x = ( scene->origin_x - BRIDGE_REFERENCE_X - SCENE_HALF ) * scale;
+            const int off_z = ( BRIDGE_REFERENCE_Y - scene->origin_y + SCENE_HALF ) * scale;
             for ( int wx = min_x; wx <= max_x; wx++ ) {
                 const int u = wx - off_x;
                 if ( u < 0 || u >= W ) continue;

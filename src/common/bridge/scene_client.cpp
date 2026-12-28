@@ -74,29 +74,29 @@ const char *live_source_address() {
 }
 
 int zone_index_for_tile_x( int tile_x ) {
-    const int patch = floor_div( tile_x - BAKE_ANCHOR_X, SCENE_SIZE );
-    return BAKE_ANCHOR_X / 8 + 6 + patch * 13;
+    const int patch = floor_div( tile_x - ZONE_LATTICE_ANCHOR_X, SCENE_SIZE );
+    return ZONE_LATTICE_ANCHOR_X / 8 + 6 + patch * 13;
 }
 
 int zone_index_for_tile_y( int tile_y ) {
-    const int patch = floor_div( tile_y - BAKE_ANCHOR_Y, SCENE_SIZE );
-    return BAKE_ANCHOR_Y / 8 + 6 + patch * 13;
+    const int patch = floor_div( tile_y - ZONE_LATTICE_ANCHOR_Y, SCENE_SIZE );
+    return ZONE_LATTICE_ANCHOR_Y / 8 + 6 + patch * 13;
 }
 
 double rs_tile_x_from_world_x( double x ) {
-    return x / voxel_scale() + BAKE_ANCHOR_X + SCENE_HALF;
+    return x / voxel_scale() + BRIDGE_REFERENCE_X + SCENE_HALF;
 }
 
 double rs_tile_y_from_world_z( double z ) {
-    return BAKE_ANCHOR_Y + SCENE_HALF - z / voxel_scale();
+    return BRIDGE_REFERENCE_Y + SCENE_HALF - z / voxel_scale();
 }
 
 double world_x_from_rs_subtile( int scene_origin_x, double subtile_x ) {
-    return ( scene_origin_x - BAKE_ANCHOR_X ) * voxel_scale() + subtile_x - SCENE_HALF * voxel_scale();
+    return ( scene_origin_x - BRIDGE_REFERENCE_X ) * voxel_scale() + subtile_x - SCENE_HALF * voxel_scale();
 }
 
 double world_z_from_rs_subtile( int scene_origin_y, double subtile_y ) {
-    return ( BAKE_ANCHOR_Y - scene_origin_y ) * voxel_scale() + SCENE_HALF * voxel_scale() - subtile_y;
+    return ( BRIDGE_REFERENCE_Y - scene_origin_y ) * voxel_scale() + SCENE_HALF * voxel_scale() - subtile_y;
 }
 
 #if defined( REPGAME_LINUX ) || defined( REPGAME_ANDROID )

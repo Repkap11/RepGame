@@ -9,8 +9,13 @@
 
 namespace bridge2009 {
 
-constexpr int BAKE_ANCHOR_X = 2808;
-constexpr int BAKE_ANCHOR_Y = 3224;
+// Coordinate reference: RepGame world (0,0) is the Lumbridge home tile, RS (3222,3218).
+constexpr int BRIDGE_REFERENCE_X = 3170;
+constexpr int BRIDGE_REFERENCE_Y = 3166;
+// The offline-zone lattice must stay aligned to the cache's 8-tile zones; it is
+// deliberately independent of the coordinate reference so spawn can use an exact tile.
+constexpr int ZONE_LATTICE_ANCHOR_X = 3168;
+constexpr int ZONE_LATTICE_ANCHOR_Y = 3168;
 constexpr int SCENE_HALF = 52;
 
 int voxel_scale();
@@ -39,7 +44,7 @@ void live_client_start();
 std::shared_ptr<const Scene> live_scene_take();
 
 // Zone indices are the 8-tile cache zone coordinates used by rt4-export-scene.
-// The bake lattice is anchored at BAKE_ANCHOR_* and advances 104 tiles (13 zones).
+// The offline lattice is anchored at ZONE_LATTICE_ANCHOR_* and advances 104 tiles (13 zones).
 int zone_index_for_tile_x( int tile_x );
 int zone_index_for_tile_y( int tile_y );
 
@@ -64,8 +69,8 @@ void prefetch_zones( const std::vector<std::pair<int, int>> &zones );
 // (voxelize.cpp registers its VoxelZone cache warmer). Set once at init.
 void set_zone_ready_hook( void ( *hook )( const std::shared_ptr<const Scene> & ) );
 
-// RepGame world cell <-> RS tile coordinate conversion using the offline bake's
-// fixed BAKE_ANCHOR_* frame. These are continuous inverse transforms; callers
+// RepGame world cell <-> RS tile coordinate conversion using the fixed
+// BRIDGE_REFERENCE_* frame. These are continuous inverse transforms; callers
 // floor them when they need tile indices.
 double rs_tile_x_from_world_x( double x );
 double rs_tile_y_from_world_z( double z );
