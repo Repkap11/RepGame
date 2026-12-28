@@ -120,7 +120,13 @@ slab of its material color instead — names containing "trapdoor" become
 `TRAPDOOR` — since carpet has no hitbox. Upper-level flat decor that is
 itself the only walk surface (its plane's tile has no underlay/overlay, or a
 culled color -1 overlay — e.g. the Lumbridge bridge deck) gets the same
-colliding slab regardless of `blockwalk`. Cache object 3149
+colliding slab regardless of `blockwalk`. Level-0 ground decor whose mesh
+donor is a full colliding cube (paved ramps such as object 23885 north of
+Varrock square) is a terrain skin: `replace_with_mesh_voxels` drops its mesh
+cells one row onto the terrain's own top cell (exact subtile contact)
+instead of stacking a lip above it. Terrain rows everywhere come from
+`terrain_row` (monotone half-up rounding), never `round_half_even`, so a
+slope of at most one block per column can't produce a 2-high step. Cache object 3149
 ("Some small stones.") and the pebble/shard clutter objects
 185/336/3614/3949/4343/5520/23100/24230 and
 186/3615/3948/3950/4342/4344/5519/5521/23099/23101/24229/24231

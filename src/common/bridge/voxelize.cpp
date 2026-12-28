@@ -111,6 +111,10 @@ int round_half_even( double value ) {
     return int( std::nearbyint( value ) );
 }
 
+int terrain_row( double units ) {
+    return int( std::floor( units + 0.5 ) );
+}
+
 namespace {
 
 struct VoxelZone {

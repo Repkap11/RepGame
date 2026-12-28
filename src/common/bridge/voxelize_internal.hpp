@@ -63,6 +63,12 @@ std::vector<std::string> lower_options( const SceneLoc &loc );
 bool option_in( const std::vector<std::string> &ops, std::initializer_list<const char *> values );
 bool dynamic_loc( const SceneLoc &loc );
 int round_half_even( double value );
+// Block row for a terrain height in blocks. Monotone half-up rounding: two
+// samples at most one block apart never land two rows apart, which
+// half-even rounding breaks on the cache's common .5 heights (2.5 -> 2,
+// 3.5 -> 4) and turns smooth one-block-per-column ramps into 2-high steps.
+// Every terrain-contact lookup must use it so locs stay seated on the terrain.
+int terrain_row( double units );
 std::array<int, 3> rgb_parts( int rgb );
 int texture_modulated_color( int color, int tex_color );
 std::array<int, 3> hsl16_to_rgb( int hsl );

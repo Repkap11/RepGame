@@ -21,6 +21,9 @@ void voxelize_scene_entries( const Scene &scene, EntryMap &static_entries, Entry
 void roof_stair_edges( EntryMap &entries );
 void voxelize_terrain_entries( const Scene &scene, EntryMap &entries, int scale );
 int ground_decor_block_id( const SceneLoc &loc, const GeometryModel *model, bool walk_surface = false );
+// Block row for a terrain height in blocks: monotone half-up rounding so
+// adjacent samples can never land two rows apart (voxelize_internal.hpp).
+int terrain_row( double units );
 int pack_mesh_style( int color, int texture, int alpha );
 int tree_mesh_leaf_weight( int style );
 

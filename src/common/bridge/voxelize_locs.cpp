@@ -163,7 +163,7 @@ struct LocVoxelizer {
         const int tx = std::clamp( lx / scale, 0, SCENE_SIZE - 1 );
         const int ty = std::clamp( ly / scale, 0, SCENE_SIZE - 1 );
         const double units = ( -corner_height( *heights_plane, tx, ty ) / 128.0 ) * vscale;
-        return base + round_half_even( units );
+        return base + terrain_row( units );
     }
 
     int terrain_contact_y( int lx, int ly ) const {
@@ -171,7 +171,7 @@ struct LocVoxelizer {
         const int u = std::clamp( lx, 0, SCENE_SIZE * scale - 1 );
         const int v = std::clamp( ly, 0, SCENE_SIZE * scale - 1 );
         const double units = ( -subtile_height( *heights_plane, u, v, scale ) / 128.0 ) * vscale;
-        return base + round_half_even( units );
+        return base + terrain_row( units );
     }
 
     int floor_above_y( int lx, int ly ) const {
@@ -181,7 +181,7 @@ struct LocVoxelizer {
         const int v = std::clamp( ly, 0, SCENE_SIZE * scale - 1 );
         if ( terrain_surface( scene, u, v, loc.level + 1, scale ) == AIR ) return INT32_MIN;
         const double units = ( -subtile_height( upper, u, v, scale ) / 128.0 ) * vscale;
-        return base + round_half_even( units );
+        return base + terrain_row( units );
     }
 
     bool spans_planes() const { return kind == "stairs" || kind == "roof"; }
@@ -223,7 +223,7 @@ void loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
     const float ambient = scene.atmosphere_ambient_at( tx, ty );
     auto shade = [ambient]( BlockID block ) { return darken_block_for_atmosphere( block, ambient ); };
     const double ground_units = ( -corner_height( plane, tx, ty ) / 128.0 ) * vscale;
-    const int ground_y = base + round_half_even( ground_units );
+    const int ground_y = base + terrain_row( ground_units );
     const double model_units = ( loc.min_bounds[ 1 ] / 128.0 ) * vscale;
     const bool elevated = model_units - ground_units > 0.65;
     const int elevated_bottom_y = base + round_half_even( model_units ) + 1;

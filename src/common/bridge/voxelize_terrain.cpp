@@ -285,7 +285,7 @@ void voxelize_terrain( const Scene &scene, EntryMap &entries, std::vector<Ground
                     scene.atmosphere_ambient_at( u / scale, v / scale ) );
                 if ( surface == AIR && level > 0 ) continue;
                 const double units = ( -subtile_height( plane, u, v, scale ) / 128.0 ) * vscale;
-                const int top_y = base + round_half_even( units );
+                const int top_y = base + terrain_row( units );
                 if ( surface != AIR ) put_entry( entries, x0 + u, top_y, z0 - v, surface, 0, false, 0 );
                 if ( level != 0 ) continue;
                 ground[ u * W + v ] = GroundColumn{ top_y, surface == AIR ? DIRT : soil_block( surface ) };

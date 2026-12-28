@@ -533,6 +533,14 @@ void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const st
         }
     }
     const BlockID donor = donor_state.id;
+    const Block *donor_def = block_definition_get_definition( donor );
+    // Solid level-0 ground decor (paved ramps, path skins) hugs the terrain
+    // in RS, sitting 0-1 block above the surface. Stacked on top of the
+    // terrain row it forms a lip next to the bare slope (2-high steps on RS
+    // ramps), so it replaces the terrain's own top cell instead, measured
+    // against the same subtile heights the terrain columns use.
+    const bool surface_skin = kind == "ground_decor" && loc.level == 0 && donor_def->collides_with_player && !donor_def->non_full_size &&
+                              donor_def->custom_shape == BLOCK_CUSTOM_SHAPE_NONE;
 
     const int base = base_y();
     const double vscale = vertical_scale();
@@ -556,7 +564,7 @@ void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const st
         const int u = std::clamp( cx, 0, SCENE_SIZE * scale - 1 );
         const int v = std::clamp( cy, 0, SCENE_SIZE * scale - 1 );
         const double units = ( -subtile_height( plane, u, v, scale ) / 128.0 ) * vscale;
-        tree_contact_y = base + round_half_even( units );
+        tree_contact_y = base + terrain_row( units );
         tree_max_y = tree_contact_y + height;
         const auto dims = loc_tile_dims( loc );
         const double spread_tiles = std::max( dims[ 0 ], dims[ 2 ] );
@@ -595,12 +603,12 @@ void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const st
             const int u = std::clamp( lx, 0, SCENE_SIZE * scale - 1 );
             const int v = std::clamp( ly, 0, SCENE_SIZE * scale - 1 );
             const double units = ( -subtile_height( plane, u, v, scale ) / 128.0 ) * vscale;
-            return base + round_half_even( units );
+            return base + terrain_row( units );
         }
         const int tx = std::clamp( lx / scale, 0, SCENE_SIZE - 1 );
         const int ty = std::clamp( ly / scale, 0, SCENE_SIZE - 1 );
         const double units = ( -corner_height( plane, tx, ty ) / 128.0 ) * vscale;
-        return base + round_half_even( units );
+        return base + terrain_row( units );
     };
     auto ceiling_for = [&]( int lx, int ly ) {
         if ( loc.level + 1 >= SCENE_PLANES ) return INT32_MIN;
@@ -609,7 +617,7 @@ void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const st
         const int v = std::clamp( ly, 0, SCENE_SIZE * scale - 1 );
         if ( terrain_surface( scene, u, v, loc.level + 1, scale ) == AIR ) return INT32_MIN;
         const double units = ( -subtile_height( upper, u, v, scale ) / 128.0 ) * vscale;
-        return base + round_half_even( units );
+        return base + terrain_row( units );
     };
     auto mesh_cell_visible = [&]( int lx, int ly, int yy, bool exact_contact ) {
         const int contact = contact_for( lx, ly, exact_contact );
@@ -650,7 +658,7 @@ void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const st
             const int u = std::clamp( lx, 0, SCENE_SIZE * scale - 1 );
             const int v = std::clamp( ly, 0, SCENE_SIZE * scale - 1 );
             const double units = ( -subtile_height( plane, u, v, scale ) / 128.0 ) * vscale;
-            return round_half_even( units );
+            return terrain_row( units );
         } );
         std::set<MeshDensityCell> connected_sparse = connect_sparse_mesh_cells( visible_sparse, visible_dense, density_cell_visible );
         const int trunk_top_layer = tree_contact_y + trunk - base - 1;
@@ -660,7 +668,13 @@ void replace_with_mesh_voxels( const Scene &scene, const SceneLoc &loc, const st
         for ( size_t row_index = 0; row_index < row_count; row_index++ ) {
             int lx, ly, yy, style, layer;
             quantize_row( row_index, lx, ly, yy, style, layer );
-            if ( yy > tree_max_y || !mesh_cell_visible( lx, ly, yy, false ) ) continue;
+            if ( surface_skin ) {
+                const int contact = contact_for( lx, ly, true );
+                if ( yy < contact ) continue;
+                yy = std::max( contact, yy - 1 );
+                const int ceiling = ceiling_for( lx, ly );
+                if ( ceiling != INT32_MIN && yy >= ceiling ) continue;
+            } else if ( yy > tree_max_y || !mesh_cell_visible( lx, ly, yy, false ) ) continue;
             insert_style( lx, ly, yy, style );
         }
     }

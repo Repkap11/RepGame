@@ -10,6 +10,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <map>
 #include <vector>
 
 namespace {
@@ -1341,6 +1342,104 @@ int test_bridge_scene( ) {
         }
         check( "tall pairs never split by thinning", split, 0 );
         check( "some tall pairs kept", whole_pairs > 0 ? 1 : 0, 1 );
+    }
+
+    check( "terrain_row rounds 2.5 up", terrain_row( 2.5 ), 3 );
+    check( "terrain_row rounds 3.5 up", terrain_row( 3.5 ), 4 );
+    check( "terrain_row rounds -0.5 up", terrain_row( -0.5 ), 0 );
+    check( "terrain_row keeps 4.49 down", terrain_row( 4.49 ), 4 );
+
+    // RS ramps climb one block per voxel column, so at the default scale
+    // every subtile sample lands on an exact .5 boundary. Half-even rounding
+    // turned that into 2-high steps on smooth RS slopes;
+    // monotone rows must keep adjacent columns within one block.
+    {
+        Scene ramp;
+        ramp.underlay_types = { FloorType{ 0x008000 } };
+        ScenePlane &ramp_ground = ramp.planes[ 0 ];
+        ramp_ground.underlays.fill( 1 );
+        const int scale = voxel_scale();
+        const int corner_step = int( 128.0 * scale / vertical_scale() );
+        for ( int x = 0; x < SCENE_SIZE; x++ )
+            for ( int y = 0; y < SCENE_SIZE; y++ )
+                ramp_ground.heights[ x * SCENE_SIZE + y ] = -corner_step * x;
+        EntryMap ramp_entries;
+        voxelize_terrain_entries( ramp, ramp_entries, scale );
+        const int x0 = int( world_x_from_rs_subtile( ramp.origin_x, 0 ) );
+        const int z0 = int( world_z_from_rs_subtile( ramp.origin_y, 0 ) );
+        std::map<std::pair<int, int>, int> tops;
+        for ( const auto &pair : ramp_entries ) {
+            const auto key = std::make_pair( pair.first.x - x0, z0 - pair.first.z );
+            auto it = tops.find( key );
+            if ( it == tops.end() || pair.first.y > it->second ) tops[ key ] = pair.first.y;
+        }
+        auto top_at = [&]( int u, int v ) {
+            const auto it = tops.find( { u, v } );
+            return it == tops.end() ? INT32_MIN : it->second;
+        };
+        int missing = 0, two_step = 0;
+        for ( int u = 0; u + 1 < 64; u++ ) {
+            const int a = top_at( u, 16 ), b = top_at( u + 1, 16 );
+            if ( a == INT32_MIN || b == INT32_MIN ) missing++;
+            else if ( std::abs( b - a ) > 1 ) two_step++;
+        }
+        check( "ramp emits a surface for every probed column", missing, 0 );
+        check( "one-block-per-column ramp never steps two high", two_step, 0 );
+    }
+
+    // Varrock paved-ramp decor (object 23885 at RS tile 3213,3441): a thin
+    // ground-decor sheet resting just above the terrain. Its donor block is
+    // a full colliding cube, so it must replace the terrain's own top cell —
+    // stacked one row up it forms a lip and 2-high steps beside the slope.
+    {
+        Scene paved;
+        paved.planes[ 0 ].heights.fill( -256 );
+        GeometryModel skin;
+        skin.vertices = { -64, 0, 64, 64, 0, 64, 64, 0, -64, -64, 0, -64 };
+        skin.triangles = { 0, 1, 2, 0, 2, 3 };
+        skin.colors = { 0, 0 };
+        skin.textures = { 98, 98 };
+        skin.alpha = { 0, 0 };
+        paved.geometry_models.push_back( skin );
+        SceneLoc skin_loc;
+        skin_loc.id = 23885;
+        skin_loc.type_id = 23885;
+        skin_loc.name = "null";
+        skin_loc.shape = 22;
+        skin_loc.rotation = 2;
+        skin_loc.tile_x = skin_loc.tile_y = 8;
+        skin_loc.color = 6250327;
+        skin_loc.tex = 98;
+        skin_loc.fill = 80;
+        skin_loc.min_bounds[ 0 ] = 8 * 128;
+        skin_loc.max_bounds[ 0 ] = 9 * 128;
+        skin_loc.min_bounds[ 1 ] = 200;
+        skin_loc.max_bounds[ 1 ] = 290;
+        skin_loc.min_bounds[ 2 ] = -9 * 128;
+        skin_loc.max_bounds[ 2 ] = -8 * 128;
+        skin_loc.geometry = 0;
+        skin_loc.geometry_pos[ 0 ] = 8 * 128 + 64;
+        skin_loc.geometry_pos[ 2 ] = -( 8 * 128 + 64 );
+        const int terrain_y = base_y() + terrain_row( ( 256 / 128.0 ) * vertical_scale() );
+        // Sheet ~0.4 block above the flat terrain surface.
+        skin_loc.geometry_pos[ 1 ] = int( std::lround( 256 + 0.4 * 128 / vertical_scale() ) );
+        EntryMap skin_entries;
+        voxelize_loc_entries( paved, skin_loc, skin_entries );
+        int skin_cells = 0, skin_above = 0;
+        for ( const auto &pair : skin_entries ) {
+            skin_cells++;
+            if ( pair.first.y > terrain_y ) skin_above++;
+        }
+        check( "paved ramp decor emits cells", skin_cells > 0 ? 1 : 0, 1 );
+        check( "paved ramp decor sits on the terrain row", skin_above, 0 );
+        // The same sheet raised ~3 blocks stays a shelf above the terrain.
+        skin_loc.geometry_pos[ 1 ] += int( std::lround( 3.0 * 128 / vertical_scale() ) );
+        EntryMap raised_entries;
+        voxelize_loc_entries( paved, skin_loc, raised_entries );
+        int raised_above = 0;
+        for ( const auto &pair : raised_entries )
+            if ( pair.first.y > terrain_y ) raised_above++;
+        check( "raised ground decor stays above the terrain row", raised_above > 0 ? 1 : 0, 1 );
     }
     return failures;
 }
