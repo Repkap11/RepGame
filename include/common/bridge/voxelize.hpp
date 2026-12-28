@@ -3,6 +3,7 @@
 #include "common/bridge/voxelize_entries.hpp"
 
 #include <string>
+#include <vector>
 
 class Chunk;
 struct RepGameState;
@@ -19,6 +20,9 @@ std::string classify_voxel_loc( const SceneLoc &loc );
 void voxelize_loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries );
 void voxelize_scene_entries( const Scene &scene, EntryMap &static_entries, EntryMap &dyn_entries );
 void roof_stair_edges( EntryMap &entries );
+// Turns candidate full-block column tops into bottom stairs facing the lower
+// neighbour when both sides fit a one-block step (Falador-style walk ramps).
+void walk_ramp_stairs( EntryMap &entries, const std::vector<PosKey> &candidates );
 void voxelize_terrain_entries( const Scene &scene, EntryMap &entries, int scale );
 int ground_decor_block_id( const SceneLoc &loc, const GeometryModel *model, bool walk_surface = false );
 // Block row for a terrain height in blocks: monotone half-up rounding so

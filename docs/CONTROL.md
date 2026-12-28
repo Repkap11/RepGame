@@ -135,7 +135,11 @@ walk-smooth instead of stacking mesh-sampled slabs two rows deep. Because
 the culled floor leaves no `floor_above` ceiling, `voxelize_scene_entries`
 then clips every lower-plane loc's cells at or above each deck column's
 lowest deck cell, so bridge arches and wall tops can't poke through the
-walking surface. Level-0 ground decor whose mesh
+walking surface. Finally `walk_ramp_stairs` converts full-cube column tops
+of deck and level-0 surface-skin cells into bottom stairs where a column
+rises exactly one block over a solid lower neighbour (built walk ramps such
+as the Falador moat-bridge approach, loc 33501); plain terrain and isolated
+bumps are never candidates. Level-0 ground decor whose mesh
 donor is a full colliding cube (paved ramps such as object 23885 north of
 Varrock square) is a terrain skin: `replace_with_mesh_voxels` drops its mesh
 cells one row onto the terrain's own top cell (exact subtile contact)

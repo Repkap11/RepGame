@@ -341,7 +341,6 @@ int test_bridge_scene( ) {
         if ( !ok ) failures++;
     };
 
-
     check( "bridge world origin x is the Lumbridge home tile", int( rs_tile_x_from_world_x( 0.0 ) ), 3222 );
     check( "bridge world origin z is the Lumbridge home tile", int( rs_tile_y_from_world_z( 0.0 ) ), 3218 );
     check( "zone lattice starts at the Lumbridge scene origin", zone_index_for_tile_x( 3168 ), 402 );
@@ -957,6 +956,63 @@ int test_bridge_scene( ) {
         check( "arched deck fills every column", missing, 0 );
         check( "arched deck top is always its own material", bad_top, 0 );
         check( "arched deck never steps over half a block", max_step <= 0.5 ? 1 : 0, 1 );
+    }
+
+    // Falador moat bridge, object 11655 at RS 2964,3364: a deck whose bounds
+    // end exactly on a tile edge covers only its own subtiles — an inclusive
+    // max would spill one extra cell into the neighbouring tile's floor.
+    {
+        Scene edge_scene;
+        edge_scene.planes[ 1 ].overlays[ 0 ] = 1;
+        edge_scene.overlay_types.resize( 1 );
+        edge_scene.overlay_types[ 0 ].color = -1;
+        SceneLoc edge_loc = deck_loc;
+        edge_loc.min_bounds[ 0 ] = 0;
+        edge_loc.max_bounds[ 0 ] = 128;
+        edge_loc.min_bounds[ 2 ] = -128;
+        edge_loc.max_bounds[ 2 ] = 0;
+        EntryMap edge_entries;
+        voxelize_loc_entries( edge_scene, edge_loc, edge_entries );
+        check( "edge-exact deck covers only its own subtiles", int( edge_entries.size() ), voxel_scale() * voxel_scale() );
+    }
+
+    // Falador moat bridge approach, loc 33501 at RS 2964-2965,3365-3366: a
+    // run of full-block surface-skin cells climbing one block per column
+    // becomes bottom stairs ascending toward the higher neighbour, while
+    // bumps, buried cells and non-candidate terrain stay put.
+    {
+        EntryMap ramp;
+        std::vector<PosKey> tops;
+        auto column = [ & ]( int x, int z, int top, BlockID id ) {
+            for ( int y = 63; y <= top; y++ )
+                ramp[ PosKey{ x, y, z } ] = Entry{ x, y, z, make_state( id ), entry_priority( id ) };
+        };
+        const int ramp_tops[] = { 64, 65, 66, 66 };
+        for ( int x = 0; x < 4; x++ ) {
+            column( x, 0, ramp_tops[ x ], OAK_PLANKS );
+            tops.push_back( { x, ramp_tops[ x ], 0 } );
+        }
+        const int bump_tops[] = { 64, 65, 64 };
+        for ( int x = 0; x < 3; x++ ) {
+            column( x, 10, bump_tops[ x ], OAK_PLANKS );
+            tops.push_back( { x, bump_tops[ x ], 10 } );
+        }
+        column( 5, 0, 66, OAK_PLANKS );
+        tops.push_back( { 5, 65, 0 } );
+        tops.push_back( { 5, 66, 0 } );
+        column( 7, 0, 65, GRASS );
+        walk_ramp_stairs( ramp, tops );
+        auto at = [ & ]( int x, int y, int z ) -> BlockState {
+            const auto it = ramp.find( PosKey{ x, y, z } );
+            return it == ramp.end() ? make_state( AIR ) : it->second.state;
+        };
+        check( "walk ramp first rise becomes a stair", at( 1, 65, 0 ).id == OAK_STAIRS && at( 1, 65, 0 ).rotation == 1, 1 );
+        check( "walk ramp second rise becomes a stair", at( 2, 66, 0 ).id == OAK_STAIRS && at( 2, 66, 0 ).rotation == 1, 1 );
+        check( "walk ramp foot stays a full block", at( 0, 64, 0 ).id, OAK_PLANKS );
+        check( "walk ramp top stays a full block", at( 3, 66, 0 ).id, OAK_PLANKS );
+        check( "isolated bump stays a full block", at( 1, 65, 10 ).id, OAK_PLANKS );
+        check( "buried candidate stays a full block", at( 5, 65, 0 ).id, OAK_PLANKS );
+        check( "non-candidate terrain stays put", at( 7, 65, 0 ).id, GRASS );
     }
 
     BlockBox shape_boxes[ CUSTOM_SHAPE_MAX_BOXES ];

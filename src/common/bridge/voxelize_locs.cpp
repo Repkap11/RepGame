@@ -233,10 +233,19 @@ void walk_deck_entries( const Scene &scene, const SceneLoc &loc, BlockID slab, E
     const int base = base_y();
     const int level = std::clamp( int( loc.level ), 0, SCENE_PLANES - 1 );
     const ScenePlane &plane = scene.planes[ level ];
-    const auto bbox = bbox_scene_tiles( loc, scale );
+    // Unlike bbox_scene_tiles' inclusive floor() max, only subtiles the bounds
+    // overlap with positive length are covered — a bound ending exactly on a
+    // tile edge must not spill a deck cell (or a clip column) into the
+    // neighbouring tile's floor.
+    int lx0 = int( floor( loc.min_bounds[ 0 ] * scale / 128.0 ) );
+    int lx1 = int( ceil( loc.max_bounds[ 0 ] * scale / 128.0 ) ) - 1;
+    int ly0 = int( floor( -loc.max_bounds[ 2 ] * scale / 128.0 ) );
+    int ly1 = int( ceil( -loc.min_bounds[ 2 ] * scale / 128.0 ) ) - 1;
+    if ( lx1 < lx0 ) lx1 = lx0;
+    if ( ly1 < ly0 ) ly1 = ly0;
     const BlockID full = full_variant( slab );
-    for ( int lx = bbox[ 0 ]; lx <= bbox[ 2 ]; lx++ ) {
-        for ( int ly = bbox[ 1 ]; ly <= bbox[ 3 ]; ly++ ) {
+    for ( int lx = lx0; lx <= lx1; lx++ ) {
+        for ( int ly = ly0; ly <= ly1; ly++ ) {
             const int u = std::clamp( lx, 0, SCENE_SIZE * scale - 1 );
             const int v = std::clamp( ly, 0, SCENE_SIZE * scale - 1 );
             const double units = ( -subtile_height( plane, u, v, scale ) / 128.0 ) * vscale;
@@ -671,11 +680,57 @@ void roof_stair_edges( EntryMap &entries ) {
     }
 }
 
+void walk_ramp_stairs( EntryMap &entries, const std::vector<PosKey> &candidates ) {
+    auto colliding_def = [ & ]( int x, int y, int z ) -> const Block * {
+        const auto it = entries.find( PosKey{ x, y, z } );
+        if ( it == entries.end() ) return nullptr;
+        const Block *def = block_definition_get_definition( it->second.state.id );
+        return def != nullptr && def->collides_with_player ? def : nullptr;
+    };
+    auto full_cube = []( const Block *def ) {
+        return def != nullptr && !def->non_full_size && def->custom_shape == BLOCK_CUSTOM_SHAPE_NONE && !def->is_slab && !def->is_stairs;
+    };
+    // Direction index order matches the stair rotation bits: 0=-z, 1=+x, 2=+z, 3=-x.
+    const int dxs[] = { 0, 1, 0, -1 };
+    const int dzs[] = { -1, 0, 1, 0 };
+    std::vector<std::pair<PosKey, BlockState>> changes;
+    for ( const PosKey &p : candidates ) {
+        const auto it = entries.find( p );
+        if ( it == entries.end() || !full_cube( colliding_def( p.x, p.y, p.z ) ) ) continue;
+        const BlockID stair = stair_variant( it->second.state.id );
+        const Block *stair_def = stair == it->second.state.id ? nullptr : block_definition_get_definition( stair );
+        if ( stair_def == nullptr || !stair_def->is_stairs ) continue;
+        // Only a column top can become a stair.
+        if ( colliding_def( p.x, p.y + 1, p.z ) != nullptr ) continue;
+        int dir = -1;
+        for ( int d = 0; d < 4; d++ ) {
+            const int lx = p.x + dxs[ d ], lz = p.z + dzs[ d ];
+            // The lower side's column top must be exactly the full block one
+            // row down — a taller neighbour (slab above, stacked cells) is
+            // uphill, not a step.
+            if ( colliding_def( lx, p.y, lz ) != nullptr || colliding_def( lx, p.y + 1, lz ) != nullptr ||
+                    !full_cube( colliding_def( lx, p.y - 1, lz ) ) ) continue;
+            const int ux = p.x - dxs[ d ], uz = p.z - dzs[ d ];
+            if ( colliding_def( ux, p.y, uz ) == nullptr && colliding_def( ux, p.y + 1, uz ) == nullptr ) continue;
+            dir = d;
+            break;
+        }
+        if ( dir >= 0 ) changes.emplace_back( p, make_state( stair, ( dir + 2 ) & 3 ) );
+    }
+    // Apply after every candidate was tested against the original cells.
+    for ( const auto &change : changes ) {
+        Entry &e = entries[ change.first ];
+        e.state = change.second;
+        e.priority = entry_priority( change.second.id );
+    }
+}
+
 void voxelize_scene_entries( const Scene &scene, EntryMap &static_entries, EntryMap &dyn_entries ) {
     EntryMap roof_entries;
     std::vector<EntryMap> static_door_maps, dyn_door_maps;
     std::vector<std::pair<Entry, bool>> deferred_ground_stones;
     MeshOffsetCache offset_cache;
+    std::vector<PosKey> ramp_candidates;
     // A lower plane's loc must not poke through a bridge deck whose floor is
     // culled: record each deck column's level and lowest deck cell so
     // lower-level loc cells at or above the deck can be clipped below.
@@ -707,6 +762,17 @@ void voxelize_scene_entries( const Scene &scene, EntryMap &static_entries, Entry
             else ++it;
         }
         const bool dyn = dynamic_loc( loc );
+        // Full-cube cells of walk-deck locs and level-0 ground-decor surface
+        // skins are stair candidates: a 1-block rise on a built ramp becomes a
+        // stair where both sides fit a step.
+        if ( !dyn && kind == "ground_decor" && ( loc.level <= 0 || walk_deck_slab( scene, loc ) != AIR ) ) {
+            for ( const auto &pair : loc_map ) {
+                const Block *def = block_definition_get_definition( pair.second.state.id );
+                if ( def != nullptr && def->collides_with_player && !def->non_full_size && def->custom_shape == BLOCK_CUSTOM_SHAPE_NONE &&
+                        !def->is_slab && !def->is_stairs )
+                    ramp_candidates.push_back( pair.first );
+            }
+        }
         // Dynamic roof locs get no union pass below — the static zone is only
         // their restore target — so they take the per-loc edge pass the live
         // overlay also produces.
@@ -776,6 +842,9 @@ void voxelize_scene_entries( const Scene &scene, EntryMap &static_entries, Entry
         }
         if ( place ) merge_entry( deferred.second ? dyn_entries : static_entries, entry );
     }
+    // Terrain columns are in static_entries by now on the zone path, so the
+    // ramp tests see the ground beside each approach cell.
+    walk_ramp_stairs( static_entries, ramp_candidates );
 }
 
 void voxelize_loc_entries( const Scene &scene, const SceneLoc &loc, EntryMap &entries ) {
