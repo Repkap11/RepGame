@@ -158,7 +158,7 @@ BlockID external_block_register( const ExternalBlockSpec &spec, std::string *err
 ItemID external_item_from_key( const std::string &key ) {
     std::lock_guard<std::mutex> lock( g_mutex );
     const auto it = g_item_ids.find( key );
-    return it == g_item_ids.end() ? LAST_BLOCK_ID : it->second;
+    return it == g_item_ids.end() ? static_cast<ItemID>( LAST_BLOCK_ID ) : it->second;
 }
 
 ItemID external_item_register( const ExternalItemSpec &spec, std::string *err ) {
