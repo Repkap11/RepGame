@@ -81,7 +81,7 @@ jobs:
         with:
           repository: Repkap11/2009scape-client-rs
           path: 2009scape-client-rs
-          token: ${{ secrets.RT4_REPO_TOKEN }}
+          ssh-key: ${{ secrets.RT4_REPO_TOKEN }}
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
@@ -130,7 +130,7 @@ jobs:
         with:
           repository: Repkap11/2009scape-client-rs
           path: 2009scape-client-rs
-          token: ${{ secrets.RT4_REPO_TOKEN }}
+          ssh-key: ${{ secrets.RT4_REPO_TOKEN }}
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
