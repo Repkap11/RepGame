@@ -18,7 +18,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang ccache cmake ninja-build wget libarchive-tools
+          sudo apt-get install -y clang ccache cmake ninja-build wget libarchive-tools libglew-dev libglm-dev
           make sqlite_build
       - name: Build and test the server
         run: |
